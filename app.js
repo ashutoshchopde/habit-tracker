@@ -456,6 +456,26 @@ function computeStreaks(h, today){
 }
 
 /* ---------- dom ---------- */
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function svgNode(tag, attrs = {}){
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+  return node;
+}
+function checkmarkSvg(){
+  const svg = svgNode('svg', { viewBox:'0 0 24 24', fill:'none', stroke:'white', 'stroke-width':'3' });
+  svg.appendChild(svgNode('path', { d:'M5 12l5 5L20 7' }));
+  return svg;
+}
+function installShareSvg(){
+  const svg = svgNode('svg', {
+    viewBox:'0 0 24 24', fill:'none', stroke:'currentColor',
+    'stroke-width':'2', 'stroke-linecap':'round', 'stroke-linejoin':'round'
+  });
+  svg.appendChild(svgNode('path', { d:'M12 3v12M8 7l4-4 4 4M5 21h14a2 2 0 0 0 2-2V9M3 21a2 2 0 0 0 2-2' }));
+  return svg;
+}
+
 function el(tag, attrs = {}, ...kids){
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)){
@@ -1174,7 +1194,22 @@ function renderTodayRing(active, today){
 
   const card = el('div', { class: 'ring-card' });
   const wrap = el('div', { class: 'ring-wrap' });
-  wrap.innerHTML = `<svg class="ring-svg" viewBox="0 0 100 100"><defs><linearGradient id="rgToday" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4F8CFF"/><stop offset="100%" stop-color="#EC4899"/></linearGradient></defs><circle class="ring-track" cx="50" cy="50" r="${r}"/><circle class="ring-progress" cx="50" cy="50" r="${r}" stroke="url(#rgToday)" stroke-dasharray="${circ}" stroke-dashoffset="${offset}"/></svg><div class="ring-center"><div class="ring-pct">${Math.round(pct * 100)}%</div></div>`;
+  const ringSvg = svgNode('svg', { class:'ring-svg', viewBox:'0 0 100 100' });
+  const defs = svgNode('defs');
+  const gradient = svgNode('linearGradient', { id:'rgToday', x1:'0', y1:'0', x2:'1', y2:'1' });
+  gradient.appendChild(svgNode('stop', { offset:'0%', 'stop-color':'#4F8CFF' }));
+  gradient.appendChild(svgNode('stop', { offset:'100%', 'stop-color':'#EC4899' }));
+  defs.appendChild(gradient);
+  ringSvg.appendChild(defs);
+  ringSvg.appendChild(svgNode('circle', { class:'ring-track', cx:'50', cy:'50', r }));
+  ringSvg.appendChild(svgNode('circle', {
+    class:'ring-progress', cx:'50', cy:'50', r,
+    stroke:'url(#rgToday)', 'stroke-dasharray':circ, 'stroke-dashoffset':offset
+  }));
+  wrap.appendChild(ringSvg);
+  wrap.appendChild(el('div', { class:'ring-center' },
+    el('div', { class:'ring-pct' }, `${Math.round(pct * 100)}%`)
+  ));
   card.appendChild(wrap);
   const text = el('div', { class: 'ring-text' },
     el('div', { class: 'ring-title' }, 'Today'),
@@ -1212,7 +1247,7 @@ function renderHabitRow(h, today, y, m){
     'aria-label': done ? `Mark ${h.name} not done` : `Mark ${h.name} done`,
     'aria-pressed': done ? 'true' : 'false'
   });
-  if (done) toggle.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3"><path d="M5 12l5 5L20 7"/></svg>';
+  if (done) toggle.appendChild(checkmarkSvg());
   toggle.onclick = (ev) => { ev.stopPropagation(); toggleDay(h.id, today); };
   row.appendChild(toggle);
 
@@ -1323,7 +1358,7 @@ function openQuickBackfill(active, yest){
       el('div', { class: 'habit-main' }, el('div', { class: 'habit-name' }, h.name)));
     const check = el('button', { class: 'check' + (done ? ' on' : ''), type: 'button',
       style: done ? `background:${h.color};border-color:${h.color}` : `border-color:${h.color}` });
-    if (done) check.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3"><path d="M5 12l5 5L20 7"/></svg>';
+    if (done) check.appendChild(checkmarkSvg());
     /* Inline toggle — flip the checkbox in place instead of re-opening the
        modal, which previously re-attached listeners on every tap. */
     check.onclick = () => {
@@ -1334,9 +1369,8 @@ function openQuickBackfill(active, yest){
       check.classList.toggle('on', !isDone);
       check.style.background = !isDone ? h.color : '';
       check.style.borderColor = h.color;
-      check.innerHTML = !isDone
-        ? '<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3"><path d="M5 12l5 5L20 7"/></svg>'
-        : '';
+      check.replaceChildren();
+      if (!isDone) check.appendChild(checkmarkSvg());
     };
     row.appendChild(check); g.appendChild(row);
   });
@@ -1926,10 +1960,7 @@ function openIOSInstallGuide(){
   c.appendChild(el('div', { class: 'sheet-header' },
     el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Done'),
     el('div', { class: 'sheet-title' }, 'Install Habit Tracker')));
-  /* Static SVG constant — safe to set via innerHTML. el() itself has no 'html'
-     attribute, so future contributors can't route user data through this path. */
-  const iconDiv = el('div', { class: 'ios-share-icon', 'aria-hidden': 'true' });
-  iconDiv.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4M5 21h14a2 2 0 0 0 2-2V9M3 21a2 2 0 0 0 2-2"/></svg>';
+  const iconDiv = el('div', { class: 'ios-share-icon', 'aria-hidden': 'true' }, installShareSvg());
   c.appendChild(iconDiv);
   const steps = el('div', { class: 'ios-steps' });
   ['Tap the Share button in Safari', 'Scroll and tap "Add to Home Screen"', 'Tap "Add" in the top right'].forEach((txt, i) => {

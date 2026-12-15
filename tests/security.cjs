@@ -1,0 +1,102 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+const read = name => fs.readFileSync(path.join(root, name), 'utf8');
+const html = read('index.html');
+const app = read('app.js');
+const theme = read('theme.js');
+const sw = read('sw.js');
+const workflow = read('.github/workflows/ci.yaml');
+const dependabot = read('.github/dependabot.yml');
+const codeowners = read('.github/CODEOWNERS');
+
+function cspDirectives(){
+  const meta = html.match(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"/i);
+  assert.ok(meta, 'index.html must declare a Content Security Policy');
+  return Object.fromEntries(meta[1].split(';').map(part => {
+    const [name, ...values] = part.trim().split(/\s+/);
+    return [name, values];
+  }).filter(([name]) => name));
+}
+
+test('Content Security Policy keeps executable content and network access same-origin', () => {
+  const csp = cspDirectives();
+  assert.deepEqual(csp['default-src'], ["'self'"]);
+  assert.deepEqual(csp['script-src'], ["'self'"]);
+  assert.deepEqual(csp['connect-src'], ["'self'"]);
+  assert.deepEqual(csp['object-src'], ["'none'"]);
+  assert.deepEqual(csp['base-uri'], ["'none'"]);
+  assert.deepEqual(csp['form-action'], ["'none'"]);
+  assert.ok(!csp['script-src'].includes("'unsafe-inline'"));
+  assert.ok(!csp['script-src'].includes("'unsafe-eval'"));
+  assert.ok(csp['style-src']?.includes("'unsafe-inline'"),
+    'Inline style support is currently needed by the theme/presentation layer; its CSS values must remain validated');
+});
+
+test('HTML has no inline JavaScript, inline event handlers, or third-party script sources', () => {
+  const scriptTags = [...html.matchAll(/<script\b([^>]*)>/gi)];
+  assert.ok(scriptTags.length > 0, 'App scripts should be explicitly listed');
+  for (const [, attrs] of scriptTags){
+    const src = attrs.match(/\bsrc="([^"]+)"/i);
+    assert.ok(src, 'Inline script blocks are prohibited');
+    assert.ok(src[1].startsWith('./'), `Script must be served from this origin: ${src[1]}`);
+  }
+  assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'Inline event-handler attributes are prohibited');
+  assert.doesNotMatch(html, /javascript\s*:/i, 'javascript: URLs are prohibited');
+});
+
+test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
+  for (const [name, source] of [['app.js',app],['theme.js',theme],['sw.js',sw]]){
+    assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
+    assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
+    assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
+    assert.doesNotMatch(source, /\.insertAdjacentHTML\s*\(/, `${name} must not inject HTML strings`);
+    assert.doesNotMatch(source, /javascript\s*:/i, `${name} must not contain javascript: URLs`);
+  }
+  const assignments = [...app.matchAll(/\b[\w$]+\.innerHTML\s*=\s*([^;\n]+);/g)];
+  assert.ok(assignments.length > 0, 'The scanner should detect innerHTML assignments');
+  for (const [, value] of assignments){
+    assert.equal(value.trim(), "''",
+      'innerHTML may only be cleared; construct SVG/DOM nodes and use textContent for all content');
+  }
+  assert.doesNotMatch(app, /\.outerHTML\s*=/, 'outerHTML string replacement is prohibited');
+});
+
+test('Service worker only handles same-origin GET requests and reads its own cache', () => {
+  assert.match(sw, /if\s*\(e\.request\.method\s*!==\s*'GET'\)\s*return;/);
+  assert.match(sw, /if\s*\(url\.origin\s*!==\s*self\.location\.origin\)\s*return;/);
+  assert.match(sw, /caches\.open\(CACHE\)\.then\(cache\s*=>\s*cache\.match\(e\.request\)\)/);
+  assert.match(sw, /caches\.open\(CACHE\)\.then\(cache\s*=>\s*cache\.match\('\.\/index\.html'\)\)/);
+  assert.doesNotMatch(sw, /\bcaches\.match\s*\(/,
+    'Global CacheStorage.match can return entries belonging to other same-origin apps');
+});
+
+test('Required CI gate is least-privilege, immutable, and runs security scanning', () => {
+  assert.match(workflow, /^permissions:\n  contents: read\n  pull-requests: read$/m);
+  assert.match(workflow, /^  pull_request:$/m);
+  assert.doesNotMatch(workflow, /pull_request_target|write-all|contents:\s*write|pull-requests:\s*write/);
+  assert.match(workflow, /persist-credentials:\s*false/);
+  assert.match(workflow, /fetch-depth:\s*0/);
+  assert.match(workflow, /node --test tests\/security\.cjs/);
+  assert.match(workflow, /gitleaks\/gitleaks-action@[a-f0-9]{40}/);
+  assert.match(workflow, /GITLEAKS_ENABLE_COMMENTS:\s*"false"/);
+  assert.match(workflow, /GITLEAKS_ENABLE_UPLOAD_ARTIFACT:\s*"false"/);
+  assert.match(workflow, /eslint@8\.57\.1/);
+  const actionRefs = [...workflow.matchAll(/^\s*(?:-\s*)?uses:\s*([^\s#]+)(?:\s+#.*)?$/gm)].map(match => match[1]);
+  assert.ok(actionRefs.length >= 3, 'CI must include pinned build, scan and artifact actions');
+  for (const ref of actionRefs){
+    assert.match(ref, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[a-f0-9]{40}$/,
+      `GitHub Actions must be pinned to a full commit SHA: ${ref}`);
+  }
+});
+
+test('Dependabot tracks GitHub Actions and CODEOWNERS assigns an owner', () => {
+  assert.match(dependabot, /package-ecosystem:\s*["']?github-actions/);
+  assert.match(dependabot, /interval:\s*weekly/);
+  assert.match(codeowners, /^\*\s+@ashutoshchopde\s*$/m);
+});

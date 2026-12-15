@@ -5,23 +5,33 @@ on:
     branches: [main]
   pull_request:
 
-# CI executes code from pull requests. Keep its token read-only.
+# This job executes pull-request code. Keep its token read-only.
 permissions:
   contents: read
+  pull-requests: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint:
+    # Keep this job name stable: the main-branch ruleset requires the "lint" check.
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: '20'
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
       - name: Syntax check
-        run: node --check app.js && node --check theme.js && node --check sw.js && node --check tests/unit.cjs && node --check tests/capture-demo.cjs
-      - name: Undefined reference check
-        run: npx --yes eslint@8 app.js theme.js sw.js
+        run: node --check app.js && node --check theme.js && node --check sw.js && node --check tests/security.cjs && node --check tests/unit.cjs && node --check tests/smoke.cjs && node --check tests/capture-demo.cjs
+      - name: Security lint
+        run: npx --yes eslint@8.57.1 app.js theme.js sw.js
       - name: Verify critical functions exist
         run: |
           for fn in "function render" "function checkAutoBackup" "function openThemePicker" "function openWeekStartPicker" "function moveHabit" "function newId" "function migrateAccent"; do
@@ -31,6 +41,14 @@ jobs:
             fi
           done
           echo "All critical functions present"
+      - name: Run security policy and regression tests
+        run: node --test tests/security.cjs
+      - name: Scan repository history and pull request changes for secrets
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
       - name: Install Playwright
         run: npm install --no-save --no-audit --no-fund playwright@1.56.1
       - name: Install Chromium
@@ -45,7 +63,7 @@ jobs:
           /tmp/habit-tracker-gif-env/bin/pip install --disable-pip-version-check Pillow
           /tmp/habit-tracker-gif-env/bin/python tests/build-demo-gif.py
       - name: Upload product screenshots and demo GIF
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: habit-tracker-demo-screenshots
           path: |
@@ -53,4 +71,3 @@ jobs:
             docs/demo/*.gif
           if-no-files-found: error
           retention-days: 7
-

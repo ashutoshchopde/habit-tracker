@@ -166,6 +166,52 @@ test('JSON import validation filters unknown ids, invalid habits and malformed r
   await assert.rejects(() => call('sanitizeImport', {meta:{habits:Array.from({length:101},(_,i)=>habit({id:'h'+i}))}}), /Too many habits/);
 });
 
+test('untrusted habit names render as text instead of executable markup', async () => {
+  const context = await browser.newContext();
+  try {
+    const testPage = await context.newPage();
+    await testPage.addInitScript(() => { window.__HT_TEST__ = true; });
+    await testPage.goto(origin, { waitUntil:'networkidle' });
+    const payload = '<img src=x onerror="window.pwned=1">';
+    await testPage.evaluate(name => {
+      const api = window.__HT_TEST_API__;
+      const next = api.getState();
+      next.habits = [{
+        id:'xss-probe', name, type:'daily', color:'#34C759', icon:'📚',
+        order:0, archived:false, paused:false, startDate:'2025-01-01',
+        customTarget:4, specificDays:[1,2,3,4,5], timeOfDay:'anytime'
+      }];
+      api.setState(next);
+      api.saveMeta();
+    }, payload);
+    await testPage.reload({ waitUntil:'networkidle' });
+    await testPage.waitForFunction(value => document.querySelector('#view')?.textContent.includes(value), payload);
+    const result = await testPage.evaluate(() => ({
+      imageCount:document.querySelectorAll('#view img').length,
+      executed:window.pwned === 1,
+      text:document.querySelector('#view')?.textContent || ''
+    }));
+    assert.equal(result.imageCount, 0, 'Untrusted habit text must never create an image element');
+    assert.equal(result.executed, false, 'An event-handler payload must not execute');
+    assert.ok(result.text.includes(payload), 'The hostile string should remain visible as inert text');
+  } finally {
+    await context.close();
+  }
+});
+
+test('JSON import data keys cannot pollute JavaScript object prototypes', async () => {
+  const parsed = {
+    meta:{habits:[habit()],graceUsed:JSON.parse('{"2025-1-1":true,"__proto__":{"polluted":true}}')},
+    data:JSON.parse('{"ht:d:test-habit:2025-01":"7","__proto__":{"polluted":true}}'),
+    notes:JSON.parse('{"ht:n:test-habit:2025-01-01":"Note","constructor":{"polluted":true}}')
+  };
+  const clean = await call('sanitizeImport', parsed);
+  assert.equal(clean.data['ht:d:test-habit:2025-01'], '7');
+  assert.equal(clean.notes['ht:n:test-habit:2025-01-01'], 'Note');
+  assert.equal(({}).polluted, undefined);
+  assert.equal(clean.meta.graceUsed.polluted, undefined);
+});
+
 test('CSV and calendar formatters escape spreadsheet formulas and special characters', async () => {
   assert.equal(await call('csvCell', '=1+1'), '"\'=1+1"');
   assert.equal(await call('csvCell', 'first line\nsecond line'), '"first line\nsecond line"',
