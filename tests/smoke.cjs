@@ -420,7 +420,7 @@ async function main() {
     }));
     await seedPage.goto(origin, { waitUntil: 'load' });
     await seedPage.evaluate(async () => {
-      await caches.open('habit-tracker-v15');
+      await caches.open('habit-tracker-v16');
       await caches.open('unrelated-app-v1');
     });
     await seedPage.unroute(seedRoot);
@@ -440,16 +440,16 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v16')) {
-        throw new Error(`Expected the updated habit-tracker-v16 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v17')) {
+        throw new Error(`Expected the updated habit-tracker-v17 cache, found: ${cacheNames.join(', ')}`);
       }
-      if (cacheNames.includes('habit-tracker-v15')) {
-        throw new Error('The previous v15 cache should be removed when v16 activates');
+      if (cacheNames.includes('habit-tracker-v16')) {
+        throw new Error('The previous v16 cache should be removed when v17 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v16');
+      const cache = await caches.open('habit-tracker-v17');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
@@ -649,6 +649,33 @@ async function main() {
     await formPage.goto(origin, { waitUntil: 'networkidle' });
     await formPage.getByRole('heading', { name: 'Today' }).waitFor();
 
+    const assertButtonSelection = async (group, expectedCount, expectedName, description) => {
+      const buttons = group.getByRole('button');
+      const selectedNames = [];
+      const count = await buttons.count();
+      for (let i = 0; i < count; i++) {
+        const button = buttons.nth(i);
+        const ariaPressed = await button.getAttribute('aria-pressed');
+        assert.ok(
+          ariaPressed === 'true' || ariaPressed === 'false',
+          `${description}: every choice must expose aria-pressed="true" or "false"`
+        );
+        const selected = ariaPressed === 'true';
+        assert.equal(
+          await button.evaluate(node => node.classList.contains('sel')),
+          selected,
+          `${description}: visual .sel state must match aria-pressed`
+        );
+        if (selected) {
+          selectedNames.push((await button.getAttribute('aria-label')) || (await button.innerText()).trim());
+        }
+      }
+      assert.equal(selectedNames.length, expectedCount, `${description}: unexpected number of selected choices`);
+      if (expectedName !== null) {
+        assert.deepEqual(selectedNames, [expectedName], `${description}: wrong selected choice`);
+      }
+    };
+
     const assertHabitFormLabels = async (flow) => {
       const modal = formPage.locator('#modal-content');
       const expectOne = async (locator, description) => {
@@ -696,6 +723,15 @@ async function main() {
         await expectOne(colorGroup.getByRole('button', { name, exact: true }), `expected a colour choice named "${name}"`);
       }
 
+      const customIconValue = await modal.getByLabel('Or type emoji', { exact: true }).inputValue();
+      await assertButtonSelection(
+        iconGroup,
+        customIconValue.trim() ? 0 : 1,
+        null,
+        `${flow}: icon selection`
+      );
+      await assertButtonSelection(colorGroup, 1, null, `${flow}: colour selection`);
+
       // Inspect Playwright's accessibility tree as a backstop for controls or
       // groups that were not covered by the explicit accessible-name checks.
       const accessibilitySnapshot = await modal.ariaSnapshot();
@@ -714,6 +750,28 @@ async function main() {
     assert.equal(await formPage.locator('html').getAttribute('data-theme'), 'light');
     await formPage.getByRole('button', { name: 'Add habit' }).click();
     await assertHabitFormLabels('Add Habit');
+
+    const addModal = formPage.locator('#modal-content');
+    const addIconGroup = addModal.getByRole('group', { name: 'Icon', exact: true });
+    const addColorGroup = addModal.getByRole('group', { name: 'Color', exact: true });
+    await assertButtonSelection(addIconGroup, 1, 'Initials (A)', 'Add Habit default icon');
+    await assertButtonSelection(addColorGroup, 1, null, 'Add Habit default colour');
+
+    await addIconGroup.getByRole('button', { name: '📚', exact: true }).click();
+    await assertButtonSelection(addIconGroup, 1, '📚', 'Add Habit preset icon');
+
+    // A custom emoji is not one of the presets, so no preset button is pressed.
+    const addCustomIcon = addModal.getByLabel('Or type emoji', { exact: true });
+    await addCustomIcon.fill('🧩');
+    await assertButtonSelection(addIconGroup, 0, null, 'Add Habit custom icon');
+
+    // Returning to a preset restores exactly one pressed icon button.
+    await addIconGroup.getByRole('button', { name: '📚', exact: true }).click();
+    await assertButtonSelection(addIconGroup, 1, '📚', 'Add Habit preset after custom icon');
+
+    await addColorGroup.getByRole('button', { name: 'Blue', exact: true }).click();
+    await assertButtonSelection(addColorGroup, 1, 'Blue', 'Add Habit changed colour');
+
     await formPage.getByLabel('Name', { exact: true }).fill('Labelled habit');
     await formPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
     await formPage.getByRole('button', { name: 'Open Labelled habit' }).waitFor();
@@ -721,6 +779,22 @@ async function main() {
     await formPage.getByRole('button', { name: 'Open Labelled habit' }).click();
     await formPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
     await assertHabitFormLabels('Edit Habit');
+
+    const editModal = formPage.locator('#modal-content');
+    const editIconGroup = editModal.getByRole('group', { name: 'Icon', exact: true });
+    const editColorGroup = editModal.getByRole('group', { name: 'Color', exact: true });
+    await assertButtonSelection(editIconGroup, 1, '📚', 'Edit Habit restored preset icon');
+    await assertButtonSelection(editColorGroup, 1, 'Blue', 'Edit Habit restored colour');
+
+    await editModal.getByLabel('Or type emoji', { exact: true }).fill('custom icon text');
+    await assertButtonSelection(editIconGroup, 0, null, 'Edit Habit custom icon');
+    await editIconGroup.getByRole('button', { name: 'Initials (A)', exact: true }).click();
+    await assertButtonSelection(editIconGroup, 1, 'Initials (A)', 'Edit Habit initials choice');
+    await editIconGroup.getByRole('button', { name: '💧', exact: true }).click();
+    await assertButtonSelection(editIconGroup, 1, '💧', 'Edit Habit new preset icon');
+    await editColorGroup.getByRole('button', { name: 'Red', exact: true }).click();
+    await assertButtonSelection(editColorGroup, 1, 'Red', 'Edit Habit changed colour');
+
     await formPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();
 
     await formPage.emulateMedia({ colorScheme: 'dark' });
@@ -739,7 +813,7 @@ async function main() {
     assert.deepEqual(formErrors, [], `Unexpected habit form browser errors: ${formErrors.join('; ')}`);
     await formContext.close();
 
-    console.log('Browser smoke tests passed: first launch, habit creation + persistence, Stats, Settings, built-in self-test, mobile time-of-day selection, and accessible Add/Edit Habit forms in light and dark themes.');
+    console.log('Browser smoke tests passed: first launch, habit creation + persistence, Stats, Settings, built-in self-test, mobile time-of-day selection, and accessible Add/Edit Habit forms and icon/colour selected states.');
   } finally {
     if (browser) await browser.close();
     server.kill('SIGTERM');
