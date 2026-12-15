@@ -619,7 +619,96 @@ async function main() {
     assert.deepEqual(timeErrors, [], `Unexpected time-of-day browser errors: ${timeErrors.join('; ')}`);
     await timeContext.close();
 
-    console.log('Browser smoke tests passed: first launch, habit creation + persistence, Stats, Settings, and built-in self-test plus mobile time-of-day selection.');
+    // Every Add/Edit Habit control, including the ones shown only for some
+    // schedules, has an accessible name tied to its visible label. Checked at
+    // a narrow phone width in both light and dark themes.
+    const expectFormNames = async (formPage, flow) => {
+      const form = formPage.locator('#modal-content');
+
+      // Text fields and the schedule select are named by their visible labels,
+      // and clicking a label focuses its control.
+      for (const [label, role, id] of [
+        ['Name', 'textbox', 'habit-name'],
+        ['Start Date', 'textbox', 'habit-start-date'],
+        ['Schedule', 'combobox', 'habit-schedule']
+      ]) {
+        const control = form.getByLabel(label, { exact: true });
+        assert.equal(await control.getAttribute('id'), id, `${flow}: ${label} label should point at #${id}`);
+        if (role !== 'textbox') await form.getByRole(role, { name: label, exact: true }).waitFor();
+        await form.locator(`label[for="${id}"]`).click();
+        assert.equal(
+          await formPage.evaluate(() => document.activeElement.id),
+          id,
+          `${flow}: clicking the ${label} label should focus its control`
+        );
+      }
+      await form.getByRole('textbox', { name: 'Name', exact: true }).waitFor();
+
+      const schedule = form.getByRole('combobox', { name: 'Schedule', exact: true });
+      await schedule.selectOption('custom_week');
+      await form.getByRole('spinbutton', { name: 'Times per week' }).waitFor({ state: 'visible' });
+
+      await schedule.selectOption('specific_days');
+      const days = form.getByRole('group', { name: 'Days', exact: true });
+      await days.waitFor({ state: 'visible' });
+      for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']) {
+        await days.getByRole('button', { name: day, exact: true }).waitFor();
+      }
+
+      const time = form.getByRole('group', { name: 'Time of day', exact: true });
+      assert.equal(await time.getByRole('button').count(), 4, `${flow}: four time-of-day choices`);
+
+      const icon = form.getByRole('group', { name: 'Icon', exact: true });
+      await icon.getByRole('button', { name: 'First letter of name', exact: true }).waitFor();
+      assert.ok(await icon.getByRole('button').count() > 1, `${flow}: icon choices should be in the Icon group`);
+      await form.getByRole('textbox', { name: 'Custom emoji icon' }).waitFor();
+
+      const color = form.getByRole('group', { name: 'Color', exact: true });
+      const colorNames = ['Red', 'Orange', 'Yellow', 'Green', 'Teal', 'Blue', 'Indigo', 'Purple', 'Pink', 'Gray'];
+      assert.equal(await color.getByRole('button').count(), colorNames.length, `${flow}: one swatch per colour`);
+      for (const name of colorNames) {
+        await color.getByRole('button', { name, exact: true }).waitFor();
+      }
+
+      // No visible control or choice in the sheet is left without a name.
+      const snapshot = await form.ariaSnapshot();
+      const unnamed = snapshot
+        .split('\n')
+        .filter(line => /^\s*- (button|textbox|combobox|spinbutton|group|checkbox|radio)\s*(\[[^\]]*\])?\s*(:.*)?$/.test(line));
+      assert.deepEqual(unnamed, [], `${flow}: controls without an accessible name:\n${snapshot}`);
+
+      // The narrow sheet still fits without horizontal scrolling.
+      const fit = await form.evaluate(node => ({ scroll: node.scrollWidth, client: node.clientWidth }));
+      assert.ok(fit.scroll <= fit.client + 1, `${flow}: habit form overflows at a narrow width: ${JSON.stringify(fit)}`);
+    };
+
+    for (const colorScheme of ['light', 'dark']) {
+      const formContext = await browser.newContext({ viewport: { width: 320, height: 740 }, colorScheme });
+      const formPage = await formContext.newPage();
+      const formErrors = [];
+      formPage.on('pageerror', error => formErrors.push(error.message));
+      await formPage.goto(origin, { waitUntil: 'networkidle' });
+      await formPage.getByRole('heading', { name: 'Today' }).waitFor();
+      assert.equal(await formPage.locator('html').getAttribute('data-theme'), colorScheme);
+
+      await formPage.getByRole('button', { name: 'Add habit' }).click();
+      await formPage.locator('#modal-content').getByText('New Habit', { exact: true }).waitFor();
+      await expectFormNames(formPage, `Add Habit (${colorScheme})`);
+      await formPage.getByRole('textbox', { name: 'Name', exact: true }).fill('Label QA');
+      await formPage.getByRole('combobox', { name: 'Schedule', exact: true }).selectOption('daily');
+      await formPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
+
+      await formPage.getByRole('button', { name: 'Open Label QA' }).click();
+      await formPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
+      await formPage.locator('#modal-content').getByText('Edit Habit', { exact: true }).waitFor();
+      assert.equal(await formPage.getByRole('textbox', { name: 'Name', exact: true }).inputValue(), 'Label QA');
+      await expectFormNames(formPage, `Edit Habit (${colorScheme})`);
+
+      assert.deepEqual(formErrors, [], `Unexpected habit form browser errors: ${formErrors.join('; ')}`);
+      await formContext.close();
+    }
+
+    console.log('Browser smoke tests passed: first launch, habit creation + persistence, Stats, Settings, and built-in self-test plus mobile time-of-day selection and Add/Edit Habit accessible names.');
   } finally {
     if (browser) await browser.close();
     server.kill('SIGTERM');

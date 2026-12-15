@@ -11,6 +11,10 @@ const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const APP_VERSION = 6;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
+const COLOR_NAMES = {
+  '#FF3B30':'Red', '#FF9500':'Orange', '#FFCC00':'Yellow', '#34C759':'Green', '#00C7BE':'Teal',
+  '#007AFF':'Blue', '#5856D6':'Indigo', '#AF52DE':'Purple', '#FF2D55':'Pink', '#8E8E93':'Gray'
+};
 const ACCENT_COLORS = ['#007AFF','#34C759','#FF9500','#FF3B30','#AF52DE','#FF2D55','#00C7BE','#5856D6'];
 const TYPE_LABELS = {
   daily:'Daily', weekdays:'Mon–Fri', weekend:'Weekends',
@@ -1608,16 +1612,18 @@ function openHabitForm(habit){
     saveBtn
   ));
 
-  c.appendChild(el('label', {}, 'Name'));
-  const nameInput = el('input', { type: 'text', value: draft.name, placeholder: 'e.g. Read', maxlength: '40' });
+  /* Visible labels are tied to their controls (for/id, or aria-labelledby for
+     groups of buttons) so assistive technology announces each field's name. */
+  c.appendChild(el('label', { for: 'habit-name' }, 'Name'));
+  const nameInput = el('input', { type: 'text', id: 'habit-name', value: draft.name, placeholder: 'e.g. Read', maxlength: '40' });
   c.appendChild(nameInput);
 
-  c.appendChild(el('label', {}, 'Start Date'));
-  const startInput = el('input', { type: 'date', value: draft.startDate });
+  c.appendChild(el('label', { for: 'habit-start-date' }, 'Start Date'));
+  const startInput = el('input', { type: 'date', id: 'habit-start-date', value: draft.startDate });
   c.appendChild(startInput);
 
-  c.appendChild(el('label', {}, 'Schedule'));
-  const select = el('select');
+  c.appendChild(el('label', { for: 'habit-schedule' }, 'Schedule'));
+  const select = el('select', { id: 'habit-schedule' });
   for (const t of TYPES){
     const o = el('option', { value: t }, TYPE_LABELS[t]);
     if (draft.type === t) o.selected = true;
@@ -1625,16 +1631,19 @@ function openHabitForm(habit){
   }
   c.appendChild(select);
 
-  const targetInput = el('input', { type: 'number', min: '1', max: '7', value: draft.customTarget, style: 'margin-top:10px;display:none' });
+  const targetInput = el('input', {
+    type: 'number', id: 'habit-custom-target', min: '1', max: '7', value: draft.customTarget,
+    'aria-label': 'Times per week', style: 'margin-top:10px;display:none'
+  });
   c.appendChild(targetInput);
 
   /* specific_days toggle row — appears only when type === 'specific_days' */
-  c.appendChild(el('label', { style: 'display:none' }, 'Days'));
+  c.appendChild(el('label', { id: 'habit-days-label', style: 'display:none' }, 'Days'));
   const daysLabel = c.lastChild;
   const daysWrap = el('div', {
     class: 'time-seg day-seg',
     role: 'group',
-    'aria-label': 'Days of week',
+    'aria-labelledby': 'habit-days-label',
     style: 'display:none'
   });
   const dayLabels = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -1675,12 +1684,12 @@ function openHabitForm(habit){
   select.onchange = updateScheduleUI;
   updateScheduleUI();
 
-  c.appendChild(el('label', {}, 'Time of day'));
+  c.appendChild(el('label', { id: 'habit-time-label' }, 'Time of day'));
   const timeSeg = el('div', {
     class: 'time-seg',
     id: 'time-of-day-segment',
     role: 'group',
-    'aria-label': 'Time of day'
+    'aria-labelledby': 'habit-time-label'
   });
   const timeLabels = { morning:'AM', afternoon:'PM', evening:'Eve', anytime:'Any' };
   const timeNames = {
@@ -1713,8 +1722,8 @@ function openHabitForm(habit){
   }
   c.appendChild(timeSeg);
 
-  c.appendChild(el('label', {}, 'Icon'));
-  const iconWrap = el('div', { class: 'icon-grid' });
+  c.appendChild(el('label', { id: 'habit-icon-label' }, 'Icon'));
+  const iconWrap = el('div', { class: 'icon-grid', role: 'group', 'aria-labelledby': 'habit-icon-label' });
   const iconOpts = [];
   const setIcon = (v) => {
     draft.icon = v;
@@ -1723,7 +1732,11 @@ function openHabitForm(habit){
     else customInput.value = '';
   };
   const mkIcon = (val, disp) => {
-    const b = el('button', { type: 'button', class: 'icon-option' + (draft.icon === val ? ' sel' : '') + (val === '' ? ' letter-opt' : '') }, disp);
+    const b = el('button', {
+      type: 'button',
+      class: 'icon-option' + (draft.icon === val ? ' sel' : '') + (val === '' ? ' letter-opt' : ''),
+      'aria-label': val === '' ? 'First letter of name' : null
+    }, disp);
     b.onclick = () => setIcon(val);
     iconOpts.push({ el: b, val });
     return b;
@@ -1732,16 +1745,19 @@ function openHabitForm(habit){
   HABIT_EMOJIS.forEach(e => iconWrap.appendChild(mkIcon(e, e)));
   c.appendChild(iconWrap);
   const customInput = el('input', {
-    type: 'text', placeholder: 'Or type emoji', value: HABIT_EMOJIS.includes(draft.icon) ? '' : draft.icon,
-    style: 'margin-top:10px'
+    type: 'text', id: 'habit-custom-icon', placeholder: 'Or type emoji', value: HABIT_EMOJIS.includes(draft.icon) ? '' : draft.icon,
+    'aria-label': 'Custom emoji icon', style: 'margin-top:10px'
   });
   customInput.oninput = () => setIcon(customInput.value.trim());
   c.appendChild(customInput);
 
-  c.appendChild(el('label', {}, 'Color'));
-  const swWrap = el('div', { class: 'swatches' });
+  c.appendChild(el('label', { id: 'habit-color-label' }, 'Color'));
+  const swWrap = el('div', { class: 'swatches', role: 'group', 'aria-labelledby': 'habit-color-label' });
   COLORS.forEach(col => {
-    const s = el('button', { type: 'button', class: 'swatch' + (draft.color === col ? ' sel' : ''), style: `background:${col}` });
+    const s = el('button', {
+      type: 'button', class: 'swatch' + (draft.color === col ? ' sel' : ''), style: `background:${col}`,
+      'aria-label': COLOR_NAMES[col] || col
+    });
     s.onclick = () => {
       draft.color = col;
       swWrap.querySelectorAll('.swatch').forEach(x => x.classList.remove('sel'));
