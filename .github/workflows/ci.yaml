@@ -5,12 +5,14 @@ on:
     branches: [main]
   pull_request:
 
+# CI executes code from pull requests. Keep its token read-only.
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,26 +54,3 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      # Publish stable screenshots for the dedicated README screenshot PR only.
-      # Tests still run against the PR merge ref; screenshots are then copied onto
-      # the actual PR branch so README relative image links resolve permanently.
-      - name: Commit screenshots to documentation branch
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'docs/embed-readme-screenshots-')
-        run: |
-          mkdir -p /tmp/habit-tracker-captured/screenshots /tmp/habit-tracker-captured/demo
-          cp docs/screenshots/*.png /tmp/habit-tracker-captured/screenshots/
-          cp docs/demo/*.gif /tmp/habit-tracker-captured/demo/
-          git fetch origin "$GITHUB_HEAD_REF"
-          git switch --detach FETCH_HEAD
-          mkdir -p docs/screenshots docs/demo
-          cp /tmp/habit-tracker-captured/screenshots/*.png docs/screenshots/
-          cp /tmp/habit-tracker-captured/demo/*.gif docs/demo/
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/screenshots/*.png docs/demo/*.gif
-          if git diff --cached --quiet; then
-            echo "Screenshots are already up to date."
-            exit 0
-          fi
-          git commit -m "docs: add generated demo screenshots"
-          git push origin "HEAD:refs/heads/$GITHUB_HEAD_REF"
