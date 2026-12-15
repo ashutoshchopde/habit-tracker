@@ -41,10 +41,12 @@ npx playwright install --with-deps chromium
 Run the complete suite from the repository root:
 
 ```sh
-node --test tests/unit.cjs tests/smoke.cjs
+node --test tests/security.cjs tests/unit.cjs tests/smoke.cjs
 ```
 
-The browser smoke suite starts its own local HTTP server. It exercises key UI flows, persistence, import/export, keyboard and responsive behavior, and offline app-shell loading.
+The security suite checks CSP requirements, safe DOM construction, service-worker origin/cache boundaries, immutable workflow action pins, read-only CI permissions, secret scanning, and repository ownership configuration. The browser smoke suite starts its own local HTTP server and exercises key UI flows, persistence, import/export, keyboard and responsive behavior, and offline app-shell loading.
+
+Every pull request runs the security suite, Gitleaks secret/history scanning, ESLint security rules, unit tests and browser smoke tests inside the required `lint` check. The main-branch ruleset requires that check before merge. Do not bypass or rename the `lint` job without updating the repository ruleset and these tests.
 
 The app also has a built-in functional self-test. With the local server running, open:
 
@@ -78,7 +80,8 @@ Do not add an image and describe it as an app screenshot unless it was captured 
 
 ## Before opening a pull request
 
-- Run `node --test tests/unit.cjs tests/smoke.cjs` when the change affects app behavior, shared logic, or browser flows.
+- Run `node --test tests/security.cjs tests/unit.cjs tests/smoke.cjs` when changing app or CI code.
+- Check the diff for accidental secrets and credentials before pushing.
 - Run the built-in self-test at `?selftest=1`.
 - Check light and dark themes, a narrow/mobile viewport, and a desktop viewport.
 - Verify offline behavior after the app has been loaded and cached when changing PWA resources.
