@@ -87,7 +87,7 @@ test('Required CI gate is least-privilege, immutable, and runs security scanning
   assert.match(workflow, /GITLEAKS_ENABLE_COMMENTS:\s*"false"/);
   assert.match(workflow, /GITLEAKS_ENABLE_UPLOAD_ARTIFACT:\s*"false"/);
   assert.match(workflow, /eslint@8\.57\.1/);
-  const actionRefs = [...workflow.matchAll(/^\s*-\s*uses:\s*([^\s#]+)(?:\s+#.*)?$/gm)].map(match => match[1]);
+  const actionRefs = [...workflow.matchAll(/^\s*(?:-\s*)?uses:\s*([^\s#]+)(?:\s+#.*)?$/gm)].map(match => match[1]);
   assert.ok(actionRefs.length >= 3, 'CI must include pinned build, scan and artifact actions');
   for (const ref of actionRefs){
     assert.match(ref, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[a-f0-9]{40}$/,
