@@ -149,19 +149,35 @@ test('JSON import validation filters unknown ids, invalid habits and malformed r
   const clean = await call('sanitizeImport', {
     meta: { habits:[habit(),{name:' '},{...habit(),id:'bad id'}], theme:'dark', userName:'Ash' },
     data: {'ht:d:test-habit:2025-01':'7','ht:d:unknown:2025-01':'3','bad':'x'},
-    notes: {'ht:n:test-habit:2025-01-01':'Note','ht:n:unknown:2025-01-01':'No'}
+    notes: {
+      'ht:n:test-habit:2025-01-01':'Note',
+      'ht:n:test-habit:2025-01-02':'N'.repeat(750),
+      'ht:n:unknown:2025-01-01':'No'
+    }
   });
   assert.equal(clean.meta.habits.length,2);
   assert.notEqual(clean.meta.habits[1].id, 'bad id');
   assert.equal(clean.meta.theme,'dark');
   assert.equal(Object.keys(clean.data).length,1);
-  assert.equal(Object.keys(clean.notes).length,1);
+  assert.equal(Object.keys(clean.notes).length,2);
+  assert.equal(clean.notes['ht:n:test-habit:2025-01-02'], 'N'.repeat(750),
+    'Restoring a note must not truncate content beyond the former 500-character limit');
   assert.equal(await call('sanitizeImport', {meta:{}}), null);
   await assert.rejects(() => call('sanitizeImport', {meta:{habits:Array.from({length:101},(_,i)=>habit({id:'h'+i}))}}), /Too many habits/);
 });
 
 test('CSV and calendar formatters escape spreadsheet formulas and special characters', async () => {
   assert.equal(await call('csvCell', '=1+1'), '"\'=1+1"');
+  assert.equal(await call('csvCell', 'first line\\nsecond line'), '"first line\\nsecond line"',
+    'Quoted CSV cells should preserve embedded line breaks');
+  assert.equal(await call('csvCell', '\\n=1+1'), '"' + "'" + '\\n=1+1' + '"',
+    'A formula after a line break must be neutralized');
+  assert.equal(await call('csvCell', '\\t＝SUM(1+1)'), '"' + "'" + '\\t＝SUM(1+1)"',
+    'A fullwidth equals after a tab must be neutralized');
+  for (const prefix of ['＝','＋','－','＠']) {
+    assert.equal(await call('csvCell', prefix + 'SUM(1+1)'), '"' + "'" + prefix + 'SUM(1+1)"',
+      'Fullwidth formula prefixes must be neutralized');
+  }
   assert.equal(await call('csvCell', 'a"b'), '"a""b"');
   assert.equal(await call('icsEscape', 'a,b;c\\d\ne'), 'a\\,b\\;c\\\\d\\ne');
   const folded = await call('icsFold', 'x'.repeat(160));
@@ -179,6 +195,88 @@ test('theme validation rejects unsafe CSS and accepts valid theme palettes', asy
   const css = await call('buildThemeStyle', valid);
   assert.ok(css.includes('[data-theme="light"]'));
   assert.ok(css.includes('[data-theme="dark"]'));
+});
+
+test('backup imports validate custom themes and reject unknown preset names', async () => {
+  const unsafe = await call('sanitizeImport', {
+    meta:{
+      habits:[habit()], themePreset:'custom',
+      customTheme:{
+        name:'Injected',
+        light:{bg:'red;} body { background-image:url(https://example.invalid/x); } /*'},
+        dark:{bg:'#FFFFFF'}
+      }
+    }
+  });
+  assert.equal(unsafe.meta.themePreset, 'default');
+  assert.equal(unsafe.meta.customTheme, null);
+  const safe = await call('sanitizeImport', {
+    meta:{
+      habits:[habit()], themePreset:'custom',
+      customTheme:{
+        name:'Safe custom', light:{bg:'#000000',unexpected:'ignored'}, dark:{bg:'#FFFFFF'}
+      }
+    }
+  });
+  assert.equal(safe.meta.themePreset, 'custom');
+  assert.deepEqual(safe.meta.customTheme, {
+    name:'Safe custom', light:{bg:'#000000'}, dark:{bg:'#FFFFFF'}
+  });
+  const unknownPreset = await call('sanitizeImport', {
+    meta:{habits:[habit()],themePreset:'__proto__'}
+  });
+  assert.equal(unknownPreset.meta.themePreset, 'default');
+  assert.equal(unknownPreset.meta.customTheme, null);
+});
+
+test('persisted custom themes are validated and unsafe settings are rewritten', async () => {
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('ht:meta:v1', JSON.stringify({
+      habits:[], theme:'dark', themePreset:'custom',
+      customTheme:{
+        name:'Injected',
+        light:{bg:'red;} body { background-image:url(https://example.invalid/x); } /*'},
+        dark:{bg:'#FFFFFF'}
+      }
+    }));
+  });
+  await call('loadMeta');
+  const state = await page.evaluate(() => window.__HT_TEST_API__.getState());
+  assert.equal(state.themePreset, 'default');
+  assert.equal(state.customTheme, null);
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('ht:meta:v1')));
+  assert.equal(stored.themePreset, 'default');
+  assert.equal(stored.customTheme, null);
+});
+
+test('early theme bootstrap never injects unsafe persisted custom CSS', async () => {
+  const context = await browser.newContext();
+  await context.addInitScript(() => {
+    localStorage.setItem('ht:meta:v1', JSON.stringify({
+      habits:[], theme:'dark', themePreset:'custom',
+      customTheme:{
+        name:'Injected',
+        light:{bg:'red;} body { background-image:url(https://example.invalid/x); } /*'},
+        dark:{bg:'#FFFFFF'}
+      }
+    }));
+    const observer = new MutationObserver(() => {
+      const style = document.getElementById('theme-override');
+      if (style && style.textContent.includes('background-image:')) window.__unsafeThemeCssInjected = true;
+    });
+    observer.observe(document, {childList:true,subtree:true,characterData:true});
+  });
+  try {
+    const bootstrapPage = await context.newPage();
+    await bootstrapPage.goto(origin, {waitUntil:'networkidle'});
+    assert.equal(await bootstrapPage.evaluate(() => window.__unsafeThemeCssInjected || false), false);
+    const stored = await bootstrapPage.evaluate(() => JSON.parse(localStorage.getItem('ht:meta:v1')));
+    assert.equal(stored.themePreset, 'default');
+    assert.equal(stored.customTheme, null);
+  } finally {
+    await context.close();
+  }
 });
 
 test('AES-GCM encrypted backup round-trips and rejects wrong passwords', async () => {
@@ -199,11 +297,34 @@ test('local metadata persists and reloads sanitized values', async () => {
   await call('setState', {version:6,habits:[],userName:'',theme:'system',weekStart:1,lastBackupAt:null,accentColor:'',graceEnabled:false,graceUsed:{},themePreset:'default',customTheme:null});
   await call('loadMeta');
   const state = await page.evaluate(() => window.__HT_TEST_API__.getState());
-  assert.equal(state.version,7,'Existing v6 metadata should load under the current app version');
+  assert.equal(state.version,8,'Existing v6 metadata should load under the current app version');
   assert.equal(state.theme,'dark');
   assert.equal(state.weekStart,0);
   assert.equal(state.accentColor,'#FF0000');
   assert.equal(state.graceEnabled,true);
+});
+
+test('auto-backup quota failures preserve existing snapshots', async () => {
+  await page.evaluate(() => {
+    const c = window.__HT_TEST_API__.constants;
+    localStorage.clear();
+    localStorage.setItem(c.AUTOBACKUP_1, 'current-snapshot');
+    localStorage.setItem(c.AUTOBACKUP_2, 'older-snapshot');
+    window.__originalStorageSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key === c.AUTOBACKUP_1) throw new DOMException('Simulated storage quota', 'QuotaExceededError');
+      return window.__originalStorageSetItem.call(this, key, value);
+    };
+  });
+  await call('autoBackup');
+  const slots = await page.evaluate(() => {
+    Storage.prototype.setItem = window.__originalStorageSetItem;
+    delete window.__originalStorageSetItem;
+    const c = window.__HT_TEST_API__.constants;
+    return [localStorage.getItem(c.AUTOBACKUP_1),localStorage.getItem(c.AUTOBACKUP_2)];
+  });
+  assert.deepEqual(slots, ['current-snapshot','older-snapshot'],
+    'A failed write must not delete either previously stored backup');
 });
 
 test('rotating auto-backups retain previous snapshot', async () => {
