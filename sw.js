@@ -1,4 +1,4 @@
-const CACHE = 'habit-tracker-v17';
+const CACHE = 'habit-tracker-v18';
 const ASSETS = [
   './',
   './index.html',
@@ -49,13 +49,13 @@ self.addEventListener('fetch', (e) => {
           e.waitUntil(caches.open(CACHE).then(c => c.put(e.request, copy)));
         }
         return resp;
-      }).catch(() => caches.match('./index.html'))
+      }).catch(() => caches.open(CACHE).then(cache => cache.match('./index.html')))
     );
     return;
   }
 
   e.respondWith(
-    caches.match(e.request).then(cached => {
+    caches.open(CACHE).then(cache => cache.match(e.request)).then(cached => {
       const networkPromise = fetch(e.request).then(resp => {
         if (resp && resp.ok) {
           e.waitUntil(caches.open(CACHE).then(c => c.put(e.request, resp.clone())));

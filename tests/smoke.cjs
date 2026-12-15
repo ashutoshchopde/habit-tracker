@@ -420,8 +420,18 @@ async function main() {
     }));
     await seedPage.goto(origin, { waitUntil: 'load' });
     await seedPage.evaluate(async () => {
-      await caches.open('habit-tracker-v16');
-      await caches.open('unrelated-app-v1');
+      await caches.open('habit-tracker-v17');
+      const unrelated = await caches.open('unrelated-app-v1');
+      await unrelated.put(
+        new Request(new URL('./index.html', location.href)),
+        new Response('<!doctype html><title>foreign cache entry</title><h1>Foreign cache page</h1>', {
+          headers:{'Content-Type':'text/html'}
+        })
+      );
+      await unrelated.put(
+        new Request(new URL('./cache-isolation-probe', location.href)),
+        new Response('foreign cache response', {headers:{'Content-Type':'text/plain'}})
+      );
     });
     await seedPage.unroute(seedRoot);
 
@@ -440,21 +450,28 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v17')) {
-        throw new Error(`Expected the updated habit-tracker-v17 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v18')) {
+        throw new Error(`Expected the updated habit-tracker-v18 cache, found: ${cacheNames.join(', ')}`);
       }
-      if (cacheNames.includes('habit-tracker-v16')) {
-        throw new Error('The previous v16 cache should be removed when v17 activates');
+      if (cacheNames.includes('habit-tracker-v17')) {
+        throw new Error('The previous v17 cache should be removed when v18 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v17');
+      const cache = await caches.open('habit-tracker-v18');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
       localStorage.setItem('offline-smoke-marker', 'persisted');
     });
+
+    const isolatedCacheRead = await offlinePage.evaluate(async () => {
+      const response = await fetch('./cache-isolation-probe');
+      return {status:response.status,text:await response.text()};
+    });
+    assert.notEqual(isolatedCacheRead.text, 'foreign cache response',
+      'The service worker must not serve entries from another same-origin cache');
 
     await offlineContext.setOffline(true);
     await offlinePage.reload({ waitUntil: 'domcontentloaded' });
