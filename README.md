@@ -4,6 +4,8 @@
 
 A privacy-first, offline-first habit tracker built as a lightweight Progressive Web App. Create routines, track streaks, and review your progress — without accounts, subscriptions, or cloud sync.
 
+**Languages:** [हिंदी README (community-maintained translation)](docs/translations/README.hi.md) · English (original)
+
 [**Open the live app**](https://ashutoshchopde.github.io/habit-tracker/) · [Releases](https://github.com/ashutoshchopde/habit-tracker/releases) · [Report a bug](https://github.com/ashutoshchopde/habit-tracker/issues/new?template=bug_report.yml) · [Request a feature](https://github.com/ashutoshchopde/habit-tracker/issues/new?template=feature_request.yml)
 
 [![CI](https://github.com/ashutoshchopde/habit-tracker/actions/workflows/ci.yaml/badge.svg)](https://github.com/ashutoshchopde/habit-tracker/actions/workflows/ci.yaml)
