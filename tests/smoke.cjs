@@ -700,14 +700,14 @@ async function main() {
       // groups that were not covered by the explicit accessible-name checks.
       const accessibilitySnapshot = await modal.ariaSnapshot();
       const unnamedInteractiveNodes = accessibilitySnapshot
-        .split('\\n')
+        .split('\n')
         .filter(line =>
-          /^\\s*-\\s+(?:button|textbox|combobox|spinbutton|checkbox|radio|group)(?:\\s*:)?\\s*$/.test(line)
+          /^\s*-\s+(?:button|textbox|combobox|spinbutton|checkbox|radio|group)(?:\s*:)?\s*$/.test(line)
         );
       assert.deepEqual(
         unnamedInteractiveNodes,
         [],
-        `${flow}: unnamed interactive nodes in the accessibility tree:\\n${accessibilitySnapshot}`
+        `${flow}: unnamed interactive nodes in the accessibility tree:\n${accessibilitySnapshot}`
       );
     };
 
