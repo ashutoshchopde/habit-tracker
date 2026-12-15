@@ -172,7 +172,7 @@ test('untrusted habit names render as text instead of executable markup', async 
     const testPage = await context.newPage();
     await testPage.addInitScript(() => { window.__HT_TEST__ = true; });
     await testPage.goto(origin, { waitUntil:'networkidle' });
-    const payload = '<img src=x onerror="window.__xssExecuted=true">';
+    const payload = '<img src=x onerror="window.pwned=1">';
     await testPage.evaluate(name => {
       const api = window.__HT_TEST_API__;
       const next = api.getState();
@@ -188,7 +188,7 @@ test('untrusted habit names render as text instead of executable markup', async 
     await testPage.waitForFunction(value => document.querySelector('#view')?.textContent.includes(value), payload);
     const result = await testPage.evaluate(() => ({
       imageCount:document.querySelectorAll('#view img').length,
-      executed:window.__xssExecuted === true,
+      executed:window.pwned === 1,
       text:document.querySelector('#view')?.textContent || ''
     }));
     assert.equal(result.imageCount, 0, 'Untrusted habit text must never create an image element');
