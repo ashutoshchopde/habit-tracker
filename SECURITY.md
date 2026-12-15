@@ -31,3 +31,18 @@ If you discover a security vulnerability—such as Cross-Site Scripting (XSS) vi
 3. Include a clear description of the issue, reproduction steps, and potential impact.
 
 You can expect an acknowledgment within a few days and a fix once the issue is verified.
+
+## Automated security validation and merge gates
+
+Every pull request is checked by the required `lint` status check in `.github/workflows/ci.yaml`. The check includes:
+
+- ESLint rules that reject dynamic code execution primitives such as `eval`, `Function`, and `javascript:` URLs.
+- Dependency-free security regression tests for the Content Security Policy, safe DOM construction, service-worker origin/cache boundaries, immutable workflow action pins, CI token permissions, and repository ownership configuration.
+- Gitleaks scanning of fetched repository history and pull-request changes. Pull-request comments and SARIF artifact uploads are disabled; the scan runs with read-only repository and pull-request permissions.
+- Existing unit and browser smoke suites, including regression tests for unsafe themes, hostile display text, prototype-pollution inputs, CSV formulas, backup restoration, and cache isolation.
+
+The workflow pins every third-party action to a full commit SHA, disables checkout credential persistence, and uses a read-only token. Dependabot checks the GitHub Actions ecosystem weekly.
+
+The active `main` ruleset requires pull requests, an approval, code-owner review, approval of the latest push, resolved review threads, signed commits, and the `lint` status check. The valid owner file is `.github/CODEOWNERS`. Keep the `lint` job name stable because it is the required status-check context.
+
+These automated checks reduce risk but are not proof that code is secure. Review new network access, browser storage, import/export paths, DOM sinks, permissions, and dependencies as part of each change. Do not add a Gitleaks allowlist entry simply to make a scan pass; verify false positives and keep any exception narrowly scoped and documented.
