@@ -188,6 +188,8 @@ flowchart TD
     UI --> Worker
 ```
 
+[![Architecture diagram of ashutoshchopde/habit-tracker](https://gitdiagram.com/ashutoshchopde/habit-tracker/diagram.png)](https://gitdiagram.com/ashutoshchopde/habit-tracker?utm_source=readme&utm_medium=picture)
+
 Habit records stay in browser storage. The service worker handles same-origin app resources so the interface can continue to load after the app shell has been cached.
 
 ## Test suite
