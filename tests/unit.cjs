@@ -179,7 +179,7 @@ test('CSV and calendar formatters escape spreadsheet formulas and special charac
       'Fullwidth formula prefixes must be neutralized');
   }
   assert.equal(await call('csvCell', 'a"b'), '"a""b"');
-  assert.equal(await call('icsEscape', 'a,b;c\\d\ne'), 'a\\,b\\;c\\\\d\ne');
+  assert.equal(await call('icsEscape', 'a,b;c\\d\ne'), 'a\\,b\\;c\\\\d\\ne');
   const folded = await call('icsFold', 'x'.repeat(160));
   assert.ok(folded.includes('\r\n '));
   assert.ok(await call('rruleFor', habit({type:'weekdays'})).then(v => v.includes('BYDAY=MO,TU,WE,TH,FR')));
