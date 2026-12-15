@@ -8,7 +8,7 @@ const AUTOBACKUP_1 = 'ht:autobackup_1';
 const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
-const APP_VERSION = 6;
+const APP_VERSION = 7;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
 /* Accessible names for the habit colour swatches, in COLORS order. */
@@ -1723,14 +1723,22 @@ function openHabitForm(habit){
   const iconOpts = [];
   const setIcon = (v) => {
     draft.icon = v;
-    iconOpts.forEach(o => o.el.classList.toggle('sel', o.val === v));
+    iconOpts.forEach(o => {
+      const selected = o.val === v;
+      o.el.classList.toggle('sel', selected);
+      o.el.setAttribute('aria-pressed', String(selected));
+    });
     if (!HABIT_EMOJIS.includes(v)) customInput.value = v;
     else customInput.value = '';
   };
   const mkIcon = (val, disp) => {
     /* The letter button renders "A" for a habit with no icon; name the choice
        rather than the glyph. Emoji buttons keep the emoji as their name. */
-    const attrs = { type: 'button', class: 'icon-option' + (draft.icon === val ? ' sel' : '') + (val === '' ? ' letter-opt' : '') };
+    const attrs = {
+      type: 'button',
+      class: 'icon-option' + (draft.icon === val ? ' sel' : '') + (val === '' ? ' letter-opt' : ''),
+      'aria-pressed': String(draft.icon === val)
+    };
     if (val === '') attrs['aria-label'] = 'Initials (A)';
     const b = el('button', attrs, disp);
     b.onclick = () => setIcon(val);
@@ -1752,11 +1760,21 @@ function openHabitForm(habit){
   c.appendChild(el('label', { id: 'habit-form-color-label' }, 'Color'));
   const swWrap = el('div', { class: 'swatches', role: 'group', 'aria-labelledby': 'habit-form-color-label' });
   COLORS.forEach((col, i) => {
-    const s = el('button', { type: 'button', class: 'swatch' + (draft.color === col ? ' sel' : ''), style: `background:${col}`, 'aria-label': COLOR_NAMES[i] });
+    const selected = draft.color === col;
+    const s = el('button', {
+      type: 'button',
+      class: 'swatch' + (selected ? ' sel' : ''),
+      style: `background:${col}`,
+      'aria-label': COLOR_NAMES[i],
+      'aria-pressed': String(selected)
+    });
     s.onclick = () => {
       draft.color = col;
-      swWrap.querySelectorAll('.swatch').forEach(x => x.classList.remove('sel'));
-      s.classList.add('sel');
+      swWrap.querySelectorAll('.swatch').forEach(x => {
+        const isSelected = x === s;
+        x.classList.toggle('sel', isSelected);
+        x.setAttribute('aria-pressed', String(isSelected));
+      });
     };
     swWrap.appendChild(s);
   });

@@ -1,4 +1,4 @@
-const CACHE = 'habit-tracker-v16';
+const CACHE = 'habit-tracker-v17';
 const ASSETS = [
   './',
   './index.html',

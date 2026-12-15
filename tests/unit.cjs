@@ -199,6 +199,7 @@ test('local metadata persists and reloads sanitized values', async () => {
   await call('setState', {version:6,habits:[],userName:'',theme:'system',weekStart:1,lastBackupAt:null,accentColor:'',graceEnabled:false,graceUsed:{},themePreset:'default',customTheme:null});
   await call('loadMeta');
   const state = await page.evaluate(() => window.__HT_TEST_API__.getState());
+  assert.equal(state.version,7,'Existing v6 metadata should load under the current app version');
   assert.equal(state.theme,'dark');
   assert.equal(state.weekStart,0);
   assert.equal(state.accentColor,'#FF0000');
