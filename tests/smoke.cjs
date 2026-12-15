@@ -699,11 +699,11 @@ async function main() {
       // Inspect Playwright's accessibility tree as a backstop for controls or
       // groups that were not covered by the explicit accessible-name checks.
       const accessibilitySnapshot = await modal.ariaSnapshot();
+      const interactiveRoleLine = /^\s*-\s+(?:button|textbox|combobox|spinbutton|checkbox|radio|group)\b/;
+      const namedInteractiveRoleLine = /^\s*-\s+(?:button|textbox|combobox|spinbutton|checkbox|radio|group)\s+"[^"]+"/;
       const unnamedInteractiveNodes = accessibilitySnapshot
         .split('\n')
-        .filter(line =>
-          /^\s*-\s+(?:button|textbox|combobox|spinbutton|checkbox|radio|group)(?:\s*:)?\s*$/.test(line)
-        );
+        .filter(line => interactiveRoleLine.test(line) && !namedInteractiveRoleLine.test(line));
       assert.deepEqual(
         unnamedInteractiveNodes,
         [],
