@@ -695,6 +695,20 @@ async function main() {
       for (const name of ['Red', 'Orange', 'Yellow', 'Green', 'Teal', 'Blue', 'Indigo', 'Purple', 'Pink', 'Gray']) {
         await expectOne(colorGroup.getByRole('button', { name, exact: true }), `expected a colour choice named "${name}"`);
       }
+
+      // Inspect Playwright's accessibility tree as a backstop for controls or
+      // groups that were not covered by the explicit accessible-name checks.
+      const accessibilitySnapshot = await modal.ariaSnapshot();
+      const unnamedInteractiveNodes = accessibilitySnapshot
+        .split('\\n')
+        .filter(line =>
+          /^\\s*-\\s+(?:button|textbox|combobox|spinbutton|checkbox|radio|group)(?:\\s*:)?\\s*$/.test(line)
+        );
+      assert.deepEqual(
+        unnamedInteractiveNodes,
+        [],
+        `${flow}: unnamed interactive nodes in the accessibility tree:\\n${accessibilitySnapshot}`
+      );
     };
 
     assert.equal(await formPage.locator('html').getAttribute('data-theme'), 'light');
@@ -715,10 +729,17 @@ async function main() {
     await formPage.getByRole('button', { name: 'Add habit' }).click();
     await assertHabitFormLabels('Add Habit (dark theme)');
     await formPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();
+
+    // Edit uses the same form builder, so verify it remains accessible in dark mode too.
+    await formPage.getByRole('button', { name: 'Open Labelled habit' }).click();
+    await formPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
+    await assertHabitFormLabels('Edit Habit (dark theme)');
+    await formPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();
+
     assert.deepEqual(formErrors, [], `Unexpected habit form browser errors: ${formErrors.join('; ')}`);
     await formContext.close();
 
-    console.log('Browser smoke tests passed: first launch, habit creation + persistence, Stats, Settings, and built-in self-test plus mobile time-of-day selection and habit form labelling.');
+    console.log('Browser smoke tests passed: first launch, habit creation + persistence, Stats, Settings, built-in self-test, mobile time-of-day selection, and accessible Add/Edit Habit forms in light and dark themes.');
   } finally {
     if (browser) await browser.close();
     server.kill('SIGTERM');
