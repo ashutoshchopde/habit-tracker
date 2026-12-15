@@ -168,18 +168,18 @@ test('JSON import validation filters unknown ids, invalid habits and malformed r
 
 test('CSV and calendar formatters escape spreadsheet formulas and special characters', async () => {
   assert.equal(await call('csvCell', '=1+1'), '"\'=1+1"');
-  assert.equal(await call('csvCell', 'first line\\nsecond line'), '"first line\\nsecond line"',
+  assert.equal(await call('csvCell', 'first line\nsecond line'), '"first line\nsecond line"',
     'Quoted CSV cells should preserve embedded line breaks');
-  assert.equal(await call('csvCell', '\\n=1+1'), '"' + "'" + '\\n=1+1' + '"',
+  assert.equal(await call('csvCell', '\n=1+1'), '"' + "'" + '\n=1+1' + '"',
     'A formula after a line break must be neutralized');
-  assert.equal(await call('csvCell', '\\t＝SUM(1+1)'), '"' + "'" + '\\t＝SUM(1+1)"',
+  assert.equal(await call('csvCell', '\t＝SUM(1+1)'), '"' + "'" + '\t＝SUM(1+1)"',
     'A fullwidth equals after a tab must be neutralized');
   for (const prefix of ['＝','＋','－','＠']) {
     assert.equal(await call('csvCell', prefix + 'SUM(1+1)'), '"' + "'" + prefix + 'SUM(1+1)"',
       'Fullwidth formula prefixes must be neutralized');
   }
   assert.equal(await call('csvCell', 'a"b'), '"a""b"');
-  assert.equal(await call('icsEscape', 'a,b;c\\d\ne'), 'a\\,b\\;c\\\\d\\ne');
+  assert.equal(await call('icsEscape', 'a,b;c\\d\ne'), 'a\\,b\\;c\\\\d\ne');
   const folded = await call('icsFold', 'x'.repeat(160));
   assert.ok(folded.includes('\r\n '));
   assert.ok(await call('rruleFor', habit({type:'weekdays'})).then(v => v.includes('BYDAY=MO,TU,WE,TH,FR')));
