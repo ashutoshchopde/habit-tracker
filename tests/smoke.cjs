@@ -639,7 +639,86 @@ async function main() {
     assert.deepEqual(timeErrors, [], `Unexpected time-of-day browser errors: ${timeErrors.join('; ')}`);
     await timeContext.close();
 
-    console.log('Browser smoke tests passed: first launch, habit creation + persistence, Stats, Settings, and built-in self-test plus mobile time-of-day selection.');
+    // Every Add and Edit Habit control has an accessible name, and each visible
+    // label focuses its control when clicked. Checked on a narrow phone viewport
+    // in the light and dark themes.
+    const formContext = await browser.newContext({ viewport: { width: 320, height: 740 } });
+    const formPage = await formContext.newPage();
+    const formErrors = [];
+    formPage.on('pageerror', error => formErrors.push(error.message));
+    await formPage.goto(origin, { waitUntil: 'networkidle' });
+    await formPage.getByRole('heading', { name: 'Today' }).waitFor();
+
+    const assertHabitFormLabels = async (flow) => {
+      const modal = formPage.locator('#modal-content');
+      const expectOne = async (locator, description) => {
+        assert.equal(await locator.count(), 1, `${flow}: ${description}`);
+      };
+
+      for (const [text, role, id] of [
+        ['Name', 'textbox', 'habit-form-name'],
+        ['Start Date', 'textbox', 'habit-form-start'],
+        ['Schedule', 'combobox', 'habit-form-schedule']
+      ]) {
+        await expectOne(modal.getByRole(role, { name: text, exact: true }), `expected a ${role} named "${text}"`);
+        await modal.getByText(text, { exact: true }).click();
+        assert.equal(
+          await formPage.evaluate(() => document.activeElement.id),
+          id,
+          `clicking the "${text}" label should focus #${id}`
+        );
+      }
+
+      // Controls that only appear for some schedule types keep their names too.
+      await modal.getByRole('combobox', { name: 'Schedule', exact: true }).selectOption('specific_days');
+      const daysGroup = modal.getByRole('group', { name: 'Days', exact: true });
+      for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']) {
+        await expectOne(daysGroup.getByRole('button', { name: day, exact: true }), `expected a day choice named "${day}"`);
+      }
+      await modal.getByRole('combobox', { name: 'Schedule', exact: true }).selectOption('custom_week');
+      await expectOne(
+        modal.getByRole('spinbutton', { name: 'Custom times per week', exact: true }),
+        'expected the custom weekly target to be named'
+      );
+
+      const timeGroup = modal.getByRole('group', { name: 'Time of day', exact: true });
+      for (const name of ['Morning (AM)', 'Afternoon (PM)', 'Evening', 'Any time']) {
+        await expectOne(timeGroup.getByRole('button', { name, exact: true }), `expected a time-of-day choice named "${name}"`);
+      }
+
+      const iconGroup = modal.getByRole('group', { name: 'Icon', exact: true });
+      await expectOne(iconGroup.getByRole('button', { name: 'Initials (A)', exact: true }), 'expected the no-icon choice to be named');
+      await expectOne(iconGroup.getByRole('button', { name: '📚', exact: true }), 'expected the emoji icons to keep a name');
+      await expectOne(modal.getByLabel('Or type emoji', { exact: true }), 'expected the custom icon input to be named');
+
+      const colorGroup = modal.getByRole('group', { name: 'Color', exact: true });
+      for (const name of ['Red', 'Orange', 'Yellow', 'Green', 'Teal', 'Blue', 'Indigo', 'Purple', 'Pink', 'Gray']) {
+        await expectOne(colorGroup.getByRole('button', { name, exact: true }), `expected a colour choice named "${name}"`);
+      }
+    };
+
+    assert.equal(await formPage.locator('html').getAttribute('data-theme'), 'light');
+    await formPage.getByRole('button', { name: 'Add habit' }).click();
+    await assertHabitFormLabels('Add Habit');
+    await formPage.getByLabel('Name', { exact: true }).fill('Labelled habit');
+    await formPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
+    await formPage.getByRole('button', { name: 'Open Labelled habit' }).waitFor();
+
+    await formPage.getByRole('button', { name: 'Open Labelled habit' }).click();
+    await formPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
+    await assertHabitFormLabels('Edit Habit');
+    await formPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();
+
+    await formPage.emulateMedia({ colorScheme: 'dark' });
+    await formPage.reload({ waitUntil: 'networkidle' });
+    assert.equal(await formPage.locator('html').getAttribute('data-theme'), 'dark');
+    await formPage.getByRole('button', { name: 'Add habit' }).click();
+    await assertHabitFormLabels('Add Habit (dark theme)');
+    await formPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();
+    assert.deepEqual(formErrors, [], `Unexpected habit form browser errors: ${formErrors.join('; ')}`);
+    await formContext.close();
+
+    console.log('Browser smoke tests passed: first launch, habit creation + persistence, Stats, Settings, and built-in self-test plus mobile time-of-day selection and habit form labelling.');
   } finally {
     if (browser) await browser.close();
     server.kill('SIGTERM');
