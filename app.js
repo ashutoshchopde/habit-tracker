@@ -1837,6 +1837,8 @@ function renderToday(view){
   if (defaultSlide == null) defaultSlide = Math.max(0,preferredIndex);
   if (Number.isInteger(todayCarouselIndex) && todayCarouselIndex >= 0 && todayCarouselIndex < 3){
     defaultSlide = todayCarouselIndex;
+  } else {
+    todayCarouselIndex = defaultSlide;
   }
 
   const dotsWrap = el('div',{
@@ -1916,15 +1918,20 @@ function renderToday(view){
   setActiveDot(defaultSlide);
   view.appendChild(dotsWrap);
   view.appendChild(carousel);
+  let carouselReady = false;
   requestAnimationFrame(() => {
     if (!carousel.isConnected) return;
-    carousel.scrollLeft = defaultSlide * carousel.clientWidth;
-    setActiveDot(defaultSlide);
+    // A user can tap a pagination dot before this first animation frame runs.
+    // Use the latest requested index instead of overwriting it with the default.
+    const initialIndex = Number.isInteger(todayCarouselIndex) ? todayCarouselIndex : defaultSlide;
+    carousel.scrollLeft = initialIndex * carousel.clientWidth;
+    setActiveDot(initialIndex);
+    carouselReady = true;
   });
 
   let scrollFrame = null;
   carousel.addEventListener('scroll',() => {
-    if (scrollFrame) return;
+    if (!carouselReady || scrollFrame) return;
     scrollFrame = requestAnimationFrame(() => {
       const index = Math.max(0,Math.min(2,
         Math.round(carousel.scrollLeft / Math.max(1,carousel.clientWidth))));
