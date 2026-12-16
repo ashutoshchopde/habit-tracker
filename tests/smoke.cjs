@@ -253,8 +253,16 @@ async function main() {
     await autoRestoredHabit.waitFor();
     assert.equal(await autoRestoredHabit.getAttribute('aria-pressed'), 'true');
 
-    // Encrypted JSON export must contain ciphertext, then import with the password restores data.
+    // Encrypted export must clear the overdue warning and persist that backup status.
+    await page.evaluate(() => {
+      const metadata = JSON.parse(localStorage.getItem('ht:meta:v1'));
+      metadata.lastBackupAt = null;
+      localStorage.setItem('ht:meta:v1', JSON.stringify(metadata));
+    });
+    await page.reload({ waitUntil: 'networkidle' });
     await page.locator('#tabs [data-view="settings"]').click();
+
+    // Encrypted JSON export must contain ciphertext, then import with the password restores data.
     await page.getByText('Export JSON', { exact: true }).click();
     await page.locator('#export-password').fill('habit-test-password');
     await page.locator('#export-password-confirm').fill('habit-test-password');
@@ -267,6 +275,15 @@ async function main() {
     assert.equal(encryptedPayload.encrypted, true);
     assert.ok(encryptedPayload.salt && encryptedPayload.iv && encryptedPayload.data);
     assert.equal(JSON.stringify(encryptedPayload).includes('Evening journaling'), false);
+
+    const lastBackupAt = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('ht:meta:v1')).lastBackupAt
+    );
+    assert.ok(Number.isFinite(lastBackupAt) && lastBackupAt > 0, 'encrypted export must persist lastBackupAt');
+    await page.locator('#tabs [data-view="today"]').click();
+    assert.equal(await page.locator('.backup-banner').count(), 0, 'successful encrypted export must clear the overdue banner');
+    await page.reload({ waitUntil: 'networkidle' });
+    assert.equal(await page.locator('.backup-banner').count(), 0, 'backup status must persist after reload');
 
     // Remove current data and restore the encrypted backup through the real import flow.
     await page.evaluate(() => localStorage.clear());
