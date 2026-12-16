@@ -91,7 +91,7 @@ async function main() {
     await page.getByText('By habit', { exact: true }).waitFor();
     await page.getByText('Year in review', { exact: true }).waitFor();
     await page.getByText('By category', { exact: true }).waitFor();
-    await page.getByText('Learning', { exact: true }).waitFor();
+    await page.locator('.category-mark').filter({ hasText: 'L' }).waitFor();
     await page.getByRole('group', { name: /daily completion heatmap/ }).waitFor();
 
     await page.locator('#tabs [data-view="settings"]').click();
