@@ -1513,7 +1513,7 @@ function isCompletedOnDate(habit,date){
     getBit(loadMonth(habit.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
 }
 
-function renderTodayHeader(viewDate,today){
+function renderTodayHeader(viewDate){
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const name = state.userName ? ', ' + state.userName : '';
@@ -1682,7 +1682,7 @@ function renderToday(view){
   const filteredActive = filterTodayHabits(active,todaySearchQuery,todayCategoryFilter);
   const filteredArchived = filterTodayHabits(archived,todaySearchQuery,todayCategoryFilter);
 
-  view.appendChild(renderTodayHeader(viewDate,today));
+  view.appendChild(renderTodayHeader(viewDate));
 
   if (active.length > 0 && (!state.lastBackupAt ||
       (Date.now()-state.lastBackupAt > 7*86400000))){
@@ -1963,6 +1963,7 @@ function renderHabitRow(h,today,y,m,options = {}){
       ...(options.showWeekDots ? [renderMiniWeekDots(h,today)] : [])
     )
   );
+  let swiped = false;
   openButton.onclick = (event) => {
     if (!options.disableSwipe && swiped) {
       event.preventDefault();
@@ -1996,6 +1997,7 @@ function renderHabitRow(h,today,y,m,options = {}){
   row.appendChild(toggle);
 
   if (!options.disableSwipe){
+    let startX = 0, curX = 0;
     row.addEventListener('touchstart', e => { startX = e.touches[0].clientX; curX = 0; swiped = false; row.classList.add('swiping'); }, { passive: true });
     row.addEventListener('touchmove', e => {
       curX = e.touches[0].clientX - startX;
