@@ -847,9 +847,9 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 .date-step-btn{
   display:grid;
   place-items:center;
-  flex:0 0 34px;
-  width:34px;
-  height:34px;
+  flex:0 0 44px;
+  width:44px;
+  height:44px;
   padding:0;
   border:0;
   border-radius:9px;
@@ -878,8 +878,8 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 .today-icon-btn{
   display:grid;
   place-items:center;
-  width:38px;
-  height:38px;
+  width:44px;
+  height:44px;
   padding:0;
   border:0;
   border-radius:50%;
@@ -944,17 +944,28 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
   margin:8px 0 10px;
 }
 .carousel-dot{
-  width:8px;
-  height:8px;
-  flex:0 0 8px;
+  display:grid;
+  place-items:center;
+  width:24px;
+  height:24px;
+  flex:0 0 24px;
   padding:0;
   border:0;
   border-radius:50%;
-  background:var(--sep);
+  background:transparent;
   cursor:pointer;
+  touch-action:manipulation;
+}
+.carousel-dot::before{
+  content:'';
+  display:block;
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  background:var(--sep);
   transition:background .18s ease,transform .18s ease;
 }
-.carousel-dot.active{
+.carousel-dot.active::before{
   background:var(--green);
   transform:scale(1.25);
 }
@@ -1042,9 +1053,9 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
   .today-header{gap:6px}
   .today-greeting{font-size:20px}
   .today-date-nav{gap:2px;font-size:11px}
-  .date-step-btn{flex-basis:30px;width:30px;height:32px}
+  .date-step-btn{flex-basis:44px;width:44px;height:44px}
   .today-actions{gap:5px}
-  .today-icon-btn{width:36px;height:36px}
+  .today-icon-btn{width:44px;height:44px}
   .today-progress-card{padding:12px}
   .slot-pill{font-size:9px;padding:3px 6px}
 }
