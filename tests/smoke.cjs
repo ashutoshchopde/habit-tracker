@@ -83,12 +83,16 @@ async function main() {
     // First launch: the app shell and starter habits should render.
     await page.goto(origin, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: 'Today' }).waitFor();
-    await page.getByText('Start your first habit using + below.').waitFor();
+    await page.getByText('Start your first habit using the + button above.').waitFor();
+    assert.equal(await page.locator('#view .large-title').isVisible(), true,
+      'Each tab must render its large title in the scrollable content');
     assert.equal(await page.locator('#topbar').isVisible(), true,
-      'Today page title must remain visible for visual and assistive navigation');
+      'The compact navigation bar must remain visible');
     assert.equal(await page.locator('#btnAdd').isVisible(), true,
-      'Floating New Habit action must be visible on Today');
-    assert.match(await page.locator('#btnAdd').getAttribute('class'), /\bfab-add\b/);
+      'The New Habit action must be visible in the top toolbar on Today');
+    assert.equal(await page.locator('#topbar #btnAdd').count(), 1,
+      'The primary Add action must live in the top toolbar, not as a floating button');
+    assert.doesNotMatch(await page.locator('#btnAdd').getAttribute('class'), /\bfab-add\b/);
 
     assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), 'page');
     assert.equal(await page.locator('#tabs [data-view="stats"]').getAttribute('aria-current'), null);
@@ -148,6 +152,18 @@ async function main() {
       'The primary add icon must meet 3:1 non-text contrast: ' + JSON.stringify(fabContrast));
     assert.equal(phoneLayout.contentPadding, '16px',
       'Compact-width content margins should be 16pt');
+    const semanticType = await higPage.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      return {
+        largeTitle:style.getPropertyValue('--type-large-title').trim(),
+        title1:style.getPropertyValue('--type-title-1').trim(),
+        body:style.getPropertyValue('--type-body').trim(),
+        caption2:style.getPropertyValue('--type-caption-2').trim()
+      };
+    });
+    assert.deepEqual(semanticType, {
+      largeTitle:'2.125rem', title1:'1.75rem', body:'1.0625rem', caption2:'0.6875rem'
+    }, 'The interface must expose the shared semantic iOS typography scale');
 
     const phoneTargets = await higPage.locator('#btnAdd, #tabs .tab').evaluateAll(nodes =>
       nodes.map(node => {
@@ -210,26 +226,33 @@ async function main() {
       return {
         topbarZ:Number(style('#topbar').zIndex),
         tabsZ:Number(tabGlass.zIndex),
-        addZ:Number(style('#btnAdd').zIndex),
         modalZ:Number(style('.modal').zIndex),
+        addInTopbar:document.querySelector('#topbar #btnAdd') !== null,
         tabsBackdrop:tabGlass.backdropFilter || tabGlass.webkitBackdropFilter,
         tabsOverflow:tabGlass.overflow,
         tabsRadius:parseFloat(tabGlass.borderTopLeftRadius),
         topEdge:getComputedStyle(tabs,'::before').content,
+        bottomEdge:tabGlass.borderBottomWidth,
+        activeBackground:getComputedStyle(document.querySelector('#tabs .tab.active')).backgroundColor,
         contentBackdrop:contentSurface.backdropFilter || contentSurface.webkitBackdropFilter
       };
     });
     assert.ok(controlLayers.topbarZ < controlLayers.tabsZ &&
-      controlLayers.tabsZ < controlLayers.addZ &&
-      controlLayers.addZ < controlLayers.modalZ,
-      'Top bar, glass navigation, primary action and modal must have a predictable control-layer order: ' +
+      controlLayers.tabsZ < controlLayers.modalZ,
+      'Top bar, glass navigation and modal must have a predictable control-layer order: ' +
       JSON.stringify(controlLayers));
+    assert.equal(controlLayers.addInTopbar,true,
+      'The Add action must be part of the top toolbar layer');
     assert.ok(controlLayers.tabsRadius >= 20,
       'Liquid Glass navigation should retain its floating capsule silhouette');
     assert.equal(controlLayers.tabsOverflow,'visible',
       'Glass navigation must not clip keyboard focus outlines');
-    assert.notEqual(controlLayers.topEdge, 'none',
-      'The glass navigation needs a subtle top-edge highlight for separation from content');
+    assert.equal(controlLayers.topEdge, 'none',
+      'The glass navigation must not use decorative gradient pseudo-elements');
+    assert.notEqual(controlLayers.bottomEdge, '0px',
+      'The glass navigation must retain a subtle semantic separator');
+    assert.equal(controlLayers.activeBackground,'rgba(0, 0, 0, 0)',
+      'The selected tab must use a tinted icon rather than a tinted background pill');
     assert.notEqual(controlLayers.tabsBackdrop,'none',
       'Navigation should use progressive translucent material in supported browser engines');
     assert.equal(controlLayers.contentBackdrop, 'none',
@@ -258,8 +281,10 @@ async function main() {
         label + ' must expose its selected state');
     }
     await higPage.getByRole('button', { name:'Done', exact:true }).click();
-    assert.equal(await higPage.getByRole('button', { name:/Haptic feedback/ }).count(),1,
-      'Settings must expose the haptic feedback preference with an accessible name');
+    assert.equal(await higPage.getByRole('switch', { name:'Haptic feedback' }).count(),1,
+      'Settings must expose Haptic feedback as an accessible native switch');
+    assert.equal(await higPage.getByRole('switch', { name:'Streak Grace' }).count(),1,
+      'Settings must expose Streak Grace as an accessible native switch');
 
     const maximumLayout = await higPage.evaluate(() => {
       const rect = selector => {
