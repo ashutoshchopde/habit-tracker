@@ -529,7 +529,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 .habit-row-meta{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
 .habit-category{
   display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;
-  background:var(--fill);color:var(--muted);font-size:10px;font-weight:700;
+  background:var(--fill);color:var(--text);font-size:10px;font-weight:700;
   letter-spacing:.15px;white-space:nowrap;
 }
 .category-mark{
