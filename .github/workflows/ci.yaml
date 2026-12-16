@@ -37,7 +37,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Syntax check
-        run: node --check app.js && node --check theme.js && node --check sw.js && node --check tests/security.cjs && node --check tests/unit.cjs && node --check tests/smoke.cjs && node --check tests/capture-demo.cjs
+        run: node --check app.js && node --check theme.js && node --check sw.js && node --check tests/security.cjs && node --check tests/unit.cjs && node --check tests/smoke.cjs && node --check tests/accessibility.cjs && node --check tests/capture-demo.cjs
       - name: Security lint
         run: npx --yes eslint@8.57.1 app.js theme.js sw.js
       - name: Verify critical functions exist
@@ -58,11 +58,13 @@ jobs:
           GITLEAKS_ENABLE_COMMENTS: "false"
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
       - name: Install Playwright
-        run: npm install --no-save --no-audit --no-fund playwright@1.66.0
+        run: npm install --no-save --no-audit --no-fund playwright@1.66.0 axe-core@4.14.1
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Run unit and browser smoke tests
         run: node --test tests/unit.cjs tests/smoke.cjs
+      - name: Run automated WCAG accessibility audit
+        run: node tests/accessibility.cjs
       - name: Capture genuine product screenshots
         run: node tests/capture-demo.cjs
       - name: Build compact product tour GIF

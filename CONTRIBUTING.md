@@ -28,7 +28,7 @@ Thank you for helping improve Habit Tracker! The project is intentionally lightw
 The unit and browser suites use Playwright. Install the test browser dependency locally:
 
 ```sh
-npm install --no-save --no-audit --no-fund playwright@1.66.0
+npm install --no-save --no-audit --no-fund playwright@1.66.0 axe-core@4.14.1
 npx playwright install chromium
 ```
 
@@ -42,11 +42,14 @@ Run the complete suite from the repository root:
 
 ```sh
 node --test tests/security.cjs tests/unit.cjs tests/smoke.cjs
+node tests/accessibility.cjs
 ```
 
 The security suite checks CSP requirements, safe DOM construction, service-worker origin/cache boundaries, immutable workflow action pins, read-only CI permissions, secret scanning, and repository ownership configuration. The browser smoke suite starts its own local HTTP server and exercises key UI flows, persistence, import/export, keyboard and responsive behavior, and offline app-shell loading.
 
 Every pull request runs the security suite, Gitleaks secret/history scanning, ESLint security rules, unit tests and browser smoke tests inside the required `lint` check. The main-branch ruleset requires that check before merge. Do not bypass or rename the `lint` job without updating the repository ruleset and these tests.
+
+The axe-core audit is a test-only dependency and is not loaded by the application. See [the accessibility test and manual validation backlog](docs/accessibility-testing.md) for its coverage, colour-contrast caveat, and deferred physical-device screen-reader checks.
 
 The app also has a built-in functional self-test. With the local server running, open:
 

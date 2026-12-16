@@ -100,3 +100,13 @@ test('Dependabot tracks GitHub Actions and CODEOWNERS assigns an owner', () => {
   assert.match(dependabot, /interval:\s*weekly/);
   assert.match(codeowners, /^\*\s+@ashutoshchopde\s*$/m);
 });
+
+
+test('Axe accessibility audit is test-only and runs in the required CI gate', () => {
+  assert.match(workflow, /axe-core@4\.14\.1/);
+  assert.match(workflow, /node --check .*tests\/accessibility\.cjs/);
+  assert.match(workflow, /node tests\/accessibility\.cjs/);
+  assert.doesNotMatch(html, /axe-core/i, 'axe-core must not be loaded by the production HTML');
+  assert.doesNotMatch(app, /axe-core/i, 'axe-core must not become an application runtime dependency');
+  assert.doesNotMatch(sw, /axe-core/i, 'axe-core must not be added to the production service-worker cache');
+});

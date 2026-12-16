@@ -244,7 +244,7 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before
 
 Useful contribution areas include:
 - Browser-based automated tests; see the [cross-browser and real-device compatibility plan](docs/browser-compatibility.md).
-- Accessibility and keyboard navigation.
+- Accessibility and keyboard navigation; see the [automated accessibility checks and manual validation backlog](docs/accessibility-testing.md).
 - Mobile usability and responsive layouts.
 - Documentation and translations.
 - Bug fixes and performance improvements.
