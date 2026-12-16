@@ -32,7 +32,7 @@ The committed Stats screenshots below are genuine captures from the app using sy
 
 ## Back up your habits
 
-7. When you want to keep a copy of your data, open **Settings → Data & Backup → Export JSON**. Save the downloaded or shared JSON file somewhere outside the browser profile. To restore it later, use **Settings → Data & Backup → Import**.
+7. When you want to keep a copy of your data, open **Settings → Data & Backup → Export JSON** and choose **Save JSON**. Keep the downloaded file somewhere outside the browser profile. To restore it later, use **Settings → Data & Backup → Import**.
 
 **Important:** importing a JSON backup replaces the current app data; it does not merge habits. Export a fresh copy before importing anything you may want to keep. Clearing browser or site data can erase your habits, completion history, notes, and on-device automatic snapshots.
 
