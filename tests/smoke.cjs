@@ -321,10 +321,14 @@ async function main() {
       const clientHeight = view.clientHeight;
       let scrollEventSeen = false;
       view.addEventListener('scroll',() => { scrollEventSeen = true; },{once:true});
-      view.scrollTop = 220;
+      const title = document.querySelector('#view .large-title');
+      const initialTitleBottom = title.getBoundingClientRect().bottom;
+      const initialViewTop = view.getBoundingClientRect().top;
+      const requiredScroll = Math.ceil(initialTitleBottom - initialViewTop + 12);
+      view.scrollTop = requiredScroll;
       await new Promise(resolve => setTimeout(resolve, 150));
       const scrollTop = view.scrollTop;
-      const titleRect = document.querySelector('#view .large-title').getBoundingClientRect();
+      const titleRect = title.getBoundingClientRect();
       const viewRect = view.getBoundingClientRect();
       const collapsed = document.querySelector('#topbar').classList.contains('is-scrolled');
       view.scrollTop = 0;
@@ -333,7 +337,7 @@ async function main() {
       spacer.remove();
       return {
         collapsed,expanded,scrollTop,scrollHeight,clientHeight,scrollEventSeen,
-        titleBottom:titleRect.bottom,viewTop:viewRect.top,
+        titleBottom:titleRect.bottom,viewTop:viewRect.top,requiredScroll,
         overflowY:getComputedStyle(view).overflowY
       };
     });
