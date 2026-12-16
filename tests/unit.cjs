@@ -88,6 +88,17 @@ test('habit accent palette selects readable foregrounds for initials and checkma
   }
 });
 
+test('all shipped built-in themes load before the theme picker is used', async () => {
+  const themes = await page.evaluate(() => window.HABIT_THEMES);
+  assert.ok(themes && typeof themes === 'object', 'themes.js must execute and define HABIT_THEMES');
+  assert.deepEqual(Object.keys(themes).sort(), [
+    'catppuccin','dracula','github','gruvbox','nord','solarized'
+  ], 'Every shipped theme preset must be registered');
+  for (const [id,theme] of Object.entries(themes)){
+    assert.ok(theme.name && theme.light && theme.dark, id + ' must define both appearance palettes');
+  }
+});
+
 test('built-in theme foreground tokens meet WCAG contrast in light and dark modes', async () => {
   const themes = await page.evaluate(() => window.HABIT_THEMES);
   const tokenRequirements = [
