@@ -895,7 +895,7 @@ function onKeyActivate(handler){
 function showToast(message, actionLabel, actionCb){
   let stack = document.getElementById('toast-stack');
   if (!stack){
-    stack = el('div', { id:'toast-stack', class:'toast-stack', 'aria-label':'Notifications' });
+    stack = el('div', { id:'toast-stack', class:'toast-stack', role:'region', 'aria-label':'Notifications' });
     document.body.appendChild(stack);
   }
 
