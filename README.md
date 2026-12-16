@@ -204,12 +204,13 @@ Habit records stay in browser storage. The service worker handles same-origin ap
 The repository includes browser-backed unit tests and Playwright smoke tests. To run them locally:
 
 ```sh
-npm install --no-save --no-audit --no-fund playwright@1.56.1
+npm install --no-save --no-audit --no-fund playwright@1.66.0 axe-core@4.14.1
 npx playwright install chromium
 node --test tests/unit.cjs tests/smoke.cjs
+node tests/accessibility.cjs
 ```
 
-On Linux CI runners, install Chromium's system dependencies with `npx playwright install --with-deps chromium`. The browser suite covers core navigation, habit management, backup and restore, themes, exports, responsive behavior, accessibility, and offline app-shell behavior.
+On Linux CI runners, install Chromium's system dependencies with `npx playwright install --with-deps chromium`. The axe-core audit is test-only and runs locally against representative light/dark UI states; it does not emulate VoiceOver or TalkBack. CI also runs the browser smoke suite in Firefox and WebKit. See [the browser compatibility plan](docs/browser-compatibility.md) and [accessibility test guide](docs/accessibility-testing.md) for details.
 
 ## Project structure
 
