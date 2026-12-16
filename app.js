@@ -1579,12 +1579,15 @@ function renderTodayHeader(viewDate){
     }
   };
 
+  const actions = state.habits.length
+    ? el('div',{class:'today-actions'},searchButton,filterButton)
+    : el('div',{class:'today-actions','aria-hidden':'true'});
   return el('section',{class:'today-header','aria-label':'Today overview'},
     el('div',{class:'today-header-copy'},
       el('div',{class:'today-greeting'},greeting + name + ' ☀️'),
       dateNav
     ),
-    el('div',{class:'today-actions'},searchButton,filterButton)
+    actions
   );
 }
 
