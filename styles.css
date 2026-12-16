@@ -752,8 +752,9 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 .stats-results-count{margin:2px 2px 9px;color:var(--muted);font-size:11px}
 .stats-trends-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 8px}
 .stats-trends-toolbar>span{color:var(--muted);font-size:12px}
-.stats-expand-all{
-  width:auto;min-height:40px;margin:0;padding:8px 12px;font-size:12px;
+.stats-bulk-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.stats-bulk-action{
+  width:auto;min-height:40px;margin:0;padding:8px 10px;font-size:12px;
   flex-shrink:0;
 }
 .stats-collapsible{
