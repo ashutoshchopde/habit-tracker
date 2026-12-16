@@ -80,7 +80,7 @@ async function main() {
 
 
     // A starter habit can be added and remains after a reload.
-    await page.getByRole('button', { name: /Read 10 pages/ }).click();
+    await page.getByRole('button', { name: /^Read 10 pages/ }).click();
     await page.getByText('Read 10 pages', { exact: true }).waitFor();
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByText('Read 10 pages', { exact: true }).waitFor();
@@ -334,13 +334,13 @@ async function main() {
     await managementPage.getByRole('button', { name: 'Add habit' }).click();
     await managementPage.getByPlaceholder('e.g. Read').fill('Evening routine');
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
-    const originalHabitRow = managementPage.getByRole('button', { name: /Evening routine/ });
+    const originalHabitRow = managementPage.getByRole('button', { name: /^Evening routine/ });
     await originalHabitRow.waitFor();
     await originalHabitRow.click();
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
     await managementPage.getByPlaceholder('e.g. Read').fill('Evening routine updated');
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
-    const editedHabitRow = managementPage.getByRole('button', { name: /Evening routine updated/ });
+    const editedHabitRow = managementPage.getByRole('button', { name: /^Evening routine updated/ });
     await editedHabitRow.waitFor();
     await managementPage.reload({ waitUntil: 'networkidle' });
     await editedHabitRow.waitFor();
@@ -380,7 +380,7 @@ async function main() {
     await managementPage.getByRole('button', { name: 'Add habit' }).click();
     await managementPage.getByPlaceholder('e.g. Read').fill('Calendar export check');
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
-    await managementPage.getByRole('button', { name: /Calendar export check/ }).click();
+    await managementPage.getByRole('button', { name: /^Calendar export check/ }).click();
     const reminderDownloadPromise = managementPage.waitForEvent('download');
     await managementPage.getByRole('button', { name: /Reminder/ }).click();
     const reminderDownload = await reminderDownloadPromise;
@@ -599,7 +599,7 @@ async function main() {
 
     // Add a habit so its completion control can be included in touch-target checks.
     await uxPage.locator('#tabs [data-view="today"]').click();
-    await uxPage.getByRole('button', { name: /Read 10 pages/ }).click();
+    await uxPage.getByRole('button', { name: /^Read 10 pages/ }).click();
     const uxHabit = uxPage.locator('[data-habit-id]').filter({
       has: uxPage.getByText('Read 10 pages', { exact: true })
     });
@@ -735,7 +735,7 @@ async function main() {
     assert.equal(await storedTime(), 'anytime', 'Add Habit should persist the selected time of day');
 
     // The Anytime habit is visible on Today and can be edited from its detail sheet.
-    await timePage.getByRole('button', { name: /Time control QA/ })[activateTimeOption]();
+    await timePage.getByRole('button', { name: /^Time control QA/ })[activateTimeOption]();
     await timePage.locator('#modal-content').getByRole('button', { name: 'Edit' })[activateTimeOption]();
     const editTimeGroup = timePage.getByRole('group', { name: 'Time of day' });
     assert.equal(
@@ -886,9 +886,9 @@ async function main() {
 
     await formPage.getByLabel('Name', { exact: true }).fill('Labelled habit');
     await formPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
-    await formPage.getByRole('button', { name: /Labelled habit/ }).waitFor();
+    await formPage.getByRole('button', { name: /^Labelled habit/ }).waitFor();
 
-    await formPage.getByRole('button', { name: /Labelled habit/ }).click();
+    await formPage.getByRole('button', { name: /^Labelled habit/ }).click();
     await formPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
     await assertHabitFormLabels('Edit Habit');
 
@@ -917,7 +917,7 @@ async function main() {
     await formPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();
 
     // Edit uses the same form builder, so verify it remains accessible in dark mode too.
-    await formPage.getByRole('button', { name: /Labelled habit/ }).click();
+    await formPage.getByRole('button', { name: /^Labelled habit/ }).click();
     await formPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
     await assertHabitFormLabels('Edit Habit (dark theme)');
     await formPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();
