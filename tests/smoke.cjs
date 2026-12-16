@@ -272,7 +272,8 @@ async function main() {
     assert.equal(tabIconStyle.strokeWidth,'1.65');
     assert.equal(tabIconStyle.ariaHidden,'true');
     assert.equal(tabIconStyle.labelSize,'11px');
-    assert.equal(tabIconStyle.letterSpacing,'0px');
+    assert.equal(tabIconStyle.letterSpacing,'normal',
+      'Tab labels must use native optical tracking rather than fixed negative letter spacing');
     assert.notEqual(controlLayers.tabsBackdrop,'none',
       'Navigation should use progressive translucent material in supported browser engines');
     assert.equal(controlLayers.contentBackdrop, 'none',
