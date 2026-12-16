@@ -113,8 +113,15 @@ async function main() {
     assert.equal(await page.locator('#today-habit-search').inputValue(), '');
     assert.equal(await page.locator('#today-habit-category').inputValue(), 'all');
 
+    const customHabitId = await customHabit.getAttribute('data-habit-id');
     const completionToggle = customHabit.getByRole('button', { name: 'Mark Evening journaling done' });
     await completionToggle.click();
+    const mirroredActivity = await page.evaluate(habitId => {
+      const date = new Date();
+      const dateKey = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId, dateKey)?.status || null;
+    }, customHabitId);
+    assert.equal(mirroredActivity, 'completed', 'One-tap completion should also write an activity record');
     await page.reload({ waitUntil: 'networkidle' });
     // Completed habits are intentionally collapsed under the "Done today" expander.
     await page.locator('#done-count-btn').click();
@@ -124,6 +131,12 @@ async function main() {
 
     // Completion can be reversed and the updated state survives a reload.
     await completedToggle.click();
+    const removedActivity = await page.evaluate(habitId => {
+      const date = new Date();
+      const dateKey = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId, dateKey);
+    }, customHabitId);
+    assert.equal(removedActivity, null, 'Undo should remove the mirrored activity record');
     await page.reload({ waitUntil: 'networkidle' });
     const pendingToggle = page.getByRole('button', { name: 'Mark Evening journaling done' });
     await pendingToggle.waitFor();
