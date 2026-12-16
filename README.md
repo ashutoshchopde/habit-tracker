@@ -40,7 +40,7 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 
 ### Stay consistent
 - One-tap habit completion.
-- Search habits by name or category and filter by category.
+- Search habits by name or category and filter by category using collapsible Today controls.
 - Keyboard-operable habit calendars and accessible dialog focus management.
 - Current and best streak tracking.
 - Optional weekly streak grace.
@@ -49,7 +49,11 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 - Monthly calendar with per-day notes.
 
 ### Understand your progress
-- Daily completion ring.
+- Date-aware Today screen with previous-day navigation and a daily progress bar.
+- Swipeable Morning, Afternoon, and Evening panels with native scroll snapping; Anytime habits remain available in each time window.
+- Pending habits from earlier time windows carry forward with a clear time-of-day label.
+- Seven-day activity dots distinguish completed, partial, rest, missed, pending, and unscheduled days, with a recent-streak indicator where applicable.
+- Search and category filters stay collapsed until requested; the progress total remains independent of the active filter.
 - Monthly and yearly activity heatmaps.
 - Annual completion rate, active-day count, category breakdown, and weekly habit review.
 - Best-day and most-consistent-habit insights.
