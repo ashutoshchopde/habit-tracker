@@ -54,7 +54,13 @@ async function main() {
     const page = await browser.newPage();
     await page.addInitScript(() => { window.__HT_TEST__ = true; });
     const pageErrors = [];
+    const browserMessages = [];
     page.on('pageerror', error => pageErrors.push(error.message));
+    page.on('console', message => {
+      if (message.type() === 'error' || message.type() === 'warning') {
+        browserMessages.push(message.type() + ': ' + message.text());
+      }
+    });
 
     // First launch: the app shell and starter habits should render.
     await page.goto(origin, { waitUntil: 'networkidle' });
@@ -82,13 +88,17 @@ async function main() {
 
     // A starter habit can be added and remains after a reload.
     await page.getByRole('button').filter({ hasText: 'Read 10 pages' }).click();
-    await page.getByText('Read 10 pages', { exact: true }).waitFor();
-    const starterBeforeReload = await page.evaluate(() => ({
+    const starterAfterClick = await page.evaluate(() => ({
       meta: localStorage.getItem('ht:meta:v1'),
-      habits: window.__HT_TEST_API__?.getState().habits.map(h => h.name) || []
+      habits: window.__HT_TEST_API__?.getState().habits.map(h => h.name) || [],
+      body: document.body.innerText.slice(0,1600),
+      view: document.querySelector('#view')?.innerText.slice(0,1200) || ''
     }));
-    assert.ok(starterBeforeReload.meta && starterBeforeReload.meta.includes('Read 10 pages'),
-      'Starter habit should be saved to localStorage before reload: ' + JSON.stringify(starterBeforeReload));
+    assert.ok(starterAfterClick.habits.includes('Read 10 pages') &&
+      starterAfterClick.meta && starterAfterClick.meta.includes('Read 10 pages') &&
+      starterAfterClick.view.includes('Read 10 pages'),
+      'Starter habit was not added/rendered after click: ' +
+      JSON.stringify({starterAfterClick,pageErrors,browserMessages}));
     await page.reload({ waitUntil: 'networkidle' });
     const starterAfterReload = await page.evaluate(() => ({
       meta: localStorage.getItem('ht:meta:v1'),
