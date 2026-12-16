@@ -138,6 +138,35 @@ async function main() {
     assert.ok(phoneTargets.every(target => target.width >= 44 && target.height >= 44),
       'Primary iPhone actions must meet 44x44pt minimum targets: ' + JSON.stringify(phoneTargets));
 
+    await higPage.getByRole('button', { name: 'Add habit' }).click();
+    const formTargets = await higPage.locator('button:visible').evaluateAll(nodes =>
+      nodes.map(node => {
+        const rect = node.getBoundingClientRect();
+        return {
+          label: node.getAttribute('aria-label') || node.innerText.trim(),
+          width: rect.width,
+          height: rect.height
+        };
+      })
+    );
+    assert.ok(formTargets.every(target => target.width >= 44 && target.height >= 44),
+      'Every visible Add Habit control must meet 44x44pt minimum targets: ' +
+      JSON.stringify(formTargets));
+    await higPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();
+
+    const carouselDotTarget = await higPage.evaluate(() => {
+      const dot = document.createElement('button');
+      dot.className = 'carousel-dot';
+      dot.setAttribute('aria-label', 'View morning habits');
+      document.body.appendChild(dot);
+      const rect = dot.getBoundingClientRect();
+      const target = { width: rect.width, height: rect.height };
+      dot.remove();
+      return target;
+    });
+    assert.ok(carouselDotTarget.width >= 44 && carouselDotTarget.height >= 44,
+      'Carousel pagination dots need a 44x44pt hit area: ' + JSON.stringify(carouselDotTarget));
+
     const textScale = await higPage.evaluate(() => {
       document.documentElement.style.fontSize = '20px';
       return {
