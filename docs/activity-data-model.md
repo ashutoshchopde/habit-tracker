@@ -75,7 +75,7 @@ The Stats Overview derives rolling 7-day and 30-day progress from activity recor
 - Partial quantitative and timer records receive credit in proportion to the recorded value or duration, capped at the habit target. An unmeasured partial record receives a conservative 50% credit.
 - Planned rest days are excluded from the eligible target; they do not earn completion credit.
 - Daily schedules use scheduled dates. Weekly-frequency schedules are evaluated against their existing weekly target and prorated only for the portion of the week inside a rolling window.
-- Recovery insights describe a return after missed scheduled opportunities. They do not change the existing current/best streak calculations or rewrite history.
+- Recovery insights describe a return after missed scheduled opportunities. Current-day opportunities and unfinished weekly goals are not marked missed. They do not change the existing current/best streak calculations or rewrite history.
 - If an activity record is unavailable, the existing completion bitmask remains a read fallback.
 
 No schema migration was needed: all records continue to use activity schema v1. Quantitative/timer entry controls and native widget integration remain future work.
