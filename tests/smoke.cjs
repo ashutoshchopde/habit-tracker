@@ -179,6 +179,7 @@ async function main() {
     await restDayButton.waitFor();
     await restDayButton.click();
     await page.locator('#today-ring').getByText('0 of 1 completed').waitFor();
+    await completionCalendar.locator('button.day.rest-day').click();
     const restDayStatus = await page.evaluate(habitId => {
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
