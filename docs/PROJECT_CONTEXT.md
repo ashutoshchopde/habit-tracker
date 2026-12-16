@@ -33,6 +33,7 @@ The following capabilities are present in the current product and should be pres
 
 ### Progress and reflection
 - Monthly and yearly activity heatmaps.
+- Stats dashboard with Overview, Habits, and Trends views; searchable and sortable habit performance; collapsible historical analytics.
 - Category-level progress and per-habit insights.
 - Weekly habit review and annual consistency metrics.
 - Shareable progress cards.
