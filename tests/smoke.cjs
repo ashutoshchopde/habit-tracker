@@ -394,6 +394,37 @@ async function main() {
     await statusToast.getByRole('button', { name:'Dismiss notification' }).click();
     assert.equal(await page.locator('.toast').count(), 0,
       'Status-only notifications must close on explicit user action');
+
+    // A newer notification must never silently replace an earlier persistent
+    // recovery action. Both messages remain separately dismissible.
+    await page.evaluate(() => {
+      window.__toastUndoCalled = false;
+      window.__HT_TEST_API__.showToast(
+        'Earlier action must remain available',
+        'Undo',
+        () => { window.__toastUndoCalled = true; }
+      );
+      window.__HT_TEST_API__.showToast('Newer status message');
+    });
+    const stackedToasts = page.locator('.toast');
+    assert.equal(await stackedToasts.count(), 2,
+      'A new notification must not discard an earlier persistent notification');
+    const earlierToast = stackedToasts.filter({ hasText:'Earlier action must remain available' });
+    assert.equal(await earlierToast.getByRole('button', { name:'Undo' }).isVisible(), true,
+      'An earlier recovery action must remain available when another notification arrives');
+    const stackedPositions = await stackedToasts.evaluateAll(nodes =>
+      nodes.map(node => node.getBoundingClientRect().top));
+    assert.equal(new Set(stackedPositions).size, stackedPositions.length,
+      'Persistent notifications must occupy distinct visible stack positions');
+    await earlierToast.getByRole('button', { name:'Undo' }).click();
+    assert.equal(await page.evaluate(() => window.__toastUndoCalled), true,
+      'The retained recovery action must still execute');
+    const newerToast = page.locator('.toast').filter({ hasText:'Newer status message' });
+    assert.equal(await newerToast.isVisible(), true,
+      'Dismissing one notification must not dismiss another');
+    await newerToast.getByRole('button', { name:'Dismiss notification' }).click();
+    assert.equal(await page.locator('.toast').count(), 0,
+      'All stacked notifications should be independently dismissible');
     const mirroredActivity = await page.evaluate(habitId => {
       const date = new Date();
       const dateKey = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
