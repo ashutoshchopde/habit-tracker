@@ -851,7 +851,7 @@ function icon(name, options = {}){
     case 'chevron-right': addPath('m9 18 6-6-6-6'); break;
     case 'chevron-left': addPath('m15 18-6-6 6-6'); break;
     case 'close': addPath('m6 6 12 12M18 6 6 18'); break;
-    case 'check': addPath('m5 12 4.5 4.5L19 7'); break;
+    case 'check': svg.classList.add('settings-selected-check'); addPath('m5 12 4.5 4.5L19 7'); break;
     case 'search': addCircle({cx:'10.8',cy:'10.8',r:'6.8'}); addPath('m16 16 4.2 4.2'); break;
     case 'warning': addPath('M10.3 4.1 2.5 18a1.5 1.5 0 0 0 1.3 2.2h16.4a1.5 1.5 0 0 0 1.3-2.2L13.7 4.1a2 2 0 0 0-3.4 0Z'); addPath('M12 9v4.5M12 17h.01'); break;
     case 'today':
