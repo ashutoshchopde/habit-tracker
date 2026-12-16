@@ -83,12 +83,23 @@ async function main() {
     // First launch: the app shell and starter habits should render.
     await page.goto(origin, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: 'Today' }).waitFor();
-    await page.getByText('Start your first habit using + below.').waitFor();
+    assert.equal(await page.locator('#view .large-title').isVisible(), true,
+      'Each tab must render its large title in the scrollable content');
+    const emptyState = page.locator('#view .empty');
+    await emptyState.waitFor();
+    assert.match(await emptyState.innerText(), /Start your first habit/,
+      'Fresh profiles should continue to receive the first-habit guidance');
     assert.equal(await page.locator('#topbar').isVisible(), true,
-      'Today page title must remain visible for visual and assistive navigation');
+      'The compact navigation bar must remain visible');
     assert.equal(await page.locator('#btnAdd').isVisible(), true,
-      'Floating New Habit action must be visible on Today');
-    assert.match(await page.locator('#btnAdd').getAttribute('class'), /\bfab-add\b/);
+      'The New Habit action must be visible in the top toolbar on Today');
+    assert.equal(await page.locator('#topbar #btnAdd').count(), 1,
+      'The primary Add action must live in the top toolbar, not as a floating button');
+    assert.doesNotMatch(await page.locator('#btnAdd').getAttribute('class'), /\bfab-add\b/);
+    assert.equal(await page.locator('#topbar .brand-icon').count(),0,
+      'The legacy brand tile must be removed from the compact navigation bar');
+    assert.equal(await page.locator('#btnAdd svg').count(),1,
+      'The toolbar Add action must contain one accessible SVG icon');
 
     assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), 'page');
     assert.equal(await page.locator('#tabs [data-view="stats"]').getAttribute('aria-current'), null);
@@ -148,6 +159,18 @@ async function main() {
       'The primary add icon must meet 3:1 non-text contrast: ' + JSON.stringify(fabContrast));
     assert.equal(phoneLayout.contentPadding, '16px',
       'Compact-width content margins should be 16pt');
+    const semanticType = await higPage.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      return {
+        largeTitle:style.getPropertyValue('--type-large-title').trim(),
+        title1:style.getPropertyValue('--type-title-1').trim(),
+        body:style.getPropertyValue('--type-body').trim(),
+        caption2:style.getPropertyValue('--type-caption-2').trim()
+      };
+    });
+    assert.deepEqual(semanticType, {
+      largeTitle:'2.125rem', title1:'1.75rem', body:'1.0625rem', caption2:'0.6875rem'
+    }, 'The interface must expose the shared semantic iOS typography scale');
 
     const phoneTargets = await higPage.locator('#btnAdd, #tabs .tab').evaluateAll(nodes =>
       nodes.map(node => {
@@ -210,26 +233,50 @@ async function main() {
       return {
         topbarZ:Number(style('#topbar').zIndex),
         tabsZ:Number(tabGlass.zIndex),
-        addZ:Number(style('#btnAdd').zIndex),
         modalZ:Number(style('.modal').zIndex),
+        addInTopbar:document.querySelector('#topbar #btnAdd') !== null,
         tabsBackdrop:tabGlass.backdropFilter || tabGlass.webkitBackdropFilter,
         tabsOverflow:tabGlass.overflow,
         tabsRadius:parseFloat(tabGlass.borderTopLeftRadius),
         topEdge:getComputedStyle(tabs,'::before').content,
+        bottomEdge:tabGlass.borderBottomWidth,
+        activeBackground:getComputedStyle(document.querySelector('#tabs .tab.active')).backgroundColor,
         contentBackdrop:contentSurface.backdropFilter || contentSurface.webkitBackdropFilter
       };
     });
     assert.ok(controlLayers.topbarZ < controlLayers.tabsZ &&
-      controlLayers.tabsZ < controlLayers.addZ &&
-      controlLayers.addZ < controlLayers.modalZ,
-      'Top bar, glass navigation, primary action and modal must have a predictable control-layer order: ' +
+      controlLayers.tabsZ < controlLayers.modalZ,
+      'Top bar, glass navigation and modal must have a predictable control-layer order: ' +
       JSON.stringify(controlLayers));
+    assert.equal(controlLayers.addInTopbar,true,
+      'The Add action must be part of the top toolbar layer');
+    assert.equal(await higPage.locator('#tabs .tab[aria-current="page"] svg circle[fill="currentColor"]').count(),1,
+      'The selected Today tab must render its filled system icon');
     assert.ok(controlLayers.tabsRadius >= 20,
       'Liquid Glass navigation should retain its floating capsule silhouette');
     assert.equal(controlLayers.tabsOverflow,'visible',
       'Glass navigation must not clip keyboard focus outlines');
-    assert.notEqual(controlLayers.topEdge, 'none',
-      'The glass navigation needs a subtle top-edge highlight for separation from content');
+    assert.equal(controlLayers.topEdge, 'none',
+      'The glass navigation must not use decorative gradient pseudo-elements');
+    assert.notEqual(controlLayers.bottomEdge, '0px',
+      'The glass navigation must retain a subtle semantic separator');
+    assert.equal(controlLayers.activeBackground,'rgba(0, 0, 0, 0)',
+      'The selected tab must use a tinted icon rather than a tinted background pill');
+    const tabIconStyle = await higPage.locator('#tabs .tab[aria-current="page"] svg').evaluate(node => ({
+      viewBox:node.getAttribute('viewBox'),
+      width:node.getAttribute('width'),
+      strokeWidth:node.getAttribute('stroke-width'),
+      ariaHidden:node.getAttribute('aria-hidden'),
+      labelSize:getComputedStyle(document.querySelector('#tabs .tab')).fontSize,
+      letterSpacing:getComputedStyle(document.querySelector('#tabs .tab')).letterSpacing
+    }));
+    assert.equal(tabIconStyle.viewBox,'0 0 24 24');
+    assert.equal(tabIconStyle.width,'24');
+    assert.equal(tabIconStyle.strokeWidth,'1.65');
+    assert.equal(tabIconStyle.ariaHidden,'true');
+    assert.equal(tabIconStyle.labelSize,'11px');
+    assert.equal(tabIconStyle.letterSpacing,'normal',
+      'Tab labels must use native optical tracking rather than fixed negative letter spacing');
     assert.notEqual(controlLayers.tabsBackdrop,'none',
       'Navigation should use progressive translucent material in supported browser engines');
     assert.equal(controlLayers.contentBackdrop, 'none',
@@ -258,8 +305,56 @@ async function main() {
         label + ' must expose its selected state');
     }
     await higPage.getByRole('button', { name:'Done', exact:true }).click();
-    assert.equal(await higPage.getByRole('button', { name:/Haptic feedback/ }).count(),1,
-      'Settings must expose the haptic feedback preference with an accessible name');
+    assert.equal(await higPage.getByRole('switch', { name:'Haptic feedback' }).count(),1,
+      'Settings must expose Haptic feedback as an accessible native switch');
+    assert.equal(await higPage.getByRole('switch', { name:'Streak Grace' }).count(),1,
+      'Settings must expose Streak Grace as an accessible native switch');
+    assert.equal(await higPage.getByLabel('Week starts on', {exact:true}).count(),1,
+      'Week Start must be available as an inline native selection control');
+    const themeDisclosure = higPage.locator('#view .settings-disclosure-row').filter({hasText:'Theme'});
+    assert.equal(await themeDisclosure.getAttribute('aria-label'),null,
+      'Settings disclosure names must be derived from their visible title and value');
+    assert.equal(await higPage.getByRole('button',{name:'Theme Default',exact:true}).count(),1,
+      'The Theme disclosure accessible name must include its visible value');
+
+    const largeTitleCollapse = await higPage.evaluate(async () => {
+      const spacer = document.createElement('div');
+      spacer.style.height = '1200px';
+      const view = document.querySelector('#view');
+      view.scrollTop = 0;
+      await new Promise(resolve => setTimeout(resolve, 150));
+      view.appendChild(spacer);
+      const scrollHeight = view.scrollHeight;
+      const clientHeight = view.clientHeight;
+      let scrollEventSeen = false;
+      view.addEventListener('scroll',() => { scrollEventSeen = true; },{once:true});
+      const title = document.querySelector('#view .large-title');
+      const initialTitleBottom = title.getBoundingClientRect().bottom;
+      const initialViewTop = view.getBoundingClientRect().top;
+      const requiredScroll = Math.ceil(initialTitleBottom - initialViewTop + 12);
+      view.scrollTop = requiredScroll;
+      await new Promise(resolve => setTimeout(resolve, 150));
+      const scrollTop = view.scrollTop;
+      const titleRect = title.getBoundingClientRect();
+      const viewRect = view.getBoundingClientRect();
+      const collapsed = document.querySelector('#topbar').classList.contains('is-scrolled');
+      view.scrollTop = 0;
+      await new Promise(resolve => setTimeout(resolve, 150));
+      const expanded = !document.querySelector('#topbar').classList.contains('is-scrolled');
+      spacer.remove();
+      return {
+        collapsed,expanded,scrollTop,scrollHeight,clientHeight,scrollEventSeen,
+        titleBottom:titleRect.bottom,viewTop:viewRect.top,requiredScroll,
+        overflowY:getComputedStyle(view).overflowY
+      };
+    });
+    assert.ok(largeTitleCollapse.scrollHeight > largeTitleCollapse.clientHeight &&
+      largeTitleCollapse.scrollTop > 0,
+      'The tab content must be a bounded vertical scroll container: ' + JSON.stringify(largeTitleCollapse));
+    assert.equal(largeTitleCollapse.collapsed,true,
+      'Inline navigation title must appear after the large title scrolls out of view: ' + JSON.stringify(largeTitleCollapse));
+    assert.equal(largeTitleCollapse.expanded,true,
+      'Inline navigation title must hide when the large title returns: ' + JSON.stringify(largeTitleCollapse));
 
     const maximumLayout = await higPage.evaluate(() => {
       const rect = selector => {
@@ -605,6 +700,10 @@ async function main() {
     }, customHabitId);
     assert.equal(restoredActivity,null,'Undo should remove only the rest-day record');
     await page.keyboard.press('Escape');
+    while (await page.locator('.toast').count()){
+      await page.locator('.toast').last()
+        .getByRole('button',{name:'Dismiss notification'}).click();
+    }
 
 
     // Stats is a compact, three-view dashboard: overview, searchable habits, and collapsible trends.
@@ -869,8 +968,7 @@ async function main() {
 
     // Appearance and a named theme preset both survive a reload.
     await managementPage.locator('#tabs [data-view="settings"]').click();
-    await managementPage.locator('#view .grouped-row').filter({ hasText: 'Appearance' }).click();
-    await managementPage.locator('#modal-content').getByText('Dark', { exact: true }).click();
+    await managementPage.getByLabel('Appearance', { exact:true }).selectOption('dark');
     assert.equal(await managementPage.locator('html').getAttribute('data-theme'), 'dark');
     await managementPage.reload({ waitUntil: 'networkidle' });
     assert.equal(await managementPage.locator('html').getAttribute('data-theme'), 'dark');
@@ -995,8 +1093,17 @@ async function main() {
     await selfTestPage.goto(`${origin}/?selftest=1`, { waitUntil: 'networkidle' });
     await selfTestPage.getByText(/Self-test results/).waitFor();
     const report = await selfTestPage.locator('body').innerText();
-    assert.match(report, /✓ render defined/);
-    assert.doesNotMatch(report, /✗/);
+    assert.match(report,/Self-test results/);
+    const selfTestOverlay = selfTestPage.locator('.self-test-results');
+    const failedSelfTests = selfTestOverlay.locator('.self-test-result[data-pass="false"]');
+    assert.equal(await failedSelfTests.count(),0,
+      'The built-in self-test must report no failed checks: ' + await failedSelfTests.allTextContents());
+    const renderCheck = selfTestOverlay.locator('.self-test-result[data-pass="true"]')
+      .filter({hasText:'render defined'});
+    assert.equal(await renderCheck.count(),1,
+      'The render self-test must be represented by one passing result row');
+    assert.equal(await renderCheck.locator('svg[aria-hidden="true"]').count(),1,
+      'Passing self-test rows must use the unified decorative SVG success icon');
 
     // Seed Cache Storage before the app's service worker installs. Cache Storage
     // is shared by same-origin apps, so activation must preserve unrelated caches.
@@ -1016,7 +1123,7 @@ async function main() {
       await caches.open('habit-tracker-v31');
       await caches.open('habit-tracker-v32');
       await caches.open('habit-tracker-v34');
-      await caches.open('habit-tracker-v37');
+      await caches.open('habit-tracker-v38');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -1046,20 +1153,20 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v37')) {
-        throw new Error(`Expected the updated habit-tracker-v37 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v38')) {
+        throw new Error(`Expected the updated habit-tracker-v38 cache, found: ${cacheNames.join(', ')}`);
       }
       if (cacheNames.some(name => name === 'habit-tracker-v24' ||
           name === 'habit-tracker-v25' || name === 'habit-tracker-v27' ||
           name === 'habit-tracker-v29' || name === 'habit-tracker-v30' ||
           name === 'habit-tracker-v31' || name === 'habit-tracker-v32' || name === 'habit-tracker-v33' ||
-          name === 'habit-tracker-v34' || name === 'habit-tracker-v35')) {
-        throw new Error('Previous Habit Tracker caches should be removed when v35 activates');
+          name === 'habit-tracker-v34' || name === 'habit-tracker-v35' || name === 'habit-tracker-v36' || name === 'habit-tracker-v37')) {
+        throw new Error('Previous Habit Tracker caches should be removed when v38 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v37');
+      const cache = await caches.open('habit-tracker-v38');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }

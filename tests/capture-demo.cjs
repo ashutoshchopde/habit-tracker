@@ -212,7 +212,10 @@ async function main() {
 
     await iphonePage.locator('#tabs [data-view="settings"]').click();
     await iphonePage.getByRole('heading', { name: 'Settings' }).waitFor();
-    await iphonePage.getByText('Installed ✓', { exact: true }).waitFor();
+    const installedRow = iphonePage.locator('#view .settings-disclosure-row')
+      .filter({hasText:'Installed'});
+    await installedRow.waitFor();
+    await installedRow.getByText('Running from home screen',{exact:true}).waitFor();
     await iphonePage.screenshot({
       path: path.join(outputDir, 'settings-iphone-pwa.png'),
       fullPage: false,
