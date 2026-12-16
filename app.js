@@ -851,6 +851,7 @@ function icon(name, options = {}){
     case 'chevron-right': addPath('m9 18 6-6-6-6'); break;
     case 'chevron-left': addPath('m15 18-6-6 6-6'); break;
     case 'close': addPath('m6 6 12 12M18 6 6 18'); break;
+    case 'check': addPath('m5 12 4.5 4.5L19 7'); break;
     case 'search': addCircle({cx:'10.8',cy:'10.8',r:'6.8'}); addPath('m16 16 4.2 4.2'); break;
     case 'warning': addPath('M10.3 4.1 2.5 18a1.5 1.5 0 0 0 1.3 2.2h16.4a1.5 1.5 0 0 0 1.3-2.2L13.7 4.1a2 2 0 0 0-3.4 0Z'); addPath('M12 9v4.5M12 17h.01'); break;
     case 'today':
@@ -995,7 +996,7 @@ function showToast(message, actionLabel, actionCb){
   const dismiss = el('button', {
     class:'toast-dismiss', type:'button',
     'aria-label':'Dismiss notification'
-  }, '×');
+  }, icon('close'));
   dismiss.addEventListener('click', removeToast);
   t.appendChild(dismiss);
 
@@ -1238,7 +1239,7 @@ function applyImport(clean){
     injectThemeStyle(state.themePreset || 'default');
     _monthCache = new Map();
     render();
-    showToast('Restore complete ✓');
+    showToast('Restore complete');
   } catch (err) {
     for (const k of Object.keys(localStorage)){
       if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX)) localStorage.removeItem(k);
@@ -1410,7 +1411,7 @@ function exportCSV(){
     }
   }
   downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `habits-${formatLocalDate(new Date())}.csv`);
-  showToast('CSV Exported ✓');
+  showToast('CSV exported');
 }
 
 /* ---------- ICS ---------- */
@@ -1689,7 +1690,7 @@ function render(){
   document.getElementById('btnAdd').hidden = currentView !== 'today';
   if (localStorage.getItem(BACKUP_FAILED_FLAG)){
     localStorage.removeItem(BACKUP_FAILED_FLAG);
-    setTimeout(() => showToast('⚠️ Auto-backup storage full — export to file', 'Export', openExportSheet), 600);
+    setTimeout(() => showToast('Auto-backup storage is full — export a file to protect your data', 'Export', openExportSheet), 600);
   }
 }
 
@@ -1785,7 +1786,7 @@ function renderTodayHeader(viewDate){
   const previous = el('button',{
     class:'date-step-btn',type:'button','aria-label':'Previous day',
     title:'View previous day'
-  },'‹');
+  },icon('chevron-left'));
   previous.onclick = () => {
     todayDateOffset--;
     todayCarouselIndex = null;
@@ -1795,7 +1796,7 @@ function renderTodayHeader(viewDate){
   const next = el('button',{
     class:'date-step-btn',type:'button','aria-label':'Next day',
     title:'View next day',disabled:todayDateOffset >= 0
-  },'›');
+  },icon('chevron-right'));
   next.onclick = () => {
     if (todayDateOffset < 0){
       todayDateOffset++;
@@ -1815,7 +1816,7 @@ function renderTodayHeader(viewDate){
     class:'today-icon-btn',type:'button','aria-label':'Search and filter habits',
     'aria-expanded':String(todayFiltersOpen),'aria-controls':'today-filter-panel',
     title:'Search and filter habits'
-  },el('span',{'aria-hidden':'true'},'⌕'));
+  },icon('search'));
   searchAndFilterButton.onclick = () => {
     todayFiltersOpen = !todayFiltersOpen;
     render();
@@ -1942,7 +1943,7 @@ function renderToday(view){
   if (active.length > 0 && (!state.lastBackupAt ||
       (Date.now()-state.lastBackupAt > 7*86400000))){
     const banner = el('div',{class:'backup-banner',role:'button',tabindex:'0'},
-      el('span',{},'⚠️ Backup overdue'),el('span',{},'Tap to export'));
+      el('span',{class:'backup-warning-label'},icon('warning'),el('span',{},'Backup overdue')),el('span',{},'Tap to export'));
     banner.onclick = openExportSheet;
     banner.onkeydown = onKeyActivate(openExportSheet);
     view.appendChild(banner);
@@ -2512,9 +2513,9 @@ function renderYearHeatmap(view, active, today){
     el('strong', {}, String(year)),
     el('span', {}, 'Year in review'));
   const controls = el('div', { class: 'year-nav' });
-  const prev = el('button', { type: 'button', class: 'heatmap-nav', 'aria-label': 'Previous year' }, '‹');
+  const prev = el('button', { type: 'button', class: 'heatmap-nav', 'aria-label': 'Previous year' }, icon('chevron-left'));
   prev.onclick = () => { yearHeatmapOffset--; render(); };
-  const next = el('button', { type: 'button', class: 'heatmap-nav', 'aria-label': 'Next year' }, '›');
+  const next = el('button', { type: 'button', class: 'heatmap-nav', 'aria-label': 'Next year' }, icon('chevron-right'));
   next.disabled = year >= today.getFullYear();
   next.onclick = () => { if (year < today.getFullYear()){ yearHeatmapOffset++; render(); } };
   controls.appendChild(prev); controls.appendChild(next);
@@ -2639,9 +2640,9 @@ function renderWeeklyReview(view, active, today){
       el('strong', {}, 'Weekly review'),
       el('span', {}, label)));
   const nav = el('div', { class:'week-review-nav' });
-  const prev = el('button', { type:'button', class:'heatmap-nav', 'aria-label':'Previous week' }, '‹');
+  const prev = el('button', { type:'button', class:'heatmap-nav', 'aria-label':'Previous week' }, icon('chevron-left'));
   prev.onclick = () => { weekReviewOffset--; render(); };
-  const next = el('button', { type:'button', class:'heatmap-nav', 'aria-label':'Next week' }, '›');
+  const next = el('button', { type:'button', class:'heatmap-nav', 'aria-label':'Next week' }, icon('chevron-right'));
   next.disabled = weekReviewOffset >= 0;
   next.onclick = () => { if (weekReviewOffset < 0){ weekReviewOffset++; render(); } };
   nav.appendChild(prev);
@@ -2807,7 +2808,7 @@ function statsHabitRow(h,stats){
     main.appendChild(progress);
   }
   row.appendChild(main);
-  row.appendChild(el('span', { class:'stats-habit-arrow', 'aria-hidden':'true' }, '›'));
+  row.appendChild(el('span', { class:'stats-habit-arrow', 'aria-hidden':'true' }, icon('chevron-right')));
   row.onclick = () => openCalendar(h.id);
   return row;
 }
@@ -2997,12 +2998,12 @@ function renderMonthlyActivity(view,active,today){
     new Date(y,m,1).toLocaleDateString(undefined,{month:'long',year:'numeric'})));
   const card = el('div',{class:'heatmap-card'});
   const nav = el('div',{class:'heatmap-header'});
-  const prev = el('button',{class:'heatmap-nav',type:'button','aria-label':'Previous month'},'‹');
+  const prev = el('button',{class:'heatmap-nav',type:'button','aria-label':'Previous month'},icon('chevron-left'));
   prev.onclick = () => {
     const d = new Date(y,m-1,1);
     heatmapState.y = d.getFullYear(); heatmapState.m = d.getMonth(); render();
   };
-  const next = el('button',{class:'heatmap-nav',type:'button','aria-label':'Next month'},'›');
+  const next = el('button',{class:'heatmap-nav',type:'button','aria-label':'Next month'},icon('chevron-right'));
   next.onclick = () => {
     const d = new Date(y,m+1,1);
     heatmapState.y = d.getFullYear(); heatmapState.m = d.getMonth(); render();
@@ -3194,9 +3195,9 @@ function openCalendar(habitId){
       `Current streak: ${s.current} · Best: ${s.best}`));
 
     const nav = el('div', { style: 'display:flex;align-items:center;gap:8px;margin-top:16px' });
-    const prev = el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Previous month' }, '‹');
+    const prev = el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Previous month' }, icon('chevron-left'));
     prev.onclick = () => { m--; if (m < 0){ m = 11; y--; } selectedDate = new Date(y, m, 1); draw(); };
-    const next = el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Next month' }, '›');
+    const next = el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Next month' }, icon('chevron-right'));
     next.onclick = () => { m++; if (m > 11){ m = 0; y++; } selectedDate = new Date(y, m, 1); draw(); };
     nav.appendChild(prev);
     nav.appendChild(el('div', { style: 'flex:1;text-align:center;font-weight:600' },
@@ -4024,7 +4025,7 @@ function renderSettings(view){
     view.appendChild(el('div', { class: 'section-header' }, 'Home Screen'));
     const g2 = el('div', { class:'grouped settings-grouped' });
     let label, sub;
-    if (instState === 'installed'){ label = 'Installed ✓'; sub = 'Running from home screen'; }
+    if (instState === 'installed'){ label = 'Installed'; sub = 'Running from home screen'; }
     else if (instState === 'chromium-ready'){ label = 'Install app'; sub = 'Add to home screen'; }
     else { label = 'Install app'; sub = 'How to add to home screen'; }
     g2.appendChild(mkRow(label, sub, triggerInstall));
@@ -4066,7 +4067,7 @@ async function triggerInstall(){
   } else if (s === 'ios-guide'){
     openIOSInstallGuide();
   } else if (s === 'installed'){
-    showToast('Already installed ✓');
+    showToast('Already installed');
   }
 }
 function openIOSInstallGuide(){
@@ -4218,7 +4219,7 @@ function openThemePresetPicker(){
 
   const defaultRow = el('div', { class: 'grouped-row', role: 'button', tabindex: '0' },
     el('div', { class: 'habit-main' }, el('div', { class: 'habit-name' }, 'Default')));
-  if (state.themePreset === 'default' || !state.themePreset) defaultRow.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:1.125rem' }, '✓'));
+  if (state.themePreset === 'default' || !state.themePreset) defaultRow.appendChild(icon('check'));
   defaultRow.onclick = () => { applyThemePreset('default'); hideModal(); };
   defaultRow.onkeydown = onKeyActivate(defaultRow.onclick);
   g.appendChild(defaultRow);
@@ -4235,7 +4236,7 @@ function openThemePresetPicker(){
     if (lp.blue) dots.appendChild(el('div', { class: 'theme-dot', style: `background:${lp.blue}` }));
     if (lp.green) dots.appendChild(el('div', { class: 'theme-dot', style: `background:${lp.green}` }));
     row.appendChild(dots);
-    if (state.themePreset === id) row.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:1.125rem;margin-left:8px' }, '✓'));
+    if (state.themePreset === id) row.appendChild(icon('check'));
     row.onclick = () => { applyThemePreset(id); hideModal(); };
     row.onkeydown = onKeyActivate(row.onclick);
     g.appendChild(row);
@@ -4245,7 +4246,7 @@ function openThemePresetPicker(){
     const customRow = el('div', { class: 'grouped-row', role: 'button', tabindex: '0' },
       el('div', { class: 'habit-main' },
         el('div', { class: 'habit-name' }, state.customTheme.name || 'Custom')));
-    if (state.themePreset === 'custom') customRow.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:1.125rem' }, '✓'));
+    if (state.themePreset === 'custom') customRow.appendChild(icon('check'));
     customRow.onclick = () => { applyThemePreset('custom'); hideModal(); };
     customRow.onkeydown = onKeyActivate(customRow.onclick);
     g.appendChild(customRow);
@@ -4389,7 +4390,7 @@ function openThemePicker(){
       el('div', { class: 'habit-main' },
         el('div', { class: 'habit-name' }, o.l),
         el('div', { class: 'habit-meta' }, o.s)));
-    if ((state.theme || 'system') === o.v) row.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:1.125rem' }, '✓'));
+    if ((state.theme || 'system') === o.v) row.appendChild(icon('check'));
     row.onclick = () => { applyTheme(o.v); hideModal(); render(); };
     row.onkeydown = onKeyActivate(row.onclick);
     g.appendChild(row);
@@ -4410,7 +4411,7 @@ function openWeekStartPicker(){
   for (const o of opts){
     const row = el('div', { class: 'grouped-row', role: 'button', tabindex: '0' },
       el('div', { class: 'habit-main' }, el('div', { class: 'habit-name' }, o.l)));
-    if (state.weekStart === o.v) row.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:1.125rem' }, '✓'));
+    if (state.weekStart === o.v) row.appendChild(icon('check'));
     row.onclick = () => { state.weekStart = o.v; saveMeta(); hideModal(); render(); };
     row.onkeydown = onKeyActivate(row.onclick);
     g.appendChild(row);
@@ -4618,7 +4619,7 @@ function loadSampleData(){
     }
   }
   saveMeta(); render();
-  showToast('Sample data loaded ✓');
+  showToast('Sample data loaded');
 }
 
 /* ---------- self-test ---------- */
@@ -4683,7 +4684,8 @@ function runSelfTest(){
   for (const r of results){
     const line = document.createElement('div');
     line.style.color = r.pass ? '#34C759' : '#FF3B30';
-    line.textContent = (r.pass ? '✓ ' : '✗ ') + r.name;
+    line.appendChild(icon(r.pass ? 'check' : 'close'));
+    line.appendChild(document.createTextNode(r.name));
     overlay.appendChild(line);
   }
   overlay.onclick = () => overlay.remove();
