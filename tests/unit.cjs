@@ -573,3 +573,24 @@ test('weekly review handles completed weeks, paused habits and future start date
   assert.equal(result.activeDays, 4);
   assert.equal(result.habits.find(h => h.name === 'Paused').expected, 0);
 });
+
+
+test('Today habit filters match names and categories case-insensitively', async () => {
+  const habits = [
+    habit({id:'filter-read',name:'Read 10 Pages',category:'Learning'}),
+    habit({id:'filter-run',name:'Morning Run',category:'Fitness'}),
+    habit({id:'filter-mind',name:'Meditation',category:'Mindfulness'})
+  ];
+  const byName = await call('filterTodayHabits', habits, 'READ', 'all');
+  assert.deepEqual(byName.map(h => h.id), ['filter-read']);
+  const byCategory = await call('filterTodayHabits', habits, 'mind', 'all');
+  assert.deepEqual(byCategory.map(h => h.id), ['filter-mind']);
+  const selectedCategory = await call('filterTodayHabits', habits, '', 'Fitness');
+  assert.deepEqual(selectedCategory.map(h => h.id), ['filter-run']);
+  const combined = await call('filterTodayHabits', habits, 'morning', 'Fitness');
+  assert.deepEqual(combined.map(h => h.id), ['filter-run']);
+  const noMatch = await call('filterTodayHabits', habits, 'does-not-exist', 'all');
+  assert.deepEqual(noMatch, []);
+  const all = await call('filterTodayHabits', habits, '', 'all');
+  assert.equal(all.length, 3);
+});

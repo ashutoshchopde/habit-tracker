@@ -88,6 +88,23 @@ async function main() {
     });
     await customHabit.waitFor();
     await customHabit.getByText('Learning', { exact: true }).waitFor();
+
+    // Search and category filters narrow habit rows without changing overall daily progress.
+    const ringBeforeFilter = await page.locator('#today-ring').innerText();
+    const habitSearch = page.getByRole('searchbox', { name:'Search habits by name or category' });
+    await habitSearch.fill('journaling');
+    const filteredRows = page.locator('[data-habit-id]');
+    assert.equal(await filteredRows.count(), 1);
+    await filteredRows.first().getByText('Evening journaling', { exact:true }).waitFor();
+    assert.equal(await page.locator('#today-ring').innerText(), ringBeforeFilter);
+    await page.getByLabel('Filter habits by category').selectOption('Learning');
+    assert.equal(await page.locator('[data-habit-id]').count(), 1);
+    await habitSearch.fill('not-a-real-habit');
+    await page.getByText('No habits match your search and category filter.', { exact:true }).waitFor();
+    await page.getByRole('button', { name:'Clear filters' }).click();
+    assert.equal(await page.locator('#today-habit-search').inputValue(), '');
+    assert.equal(await page.locator('#today-habit-category').inputValue(), 'all');
+
     const completionToggle = customHabit.getByRole('button', { name: 'Mark Evening journaling done' });
     await completionToggle.click();
     await page.reload({ waitUntil: 'networkidle' });
