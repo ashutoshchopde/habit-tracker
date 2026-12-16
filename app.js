@@ -356,8 +356,11 @@ function applyAccent(color){
   saveMeta();
   const presetIsDefault = (state.themePreset || 'default') === 'default';
   if (cleaned && presetIsDefault){
-    document.documentElement.style.setProperty('--blue', cleaned);
-    document.documentElement.style.setProperty('--blue-foreground', contrastTextColor(cleaned));
+    // Preserve the saved user choice, but render the closest accessible shade
+    // for foreground uses against the active theme's background and card.
+    const visibleAccent = contrastSafeColor(cleaned, currentThemeSurfaceColors(), 4.6);
+    document.documentElement.style.setProperty('--blue', visibleAccent);
+    document.documentElement.style.setProperty('--blue-foreground', contrastTextColor(visibleAccent));
   } else {
     document.documentElement.style.removeProperty('--blue');
     document.documentElement.style.removeProperty('--blue-foreground');
@@ -722,19 +725,71 @@ function svgNode(tag, attrs = {}){
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
   return node;
 }
-function contrastTextColor(background){
-  const match = /^#([0-9a-f]{6})$/i.exec(String(background || '').trim());
-  if (!match) return '#FFFFFF';
-  const hex = match[1];
-  const channels = [0,2,4].map(offset => parseInt(hex.slice(offset,offset+2),16) / 255);
+function relativeLuminance(hex){
+  const match = /^#([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+  if (!match) return null;
+  const channels = [0,2,4].map(offset => parseInt(match[1].slice(offset,offset+2),16) / 255);
   const linear = channel => channel <= 0.04045
     ? channel / 12.92
     : ((channel + 0.055) / 1.055) ** 2.4;
-  const luminance = 0.2126*linear(channels[0]) +
-    0.7152*linear(channels[1]) + 0.0722*linear(channels[2]);
+  return 0.2126*linear(channels[0]) + 0.7152*linear(channels[1]) + 0.0722*linear(channels[2]);
+}
+function colorContrastRatio(first,second){
+  const one = relativeLuminance(first), two = relativeLuminance(second);
+  if (one === null || two === null) return 0;
+  const values = [one,two].sort((a,b) => b-a);
+  return (values[0] + 0.05) / (values[1] + 0.05);
+}
+function contrastTextColor(background){
+  const luminance = relativeLuminance(background);
+  if (luminance === null) return '#FFFFFF';
   // The WCAG crossover point selects whichever of black or white gives the
   // stronger contrast, keeping palette labels and completion marks legible.
   return luminance > 0.179 ? '#000000' : '#FFFFFF';
+}
+function contrastSafeColor(color,surfaces,minimum = 4.5){
+  const match = /^#([0-9a-f]{6})$/i.exec(String(color || '').trim());
+  const validSurfaces = Array.isArray(surfaces)
+    ? surfaces.filter(surface => /^#[0-9a-f]{6}$/i.test(String(surface || '').trim()))
+    : [];
+  if (!match || validSurfaces.length === 0) return color;
+  const original = '#' + match[1].toUpperCase();
+  const passes = candidate => validSurfaces.every(surface => colorContrastRatio(candidate,surface) >= minimum);
+  if (passes(original)) return original;
+
+  const rgb = value => [0,2,4].map(offset => parseInt(value.slice(offset+1,offset+3),16));
+  const source = rgb(original);
+  const candidates = [];
+  for (const target of [0,255]){
+    for (let step = 1; step <= 1000; step++){
+      const amount = step / 1000;
+      const candidate = '#' + source.map(channel =>
+        Math.round(channel * (1-amount) + target * amount).toString(16).padStart(2,'0')
+      ).join('').toUpperCase();
+      if (!passes(candidate)) continue;
+      const next = rgb(candidate);
+      const distance = Math.sqrt(source.reduce((sum,channel,index) =>
+        sum + Math.pow(channel-next[index],2),0));
+      candidates.push({ color:candidate, distance });
+      break;
+    }
+  }
+  if (candidates.length) return candidates.sort((a,b) => a.distance-b.distance)[0].color;
+
+  // Impossible surface pairs can have no single foreground at the requested
+  // ratio. In that case choose black or white for the strongest worst-case
+  // contrast rather than leaving the original low-contrast color in place.
+  const worst = candidate => Math.min(...validSurfaces.map(surface => colorContrastRatio(candidate,surface)));
+  return worst('#000000') >= worst('#FFFFFF') ? '#000000' : '#FFFFFF';
+}
+function currentThemeSurfaceColors(){
+  const rootStyle = getComputedStyle(document.documentElement);
+  const mode = document.documentElement.getAttribute('data-theme') || 'light';
+  const fallback = mode === 'dark' ? ['#000000','#1C1C1E'] : ['#F2F2F7','#FFFFFF'];
+  return ['--bg','--card'].map((key,index) => {
+    const value = rootStyle.getPropertyValue(key).trim();
+    return /^#[0-9a-f]{6}$/i.test(value) ? value : fallback[index];
+  });
 }
 function checkmarkSvg(strokeColor = 'white'){
   const svg = svgNode('svg', { viewBox:'0 0 24 24', fill:'none', stroke:strokeColor, 'stroke-width':'3' });
@@ -3847,13 +3902,25 @@ function buildThemeStyle(theme){
   for (const mode of ['light', 'dark']){
     const p = theme[mode]; if (!p) continue;
     const rules = [];
+    const defaultSurfaces = mode === 'dark' ? ['#000000','#1C1C1E'] : ['#F2F2F7','#FFFFFF'];
+    const surfaces = [
+      THEME_HEX.test(p.bg || '') ? p.bg : defaultSurfaces[0],
+      THEME_HEX.test(p.card || '') ? p.card : defaultSurfaces[1]
+    ];
+    const contrastMinimum = { text:4.5, muted:4.5, blue:4.6, green:4.6, orange:3.2, red:4.5 };
     for (const k of THEME_COLOR_KEYS.concat(THEME_ALPHA_KEYS)){
-      if (p[k]) rules.push(`--${k}:${p[k]};`);
+      if (!p[k]) continue;
+      const value = contrastMinimum[k]
+        ? contrastSafeColor(p[k], surfaces, contrastMinimum[k])
+        : p[k];
+      rules.push(`--${k}:${value};`);
     }
     // Accent tokens are used as foreground text and solid control fills.
-    // Derive their foregrounds so custom themes remain legible as well.
-    if (p.blue) rules.push(`--blue-foreground:${contrastTextColor(p.blue)};`);
-    if (p.green) rules.push(`--green-foreground:${contrastTextColor(p.green)};`);
+    // Derive their foregrounds from the adjusted fill values.
+    const visibleBlue = p.blue ? contrastSafeColor(p.blue, surfaces, contrastMinimum.blue) : null;
+    const visibleGreen = p.green ? contrastSafeColor(p.green, surfaces, contrastMinimum.green) : null;
+    if (visibleBlue) rules.push(`--blue-foreground:${contrastTextColor(visibleBlue)};`);
+    if (visibleGreen) rules.push(`--green-foreground:${contrastTextColor(visibleGreen)};`);
     if (p.gradColors && p.gradColors.length >= 2){
       const stops = p.gradColors.map((c, i) =>
         c + ' ' + Math.round(i * 100 / (p.gradColors.length - 1)) + '%').join(',');
@@ -4491,7 +4558,7 @@ if (window.__HT_TEST__ === true) {
       COLORS, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
     },
     u8ToB64, b64ToU8, deriveKey, encryptData, decryptData,
-    sanitizeColor, contrastTextColor, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate,
+    sanitizeColor, contrastTextColor, contrastSafeColor, colorContrastRatio, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
     noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
