@@ -396,7 +396,7 @@ test('rotating auto-backups retain previous snapshot', async () => {
 test('yearly activity analytics count scheduled completions and exclude future dates', async () => {
   await page.evaluate(() => localStorage.clear());
   await call('resetMonthCache');
-  await call('saveMonth', 'test-habit', 2025, 0, (1 << 5) | (1 << 7));
+  await call('saveMonth', 'test-habit', 2025, 0, (1 << 0) | (1 << 2));
   const result = await call('computeYearActivity', [habit()], 2025, {__date:'2025-01-03T00:00:00'});
   assert.equal(result.days.length, 365);
   assert.equal(result.totalScheduled, 3);
