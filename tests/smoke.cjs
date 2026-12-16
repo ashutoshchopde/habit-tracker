@@ -3,7 +3,14 @@
 const assert = require('node:assert/strict');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
-const { chromium } = require('playwright');
+const { chromium, firefox, webkit } = require('playwright');
+
+const browserTypes = Object.freeze({ chromium, firefox, webkit });
+const browserName = process.env.PLAYWRIGHT_BROWSER || 'chromium';
+if (!Object.prototype.hasOwnProperty.call(browserTypes, browserName)) {
+  throw new Error(`Unsupported PLAYWRIGHT_BROWSER "${browserName}". Choose chromium, firefox, or webkit.`);
+}
+const browserType = browserTypes[browserName];
 
 async function reservePort() {
   const server = net.createServer();
@@ -42,7 +49,7 @@ async function main() {
 
   try {
     await waitForServer(origin, server);
-    browser = await chromium.launch({ headless: true });
+    browser = await browserType.launch({ headless: true });
 
     const page = await browser.newPage();
     const pageErrors = [];
@@ -552,8 +559,8 @@ async function main() {
     await offlineContext.close();
 
     // Check keyboard access, accessible labels, touch targets, and narrow-screen layouts.
-    // Keep this context keyboard-capable; responsive sizing is tested by viewport,
-    // while mobile touch emulation can interfere with keyboard activation in Chromium.
+    // Keep this context keyboard-capable. Touch interaction is exercised separately
+    // below so mobile emulation cannot interfere with keyboard activation in any engine.
     const uxContext = await browser.newContext({
       viewport: { width: 320, height: 740 }
     });
@@ -660,19 +667,23 @@ async function main() {
 
     // The four time-of-day choices must be visible, tappable, and persist
     // correctly from both the Add and Edit Habit flows on a mobile viewport.
+    // Playwright's Firefox backend does not provide the same isMobile emulation
+    // as Chromium/WebKit. Keep a phone-sized viewport there and use click input;
+    // WebKit/Chromium also exercise actual Playwright touch emulation.
+    const supportsTouchEmulation = browserName !== 'firefox';
     const timeContext = await browser.newContext({
       viewport: { width: 393, height: 852 },
       screen: { width: 393, height: 852 },
       deviceScaleFactor: 3,
-      isMobile: true,
-      hasTouch: true
+      ...(supportsTouchEmulation ? { isMobile: true, hasTouch: true } : {})
     });
+    const activateTimeOption = supportsTouchEmulation ? 'tap' : 'click';
     const timePage = await timeContext.newPage();
     const timeErrors = [];
     timePage.on('pageerror', error => timeErrors.push(error.message));
     await timePage.goto(origin, { waitUntil: 'networkidle' });
     await timePage.getByRole('heading', { name: 'Today' }).waitFor();
-    await timePage.getByRole('button', { name: 'Add habit' }).tap();
+    await timePage.getByRole('button', { name: 'Add habit' })[activateTimeOption]();
     await timePage.getByPlaceholder('e.g. Read').fill('Time control QA');
 
     const timeGroup = timePage.getByRole('group', { name: 'Time of day' });
@@ -692,7 +703,7 @@ async function main() {
         size.width >= 44 && size.height >= 44,
         `Time-of-day option ${label} is too small to tap: ${JSON.stringify(size)}`
       );
-      await option.tap();
+      await option[activateTimeOption]();
       assert.equal(await option.getAttribute('aria-pressed'), 'true', `${label} should become selected`);
       for (const [otherLabel] of timeOptions.filter(([otherLabel]) => otherLabel !== label)) {
         assert.equal(
@@ -703,7 +714,7 @@ async function main() {
       }
     }
 
-    await timePage.locator('#modal-content').getByRole('button', { name: 'Save' }).tap();
+    await timePage.locator('#modal-content').getByRole('button', { name: 'Save' })[activateTimeOption]();
     const storedTime = async () => timePage.evaluate(() => {
       const meta = JSON.parse(localStorage.getItem('ht:meta:v1') || '{}');
       return meta.habits.find(habit => habit.name === 'Time control QA')?.timeOfDay;
@@ -711,16 +722,16 @@ async function main() {
     assert.equal(await storedTime(), 'anytime', 'Add Habit should persist the selected time of day');
 
     // The Anytime habit is visible on Today and can be edited from its detail sheet.
-    await timePage.getByRole('button', { name: 'Open Time control QA' }).tap();
-    await timePage.locator('#modal-content').getByRole('button', { name: 'Edit' }).tap();
+    await timePage.getByRole('button', { name: 'Open Time control QA' })[activateTimeOption]();
+    await timePage.locator('#modal-content').getByRole('button', { name: 'Edit' })[activateTimeOption]();
     const editTimeGroup = timePage.getByRole('group', { name: 'Time of day' });
     assert.equal(
       await editTimeGroup.getByRole('button', { name: 'Any time' }).getAttribute('aria-pressed'),
       'true',
       'Edit Habit should restore the saved selection'
     );
-    await editTimeGroup.getByRole('button', { name: 'Evening' }).tap();
-    await timePage.locator('#modal-content').getByRole('button', { name: 'Save' }).tap();
+    await editTimeGroup.getByRole('button', { name: 'Evening' })[activateTimeOption]();
+    await timePage.locator('#modal-content').getByRole('button', { name: 'Save' })[activateTimeOption]();
     assert.equal(await storedTime(), 'evening', 'Edit Habit should persist a changed time of day');
     await timePage.reload({ waitUntil: 'networkidle' });
     assert.equal(await storedTime(), 'evening', 'Edited time of day should survive a reload');
@@ -901,7 +912,7 @@ async function main() {
     assert.deepEqual(formErrors, [], `Unexpected habit form browser errors: ${formErrors.join('; ')}`);
     await formContext.close();
 
-    console.log('Browser smoke tests passed: first launch, habit creation + persistence, Stats, Settings, built-in self-test, mobile time-of-day selection, and accessible Add/Edit Habit forms and icon/colour selected states.');
+    console.log(`Browser smoke tests passed (${browserName}): first launch, habit creation + persistence, Stats, Settings, built-in self-test, time-of-day selection, and accessible Add/Edit Habit forms and icon/colour selected states.`);
   } finally {
     if (browser) await browser.close();
     server.kill('SIGTERM');

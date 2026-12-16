@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 16 December 2026  
-> **Baseline main commit at this checkpoint:** `1162ae4ea45f8ab26dcce014af6c29fc973bf119`
+> **Baseline main commit at this checkpoint:** `8abc206fa9e06998d391ed0090e0cd7b700a8889`
 
 ## 1. What we are creating
 
@@ -167,22 +167,17 @@ At the baseline commit above, the following recent work is merged into `main`:
 - PR #50 — weekly habit review.
 - PR #51 — Today habit search and category filters.
 
-The documentation work tracked by issues #28 and #30 is being consolidated into the current documentation update: a first-habit quick-start guide and a backup/restore practice guide. The old PRs #44 and #45 are superseded by that consolidated change and should be closed with a note once the replacement PR is merged.
+PR #52 merged the first-habit quick-start guide, backup/restore practice guide, and the earlier project continuity baseline. Issues #28 and #30 are closed. PRs #44 and #45 were closed as superseded after their intended content was rebuilt on current main.
 
-The latest observed main-branch validation at this checkpoint was green for CI, CodeQL, and GitHub Pages deployment. Always re-check live status before relying on this historical checkpoint.
+The previous main checkpoint passed CI, CodeQL, and GitHub Pages deployment. The cross-browser automation programme in PR #53 is the next active development task at the time this checkpoint was written. Always re-check live status before relying on this historical checkpoint.
 
 ## 9. Recommended next priorities
 
-### Priority 1 — Real-device browser compatibility
+### Priority 1 — Cross-browser automation and real-device confirmation
 
-Run a focused compatibility programme for:
+The shared smoke suite is being enabled for Chromium, Firefox, and Playwright WebKit in CI. Keep the required Chromium `lint` gate stable, and investigate engine-specific failures rather than hiding or broadly skipping tests.
 
-- iPhone Safari in browser mode and as an installed Home Screen PWA.
-- Android Chrome, including installed PWA behavior.
-- Desktop Firefox.
-- Desktop Safari.
-
-Playwright WebKit is useful additional coverage, but it is not a substitute for testing on physical iOS Safari. Record device/browser versions, test steps, results, screenshots where helpful, and reproducible defects. Prioritize install/update behavior, offline launch, navigation, dialogs, touch targets, keyboard/screen-reader behavior, and backup/import/export flows.
+The automation does not complete physical-device validation. Follow [the Browser Compatibility and Real-Device Test Plan](browser-compatibility.md) on actual iPhone Safari (browser and installed PWA), Android Chrome (browser and installed PWA), desktop Firefox, and native macOS Safari. Record the tested OS/browser versions and results. Prioritize install/update behavior, offline launch, navigation, dialogs, touch targets, keyboard/screen-reader behavior, and backup/import/export flows.
 
 ### Priority 2 — Data recovery and long-term reliability
 

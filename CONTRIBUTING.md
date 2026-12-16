@@ -54,6 +54,19 @@ The app also has a built-in functional self-test. With the local server running,
 http://localhost:4173/?selftest=1
 ```
 
+## Cross-browser and real-device testing
+
+The required Chromium smoke suite runs with the main CI gate. Pull requests also run the same shared smoke suite in Firefox and Playwright WebKit through a browser matrix. Run an engine locally with:
+
+```sh
+PLAYWRIGHT_BROWSER=firefox node tests/smoke.cjs
+PLAYWRIGHT_BROWSER=webkit node tests/smoke.cjs
+```
+
+Install the selected browser first with `npx playwright install firefox webkit`. The harness defaults to Chromium when the environment variable is not set.
+
+See [the Browser Compatibility and Real-Device Test Plan](docs/browser-compatibility.md) for the physical-device checklist, offline/PWA lifecycle steps, accessibility checks, and a results template. Playwright WebKit is not a substitute for testing native Safari; physical iPhone Safari, installed iPhone PWA, and Android Chrome checks must be recorded separately.
+
 ## Project conventions
 
 - **Keep the app lightweight:** avoid frameworks, build steps, and runtime dependencies unless there is a clear, documented reason.
