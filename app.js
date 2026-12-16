@@ -1848,6 +1848,12 @@ function renderToday(view){
       if (dotIndex === index) dot.setAttribute('aria-current','true');
       else dot.removeAttribute('aria-current');
     });
+    slideElements.forEach((slide,slideIndex) => {
+      const active = slideIndex === index;
+      slide.classList.toggle('active',active);
+      if (active) slide.removeAttribute('aria-hidden');
+      else slide.setAttribute('aria-hidden','true');
+    });
   };
   const scrollToSlide = index => {
     const slide = slideElements[index];
@@ -1898,6 +1904,7 @@ function renderToday(view){
     dotsWrap.appendChild(dot);
   });
 
+  setActiveDot(defaultSlide);
   view.appendChild(dotsWrap);
   view.appendChild(carousel);
   requestAnimationFrame(() => {
