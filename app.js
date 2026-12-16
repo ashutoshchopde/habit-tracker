@@ -3952,7 +3952,9 @@ function renderSettings(view){
     });
     control.checked = Boolean(value);
     control.addEventListener('change',() => onChange(control.checked));
-    row.appendChild(control);
+    const hitArea = el('label',{class:'settings-switch-hit-area'});
+    hitArea.appendChild(control);
+    row.appendChild(hitArea);
     return row;
   };
 
