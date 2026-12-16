@@ -180,6 +180,8 @@ async function main() {
 
     await page.locator('#tabs [data-view="stats"]').click();
     await page.getByRole('tab', { name:'Trends' }).click();
+    const collapseStats = page.getByRole('button', { name:'Collapse all' });
+    if (await collapseStats.count()) await collapseStats.click();
     await audit(page, 'Stats Trends collapsed (dark theme)');
     await page.getByRole('button', { name:'Expand all' }).click();
     await audit(page, 'Stats Trends expanded (dark theme)');
