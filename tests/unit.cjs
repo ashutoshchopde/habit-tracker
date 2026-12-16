@@ -540,6 +540,14 @@ test('weekly review calculates week-to-date targets, completion and active days'
   assert.deepEqual(result.habits.map(h => [h.name,h.expected,h.completed]), [
     ['Daily',3,2],['Weekdays',1,1],['Weekly',1,1]
   ]);
+
+  const futureWeekly = habit({id:'future-weekly',name:'Future weekly',type:'weekly',startDate:'2025-01-10'});
+  const futureResult = await call('computeWeekReview',
+    [futureWeekly],
+    {__date:'2025-01-06T00:00:00'},
+    {__date:'2025-01-08T00:00:00'});
+  assert.equal(futureResult.totalExpected, 0,
+    'A weekly target must not appear before the habit start date');
 });
 
 test('weekly review handles completed weeks, paused habits and future start dates', async () => {
