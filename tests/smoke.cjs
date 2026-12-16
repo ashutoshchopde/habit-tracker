@@ -163,6 +163,12 @@ async function main() {
     assert.equal(await page.locator('#today-progress-card').innerText(), progressBeforeFilter);
     await page.getByLabel('Filter habits by category').selectOption('Learning');
     assert.equal(await page.locator('.today-slide.active [data-habit-id]').count(), 1);
+    await page.getByRole('button', { name:'Filter habits' }).click();
+    assert.equal(await page.locator('#today-filter-panel').isHidden(), true,
+      'Active filters should remain applied when the filter panel is collapsed');
+    await page.getByRole('button', { name:'Search habits' }).click();
+    assert.equal(await page.locator('#today-filter-panel').isVisible(), true,
+      'Search and filter controls should reopen without losing the active filter');
     await habitSearch.fill('not-a-real-habit');
     await page.getByText('No habits match your search and category filter.', { exact:true }).waitFor();
     await page.getByRole('button', { name:'Clear filters' }).click();
