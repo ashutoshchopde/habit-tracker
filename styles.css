@@ -4,7 +4,7 @@
   --bg:#F2F2F7; --card:#FFFFFF;
   --text:#000000; --muted:#6B6B70;
   --sep:rgba(60,60,67,.16); --fill:rgba(120,120,128,.12);
-  --blue:#007AFF; --blue-foreground:#000000; --green:#16833B; --green-foreground:#FFFFFF; --orange:#C56E00; --red:#D32F2F;
+  --blue:#007AFF; --blue-foreground:#000000; --green:#16833B; --green-foreground:#FFFFFF; --orange:#C56E00; --red:#C62828;
   --tabbar-bg:rgba(255,255,255,.85);
   --grad: linear-gradient(135deg, #4F8CFF 0%, #A855F7 55%, #EC4899 100%);
   --radius:14px;
