@@ -171,7 +171,7 @@ async function main() {
     await page.locator('#tabs [data-view="settings"]').click();
     // Review the available restore point before confirming a validated restore.
     await page.locator('.grouped-row').filter({ hasText: 'Restore Auto-Backup' }).click();
-    await page.getByRole('heading', { name: 'Backup Center' }).waitFor();
+    await page.getByText('Backup Center', { exact: true }).waitFor();
     await page.getByText('Latest snapshot', { exact: true }).waitFor();
     const restoreDialogPromise = page.waitForEvent('dialog').then(async dialog => {
       assert.match(dialog.message(), /Overwrite current data/);
