@@ -14,8 +14,9 @@ The audit visits representative rendered states:
 - Habit detail dialog.
 - Stats and Settings views.
 - Today, Stats, and Settings in the dark theme as well as the light theme.
+- Add Habit and habit detail dialogs in the dark theme.
 
-Axe runs its WCAG 2.0 and 2.1 Level A/AA rule tags, plus WCAG 2.2 Level AA rules. Findings other than colour contrast fail the CI audit. Colour-contrast findings are currently reported as visible CI warnings rather than merge-blocking failures; they need a separate design-token and theme remediation so fixes can be assessed across all palettes and components. Do not read a passing audit as proof that colour contrast is fully compliant.
+Axe runs its WCAG 2.0 and 2.1 Level A/AA rule tags, plus WCAG 2.2 Level AA rules. **Every automated violation, including colour contrast, fails the required CI audit.** The audit covers the default light and dark themes across Today, Add Habit, habit detail, Stats, and Settings. The test also verifies that future heatmap cells remain visible without relying on reduced opacity. Built-in preset themes and user-imported custom themes are not yet part of the automated contrast matrix and must be reviewed separately.
 
 The audit complements—not replaces—the Playwright checks for accessible names, landmarks, keyboard focus, modal behavior, and selected states in tests/smoke.cjs.
 
@@ -44,9 +45,11 @@ Cover the navigation order and landmarks; headings and labels; habit completion 
 
 Also verify native screen-reader navigation patterns: VoiceOver swipe navigation and rotor behavior on iOS, and TalkBack swipe navigation and reading controls on Android. Playwright accessibility-tree assertions and axe-core do not emulate either screen reader's speech, gestures, rotor, or native PWA experience.
 
-## Separate follow-up: colour contrast
+## Contrast regression policy
 
-The axe audit reports colour-contrast findings but does not currently fail CI on them. The current light-theme run has flagged the Any time schedule option, backup-banner text, status pills (including red status pills in Stats), and future cells in the yearly activity heatmap. Remediate the light/dark theme tokens and component-specific foreground/background pairs in a focused change. Re-enable merge-blocking colour-contrast failures only after the full theme and UI-state matrix has been reviewed and the resulting palette is usable.
+Colour contrast is a merge-blocking requirement for the default light and dark themes. Do not downgrade a contrast failure to a warning to make CI pass. Fix the foreground/background pair or the component treatment, then rerun the complete state matrix.
+
+The selected schedule option uses a high-contrast surface and border instead of white text on the blue fill. Backup messaging and status badges use the theme's primary text colour over tinted surfaces. Settings navigation labels also use the primary text colour rather than the default blue, which falls below the normal-text contrast threshold on a light surface. Future heatmap cells retain full opacity and use a dashed outline so their status is not conveyed by colour or fading alone.
 
 ## Result record template
 

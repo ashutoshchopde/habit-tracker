@@ -44,7 +44,7 @@ body{
 
 .backup-banner{
   background:rgba(255,149,0,.15); border:1px solid rgba(255,149,0,.3);
-  color:var(--orange); border-radius:12px; padding:12px 16px;
+  color:var(--text); border-radius:12px; padding:12px 16px;
   display:flex; justify-content:space-between; align-items:center;
   font-size:14px; font-weight:600; margin:8px 0 4px;
   cursor:pointer; transition:background .15s; min-height:44px;
@@ -139,10 +139,10 @@ body{
   display:inline-block;padding:2px 8px;border-radius:999px;
   font-size:11px;font-weight:700;
 }
-.pill.green{background:rgba(52,199,89,.15);color:var(--green)}
-.pill.amber{background:rgba(255,149,0,.15);color:var(--orange)}
-.pill.red{background:rgba(255,59,48,.15);color:var(--red)}
-.pill.neutral{background:var(--fill);color:var(--muted)}
+.pill.green{background:rgba(52,199,89,.15);color:var(--text)}
+.pill.amber{background:rgba(255,149,0,.15);color:var(--text)}
+.pill.red{background:rgba(255,59,48,.15);color:var(--text)}
+.pill.neutral{background:var(--fill);color:var(--text)}
 
 .trend{display:flex;gap:4px;margin-left:6px;flex-shrink:0}
 .trend span{width:7px;height:7px;border-radius:50%;background:var(--fill)}
@@ -259,7 +259,7 @@ body{
 .expander:active{background:var(--fill)}
 
 .empty{background:transparent}
-.heatmap-day.future{opacity:.35}
+.heatmap-day.future{opacity:1;border:1px dashed var(--muted);background:var(--card);color:var(--text)}
 .heatmap-day.today{box-shadow:inset 0 0 0 2px var(--text)}
 .heatmap-day[data-level="0"]{background:var(--fill);color:var(--muted)}
 .heatmap-day[data-level="1"]{background:rgba(52,199,89,.28);color:#fff}
@@ -367,10 +367,10 @@ select{
 .time-seg button:hover{border-color:var(--blue)}
 .time-seg button:active{transform:scale(.97)}
 .time-seg button.sel{
-  border-color:var(--blue);
-  background:var(--blue);
-  color:#fff;
-  box-shadow:0 2px 7px rgba(0,122,255,.2);
+  border:2px solid var(--blue);
+  background:var(--card);
+  color:var(--text);
+  box-shadow:inset 0 0 0 1px var(--blue);
 }
 .time-seg button:focus-visible{
   outline:3px solid var(--blue);
@@ -514,7 +514,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 .year-day[data-level="3"],.year-day-legend[data-level="3"]{background:color-mix(in srgb,var(--green) 72%,var(--card))}
 .year-day[data-level="4"],.year-day-legend[data-level="4"]{background:var(--green)}
 .year-day.empty{visibility:hidden}
-.year-day.future{opacity:.28}
+.year-day.future{opacity:1;border:1px dashed var(--muted);background:var(--card)}
 .year-legend{display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-top:4px;color:var(--muted);font-size:10px}
 .year-legend span:first-child{margin-right:3px}
 .year-legend span:last-child{margin-left:3px}
@@ -529,7 +529,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 .habit-row-meta{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
 .habit-category{
   display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;
-  background:var(--fill);color:var(--muted);font-size:10px;font-weight:700;
+  background:var(--fill);color:var(--text);font-size:10px;font-weight:700;
   letter-spacing:.15px;white-space:nowrap;
 }
 .category-mark{
@@ -550,9 +550,9 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
   display:inline-flex;align-items:center;border-radius:999px;padding:4px 8px;
   font-size:10px;font-weight:750;white-space:nowrap;
 }
-.backup-health-status.valid,.backup-snapshot-state.valid{background:rgba(52,199,89,.14);color:var(--green)}
-.backup-health-status.empty,.backup-snapshot-state.empty{background:var(--fill);color:var(--muted)}
-.backup-snapshot-state.invalid{background:rgba(255,149,0,.16);color:var(--orange)}
+.backup-health-status.valid,.backup-snapshot-state.valid{background:rgba(52,199,89,.14);color:var(--text)}
+.backup-health-status.empty,.backup-snapshot-state.empty{background:var(--fill);color:var(--text)}
+.backup-snapshot-state.invalid{background:rgba(255,149,0,.16);color:var(--text)}
 .backup-health-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}
 .backup-health-stats>div{display:flex;flex-direction:column;gap:3px;min-width:0}
 .backup-health-stats strong{font-size:21px;font-weight:750;font-variant-numeric:tabular-nums}
