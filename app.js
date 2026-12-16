@@ -1551,14 +1551,14 @@ function renderTodayHeader(viewDate){
   );
 
   const filtersActive = !!todaySearchQuery.trim() || todayCategoryFilter !== 'all';
-  const filtersVisible = todayFiltersOpen || filtersActive;
+  const filtersVisible = todayFiltersOpen;
   const searchButton = el('button',{
     class:'today-icon-btn',type:'button','aria-label':'Search habits',
     'aria-expanded':String(filtersVisible),'aria-controls':'today-filter-panel',
     title:'Search habits'
   },el('span',{'aria-hidden':'true'},'⌕'));
   searchButton.onclick = () => {
-    todayFiltersOpen = !todayFiltersOpen || filtersActive;
+    todayFiltersOpen = !todayFiltersOpen;
     render();
     if (todayFiltersOpen){
       const input = document.getElementById('today-habit-search');
@@ -1571,7 +1571,7 @@ function renderTodayHeader(viewDate){
     title:'Filter habits'
   },el('span',{'aria-hidden':'true'},'☷'));
   filterButton.onclick = () => {
-    todayFiltersOpen = !todayFiltersOpen || filtersActive;
+    todayFiltersOpen = !todayFiltersOpen;
     render();
     if (todayFiltersOpen){
       const select = document.getElementById('today-habit-category');
@@ -1776,7 +1776,7 @@ function renderToday(view){
       };
       filterPanel.appendChild(clear);
     }
-  filterPanel.hidden = !(todayFiltersOpen || filtersActive);
+  filterPanel.hidden = !todayFiltersOpen;
   view.appendChild(filterPanel);
 
   if (filtersActive){
