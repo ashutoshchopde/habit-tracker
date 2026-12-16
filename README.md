@@ -83,6 +83,8 @@ The service worker caches the app shell and assets. Navigation requests use a ne
 
 ## Live demo and quick tour
 
+[Follow the quick-start walkthrough](docs/quick-start.md) to create, complete, and review your first habit.
+
 **[Launch Habit Tracker](https://ashutoshchopde.github.io/habit-tracker/)** — no account or installation is needed to try it.
 
 For a quick product tour, open the app in a fresh browser profile and:
