@@ -1681,6 +1681,9 @@ function render(){
     t.classList.toggle('active', active);
     if (active) t.setAttribute('aria-current', 'page');
     else t.removeAttribute('aria-current');
+    const symbol = t.dataset.icon;
+    const existingIcon = t.querySelector('svg');
+    if (symbol && existingIcon) existingIcon.replaceWith(icon(symbol,{filled:active}));
   });
   document.getElementById('btnAdd').hidden = currentView !== 'today';
   if (localStorage.getItem(BACKUP_FAILED_FLAG)){
