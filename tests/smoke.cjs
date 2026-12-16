@@ -196,9 +196,14 @@ async function main() {
       noTruncation.overflow !== 'hidden' && noTruncation.textOverflow !== 'ellipsis',
       'User-created habit names must wrap and remain readable: ' + JSON.stringify(noTruncation));
 
-    await higPage.setViewportSize({ width: 834, height: 1112 });
-    const tabletMargin = await higPage.locator('#view').evaluate(node => getComputedStyle(node).paddingLeft);
+    // Test regular-width layouts in a desktop/tablet context. Device emulation
+    // with isMobile=true intentionally retains mobile viewport semantics.
+    const tabletPage = await browser.newPage({ viewport: { width: 834, height: 1112 } });
+    await tabletPage.addInitScript(() => { window.__HT_TEST__ = true; });
+    await tabletPage.goto(origin, { waitUntil: 'networkidle' });
+    const tabletMargin = await tabletPage.locator('#view').evaluate(node => getComputedStyle(node).paddingLeft);
     assert.equal(tabletMargin, '20px', 'Regular-width content margins should be 20pt');
+    await tabletPage.close();
 
     await higPage.emulateMedia({ reducedMotion: 'reduce' });
     const reducedMotion = await higPage.locator('.modal-sheet').evaluate(node => ({
