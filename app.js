@@ -21,7 +21,7 @@ const TYPE_LABELS = {
   custom_week:'Custom (N/week)', specific_days:'Specific Days'
 };
 const TYPES = Object.keys(TYPE_LABELS);
-const SLOT_LABELS = { morning:'Morning', afternoon:'Afternoon', evening:'Eve (Evening)', anytime:'Anytime' };
+const SLOT_LABELS = { morning:'Morning', afternoon:'Afternoon', evening:'Evening', anytime:'Anytime' };
 const SLOT_ORDER = ['morning','afternoon','evening','anytime'];
 const HABIT_EMOJIS = [
   '💪','🏋️','🏃','🚴','🏊','🤸','🧘','🚶','💧','🥗','🍎','💊','🦷','😴','🛌','☕',
@@ -2159,7 +2159,7 @@ function openHabitForm(habit){
   const timeNames = {
     morning:'AM (Morning)',
     afternoon:'PM (Afternoon)',
-    evening:'Evening',
+    evening:'Eve (Evening)',
     anytime:'Any time'
   };
   const timeBtns = [];

@@ -730,7 +730,7 @@ async function main() {
       'true',
       'Edit Habit should restore the saved selection'
     );
-    await editTimeGroup.getByRole('button', { name: 'Evening' })[activateTimeOption]();
+    await editTimeGroup.getByRole('button', { name: 'Eve (Evening)' })[activateTimeOption]();
     await timePage.locator('#modal-content').getByRole('button', { name: 'Save' })[activateTimeOption]();
     assert.equal(await storedTime(), 'evening', 'Edit Habit should persist a changed time of day');
     await timePage.reload({ waitUntil: 'networkidle' });
@@ -808,7 +808,7 @@ async function main() {
       );
 
       const timeGroup = modal.getByRole('group', { name: 'Time of day', exact: true });
-      for (const name of ['Morning (AM)', 'Afternoon (PM)', 'Evening', 'Any time']) {
+      for (const name of ['AM (Morning)', 'PM (Afternoon)', 'Eve (Evening)', 'Any time']) {
         await expectOne(timeGroup.getByRole('button', { name, exact: true }), `expected a time-of-day choice named "${name}"`);
       }
 
