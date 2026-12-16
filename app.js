@@ -10,7 +10,7 @@ const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
-const APP_VERSION = 12;
+const APP_VERSION = 13;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
@@ -342,21 +342,34 @@ function resolveTheme(pref){
   if (pref === 'light' || pref === 'dark') return pref;
   return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
+function refreshAccessibleAccent(){
+  const root = document.documentElement;
+  const presetIsDefault = (state.themePreset || 'default') === 'default';
+  const cleaned = presetIsDefault ? migrateAccent(state.accentColor) : '';
+  if (cleaned){
+    // Preserve the saved user choice, but render the closest accessible shade
+    // for foreground uses against the active theme's background and card.
+    const visibleAccent = contrastSafeColor(cleaned, currentThemeSurfaceColors(), 4.6);
+    root.style.setProperty('--blue', visibleAccent);
+    root.style.setProperty('--blue-foreground', contrastTextColor(visibleAccent));
+  } else {
+    root.style.removeProperty('--blue');
+    root.style.removeProperty('--blue-foreground');
+  }
+}
 function applyTheme(pref){
   state.theme = pref || 'system';
   saveMeta();
   const resolved = resolveTheme(state.theme);
   document.documentElement.setAttribute('data-theme', resolved);
+  refreshAccessibleAccent();
   const tc = document.querySelector('meta[name="theme-color"]');
   if (tc) tc.setAttribute('content', resolved === 'dark' ? '#000000' : '#F2F2F7');
 }
 function applyAccent(color){
-  const cleaned = migrateAccent(color);
-  state.accentColor = cleaned;
+  state.accentColor = migrateAccent(color);
   saveMeta();
-  const presetIsDefault = (state.themePreset || 'default') === 'default';
-  if (cleaned && presetIsDefault) document.documentElement.style.setProperty('--blue', cleaned);
-  else document.documentElement.style.removeProperty('--blue');
+  refreshAccessibleAccent();
 }
 
 /* ---------- schedule logic ---------- */
@@ -717,8 +730,74 @@ function svgNode(tag, attrs = {}){
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
   return node;
 }
-function checkmarkSvg(){
-  const svg = svgNode('svg', { viewBox:'0 0 24 24', fill:'none', stroke:'white', 'stroke-width':'3' });
+function relativeLuminance(hex){
+  const match = /^#([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+  if (!match) return null;
+  const channels = [0,2,4].map(offset => parseInt(match[1].slice(offset,offset+2),16) / 255);
+  const linear = channel => channel <= 0.04045
+    ? channel / 12.92
+    : ((channel + 0.055) / 1.055) ** 2.4;
+  return 0.2126*linear(channels[0]) + 0.7152*linear(channels[1]) + 0.0722*linear(channels[2]);
+}
+function colorContrastRatio(first,second){
+  const one = relativeLuminance(first), two = relativeLuminance(second);
+  if (one === null || two === null) return 0;
+  const values = [one,two].sort((a,b) => b-a);
+  return (values[0] + 0.05) / (values[1] + 0.05);
+}
+function contrastTextColor(background){
+  const luminance = relativeLuminance(background);
+  if (luminance === null) return '#FFFFFF';
+  // The WCAG crossover point selects whichever of black or white gives the
+  // stronger contrast, keeping palette labels and completion marks legible.
+  return luminance > 0.179 ? '#000000' : '#FFFFFF';
+}
+function contrastSafeColor(color,surfaces,minimum = 4.5){
+  const match = /^#([0-9a-f]{6})$/i.exec(String(color || '').trim());
+  const validSurfaces = Array.isArray(surfaces)
+    ? surfaces.filter(surface => /^#[0-9a-f]{6}$/i.test(String(surface || '').trim()))
+    : [];
+  if (!match || validSurfaces.length === 0) return color;
+  const original = '#' + match[1].toUpperCase();
+  const passes = candidate => validSurfaces.every(surface => colorContrastRatio(candidate,surface) >= minimum);
+  if (passes(original)) return original;
+
+  const rgb = value => [0,2,4].map(offset => parseInt(value.slice(offset+1,offset+3),16));
+  const source = rgb(original);
+  const candidates = [];
+  for (const target of [0,255]){
+    for (let step = 1; step <= 1000; step++){
+      const amount = step / 1000;
+      const candidate = '#' + source.map(channel =>
+        Math.round(channel * (1-amount) + target * amount).toString(16).padStart(2,'0')
+      ).join('').toUpperCase();
+      if (!passes(candidate)) continue;
+      const next = rgb(candidate);
+      const distance = Math.sqrt(source.reduce((sum,channel,index) =>
+        sum + Math.pow(channel-next[index],2),0));
+      candidates.push({ color:candidate, distance });
+      break;
+    }
+  }
+  if (candidates.length) return candidates.sort((a,b) => a.distance-b.distance)[0].color;
+
+  // Impossible surface pairs can have no single foreground at the requested
+  // ratio. In that case choose black or white for the strongest worst-case
+  // contrast rather than leaving the original low-contrast color in place.
+  const worst = candidate => Math.min(...validSurfaces.map(surface => colorContrastRatio(candidate,surface)));
+  return worst('#000000') >= worst('#FFFFFF') ? '#000000' : '#FFFFFF';
+}
+function currentThemeSurfaceColors(){
+  const rootStyle = getComputedStyle(document.documentElement);
+  const mode = document.documentElement.getAttribute('data-theme') || 'light';
+  const fallback = mode === 'dark' ? ['#000000','#1C1C1E'] : ['#F2F2F7','#FFFFFF'];
+  return ['--bg','--card'].map((key,index) => {
+    const value = rootStyle.getPropertyValue(key).trim();
+    return /^#[0-9a-f]{6}$/i.test(value) ? value : fallback[index];
+  });
+}
+function checkmarkSvg(strokeColor = 'white'){
+  const svg = svgNode('svg', { viewBox:'0 0 24 24', fill:'none', stroke:strokeColor, 'stroke-width':'3' });
   svg.appendChild(svgNode('path', { d:'M5 12l5 5L20 7' }));
   return svg;
 }
@@ -814,17 +893,44 @@ function onKeyActivate(handler){
   return (e) => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); handler(e); } };
 }
 function showToast(message, actionLabel, actionCb){
-  const existing = document.querySelector('.toast');
-  if (existing) existing.remove();
-  const t = el('div', { class: 'toast', role: 'status', 'aria-live': 'polite' }, message);
-  if (actionLabel && actionCb){
-    const btn = el('button', { class: 'toast-action', type: 'button' }, actionLabel);
-    btn.addEventListener('click', () => { actionCb(); t.remove(); });
+  let stack = document.getElementById('toast-stack');
+  if (!stack){
+    stack = el('div', { id:'toast-stack', class:'toast-stack', role:'region', 'aria-label':'Notifications' });
+    document.body.appendChild(stack);
+  }
+
+  // Keep each notification until its own action or dismiss control is used.
+  // A later status message must never silently discard an earlier Undo action.
+  const hasAction = Boolean(actionLabel && actionCb);
+  const t = el('div', { class:'toast toast-persistent' },
+    el('span', { class:'toast-message', role:'status', 'aria-live':'polite' }, String(message ?? '')));
+
+  const removeToast = () => {
+    t.remove();
+    if (!stack.childElementCount) stack.remove();
+  };
+
+  if (hasAction){
+    const btn = el('button', { class:'toast-action', type:'button' }, actionLabel);
+    btn.addEventListener('click', () => {
+      actionCb();
+      removeToast();
+    });
     t.appendChild(btn);
   }
-  document.body.appendChild(t);
+
+  const dismiss = el('button', {
+    class:'toast-dismiss', type:'button',
+    'aria-label':'Dismiss notification'
+  }, '×');
+  dismiss.addEventListener('click', removeToast);
+  t.appendChild(dismiss);
+
+  stack.appendChild(t);
+  // Keep the newest message visible when a long-running session produces
+  // enough persistent notifications to make the region scroll.
+  stack.scrollTop = stack.scrollHeight;
   requestAnimationFrame(() => { requestAnimationFrame(() => t.classList.add('show')); });
-  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 320); }, 4000);
 }
 function haptic(ms = 10){ if (navigator.vibrate) navigator.vibrate(ms); }
 function avatarInitial(name){
@@ -833,7 +939,9 @@ function avatarInitial(name){
 }
 function makeAvatar(h, small){
   const cls = 'habit-avatar' + (small ? ' sm' : '') + (h.icon ? ' has-icon' : '');
-  const style = h.icon ? 'background:rgba(0,0,0,0.06)' : `background:${h.color}`;
+  const style = h.icon
+    ? 'background:rgba(0,0,0,0.06);color:var(--text)'
+    : `background:${h.color};color:${contrastTextColor(h.color)}`;
   return el('div', { class: cls, style, 'aria-hidden': 'true' }, h.icon ? h.icon : avatarInitial(h.name));
 }
 /* Download helper: create URL, click, revoke 1s later. Delay is required —
@@ -2014,7 +2122,7 @@ function renderHabitRow(h,today,y,m,options = {}){
     'aria-label': done ? `Mark ${h.name} not done` : `Mark ${h.name} done`,
     'aria-pressed': done ? 'true' : 'false'
   });
-  if (done) toggle.appendChild(checkmarkSvg());
+  if (done) toggle.appendChild(checkmarkSvg(contrastTextColor(h.color)));
   toggle.onclick = (ev) => { ev.stopPropagation(); toggleDay(h.id, today); };
   row.appendChild(toggle);
 
@@ -2045,7 +2153,7 @@ function renderHabitRow(h,today,y,m,options = {}){
 }
 
 function makeBackfillBtn(active, yest){
-  const btn = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:12px; padding:10px; font-size:14px' }, '↺ Log yesterday');
+  const btn = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:12px; padding:10px; font-size:0.875rem' }, '↺ Log yesterday');
   btn.onclick = () => openQuickBackfill(active, yest);
   return btn;
 }
@@ -2119,7 +2227,7 @@ function openQuickBackfill(active, yest){
       el('div', { class: 'habit-main' }, el('div', { class: 'habit-name' }, h.name)));
     const check = el('button', { class: 'check' + (done ? ' on' : ''), type: 'button',
       style: done ? `background:${h.color};border-color:${h.color}` : `border-color:${h.color}` });
-    if (done) check.appendChild(checkmarkSvg());
+    if (done) check.appendChild(checkmarkSvg(contrastTextColor(h.color)));
     /* Inline toggle — flip the checkbox in place instead of re-opening the
        modal, which previously re-attached listeners on every tap. */
     check.onclick = () => {
@@ -2132,7 +2240,7 @@ function openQuickBackfill(active, yest){
       check.style.background = !isDone ? h.color : '';
       check.style.borderColor = h.color;
       check.replaceChildren();
-      if (!isDone) check.appendChild(checkmarkSvg());
+      if (!isDone) check.appendChild(checkmarkSvg(contrastTextColor(h.color)));
     };
     row.appendChild(check); g.appendChild(row);
   });
@@ -3799,8 +3907,27 @@ function buildThemeStyle(theme){
   for (const mode of ['light', 'dark']){
     const p = theme[mode]; if (!p) continue;
     const rules = [];
+    const defaultSurfaces = mode === 'dark' ? ['#000000','#1C1C1E'] : ['#F2F2F7','#FFFFFF'];
+    const surfaces = [
+      THEME_HEX.test(p.bg || '') ? p.bg : defaultSurfaces[0],
+      THEME_HEX.test(p.card || '') ? p.card : defaultSurfaces[1]
+    ];
+    const contrastMinimum = { text:4.5, muted:4.5, blue:4.6, green:4.6, orange:3.2, red:4.5 };
     for (const k of THEME_COLOR_KEYS.concat(THEME_ALPHA_KEYS)){
-      if (p[k]) rules.push(`--${k}:${p[k]};`);
+      if (!p[k]) continue;
+      const value = contrastMinimum[k]
+        ? contrastSafeColor(p[k], surfaces, contrastMinimum[k])
+        : p[k];
+      rules.push(`--${k}:${value};`);
+    }
+    // Accent tokens are used as foreground text and solid control fills.
+    // Derive their foregrounds from the adjusted fill values.
+    const visibleBlue = p.blue ? contrastSafeColor(p.blue, surfaces, contrastMinimum.blue) : null;
+    const visibleGreen = p.green ? contrastSafeColor(p.green, surfaces, contrastMinimum.green) : null;
+    if (visibleBlue) rules.push(`--blue-foreground:${contrastTextColor(visibleBlue)};`);
+    if (visibleGreen){
+      rules.push(`--green-foreground:${contrastTextColor(visibleGreen)};`);
+      rules.push(`--today-progress-count-color:${visibleGreen};`);
     }
     if (p.gradColors && p.gradColors.length >= 2){
       const stops = p.gradColors.map((c, i) =>
@@ -3854,7 +3981,7 @@ function openThemePresetPicker(){
 
   const defaultRow = el('div', { class: 'grouped-row', role: 'button', tabindex: '0' },
     el('div', { class: 'habit-main' }, el('div', { class: 'habit-name' }, 'Default')));
-  if (state.themePreset === 'default' || !state.themePreset) defaultRow.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:18px' }, '✓'));
+  if (state.themePreset === 'default' || !state.themePreset) defaultRow.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:1.125rem' }, '✓'));
   defaultRow.onclick = () => { applyThemePreset('default'); hideModal(); };
   defaultRow.onkeydown = onKeyActivate(defaultRow.onclick);
   g.appendChild(defaultRow);
@@ -3871,7 +3998,7 @@ function openThemePresetPicker(){
     if (lp.blue) dots.appendChild(el('div', { class: 'theme-dot', style: `background:${lp.blue}` }));
     if (lp.green) dots.appendChild(el('div', { class: 'theme-dot', style: `background:${lp.green}` }));
     row.appendChild(dots);
-    if (state.themePreset === id) row.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:18px;margin-left:8px' }, '✓'));
+    if (state.themePreset === id) row.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:1.125rem;margin-left:8px' }, '✓'));
     row.onclick = () => { applyThemePreset(id); hideModal(); };
     row.onkeydown = onKeyActivate(row.onclick);
     g.appendChild(row);
@@ -3881,7 +4008,7 @@ function openThemePresetPicker(){
     const customRow = el('div', { class: 'grouped-row', role: 'button', tabindex: '0' },
       el('div', { class: 'habit-main' },
         el('div', { class: 'habit-name' }, state.customTheme.name || 'Custom')));
-    if (state.themePreset === 'custom') customRow.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:18px' }, '✓'));
+    if (state.themePreset === 'custom') customRow.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:1.125rem' }, '✓'));
     customRow.onclick = () => { applyThemePreset('custom'); hideModal(); };
     customRow.onkeydown = onKeyActivate(customRow.onclick);
     g.appendChild(customRow);
@@ -4025,7 +4152,7 @@ function openThemePicker(){
       el('div', { class: 'habit-main' },
         el('div', { class: 'habit-name' }, o.l),
         el('div', { class: 'habit-meta' }, o.s)));
-    if ((state.theme || 'system') === o.v) row.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:18px' }, '✓'));
+    if ((state.theme || 'system') === o.v) row.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:1.125rem' }, '✓'));
     row.onclick = () => { applyTheme(o.v); hideModal(); render(); };
     row.onkeydown = onKeyActivate(row.onclick);
     g.appendChild(row);
@@ -4046,7 +4173,7 @@ function openWeekStartPicker(){
   for (const o of opts){
     const row = el('div', { class: 'grouped-row', role: 'button', tabindex: '0' },
       el('div', { class: 'habit-main' }, el('div', { class: 'habit-name' }, o.l)));
-    if (state.weekStart === o.v) row.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:18px' }, '✓'));
+    if (state.weekStart === o.v) row.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:1.125rem' }, '✓'));
     row.onclick = () => { state.weekStart = o.v; saveMeta(); hideModal(); render(); };
     row.onkeydown = onKeyActivate(row.onclick);
     g.appendChild(row);
@@ -4312,7 +4439,7 @@ function runSelfTest(){
     results.push({ name: 'throw during test: ' + e.message, pass: false });
   }
   const overlay = document.createElement('div');
-  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.9);color:#fff;z-index:9999;padding:20px;overflow:auto;font-family:monospace;font-size:14px';
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.9);color:#fff;z-index:9999;padding:20px;overflow:auto;font-family:monospace;font-size:0.875rem';
   overlay.appendChild(document.createTextNode('Self-test results (v' + APP_VERSION + ')'));
   overlay.appendChild(document.createElement('br'));
   overlay.appendChild(document.createElement('br'));
@@ -4439,11 +4566,12 @@ if (window.__HT_TEST__ === true) {
       COLORS, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
     },
     u8ToB64, b64ToU8, deriveKey, encryptData, decryptData,
-    sanitizeColor, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate,
+    sanitizeColor, contrastTextColor, contrastSafeColor, colorContrastRatio, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate,
+    applyTheme, applyAccent, refreshAccessibleAccent,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
     noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
-    isScheduledOn, expectedForMonth, expectedForWeek, completedInMonth,
+    showToast, isScheduledOn, expectedForMonth, expectedForWeek, completedInMonth,
     countDoneInRange, statusFor, pctFor, computeStreaks,
     sanitizeHabit, sanitizeImport, applyImport, collectExportSnapshot, csvCell, icsEscape,
     icsFold, rruleFor, validateTheme, buildThemeStyle,

@@ -93,6 +93,173 @@ async function main() {
     assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), 'page');
     assert.equal(await page.locator('#tabs [data-view="stats"]').getAttribute('aria-current'), null);
 
+    // iPhone HIG regression baseline: floating navigation, scalable text,
+    // content margins, non-truncated habit names, and reduced-motion support.
+    const higPage = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 3,
+      isMobile: true,
+      hasTouch: true
+    });
+    await higPage.addInitScript(() => { window.__HT_TEST__ = true; });
+    await higPage.goto(origin, { waitUntil: 'networkidle' });
+    const phoneLayout = await higPage.locator('#tabs').evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      const style = getComputedStyle(node);
+      return {
+        left: rect.left,
+        right: rect.right,
+        bottom: rect.bottom,
+        width: rect.width,
+        height: rect.height,
+        radius: parseFloat(style.borderTopLeftRadius),
+        position: style.position,
+        contentPadding: getComputedStyle(document.querySelector('#view')).paddingLeft
+      };
+    });
+    assert.equal(phoneLayout.position, 'fixed');
+    assert.ok(phoneLayout.left >= 16 && phoneLayout.right <= 374,
+      'iPhone tab bar should float inside the 16pt horizontal safe margin: ' +
+      JSON.stringify(phoneLayout));
+    assert.ok(phoneLayout.width <= 358,
+      'iPhone tab bar should not span the full screen width: ' + JSON.stringify(phoneLayout));
+    assert.ok(phoneLayout.bottom < 840 && phoneLayout.radius >= 20,
+      'iPhone tab bar should be a floating capsule above the home indicator: ' +
+      JSON.stringify(phoneLayout));
+    const fabContrast = await higPage.locator('#btnAdd').evaluate(button => {
+      const rgb = value => {
+        const channels = String(value).match(/[\d.]+/g);
+        if (!channels || channels.length < 3) {
+          throw new Error('Expected an RGB color for contrast calculation, received: ' + value);
+        }
+        return channels.slice(0,3).map(Number);
+      };
+      const luminance = color => {
+        const channels = rgb(color).map(value => value / 255).map(value =>
+          value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+        return 0.2126*channels[0] + 0.7152*channels[1] + 0.0722*channels[2];
+      };
+      const background = getComputedStyle(button).backgroundColor;
+      const foreground = getComputedStyle(button).color;
+      const pair = [luminance(background),luminance(foreground)].sort((a,b) => b-a);
+      return { ratio:(pair[0]+0.05)/(pair[1]+0.05),background,foreground };
+    });
+    assert.ok(fabContrast.ratio >= 3,
+      'The primary add icon must meet 3:1 non-text contrast: ' + JSON.stringify(fabContrast));
+    assert.equal(phoneLayout.contentPadding, '16px',
+      'Compact-width content margins should be 16pt');
+
+    const phoneTargets = await higPage.locator('#btnAdd, #tabs .tab').evaluateAll(nodes =>
+      nodes.map(node => {
+        const rect = node.getBoundingClientRect();
+        return { label: node.getAttribute('aria-label'), width: rect.width, height: rect.height };
+      })
+    );
+    assert.ok(phoneTargets.every(target => target.width >= 44 && target.height >= 44),
+      'Primary iPhone actions must meet 44x44pt minimum targets: ' + JSON.stringify(phoneTargets));
+
+    await higPage.getByRole('button', { name: 'Add habit' }).click();
+    const formTargets = await higPage.locator('button:visible').evaluateAll(nodes =>
+      nodes.map(node => {
+        const rect = node.getBoundingClientRect();
+        return {
+          label: node.getAttribute('aria-label') || node.innerText.trim(),
+          width: rect.width,
+          height: rect.height
+        };
+      })
+    );
+    assert.ok(formTargets.every(target => target.width >= 44 && target.height >= 44),
+      'Every visible Add Habit control must meet 44x44pt minimum targets: ' +
+      JSON.stringify(formTargets));
+    await higPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();
+
+    const carouselDotTarget = await higPage.evaluate(() => {
+      const dot = document.createElement('button');
+      dot.className = 'carousel-dot';
+      dot.setAttribute('aria-label', 'View morning habits');
+      document.body.appendChild(dot);
+      const rect = dot.getBoundingClientRect();
+      const target = { width: rect.width, height: rect.height };
+      dot.remove();
+      return target;
+    });
+    assert.ok(carouselDotTarget.width >= 44 && carouselDotTarget.height >= 44,
+      'Carousel pagination dots need a 44x44pt hit area: ' + JSON.stringify(carouselDotTarget));
+
+    const textScale = await higPage.evaluate(() => {
+      document.documentElement.style.fontSize = '20px';
+      return {
+        root: getComputedStyle(document.documentElement).fontSize,
+        body: getComputedStyle(document.body).fontSize
+      };
+    });
+    assert.ok(parseFloat(textScale.body) >= 20,
+      'Body typography must scale with the root text size rather than remain fixed in pixels: ' +
+      JSON.stringify(textScale));
+
+    const noTruncation = await higPage.evaluate(() => {
+      const sample = document.createElement('div');
+      sample.className = 'habit-name';
+      sample.textContent = 'A deliberately long user-created habit name that must wrap instead of being clipped';
+      document.body.appendChild(sample);
+      const style = getComputedStyle(sample);
+      const result = {
+        whiteSpace: style.whiteSpace,
+        overflow: style.overflow,
+        textOverflow: style.textOverflow
+      };
+      sample.remove();
+      return result;
+    });
+    assert.ok(noTruncation.whiteSpace !== 'nowrap' &&
+      noTruncation.overflow !== 'hidden' && noTruncation.textOverflow !== 'ellipsis',
+      'User-created habit names must wrap and remain readable: ' + JSON.stringify(noTruncation));
+
+    // Test regular-width layouts in a desktop/tablet context. Device emulation
+    // with isMobile=true intentionally retains mobile viewport semantics.
+    const tabletPage = await browser.newPage({ viewport: { width: 834, height: 1112 } });
+    await tabletPage.addInitScript(() => { window.__HT_TEST__ = true; });
+    await tabletPage.goto(origin, { waitUntil: 'networkidle' });
+    const tabletMargin = await tabletPage.locator('#view').evaluate(node => getComputedStyle(node).paddingLeft);
+    assert.equal(tabletMargin, '20px', 'Regular-width content margins should be 20pt');
+    await tabletPage.close();
+
+    await higPage.emulateMedia({ reducedMotion: 'reduce' });
+    const reducedMotion = await higPage.locator('.modal-sheet').evaluate(node => ({
+      animationDuration: getComputedStyle(node).animationDuration,
+      transitionDuration: getComputedStyle(node).transitionDuration
+    }));
+    assert.ok(
+      reducedMotion.animationDuration.split(',').every(value => parseFloat(value) <= 0.001) &&
+      reducedMotion.transitionDuration.split(',').every(value => parseFloat(value) <= 0.001),
+      'Reduced Motion must disable non-essential animation and transitions: ' +
+      JSON.stringify(reducedMotion)
+    );
+    // Narrow iPhone month-calendar dates must remain full 44pt touch targets.
+    const narrowPage = await browser.newPage({
+      viewport: { width: 320, height: 700 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true
+    });
+    await narrowPage.addInitScript(() => { window.__HT_TEST__ = true; });
+    await narrowPage.goto(origin, { waitUntil: 'networkidle' });
+    await narrowPage.getByRole('button').filter({ hasText: 'Read 10 pages' }).click();
+    await narrowPage.locator('.today-slide.active .habit-open').first().click();
+    const narrowCalendarDay = narrowPage.locator('.modal-sheet .cal button.day:not([disabled])').first();
+    await narrowCalendarDay.waitFor();
+    const narrowDayTarget = await narrowCalendarDay.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      return { width: rect.width, height: rect.height };
+    });
+    assert.ok(narrowDayTarget.width >= 44 && narrowDayTarget.height >= 44,
+      'Calendar date buttons on a 320pt iPhone must meet 44x44pt: ' +
+      JSON.stringify(narrowDayTarget));
+    await narrowPage.close();
+
+    await higPage.close();
+
     // Dialogs expose a name, receive initial focus, trap Tab, and restore focus on Escape.
     await page.getByRole('button', { name:'Add habit' }).click();
     const dialog = page.locator('.modal-sheet');
@@ -206,6 +373,58 @@ async function main() {
     const customHabitId = await customHabit.getAttribute('data-habit-id');
     const completionToggle = customHabit.getByRole('button', { name: 'Mark Evening journaling done' });
     await completionToggle.click();
+    const undoToast = page.locator('.toast');
+    await undoToast.waitFor();
+    await page.waitForTimeout(4300);
+    assert.equal(await undoToast.isVisible(), true,
+      'An actionable Undo notification must remain available without a timeout');
+    assert.equal(await undoToast.getByRole('button', { name:'Undo' }).isVisible(), true,
+      'Undo must remain an explicit, accessible button');
+    await undoToast.getByRole('button', { name:'Dismiss notification' }).click();
+    assert.equal(await page.locator('.toast').count(), 0,
+      'A persistent Undo notification must provide a direct dismiss control');
+    await page.evaluate(() => window.__HT_TEST_API__.showToast('Habit saved'));
+    const statusToast = page.locator('.toast');
+    await statusToast.waitFor();
+    await page.waitForTimeout(4300);
+    assert.equal(await statusToast.isVisible(), true,
+      'Status-only notifications must remain available until dismissed');
+    assert.equal(await statusToast.getByRole('button', { name:'Dismiss notification' }).isVisible(), true,
+      'Status-only notifications must provide an accessible dismiss button');
+    await statusToast.getByRole('button', { name:'Dismiss notification' }).click();
+    assert.equal(await page.locator('.toast').count(), 0,
+      'Status-only notifications must close on explicit user action');
+
+    // A newer notification must never silently replace an earlier persistent
+    // recovery action. Both messages remain separately dismissible.
+    await page.evaluate(() => {
+      window.__toastUndoCalled = false;
+      window.__HT_TEST_API__.showToast(
+        'Earlier action must remain available',
+        'Undo',
+        () => { window.__toastUndoCalled = true; }
+      );
+      window.__HT_TEST_API__.showToast('Newer status message');
+    });
+    const stackedToasts = page.locator('.toast');
+    assert.equal(await stackedToasts.count(), 2,
+      'A new notification must not discard an earlier persistent notification');
+    const earlierToast = stackedToasts.filter({ hasText:'Earlier action must remain available' });
+    assert.equal(await earlierToast.getByRole('button', { name:'Undo' }).isVisible(), true,
+      'An earlier recovery action must remain available when another notification arrives');
+    const stackedPositions = await stackedToasts.evaluateAll(nodes =>
+      nodes.map(node => node.getBoundingClientRect().top));
+    assert.equal(new Set(stackedPositions).size, stackedPositions.length,
+      'Persistent notifications must occupy distinct visible stack positions');
+    await earlierToast.getByRole('button', { name:'Undo' }).click();
+    assert.equal(await page.evaluate(() => window.__toastUndoCalled), true,
+      'The retained recovery action must still execute');
+    const newerToast = page.locator('.toast').filter({ hasText:'Newer status message' });
+    assert.equal(await newerToast.isVisible(), true,
+      'Dismissing one notification must not dismiss another');
+    await newerToast.getByRole('button', { name:'Dismiss notification' }).click();
+    assert.equal(await page.locator('.toast').count(), 0,
+      'All stacked notifications should be independently dismissible');
     const mirroredActivity = await page.evaluate(habitId => {
       const date = new Date();
       const dateKey = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
@@ -676,6 +895,7 @@ async function main() {
     await seedPage.evaluate(async () => {
       await caches.open('habit-tracker-v24');
       await caches.open('habit-tracker-v27');
+      await caches.open('habit-tracker-v30');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -705,18 +925,18 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v30')) {
-        throw new Error(`Expected the updated habit-tracker-v30 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v31')) {
+        throw new Error(`Expected the updated habit-tracker-v31 cache, found: ${cacheNames.join(', ')}`);
       }
       if (cacheNames.some(name => name === 'habit-tracker-v24' ||
           name === 'habit-tracker-v25' || name === 'habit-tracker-v27' ||
-          name === 'habit-tracker-v29')) {
-        throw new Error('Previous Habit Tracker caches should be removed when v30 activates');
+          name === 'habit-tracker-v29' || name === 'habit-tracker-v30')) {
+        throw new Error('Previous Habit Tracker caches should be removed when v31 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v30');
+      const cache = await caches.open('habit-tracker-v31');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }

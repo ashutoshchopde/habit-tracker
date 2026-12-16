@@ -62,6 +62,204 @@ const habit = (overrides = {}) => ({
   timeOfDay: 'anytime', ...overrides
 });
 
+function linearRgbChannel(channel){
+  const value = Number(channel) / 255;
+  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+}
+function relativeLuminance(hex){
+  const value = String(hex).replace('#','');
+  const rgb = [0,2,4].map(offset => parseInt(value.slice(offset,offset+2),16));
+  return 0.2126*linearRgbChannel(rgb[0]) +
+    0.7152*linearRgbChannel(rgb[1]) +
+    0.0722*linearRgbChannel(rgb[2]);
+}
+function contrastRatio(first,second){
+  const values=[relativeLuminance(first),relativeLuminance(second)].sort((a,b)=>b-a);
+  return (values[0]+0.05)/(values[1]+0.05);
+}
+
+test('habit accent palette selects readable foregrounds for initials and checkmarks', async () => {
+  for (const background of api.constants.COLORS){
+    const foreground = await call('contrastTextColor', background);
+    assert.ok(['#000000','#FFFFFF'].includes(foreground),
+      'Foreground must use a high-contrast neutral for ' + background);
+    assert.ok(contrastRatio(foreground,background) >= 4.5,
+      foreground + ' on ' + background + ' must reach 4.5:1');
+  }
+});
+
+test('all shipped built-in themes load before the theme picker is used', async () => {
+  const themes = await page.evaluate(() => window.HABIT_THEMES);
+  assert.ok(themes && typeof themes === 'object', 'themes.js must execute and define HABIT_THEMES');
+  assert.deepEqual(Object.keys(themes).sort(), [
+    'catppuccin','dracula','github','gruvbox','nord','solarized'
+  ], 'Every shipped theme preset must be registered');
+  for (const [id,theme] of Object.entries(themes)){
+    assert.ok(theme.name && theme.light && theme.dark, id + ' must define both appearance palettes');
+  }
+});
+
+test('built-in theme foreground tokens meet WCAG contrast in light and dark modes', async () => {
+  const themes = await page.evaluate(() => window.HABIT_THEMES);
+  const tokenRequirements = [
+    ['text',4.5], ['muted',4.5], ['blue',4.6], ['green',4.6], ['red',4.5],
+    ['orange',3.2]
+  ];
+  for (const [themeName, theme] of Object.entries(themes)){
+    for (const mode of ['light','dark']){
+      const palette = theme[mode];
+      for (const [token, minimum] of tokenRequirements){
+        for (const surface of ['bg','card']){
+          const value = contrastRatio(palette[token], palette[surface]);
+          assert.ok(value >= minimum,
+            themeName + ' ' + mode + ' --' + token + ' contrast on --' + surface +
+            ' is ' + value.toFixed(2) + ':1; expected at least ' + minimum + ':1');
+        }
+      }
+      const generatedCss = await call('buildThemeStyle', theme);
+      for (const token of ['blue','green']){
+        const foreground = await call('contrastTextColor', palette[token]);
+        const value = contrastRatio(foreground, palette[token]);
+        assert.ok(value >= 4.5,
+          themeName + ' ' + mode + ' foreground on --' + token +
+          ' is ' + value.toFixed(2) + ':1; expected at least 4.5:1');
+        assert.ok(generatedCss.includes('--' + token + '-foreground:' + foreground + ';'),
+          themeName + ' ' + mode + ' theme CSS must emit the contrast-safe --' + token + '-foreground token');
+      }
+      assert.ok(generatedCss.includes('--today-progress-count-color:' + palette.green + ';'),
+        themeName + ' ' + mode + ' progress counter must use the contrast-safe success shade');
+    }
+  }
+});
+
+test('selected accent shades are recalculated when appearance changes', async () => {
+  await page.evaluate(() => {
+    const state = window.__HT_TEST_API__.getState();
+    state.themePreset = 'default';
+    state.accentColor = '#FF9500';
+    window.__HT_TEST_API__.setState(state);
+    window.__HT_TEST_API__.applyTheme('light');
+  });
+  for (const mode of ['light','dark']){
+    if(mode==='dark') await page.evaluate(() => window.__HT_TEST_API__.applyTheme('dark'));
+    const active = await page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      return {
+        blue:style.getPropertyValue('--blue').trim(),
+        bg:style.getPropertyValue('--bg').trim(),
+        card:style.getPropertyValue('--card').trim()
+      };
+    });
+    assert.ok(contrastRatio(active.blue,active.bg)>=4.6,
+      mode + ' selected accent must meet 4.6:1 on the active background');
+    assert.ok(contrastRatio(active.blue,active.card)>=4.6,
+      mode + ' selected accent must meet 4.6:1 on cards');
+  }
+  await page.evaluate(() => {
+    const state = window.__HT_TEST_API__.getState();
+    state.accentColor = '';
+    window.__HT_TEST_API__.setState(state);
+    window.__HT_TEST_API__.applyTheme('system');
+  });
+});
+
+test('user accent colors and imported custom theme tokens are contrast-adjusted at render time', async () => {
+  const surfaces = await page.evaluate(() => {
+    const root = document.documentElement;
+    const result = {};
+    for (const mode of ['light','dark']){
+      root.setAttribute('data-theme',mode);
+      const style = getComputedStyle(root);
+      result[mode] = ['--bg','--card'].map(key => style.getPropertyValue(key).trim());
+    }
+    root.removeAttribute('data-theme');
+    return result;
+  });
+  for (const mode of ['light','dark']){
+    for (const color of api.constants.COLORS){
+      const safe = await call('contrastSafeColor',color,surfaces[mode],4.6);
+      assert.ok(contrastRatio(safe,surfaces[mode][0]) >= 4.6,
+        mode + ' accent ' + color + ' must be readable on the background');
+      assert.ok(contrastRatio(safe,surfaces[mode][1]) >= 4.6,
+        mode + ' accent ' + color + ' must be readable on cards');
+    }
+  }
+
+  const customTheme = {
+    name:'Low contrast import',
+    light:{
+      bg:'#FFFFFF',card:'#FFFFFF',text:'#AAAAAA',muted:'#B0B0B0',
+      blue:'#FFCC00',green:'#A0E8A8',orange:'#FFD6A0',red:'#FF8888'
+    },
+    dark:{
+      bg:'#000000',card:'#1C1C1E',text:'#777777',muted:'#444444',
+      blue:'#0066CC',green:'#16833B',orange:'#FF9500',red:'#FF453A'
+    }
+  };
+  const generated = await call('buildThemeStyle',customTheme);
+  for (const mode of ['light','dark']){
+    const rule = generated.match(new RegExp(':root\\[data-theme="' + mode + '"\\]\\{([^}]*)\\}'));
+    assert.ok(rule,mode + ' custom theme CSS rule should be generated');
+    const extract = token => {
+      const value = rule[1].match(new RegExp('--' + token + ':(#[0-9A-F]{6});','i'));
+      assert.ok(value,mode + ' custom theme should generate --' + token);
+      return value[1];
+    };
+    const surfaces = [customTheme[mode].bg,customTheme[mode].card];
+    for (const [token,minimum] of [['text',4.5],['muted',4.5],['blue',4.6],['green',4.6],['red',4.5],['orange',3.2]]){
+      const value = extract(token);
+      assert.ok(contrastRatio(value,surfaces[0]) >= minimum,
+        mode + ' custom --' + token + ' must meet contrast on bg');
+      assert.ok(contrastRatio(value,surfaces[1]) >= minimum,
+        mode + ' custom --' + token + ' must meet contrast on card');
+    }
+    for(const token of ['blue','green']){
+      assert.ok(contrastRatio(extract(token+'-foreground'),extract(token))>=4.5,
+        mode + ' custom --' + token + ' fill must receive a readable foreground');
+    }
+    assert.ok(contrastRatio(extract('today-progress-count-color'),surfaces[0])>=4.6,
+      mode + ' custom progress counter must use the adjusted success shade');
+  }
+});
+
+test('default light and dark theme tokens meet WCAG contrast requirements', async () => {
+  const result = await page.evaluate(() => {
+    const root = document.documentElement;
+    const output = {};
+    for (const mode of ['light','dark']){
+      root.setAttribute('data-theme', mode);
+      const css = getComputedStyle(root);
+      const hex = name => css.getPropertyValue('--' + name).trim();
+      output[mode] = {
+        bg:hex('bg'), card:hex('card'), text:hex('text'), muted:hex('muted'),
+        blue:hex('blue'), blueForeground:hex('blue-foreground'),
+        green:hex('green'), greenForeground:hex('green-foreground'),
+        orange:hex('orange'), red:hex('red')
+      };
+    }
+    root.removeAttribute('data-theme');
+    return output;
+  });
+  for (const [mode,palette] of Object.entries(result)){
+    for (const token of ['text','muted','blue','red']){
+      for (const surface of ['bg','card']){
+        assert.ok(contrastRatio(palette[token],palette[surface]) >= 4.5,
+          mode + ' default --' + token + ' must reach 4.5:1 on --' + surface);
+      }
+    }
+    for (const token of ['green','orange']){
+      for (const surface of ['bg','card']){
+        assert.ok(contrastRatio(palette[token],palette[surface]) >= 3.2,
+          mode + ' default --' + token + ' must reach 3.2:1 on --' + surface);
+      }
+    }
+    for (const token of ['blue','green']){
+      assert.ok(contrastRatio(palette[token + 'Foreground'],palette[token]) >= 4.5,
+        mode + ' default --' + token + ' foreground must reach 4.5:1 on its fill');
+    }
+  }
+});
+
 test('test hooks are opt-in and app constants are present', async () => {
   assert.equal(await page.evaluate(() => window.__HT_TEST__), true);
   assert.equal(api.constants.COLORS.length, 10);
