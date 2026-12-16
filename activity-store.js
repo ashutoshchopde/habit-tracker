@@ -59,13 +59,13 @@
     if (!isObject(value) || value.schemaVersion !== SCHEMA_VERSION || !isObject(value.days)) return null;
     let lastDay = 31;
     if (yearMonth !== undefined) {
-      if (typeof yearMonth !== 'string' || !/^\\d{4}-(?:0[1-9]|1[0-2])$/.test(yearMonth)) return null;
+      if (typeof yearMonth !== 'string' || !/^\d{4}-(?:0[1-9]|1[0-2])$/.test(yearMonth)) return null;
       const parts = yearMonth.split('-').map(Number);
       lastDay = new Date(parts[0], parts[1], 0).getDate();
     }
     const days = Object.create(null);
     for (const [day, entry] of Object.entries(value.days)) {
-      if (!/^(?:[1-9]|[12]\d|3[01])$/.test(day)) return null;
+      if (!/^(?:[1-9]|[12]\d|3[01])$/.test(day) || Number(day) > lastDay) return null;
       const clean = sanitizeEntry(entry);
       if (!clean) return null;
       days[day] = clean;
@@ -98,7 +98,7 @@
       let parsed;
       try { parsed = JSON.parse(raw); }
       catch (error) { throw new Error('Activity bucket contains invalid JSON'); }
-      const monthMatch = key.match(/:(\\d{4}-\\d{2})$/);
+      const monthMatch = key.match(/:(\d{4}-\d{2})$/);
       const clean = sanitizeBucket(parsed, monthMatch ? monthMatch[1] : undefined);
       if (!clean) throw new Error('Activity bucket failed schema validation');
       return clean;
