@@ -1101,7 +1101,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 
 /* Regular-width layouts receive Apple's standard 20pt iPad content inset. */
 @media(min-width:768px){
-  :root{--content-inset:20px}
+  :root,:root[data-theme="light"],:root[data-theme="dark"]{--content-inset:20px}
   #topbar{padding-left:calc(20px + env(safe-area-inset-left));padding-right:calc(20px + env(safe-area-inset-right))}
   #tabs{
     left:50%;right:auto;
