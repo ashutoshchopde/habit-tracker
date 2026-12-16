@@ -124,9 +124,11 @@ test('haptic feedback is guarded, user-controllable and safe when unsupported', 
     'haptic output should only run once while feedback is enabled and supported');
 });
 
-test('text-size and haptics preferences persist without changing habit records', async () => {
+test('text-size and haptics preferences persist and survive validated backup import', async () => {
   const result = await page.evaluate(() => {
     const api = window.__HT_TEST_API__;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalMeta = localStorage.getItem(api.constants.META_KEY);
     const existing = {
       id:'preference-preservation', name:'Preserve this habit', type:'daily',
       color:'#34C759', icon:'', order:0, archived:false, paused:false,
@@ -139,22 +141,32 @@ test('text-size and haptics preferences persist without changing habit records',
     api.setState({ ...api.getState(), textSize:'standard', hapticsEnabled:true, habits:[] });
     api.loadMeta();
     const restored = api.getState();
-    return {
+    const imported = api.sanitizeImport({ meta:saved, data:{}, notes:{}, activities:{} });
+    const result = {
       savedTextSize:saved.textSize,
       savedHapticsEnabled:saved.hapticsEnabled,
       restoredTextSize:restored.textSize,
       restoredHapticsEnabled:restored.hapticsEnabled,
+      importedTextSize:imported.meta.textSize,
+      importedHapticsEnabled:imported.meta.hapticsEnabled,
       habitId:restored.habits[0] && restored.habits[0].id,
       habitName:restored.habits[0] && restored.habits[0].name
     };
+    if (originalMeta === null) localStorage.removeItem(api.constants.META_KEY);
+    else localStorage.setItem(api.constants.META_KEY, originalMeta);
+    api.setState(originalState);
+    return result;
   });
   assert.equal(result.savedTextSize,'maximum');
   assert.equal(result.savedHapticsEnabled,false);
   assert.equal(result.restoredTextSize,'maximum');
   assert.equal(result.restoredHapticsEnabled,false);
+  assert.equal(result.importedTextSize,'maximum');
+  assert.equal(result.importedHapticsEnabled,false);
   assert.equal(result.habitId,'preference-preservation');
   assert.equal(result.habitName,'Preserve this habit');
 });
+
 
 test('habit accent palette selects readable foregrounds for initials and checkmarks', async () => {
   for (const background of api.constants.COLORS){
