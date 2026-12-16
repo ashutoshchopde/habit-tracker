@@ -4692,12 +4692,15 @@ function runSelfTest(){
     results.push({ name: 'throw during test: ' + e.message, pass: false });
   }
   const overlay = document.createElement('div');
+  overlay.className = 'self-test-results';
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.9);color:#fff;z-index:9999;padding:20px;overflow:auto;font-family:monospace;font-size:0.875rem';
   overlay.appendChild(document.createTextNode('Self-test results (v' + APP_VERSION + ')'));
   overlay.appendChild(document.createElement('br'));
   overlay.appendChild(document.createElement('br'));
   for (const r of results){
     const line = document.createElement('div');
+    line.className = 'self-test-result';
+    line.dataset.pass = String(r.pass);
     line.style.color = r.pass ? '#34C759' : '#FF3B30';
     line.appendChild(icon(r.pass ? 'check' : 'close'));
     line.appendChild(document.createTextNode(r.name));
