@@ -566,3 +566,15 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
   .backup-health-footer{flex-wrap:wrap}
   .backup-health-footer strong{text-align:left}
 }
+
+
+/* ---------- keyboard-operable calendar controls ---------- */
+.cal .day{
+  width:100%;
+  padding:0;
+  font-family:inherit;
+  -webkit-appearance:none;
+  appearance:none;
+}
+.cal .day:disabled{cursor:default}
+.cal .day:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
