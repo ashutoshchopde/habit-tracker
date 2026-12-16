@@ -1240,7 +1240,7 @@ function renderHabitRow(h, today, y, m){
   row.appendChild(makeAvatar(h, false));
   row.appendChild(el('div', { class: 'habit-main' },
     el('div', { class: 'habit-name' }, h.name),
-    el('div', { class: 'habit-meta' },
+    el('div', { class: 'habit-meta habit-row-meta' },
       el('span', { class: 'habit-category' }, sanitizeCategory(h.category)),
       el('span', {}, (pct != null ? `${c}/${e} · ` : '') + TYPE_LABELS[h.type]))
   ));
