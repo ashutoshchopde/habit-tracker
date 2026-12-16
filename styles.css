@@ -1323,7 +1323,7 @@ button[aria-label],button[title],.carousel-dot,[role="button"][aria-label]{
    letting the largest content text sizes make navigation excessively tall. */
 #tabs .tab span{font-size:var(--type-caption-2);line-height:1.2}
 @media(min-width:768px){
-  #tabs .tab span{font-size:clamp(10px,0.625rem,16px)}
+  #tabs .tab span{font-size:var(--type-caption-2)}
 }
 
 /* At accessibility sizes, prioritise readable content over side-by-side
