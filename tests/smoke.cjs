@@ -179,6 +179,9 @@ async function main() {
     await page.getByRole('tab', { name:'Overview' }).waitFor();
     assert.equal(await page.getByRole('tab', { name:'Overview' }).getAttribute('aria-selected'), 'true');
     await page.getByText('Habit snapshot', { exact:true }).waitFor();
+    await page.getByText('Consistency, not perfection', { exact:true }).waitFor();
+    await page.getByText('Last 7 days', { exact:true }).waitFor();
+    await page.getByText('Last 30 days', { exact:true }).waitFor();
     assert.ok(await page.locator('[data-stats-habit]').count() <= 3);
 
     // The Habits view filters, sorts, and opens an individual habit calendar.
