@@ -54,31 +54,16 @@ async function audit(page, label) {
     };
   }, WCAG_TAGS);
 
-  // Contrast findings are surfaced as explicit warnings for a separate palette
-  // remediation. All other automated WCAG A/AA findings block this test.
-  const contrastFindings = result.violations.filter(item => item.id === 'color-contrast');
-  const blockingFindings = result.violations.filter(item => item.id !== 'color-contrast');
-
-  if (contrastFindings.length) {
-    console.warn('[a11y] ' + label + ': ' + contrastFindings.length +
-      ' colour-contrast finding(s) reported but not yet merge-blocking; see docs/accessibility-testing.md.');
-    for (const finding of contrastFindings) {
-      console.warn('  - ' + finding.impact + ': ' + finding.help +
-        ' (' + finding.targets.flat().join(', ') + ')');
-    }
-  }
-
   assert.deepEqual(
-    blockingFindings,
+    result.violations,
     [],
     '[a11y] ' + label + ': axe-core ' + result.version +
-      ' found WCAG A/AA violations:\n' + JSON.stringify(blockingFindings, null, 2)
+      ' found WCAG A/AA violations:\n' + JSON.stringify(result.violations, null, 2)
   );
 
   console.log('[a11y] Passed ' + label + ' with axe-core ' + result.version +
-    '; ' + contrastFindings.length + ' contrast warning(s), ' +
-    result.incompleteCount + ' checks require human review.');
-}
+    '; no automated WCAG A/AA violations, ' +
+    result.incompleteCount + ' checks require human review.');}
 
 async function main() {
   const port = await reservePort();
@@ -138,6 +123,14 @@ async function main() {
       true,
       'yearly heatmap scroll region must receive keyboard focus'
     );
+    const futureCells = page.locator('.year-day.future');
+    assert.ok(await futureCells.count() > 0, 'yearly heatmap should expose future-day cells');
+    const futureCellStyle = await futureCells.first().evaluate(element => ({
+      opacity: getComputedStyle(element).opacity,
+      borderStyle: getComputedStyle(element).borderTopStyle
+    }));
+    assert.equal(futureCellStyle.opacity, '1', 'future-day cells must not fade their contrast');
+    assert.equal(futureCellStyle.borderStyle, 'dashed', 'future-day cells must use a visible non-colour cue');
     await audit(page, 'Stats view (light theme)');
 
     await page.locator('#tabs [data-view="settings"]').click();
@@ -147,6 +140,17 @@ async function main() {
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
     await page.locator('#tabs [data-view="today"]').click();
     await audit(page, 'Today view (dark theme)');
+
+    await page.getByRole('button', { name: 'Add habit' }).click();
+    await page.getByRole('dialog').waitFor();
+    await audit(page, 'Add Habit dialog (dark theme)');
+    await page.keyboard.press('Escape');
+
+    await habitRow.getByText('Automated accessibility sample', { exact: true }).click();
+    await page.getByRole('dialog').waitFor();
+    await audit(page, 'Habit detail dialog (dark theme)');
+    await page.keyboard.press('Escape');
+
     await page.locator('#tabs [data-view="stats"]').click();
     await audit(page, 'Stats view (dark theme)');
     await page.locator('#tabs [data-view="settings"]').click();
