@@ -6,3 +6,11 @@
 :root[data-theme="light"] {
   --blue: #0066CC;
 }
+
+/* WCAG AA: the Today progress count is bold 18px text on a white card.
+ * Keep the brighter green for progress fills and status decoration, but use
+ * a darker text-only green to meet the 4.5:1 normal-text contrast threshold.
+ */
+.today-progress-count {
+  color: #16833B;
+}
