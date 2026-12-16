@@ -37,6 +37,7 @@ The following capabilities are present in the current product and should be pres
 - Category-level progress and per-habit insights.
 - Weekly habit review and annual consistency metrics.
 - Rolling 7-day/30-day forgiving progress, proportional partial credit, planned-rest exclusions, and recovery insights.
+- One buffered missed opportunity per calendar week for day-based routines with at least five scheduled days; lower-frequency routines use their weekly targets.
 - Shareable progress cards.
 
 ### Personalization and data portability
