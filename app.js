@@ -93,6 +93,8 @@ let _lastDayKey = '';
 let _focusRestore = null;
 let _moreExpanded = false;
 let _doneExpanded = false;
+let todaySearchQuery = '';
+let todayCategoryFilter = 'all';
 
 let deferredInstallPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -1134,12 +1136,36 @@ function render(){
   }
 }
 
+function filterTodayHabits(habits, query = '', category = 'all'){
+  const term = String(query || '').trim().toLowerCase();
+  const selectedCategory = category === 'all' ? 'all' : sanitizeCategory(category);
+  return habits.filter(h => {
+    const habitCategory = sanitizeCategory(h.category);
+    if (selectedCategory !== 'all' && habitCategory !== selectedCategory) return false;
+    if (!term) return true;
+    return String(h.name || '').toLowerCase().includes(term) ||
+      habitCategory.toLowerCase().includes(term);
+  });
+}
+
+function rerenderTodayFilters(focusId, cursorPosition){
+  render();
+  const control = document.getElementById(focusId);
+  if (!control) return;
+  control.focus();
+  if (focusId === 'today-habit-search' && Number.isInteger(cursorPosition) && control.setSelectionRange){
+    try { control.setSelectionRange(cursorPosition, cursorPosition); } catch (e) {}
+  }
+}
+
 /* ---------- today ---------- */
 function renderToday(view){
   const today = todayDate();
   const y = today.getFullYear(), m = today.getMonth();
   const active = state.habits.filter(h => !h.archived).sort((a, b) => a.order - b.order);
   const archived = state.habits.filter(h => h.archived).sort((a, b) => a.order - b.order);
+  const filteredActive = filterTodayHabits(active, todaySearchQuery, todayCategoryFilter);
+  const filteredArchived = filterTodayHabits(archived, todaySearchQuery, todayCategoryFilter);
 
   if (active.length > 0 && (!state.lastBackupAt || (Date.now() - state.lastBackupAt > 7 * 86400000))){
     const banner = el('div', { class: 'backup-banner', role: 'button', tabindex: '0' },
@@ -1166,7 +1192,7 @@ function renderToday(view){
     return;
   }
 
-  const schedToday = active.filter(h => isScheduledOn(h, today));
+  const schedToday = filteredActive.filter(h => isScheduledOn(h, today));
   const doneToday = schedToday.filter(h => getBit(loadMonth(h.id, y, m), today.getDate() - 1) === 1);
 
   view.appendChild(renderHero());
@@ -1174,6 +1200,67 @@ function renderToday(view){
   const ring = renderTodayRing(active, today);
   ring.id = 'today-ring';
   view.appendChild(ring);
+
+  const filterPanel = el('section', { class:'habit-filter-panel', 'aria-label':'Find habits' });
+  const search = el('input', {
+    id:'today-habit-search',
+    type:'search',
+    placeholder:'Search habits or categories',
+    'aria-label':'Search habits by name or category',
+    autocomplete:'off'
+  });
+  search.value = todaySearchQuery;
+  search.addEventListener('input', () => {
+    const cursor = search.selectionStart;
+    todaySearchQuery = search.value;
+    rerenderTodayFilters('today-habit-search', cursor);
+  });
+  const searchWrap = el('div', { class:'habit-filter-search' },
+    el('label', { class:'sr-only', for:'today-habit-search' }, 'Search habits'),
+    search);
+
+  const categories = Array.from(new Set(state.habits.map(h => sanitizeCategory(h.category)))).sort();
+  const categorySelect = el('select', {
+    id:'today-habit-category',
+    'aria-label':'Filter habits by category'
+  });
+  categorySelect.appendChild(el('option', { value:'all' }, 'All categories'));
+  for (const category of categories){
+    categorySelect.appendChild(el('option', { value:category }, category));
+  }
+  categorySelect.value = todayCategoryFilter;
+  categorySelect.addEventListener('change', () => {
+    todayCategoryFilter = categorySelect.value;
+    rerenderTodayFilters('today-habit-category');
+  });
+  const categoryWrap = el('div', { class:'habit-filter-category' }, categorySelect);
+  filterPanel.appendChild(searchWrap);
+  filterPanel.appendChild(categoryWrap);
+
+  const filtersActive = !!todaySearchQuery.trim() || todayCategoryFilter !== 'all';
+  if (filtersActive){
+    const clear = el('button', { class:'habit-filter-clear', type:'button' }, 'Clear filters');
+    clear.onclick = () => {
+      todaySearchQuery = '';
+      todayCategoryFilter = 'all';
+      rerenderTodayFilters('today-habit-search', 0);
+    };
+    filterPanel.appendChild(clear);
+  }
+  view.appendChild(filterPanel);
+
+  if (filtersActive){
+    const archivedSuffix = filteredArchived.length
+      ? ' · ' + filteredArchived.length + ' archived match' + (filteredArchived.length === 1 ? '' : 'es')
+      : '';
+    view.appendChild(el('div', { class:'habit-filter-summary', role:'status', 'aria-live':'polite' },
+      filteredActive.length + ' of ' + active.length + ' active habit' + (active.length === 1 ? '' : 's') + ' match' + archivedSuffix));
+    if (!filteredActive.length && !filteredArchived.length){
+      view.appendChild(el('div', { class:'habit-filter-empty' }, 'No habits match your search and category filter.'));
+    } else if (filteredActive.length && !schedToday.length){
+      view.appendChild(el('div', { class:'habit-filter-empty' }, 'No matching active habits are scheduled for today.'));
+    }
+  }
 
   const backfillSlot = el('div', { id: 'backfill-slot' });
   view.appendChild(backfillSlot);
@@ -1227,15 +1314,15 @@ function renderToday(view){
     }
   }
 
-  if (archived.length){
+  if (filteredArchived.length){
     if (!showArchived){
-      const b = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:18px' }, `Show archived (${archived.length})`);
+      const b = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:18px' }, `Show archived (${filteredArchived.length})`);
       b.onclick = () => { showArchived = true; render(); };
       view.appendChild(b);
     } else {
       view.appendChild(el('div', { class: 'section-header' }, 'Archived'));
       const g = el('div', { class: 'grouped' });
-      for (const h of archived) g.appendChild(renderHabitRow(h, today, y, m));
+      for (const h of filteredArchived) g.appendChild(renderHabitRow(h, today, y, m));
       view.appendChild(g);
       const b = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:14px' }, 'Hide archived');
       b.onclick = () => { showArchived = false; render(); };
@@ -3034,7 +3121,7 @@ if (window.__HT_TEST__ === true) {
     countDoneInRange, statusFor, pctFor, computeStreaks,
     sanitizeHabit, sanitizeImport, applyImport, csvCell, icsEscape,
     icsFold, rruleFor, validateTheme, buildThemeStyle,
-    computeBestDayOfWeek, computeMostConsistent, computeYearActivity, computeWeekReview, autoBackup,
+    computeBestDayOfWeek, computeMostConsistent, computeYearActivity, computeWeekReview, filterTodayHabits, autoBackup,
     checkAutoBackup, inspectAutoBackupSlot, getBackupHealth, restoreAutoBackupSlot, restoreAutoBackup
   };
 }

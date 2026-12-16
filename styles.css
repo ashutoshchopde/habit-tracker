@@ -610,3 +610,37 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
   .week-review-metrics{gap:5px}
   .week-review-metric span{font-size:9px}
 }
+
+
+/* ---------- Today habit search and category filters ---------- */
+.habit-filter-panel{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,150px);
+  gap:8px;margin:14px 0 10px;align-items:center;
+}
+.habit-filter-search{min-width:0}
+.habit-filter-search input{
+  width:100%;min-width:0;min-height:44px;padding:10px 12px;
+  border:1px solid var(--sep);border-radius:11px;background:var(--card);
+  color:var(--text);font:inherit;font-size:14px;outline-offset:2px;
+}
+.habit-filter-category{min-width:0}
+.habit-filter-category select{
+  width:100%;min-width:0;min-height:44px;padding:10px 28px 10px 10px;
+  border:1px solid var(--sep);border-radius:11px;background-color:var(--card);
+  color:var(--text);font:inherit;font-size:13px;
+}
+.habit-filter-clear{
+  grid-column:1/-1;justify-self:end;min-height:36px;padding:6px 10px;
+  border:0;border-radius:8px;background:var(--fill);color:var(--blue);
+  font:inherit;font-size:12px;font-weight:650;cursor:pointer;
+}
+.habit-filter-summary{margin:0 4px 10px;font-size:11px;color:var(--muted)}
+.habit-filter-empty{
+  padding:18px 12px;margin:8px 0;border-radius:12px;
+  background:var(--fill);color:var(--muted);text-align:center;
+  font-size:13px;line-height:1.5;
+}
+@media(max-width:340px){
+  .habit-filter-panel{grid-template-columns:minmax(0,1fr);gap:6px}
+  .habit-filter-clear{grid-column:1;justify-self:start}
+}
