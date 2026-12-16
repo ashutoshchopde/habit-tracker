@@ -652,6 +652,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 
 
 /* ---------- Today habit search and category filters ---------- */
+.habit-filter-panel[hidden]{display:none!important}
 .habit-filter-panel{
   display:grid;grid-template-columns:minmax(0,1fr) minmax(0,150px);
   gap:8px;margin:14px 0 10px;align-items:center;
