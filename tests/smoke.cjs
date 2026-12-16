@@ -243,6 +243,8 @@ async function main() {
       JSON.stringify(controlLayers));
     assert.equal(controlLayers.addInTopbar,true,
       'The Add action must be part of the top toolbar layer');
+    assert.equal(await higPage.locator('#tabs .tab[aria-current="page"] svg circle[fill="currentColor"]').count(),1,
+      'The selected Today tab must render its filled system icon');
     assert.ok(controlLayers.tabsRadius >= 20,
       'Liquid Glass navigation should retain its floating capsule silhouette');
     assert.equal(controlLayers.tabsOverflow,'visible',
@@ -285,6 +287,24 @@ async function main() {
       'Settings must expose Haptic feedback as an accessible native switch');
     assert.equal(await higPage.getByRole('switch', { name:'Streak Grace' }).count(),1,
       'Settings must expose Streak Grace as an accessible native switch');
+    assert.equal(await higPage.getByLabel('Week starts on', {exact:true}).count(),1,
+      'Week Start must be available as an inline native selection control');
+
+    const largeTitleCollapse = await higPage.evaluate(async () => {
+      const spacer = document.createElement('div');
+      spacer.style.height = '1200px';
+      document.querySelector('#view').appendChild(spacer);
+      window.scrollTo(0, 220);
+      await new Promise(resolve => setTimeout(resolve, 80));
+      const collapsed = document.querySelector('#topbar').classList.contains('is-scrolled');
+      window.scrollTo(0, 0);
+      await new Promise(resolve => setTimeout(resolve, 80));
+      const expanded = !document.querySelector('#topbar').classList.contains('is-scrolled');
+      spacer.remove();
+      return {collapsed,expanded};
+    });
+    assert.deepEqual(largeTitleCollapse,{collapsed:true,expanded:true},
+      'Inline navigation title must appear as the large title scrolls away and hide when it returns');
 
     const maximumLayout = await higPage.evaluate(() => {
       const rect = selector => {
@@ -894,8 +914,7 @@ async function main() {
 
     // Appearance and a named theme preset both survive a reload.
     await managementPage.locator('#tabs [data-view="settings"]').click();
-    await managementPage.locator('#view .grouped-row').filter({ hasText: 'Appearance' }).click();
-    await managementPage.locator('#modal-content').getByText('Dark', { exact: true }).click();
+    await managementPage.getByLabel('Appearance', { exact:true }).selectOption('dark');
     assert.equal(await managementPage.locator('html').getAttribute('data-theme'), 'dark');
     await managementPage.reload({ waitUntil: 'networkidle' });
     assert.equal(await managementPage.locator('html').getAttribute('data-theme'), 'dark');
