@@ -15,14 +15,14 @@ The GitHub Actions CI workflow runs the shared browser smoke suite in three engi
 Run the compatibility suite locally after installing Playwright and the selected browser:
 
 ```sh
-npm install --no-save --no-audit --no-fund playwright@1.56.1
+npm install --no-save --no-audit --no-fund playwright@1.66.0
 npx playwright install chromium firefox webkit
 PLAYWRIGHT_BROWSER=chromium node tests/smoke.cjs
 PLAYWRIGHT_BROWSER=firefox node tests/smoke.cjs
 PLAYWRIGHT_BROWSER=webkit node tests/smoke.cjs
 ```
 
-The default engine is Chromium when `PLAYWRIGHT_BROWSER` is not set. CI uses Firefox and WebKit as separate matrix entries so a failure identifies the affected engine. The test harness uses a fresh browser context and synthetic data; it does not access a user's personal browser profile.
+The default engine is Chromium when `PLAYWRIGHT_BROWSER` is not set. CI pins Playwright 1.66.0 and uses Firefox and WebKit as separate matrix entries so a failure identifies the affected engine. The version includes the upstream WebKit fix for offline service-worker navigation (see [Playwright fix #42894](https://github.com/microsoft/playwright/commit/ea75b9f32ca4120efdfaf8f5b8cfd292f548f197)). The test harness uses a fresh browser context and synthetic data; it does not access a user's personal browser profile.
 
 ## Physical-device validation matrix
 

@@ -28,7 +28,7 @@ Thank you for helping improve Habit Tracker! The project is intentionally lightw
 The unit and browser suites use Playwright. Install the test browser dependency locally:
 
 ```sh
-npm install --no-save --no-audit --no-fund playwright@1.56.1
+npm install --no-save --no-audit --no-fund playwright@1.66.0
 npx playwright install chromium
 ```
 

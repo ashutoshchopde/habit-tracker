@@ -137,7 +137,7 @@ Open `http://localhost:4173`. A local HTTP server is required for service-worker
 Install the browser test dependency and Chromium:
 
 ```sh
-npm install --no-save --no-audit --no-fund playwright@1.56.1
+npm install --no-save --no-audit --no-fund playwright@1.66.0
 npx playwright install chromium
 ```
 
