@@ -128,6 +128,16 @@ async function main() {
 
     await page.locator('#tabs [data-view="stats"]').click();
     await page.getByRole('heading', { name: 'Stats' }).waitFor();
+    await audit(page, 'Stats Overview (light theme)');
+
+    await page.getByRole('tab', { name:'Habits' }).click();
+    await audit(page, 'Stats Habits list (light theme)');
+    await page.getByRole('searchbox', { name:'Search habits by name or category' }).fill('Automated');
+    await audit(page, 'Stats Habits filtered list (light theme)');
+
+    await page.getByRole('tab', { name:'Trends' }).click();
+    await audit(page, 'Stats Trends collapsed (light theme)');
+    await page.getByRole('button', { name:'Expand all' }).click();
     const heatmapScrollRegion = page.locator('.year-grid-scroll');
     assert.equal(
       await heatmapScrollRegion.getAttribute('tabindex'),
@@ -148,7 +158,7 @@ async function main() {
     }));
     assert.equal(futureCellStyle.opacity, '1', 'future-day cells must not fade their contrast');
     assert.equal(futureCellStyle.borderStyle, 'dashed', 'future-day cells must use a visible non-colour cue');
-    await audit(page, 'Stats view (light theme)');
+    await audit(page, 'Stats Trends expanded (light theme)');
 
     await page.locator('#tabs [data-view="settings"]').click();
     await page.getByRole('heading', { name: 'Settings' }).waitFor();
@@ -169,7 +179,12 @@ async function main() {
     await page.keyboard.press('Escape');
 
     await page.locator('#tabs [data-view="stats"]').click();
-    await audit(page, 'Stats view (dark theme)');
+    await page.getByRole('tab', { name:'Trends' }).click();
+    const collapseStats = page.getByRole('button', { name:'Collapse all' });
+    if (await collapseStats.count()) await collapseStats.click();
+    await audit(page, 'Stats Trends collapsed (dark theme)');
+    await page.getByRole('button', { name:'Expand all' }).click();
+    await audit(page, 'Stats Trends expanded (dark theme)');
     await page.locator('#tabs [data-view="settings"]').click();
     await audit(page, 'Settings view (dark theme)');
 

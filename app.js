@@ -9,6 +9,7 @@ const AUTOBACKUP_1 = 'ht:autobackup_1';
 const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
+const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
 const APP_VERSION = 10;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
@@ -94,6 +95,11 @@ let _moreExpanded = false;
 let _doneExpanded = false;
 let todaySearchQuery = '';
 let todayCategoryFilter = 'all';
+let statsTab = 'overview';
+let statsPreferences = {
+  monthlyCollapsed:true, yearlyCollapsed:true, weeklyCollapsed:true,
+  categoriesCollapsed:true, sort:'attention'
+};
 
 let deferredInstallPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -1982,91 +1988,434 @@ function renderWeeklyReview(view, active, today){
 }
 
 /* ---------- stats ---------- */
-function renderStats(view){
-  const today = todayDate();
-  const active = state.habits.filter(h => !h.archived).sort((a, b) => a.order - b.order);
-  if (!active.length){
-    view.appendChild(el('div', { class: 'empty' }, 'Add habits to see stats.'));
+const STATS_DISCLOSURE_KEYS = ['monthly','yearly','weekly','categories'];
+
+function loadStatsPreferences(){
+  const defaults = {
+    monthlyCollapsed:true,
+    yearlyCollapsed:true,
+    weeklyCollapsed:true,
+    categoriesCollapsed:true,
+    sort:'attention'
+  };
+  try {
+    const parsed = JSON.parse(localStorage.getItem(STATS_PREFERENCES_KEY) || '{}');
+    for (const key of STATS_DISCLOSURE_KEYS){
+      const prop = key + 'Collapsed';
+      if (typeof parsed[prop] === 'boolean') defaults[prop] = parsed[prop];
+    }
+    if (['attention','highest','name'].includes(parsed.sort)) defaults.sort = parsed.sort;
+  } catch (e) {
+    // Invalid display preferences are non-critical; use the compact defaults.
+  }
+  statsPreferences = defaults;
+}
+function saveStatsPreferences(){
+  try { localStorage.setItem(STATS_PREFERENCES_KEY, JSON.stringify(statsPreferences)); }
+  catch (e) { console.warn('Stats preferences could not be saved', e); }
+}
+function setStatsSectionsExpanded(expanded){
+  for (const key of STATS_DISCLOSURE_KEYS){
+    statsPreferences[key + 'Collapsed'] = !expanded;
+    const body = document.getElementById('stats-' + key + '-content');
+    const toggle = document.querySelector('[data-stats-toggle="' + key + '"]');
+    if (body) body.hidden = !expanded;
+    if (toggle){
+      toggle.setAttribute('aria-expanded', String(expanded));
+      const chevron = toggle.querySelector('.stats-collapsible-chevron');
+      if (chevron) chevron.textContent = expanded ? '⌃' : '⌄';
+    }
+  }
+  saveStatsPreferences();
+
+}
+function appendStatsDisclosure(view,key,title,summary,renderContent){
+  const preferenceKey = key + 'Collapsed';
+  const expanded = !statsPreferences[preferenceKey];
+  const section = el('section', { class:'stats-collapsible', 'data-stats-section':key });
+  const toggle = el('button', {
+    class:'stats-collapsible-toggle',
+    type:'button',
+    'data-stats-toggle':key,
+    'aria-expanded':String(expanded),
+    'aria-controls':'stats-' + key + '-content'
+  },
+    el('span', { class:'stats-collapsible-copy' },
+      el('strong', { class:'stats-collapsible-title' }, title),
+      el('span', { class:'stats-collapsible-summary' }, summary)),
+    el('span', { class:'stats-collapsible-chevron', 'aria-hidden':'true' }, expanded ? '⌃' : '⌄')
+  );
+  const content = el('div', {
+    id:'stats-' + key + '-content',
+    class:'stats-collapsible-content',
+    hidden:!expanded
+  });
+  renderContent(content);
+  toggle.onclick = () => {
+    const nextExpanded = content.hidden;
+    content.hidden = !nextExpanded;
+    toggle.setAttribute('aria-expanded', String(nextExpanded));
+    toggle.querySelector('.stats-collapsible-chevron').textContent = nextExpanded ? '⌃' : '⌄';
+    statsPreferences[preferenceKey] = !nextExpanded;
+    saveStatsPreferences();
+
+  };
+  section.appendChild(toggle);
+  section.appendChild(content);
+  view.appendChild(section);
+}
+function statsWeekReview(active,today){
+  const start = getWeekStart(today);
+  return computeWeekReview(active,start,today);
+}
+function statsHabitRow(h,stats){
+  const row = el('button', {
+    class:'stats-habit-row',
+    type:'button',
+    'data-stats-habit':h.id
+  });
+  row.appendChild(makeAvatar(h,true));
+  const main = el('span', { class:'stats-habit-main' });
+  const top = el('span', { class:'stats-habit-top' },
+    el('span', { class:'stats-habit-name' }, h.name),
+    el('span', { class:'stats-habit-percent' },
+      stats.completionRate == null ? (stats.paused ? 'Paused' : '—') : stats.completionRate + '%')
+  );
+  const detail = stats.completionRate == null
+    ? (stats.paused ? 'Paused' : 'No target this week')
+    : stats.completed + '/' + stats.expected + ' this week';
+  main.appendChild(top);
+  main.appendChild(el('span', { class:'stats-habit-meta' }, sanitizeCategory(h.category) + ' · ' + detail));
+  if (stats.completionRate != null){
+    const progress = el('span', {
+      class:'stats-habit-progress',
+      role:'progressbar',
+      'aria-label':h.name + ' weekly progress',
+      'aria-valuemin':'0',
+      'aria-valuemax':'100',
+      'aria-valuenow':String(stats.completionRate)
+    });
+    progress.appendChild(el('span', { style:'width:' + stats.completionRate + '%' }));
+    main.appendChild(progress);
+  }
+  row.appendChild(main);
+  row.appendChild(el('span', { class:'stats-habit-arrow', 'aria-hidden':'true' }, '›'));
+  row.onclick = () => openCalendar(h.id);
+  return row;
+}
+function rankedStatsHabits(active,review,sort){
+  const statsById = new Map(review.habits.map(item => [item.id,item]));
+  const habits = active.slice();
+  habits.sort((a,b) => {
+    const sa = statsById.get(a.id), sb = statsById.get(b.id);
+    if (sort === 'name') return a.name.localeCompare(b.name);
+    if (sa.completionRate == null && sb.completionRate != null) return 1;
+    if (sb.completionRate == null && sa.completionRate != null) return -1;
+    if (sa.completionRate == null && sb.completionRate == null) return a.name.localeCompare(b.name);
+    const diff = sort === 'highest'
+      ? sb.completionRate - sa.completionRate
+      : sa.completionRate - sb.completionRate;
+    return diff || a.name.localeCompare(b.name);
+  });
+  return { habits,statsById };
+}
+function renderStatsHabitRows(container,habits,statsById,emptyMessage){
+  container.replaceChildren();
+  if (!habits.length){
+    container.appendChild(el('div',{class:'stats-empty'},emptyMessage));
     return;
   }
-  if (!heatmapState.y){ heatmapState.y = today.getFullYear(); heatmapState.m = today.getMonth(); }
+  for (const h of habits){
+    const stats = statsById.get(h.id);
+    if (stats) container.appendChild(statsHabitRow(h,stats));
+  }
+}
+function renderStatsOverview(view,active,today){
+  if (!active.length){
+    view.appendChild(el('section',{class:'stats-welcome-card'},
+      el('strong',{},'Your progress starts with your first habit'),
+      el('p',{},'Add a habit, record a little progress, and your dashboard will grow with you.')));
+    view.appendChild(el('div',{class:'stats-empty'},'Your overview will appear here after you add a habit.'));
+    return;
+  }
+  const review = statsWeekReview(active,today);
+  const scheduledToday = active.filter(h => isScheduledOn(h,today));
+  const completedToday = scheduledToday.filter(h =>
+    getBit(loadMonth(h.id,today.getFullYear(),today.getMonth()),today.getDate()-1) === 1
+  ).length;
+  const todayLabel = scheduledToday.length ? completedToday + '/' + scheduledToday.length : '—';
+  const weeklyLabel = review.totalExpected ? review.totalCompleted + '/' + review.totalExpected : '—';
+  const metrics = el('div',{class:'stats-metrics'},
+    el('div',{class:'stats-metric'},
+      el('strong',{},todayLabel),
+      el('span',{},'Today')),
+    el('div',{class:'stats-metric'},
+      el('strong',{},weeklyLabel),
+      el('span',{},'This week')),
+    el('div',{class:'stats-metric'},
+      el('strong',{},String(review.activeDays)),
+      el('span',{},'Active days'))
+  );
+  view.appendChild(metrics);
+
+  const firstStart = active.reduce((earliest,h) => {
+    const date = new Date(h.startDate + 'T00:00:00');
+    return !earliest || date < earliest ? date : earliest;
+  },null);
+  const daysSinceStart = firstStart ? Math.max(0,Math.floor((today - firstStart) / 86400000)) : 0;
+  if (daysSinceStart < 14){
+    view.appendChild(el('div',{class:'stats-welcome-card'},
+      el('strong',{},'You’re building your baseline'),
+      el('p',{},'Keep recording your habits. Longer-term patterns and insights will become more useful as your history grows.')));
+  }
+
+  const snapshotHeading = el('div',{class:'stats-section-heading'},
+    el('div',{},
+      el('strong',{},'Habit snapshot'),
+      el('span',{},'A quick look at this week’s progress')
+    ),
+    el('button',{class:'stats-text-action',type:'button'},'View all habits (' + active.length + ')')
+  );
+  snapshotHeading.querySelector('button').onclick = () => {
+    statsTab = 'habits';
+    render();
+    const tab = document.getElementById('stats-tab-habits');
+    if (tab) tab.focus();
+  };
+  view.appendChild(snapshotHeading);
+  const ranked = rankedStatsHabits(active,review,'attention');
+  const eligible = ranked.habits.filter(h => {
+    const stats = ranked.statsById.get(h.id);
+    return stats && stats.completionRate != null;
+  });
+  const snapshot = el('div',{class:'stats-habit-list stats-habit-list-compact'});
+  renderStatsHabitRows(snapshot,eligible.slice(0,3),ranked.statsById,
+    'No habits have a scheduled target for the rest of this week.');
+  view.appendChild(snapshot);
+}
+function renderStatsHabits(view,active,today){
+  if (!active.length){
+    view.appendChild(el('div',{class:'stats-empty'},'Add a habit to see its individual progress and history.'));
+    return;
+  }
+  const review = statsWeekReview(active,today);
+  const controls = el('div',{class:'stats-filters'});
+  const searchLabel = el('label',{for:'stats-habit-search'},'Search habits');
+  const search = el('input',{
+    id:'stats-habit-search',
+    type:'search',
+    placeholder:'Search by habit or category',
+    'aria-label':'Search habits by name or category'
+  });
+  const categoryLabel = el('label',{for:'stats-habit-category'},'Category');
+  const category = el('select',{id:'stats-habit-category','aria-label':'Filter habits by category'});
+  category.appendChild(el('option',{value:'all'},'All categories'));
+  for (const name of HABIT_CATEGORIES) category.appendChild(el('option',{value:name},name));
+  const sortLabel = el('label',{for:'stats-habit-sort'},'Sort by');
+  const sort = el('select',{id:'stats-habit-sort','aria-label':'Sort habits'});
+  for (const [value,label] of [['attention','Needs attention'],['highest','Highest progress'],['name','Name']]){
+    sort.appendChild(el('option',{value},label));
+  }
+  sort.value = statsPreferences.sort || 'attention';
+  controls.appendChild(el('div',{class:'stats-filter-field stats-search-field'},searchLabel,search));
+  controls.appendChild(el('div',{class:'stats-filter-field'},categoryLabel,category));
+  controls.appendChild(el('div',{class:'stats-filter-field stats-sort-field'},sortLabel,sort));
+  view.appendChild(controls);
+
+  const count = el('div',{class:'stats-results-count','aria-live':'polite'});
+  const list = el('div',{class:'stats-habit-list'});
+  view.appendChild(count);
+  view.appendChild(list);
+  const updateRows = () => {
+    const filtered = filterTodayHabits(active,search.value,category.value);
+    const ranked = rankedStatsHabits(filtered,review,sort.value);
+    count.textContent = filtered.length + (filtered.length === 1 ? ' habit' : ' habits');
+    renderStatsHabitRows(list,ranked.habits,ranked.statsById,
+      'No habits match your search and category filter.');
+  };
+  search.addEventListener('input',updateRows);
+  category.addEventListener('change',updateRows);
+  sort.addEventListener('change',() => {
+    statsPreferences.sort = sort.value;
+    saveStatsPreferences();
+    updateRows();
+  });
+  updateRows();
+}
+function renderMonthlyActivity(view,active,today){
+  if (!heatmapState.y){
+    heatmapState.y = today.getFullYear();
+    heatmapState.m = today.getMonth();
+  }
   const y = heatmapState.y, m = heatmapState.m;
-
-  view.appendChild(el('div', { class: 'section-header' },
-    new Date(y, m, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })));
-
-  renderInsights(view, active, today);
-
-  const card = el('div', { class: 'heatmap-card' });
-  const nav = el('div', { class: 'heatmap-header' });
-  const prev = el('button', { class: 'heatmap-nav', type: 'button', 'aria-label': 'Previous month' }, '‹');
-  prev.onclick = () => { const d = new Date(y, m - 1, 1); heatmapState.y = d.getFullYear(); heatmapState.m = d.getMonth(); render(); };
-  const next = el('button', { class: 'heatmap-nav', type: 'button', 'aria-label': 'Next month' }, '›');
-  next.onclick = () => { const d = new Date(y, m + 1, 1); heatmapState.y = d.getFullYear(); heatmapState.m = d.getMonth(); render(); };
+  view.appendChild(el('div',{class:'section-header'},
+    new Date(y,m,1).toLocaleDateString(undefined,{month:'long',year:'numeric'})));
+  const card = el('div',{class:'heatmap-card'});
+  const nav = el('div',{class:'heatmap-header'});
+  const prev = el('button',{class:'heatmap-nav',type:'button','aria-label':'Previous month'},'‹');
+  prev.onclick = () => {
+    const d = new Date(y,m-1,1);
+    heatmapState.y = d.getFullYear(); heatmapState.m = d.getMonth(); render();
+  };
+  const next = el('button',{class:'heatmap-nav',type:'button','aria-label':'Next month'},'›');
+  next.onclick = () => {
+    const d = new Date(y,m+1,1);
+    heatmapState.y = d.getFullYear(); heatmapState.m = d.getMonth(); render();
+  };
   nav.appendChild(prev);
-  nav.appendChild(el('div', { class: 'heatmap-title' }, new Date(y, m, 1).toLocaleDateString(undefined, { month: 'long' })));
+  nav.appendChild(el('div',{class:'heatmap-title'},
+    new Date(y,m,1).toLocaleDateString(undefined,{month:'long'})));
   nav.appendChild(next);
   card.appendChild(nav);
 
-  const grid = el('div', { class: 'heatmap-grid' });
-  (state.weekStart === 1 ? ['M','T','W','T','F','S','S'] : ['S','M','T','W','T','F','S']).forEach(d => grid.appendChild(el('div', { class: 'heatmap-dow' }, d)));
-  const first = new Date(y, m, 1);
-  let offset = first.getDay() - state.weekStart; if (offset < 0) offset += 7;
-  for (let i = 0; i < offset; i++) grid.appendChild(el('div', { class: 'heatmap-day empty' }));
-  const dim = daysInMonth(y, m);
-  for (let d = 1; d <= dim; d++){
-    const date = new Date(y, m, d);
-    let sched = 0, done = 0;
+  const monthLabel = new Date(y,m,1).toLocaleDateString(undefined,{month:'long',year:'numeric'});
+  const grid = el('div',{class:'heatmap-grid',role:'group','aria-label':monthLabel + ' daily completion heatmap'});
+  (state.weekStart === 1 ? ['M','T','W','T','F','S','S'] : ['S','M','T','W','T','F','S'])
+    .forEach(d => grid.appendChild(el('div',{class:'heatmap-dow'},d)));
+  const first = new Date(y,m,1);
+  let offset = first.getDay() - state.weekStart;
+  if (offset < 0) offset += 7;
+  for (let i=0;i<offset;i++) grid.appendChild(el('div',{class:'heatmap-day empty'}));
+  const dim = daysInMonth(y,m);
+  for (let d=1;d<=dim;d++){
+    const date = new Date(y,m,d);
+    let scheduled = 0, done = 0;
     for (const h of active){
-      if (isScheduledOn(h, date)){ sched++; if (getBit(loadMonth(h.id, y, m), d - 1) === 1) done++; }
+      if (isScheduledOn(h,date)){
+        scheduled++;
+        if (getBit(loadMonth(h.id,y,m),d-1) === 1) done++;
+      }
     }
     let level = 0;
-    if (sched > 0 && done > 0){ const r = done / sched; level = done >= sched ? 4 : (r >= 0.66 ? 3 : r >= 0.33 ? 2 : 1); }
-    grid.appendChild(el('div', { class: 'heatmap-day' + (date > today ? ' future' : '') + (isSameDay(date, today) ? ' today' : ''), 'data-level': String(level) }, String(d)));
+    if (scheduled > 0 && done > 0){
+      const rate = done / scheduled;
+      level = done >= scheduled ? 4 : rate >= .66 ? 3 : rate >= .33 ? 2 : 1;
+    }
+    grid.appendChild(el('div',{
+      class:'heatmap-day' + (date > today ? ' future' : '') + (isSameDay(date,today) ? ' today' : ''),
+      'data-level':String(level)
+    },String(d)));
   }
   card.appendChild(grid);
   view.appendChild(card);
-
-  renderYearHeatmap(view, active, today);
-  renderWeeklyReview(view, active, today);
-
-  const categoryTotals = new Map();
+}
+function renderStatsCategoryBreakdown(view,active,today){
+  const y = heatmapState.y || today.getFullYear();
+  const m = heatmapState.y ? heatmapState.m : today.getMonth();
+  const totals = new Map();
   for (const h of active){
-    const category = sanitizeCategory(h.category);
-    const current = categoryTotals.get(category) || { done: 0, expected: 0 };
-    current.done += completedInMonth(h, y, m);
-    current.expected += expectedForMonth(h, y, m, today);
-    categoryTotals.set(category, current);
+    const name = sanitizeCategory(h.category);
+    const current = totals.get(name) || {done:0,expected:0};
+    current.done += completedInMonth(h,y,m);
+    current.expected += expectedForMonth(h,y,m,today);
+    totals.set(name,current);
   }
-  view.appendChild(el('div', { class: 'section-header' }, 'By category'));
-  const categoryGroup = el('div', { class: 'grouped' });
-  for (const [category, totals] of [...categoryTotals.entries()].sort((a,b) => a[0].localeCompare(b[0]))){
-    const row = el('div', { class: 'grouped-row no-press' },
-      el('div', { class: 'category-mark', 'aria-hidden': 'true' }, category.slice(0,1)),
-      el('div', { class: 'habit-main' },
-        el('div', { class: 'habit-name' }, category),
-        el('div', { class: 'habit-meta' }, totals.done + '/' + (totals.expected || '—') + ' scheduled completions')));
-    const pct = pctFor(totals.done, totals.expected);
-    if (pct != null) row.appendChild(el('span', { class: 'pill ' + statusFor(totals.done, totals.expected) }, pct + '%'));
-    categoryGroup.appendChild(row);
-  }
-  view.appendChild(categoryGroup);
-
-  view.appendChild(el('div', { class: 'section-header' }, 'By habit'));
-  const grouped = el('div', { class: 'grouped' });
-  active.forEach(h => {
-    const c = completedInMonth(h, y, m), e = expectedForMonth(h, y, m, today), p = pctFor(c, e);
-    const row = el('div', { class: 'grouped-row no-press' },
-      makeAvatar(h, true),
-      el('div', { class: 'habit-main' },
-        el('div', { class: 'habit-name' }, h.name),
-        el('div', { class: 'habit-meta' }, `${c}/${e || '—'} · ${TYPE_LABELS[h.type]}`)
+  const group = el('div',{class:'grouped'});
+  for (const [name,value] of [...totals.entries()].sort((a,b) => a[0].localeCompare(b[0]))){
+    const row = el('div',{class:'grouped-row no-press'},
+      el('div',{class:'category-mark','aria-hidden':'true'},name.slice(0,1)),
+      el('div',{class:'habit-main'},
+        el('div',{class:'habit-name'},name),
+        el('div',{class:'habit-meta'},value.done + '/' + (value.expected || '—') + ' scheduled completions')
       )
     );
-    if (p != null) row.appendChild(el('span', { class: 'pill ' + statusFor(c, e) }, p + '%'));
-    grouped.appendChild(row);
+    const pct = pctFor(value.done,value.expected);
+    if (pct != null) row.appendChild(el('span',{class:'pill ' + statusFor(value.done,value.expected)},pct + '%'));
+    group.appendChild(row);
+  }
+  view.appendChild(group);
+}
+function renderStatsTrends(view,active,today){
+  if (!active.length){
+    view.appendChild(el('div',{class:'stats-empty'},'Add habits and record activity to start building your trends.'));
+    return;
+  }
+  renderInsights(view,active,today);
+  const expandAll = el('button',{
+    class:'btn secondary stats-bulk-action',
+    type:'button'
+  },'Expand all');
+  expandAll.onclick = () => setStatsSectionsExpanded(true);
+  const collapseAll = el('button',{
+    class:'btn secondary stats-bulk-action',
+    type:'button'
+  },'Collapse all');
+  collapseAll.onclick = () => setStatsSectionsExpanded(false);
+  const toolbar = el('div',{class:'stats-trends-toolbar'},
+    el('span',{},'Explore your activity over time'),
+    el('div',{class:'stats-bulk-actions'},expandAll,collapseAll)
+  );
+  view.appendChild(toolbar);
+
+  const monthSummary = new Date(heatmapState.y || today.getFullYear(),heatmapState.y ? heatmapState.m : today.getMonth(),1)
+    .toLocaleDateString(undefined,{month:'long',year:'numeric'});
+  appendStatsDisclosure(view,'monthly','Monthly activity',monthSummary,
+    content => renderMonthlyActivity(content,active,today));
+  appendStatsDisclosure(view,'yearly','Yearly activity',String(today.getFullYear() + yearHeatmapOffset),
+    content => renderYearHeatmap(content,active,today));
+  appendStatsDisclosure(view,'weekly','Weekly review','Review completion against your weekly targets',
+    content => renderWeeklyReview(content,active,today));
+  const categoryLabel = 'Completion by category · ' + new Set(active.map(h => sanitizeCategory(h.category))).size + ' categories';
+  appendStatsDisclosure(view,'categories','Category insights',categoryLabel,
+    content => {
+      content.appendChild(el('div',{class:'section-header'},'By category'));
+      renderStatsCategoryBreakdown(content,active,today);
+    });
+
+}
+function renderStats(view){
+  const today = todayDate();
+  const active = state.habits.filter(h => !h.archived).sort((a,b) => a.order - b.order);
+  const views = [
+    {id:'overview',label:'Overview'},
+    {id:'habits',label:'Habits'},
+    {id:'trends',label:'Trends'}
+  ];
+  const tabs = el('div',{class:'stats-tabs',role:'tablist','aria-label':'Stats sections'});
+  for (const item of views){
+    const selected = statsTab === item.id;
+    const tab = el('button',{
+      id:'stats-tab-' + item.id,
+      class:'stats-tab',
+      type:'button',
+      role:'tab',
+      'aria-selected':String(selected),
+      'aria-controls':'stats-panel',
+      tabindex:selected ? '0' : '-1'
+    },item.label);
+    tab.onclick = () => {
+      if (statsTab === item.id) return;
+      statsTab = item.id;
+      render();
+      const focused = document.getElementById('stats-tab-' + item.id);
+      if (focused) focused.focus();
+    };
+    tab.addEventListener('keydown',event => {
+      const index = views.findIndex(option => option.id === item.id);
+      let nextIndex = null;
+      if (event.key === 'ArrowRight') nextIndex = (index + 1) % views.length;
+      else if (event.key === 'ArrowLeft') nextIndex = (index + views.length - 1) % views.length;
+      else if (event.key === 'Home') nextIndex = 0;
+      else if (event.key === 'End') nextIndex = views.length - 1;
+      if (nextIndex == null) return;
+      event.preventDefault();
+      const next = document.getElementById('stats-tab-' + views[nextIndex].id);
+      if (next) { next.focus(); next.click(); }
+    });
+    tabs.appendChild(tab);
+  }
+  view.appendChild(tabs);
+  const panel = el('section',{
+    id:'stats-panel',
+    class:'stats-view-panel',
+    role:'tabpanel',
+    'aria-labelledby':'stats-tab-' + statsTab,
+    tabindex:'0'
   });
-  view.appendChild(grouped);
+  if (statsTab === 'habits') renderStatsHabits(panel,active,today);
+  else if (statsTab === 'trends') renderStatsTrends(panel,active,today);
+  else renderStatsOverview(panel,active,today);
+  view.appendChild(panel);
 }
 
 /* ---------- calendar ---------- */
@@ -3473,6 +3822,7 @@ function init(){
   console.log(`Habit Tracker v${APP_VERSION} loaded`);
   loadMeta();
   migrateActivityHistory();
+  loadStatsPreferences();
   applyTheme(state.theme || 'system');
   applyAccent(state.accentColor);
   injectThemeStyle(state.themePreset || 'default');
