@@ -1351,16 +1351,18 @@ async function main() {
         String(today.getMonth() + 1).padStart(2, '0') + '-' +
         String(today.getDate()).padStart(2, '0');
       const fixtures = [
-        { name:'Pending task A', completed:false },
-        { name:'Completed task B', completed:true },
-        { name:'Pending task C', completed:false },
-        { name:'Completed task D', completed:true }
+        { name:'Pending task A', completed:false, timeOfDay:'morning' },
+        { name:'Completed task B', completed:true, timeOfDay:'morning' },
+        { name:'Pending task C', completed:false, timeOfDay:'morning' },
+        { name:'Completed task D', completed:true, timeOfDay:'morning' },
+        { name:'Pending morning carryover', completed:false, timeOfDay:'morning' },
+        { name:'Completed afternoon task', completed:true, timeOfDay:'afternoon' }
       ].map((fixture,index) => ({
         ...baseHabit,
         id:'today-order-' + index,
         name:fixture.name,
         order:index,
-        timeOfDay:'morning',
+        timeOfDay:fixture.timeOfDay,
         type:'daily',
         startDate:dateKey,
         archived:false,
@@ -1371,7 +1373,7 @@ async function main() {
       api.setState(nextState);
       api.saveMeta();
       fixtures.forEach((habit,index) => {
-        if (index === 1 || index === 3) {
+        if (fixture.completed) {
           const mask = api.loadMonth(habit.id,today.getFullYear(),today.getMonth());
           api.saveMonth(habit.id,today.getFullYear(),today.getMonth(),
             api.setBit(mask,today.getDate()-1,1));
@@ -1384,7 +1386,7 @@ async function main() {
     const morningSlide = timePage.locator('.today-slide.active');
     const morningHabitOrder = () => morningSlide.locator('[data-habit-id] .habit-name').allTextContents();
     assert.deepEqual(await morningHabitOrder(),[
-      'Pending task A','Pending task C','Completed task B','Completed task D'
+      'Pending task A','Pending task C','Pending morning carryover','Completed task B','Completed task D'
     ],'Unfinished Morning habits should appear before completed habits, retaining manual order within each group');
 
     await morningSlide.locator('[data-habit-id]').filter({
@@ -1392,7 +1394,7 @@ async function main() {
     }).getByRole('button',{name:'Mark Pending task A done'}).click();
     await waitForActiveTodayWindow(timePage,0);
     assert.deepEqual(await morningHabitOrder(),[
-      'Pending task C','Pending task A','Completed task B','Completed task D'
+      'Pending task C','Pending morning carryover','Pending task A','Completed task B','Completed task D'
     ],'Marking a habit done should move it below unfinished habits immediately');
 
     await morningSlide.locator('[data-habit-id]').filter({
@@ -1400,8 +1402,23 @@ async function main() {
     }).getByRole('button',{name:'Mark Completed task B not done'}).click();
     await waitForActiveTodayWindow(timePage,0);
     assert.deepEqual(await morningHabitOrder(),[
-      'Completed task B','Pending task C','Pending task A','Completed task D'
+      'Completed task B','Pending task C','Pending morning carryover','Pending task A','Completed task D'
     ],'Unmarking a completed habit should move it back above completed habits');
+
+    // Carryover habits are part of the same visible Today list, so pending
+    // carryovers must not be pushed below completed habits from this time slot.
+    await timePage.getByRole('button', { name:'View Afternoon habits' })[activateTimeOption]();
+    await waitForActiveTodayWindow(timePage,1);
+    const afternoonSlide = timePage.locator('.today-slide.active');
+    assert.deepEqual(
+      await afternoonSlide.locator('[data-habit-id] .habit-name').allTextContents(),
+      ['Completed task B','Pending task C','Pending morning carryover','Pending task A','Completed afternoon task'],
+      'Pending carryovers should appear before completed habits in the Afternoon slide'
+    );
+    const carryoverRow = afternoonSlide.locator('[data-habit-id]').filter({
+      has:timePage.getByText('Pending morning carryover',{exact:true})
+    });
+    await carryoverRow.locator('.slot-pill').getByText('Morning',{exact:true}).waitFor();
 
     assert.deepEqual(timeErrors, [], `Unexpected time-of-day browser errors: ${timeErrors.join('; ')}`);
     await timeContext.close();
