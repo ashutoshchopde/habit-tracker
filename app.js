@@ -2123,7 +2123,7 @@ function openHabitForm(habit){
   c.innerHTML = '';
 
   const saveBtn = el('button', { class: 'sheet-btn primary', type: 'button' }, 'Save');
-  const header = el('div', { class: 'sheet-header' },
+  const header = el('div', { class: 'sheet-header habit-form-header' },
     el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Cancel'),
     el('div', { class: 'sheet-title' }, isEdit ? 'Edit Habit' : 'New Habit'),
     saveBtn

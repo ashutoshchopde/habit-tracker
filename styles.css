@@ -316,7 +316,8 @@ body{
   max-height:90dvh;overflow-y:auto; animation:slideUp .24s cubic-bezier(.2,.8,.2,1);
 }
 @keyframes slideUp{ from{transform:translateY(40px);opacity:.4} to{transform:none;opacity:1} }
-.sheet-header{ position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between; padding:10px 0 14px;border-bottom:.5px solid var(--sep); margin:-10px 0 16px; min-height:54px; background:var(--card); }
+.sheet-header{ display:flex;align-items:center;justify-content:space-between; padding-bottom:14px;border-bottom:.5px solid var(--sep); margin-bottom:16px; min-height:44px; }
+.habit-form-header{position:sticky;top:0;z-index:5;padding:10px 0 14px;margin:-10px 0 16px;min-height:54px;background:var(--card)}
 .sheet-title{font-size:17px;font-weight:600}
 .sheet-btn{ background:none;border:0;font-family:inherit; font-size:17px;color:var(--text); padding:8px 0;cursor:pointer; min-height:44px; }
 .sheet-btn.primary{font-weight:600}
