@@ -828,29 +828,43 @@ function onKeyActivate(handler){
   return (e) => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); handler(e); } };
 }
 function showToast(message, actionLabel, actionCb){
-  const existing = document.querySelector('.toast');
-  if (existing) existing.remove();
+  let stack = document.getElementById('toast-stack');
+  if (!stack){
+    stack = el('div', { id:'toast-stack', class:'toast-stack', 'aria-label':'Notifications' });
+    document.body.appendChild(stack);
+  }
 
-  // Notifications do not disappear on a timer. This gives everyone time to
-  // read status feedback and use recovery actions before explicitly closing it.
+  // Keep each notification until its own action or dismiss control is used.
+  // A later status message must never silently discard an earlier Undo action.
   const hasAction = Boolean(actionLabel && actionCb);
-  const t = el('div', { class: 'toast toast-persistent' },
-    el('span', { role: 'status', 'aria-live': 'polite' }, message));
+  const t = el('div', { class:'toast toast-persistent' },
+    el('span', { class:'toast-message', role:'status', 'aria-live':'polite' }, String(message ?? '')));
+
+  const removeToast = () => {
+    t.remove();
+    if (!stack.childElementCount) stack.remove();
+  };
 
   if (hasAction){
-    const btn = el('button', { class: 'toast-action', type: 'button' }, actionLabel);
-    btn.addEventListener('click', () => { actionCb(); t.remove(); });
+    const btn = el('button', { class:'toast-action', type:'button' }, actionLabel);
+    btn.addEventListener('click', () => {
+      actionCb();
+      removeToast();
+    });
     t.appendChild(btn);
   }
 
   const dismiss = el('button', {
-    class: 'toast-dismiss', type: 'button',
-    'aria-label': 'Dismiss notification'
+    class:'toast-dismiss', type:'button',
+    'aria-label':'Dismiss notification'
   }, '×');
-  dismiss.addEventListener('click', () => t.remove());
+  dismiss.addEventListener('click', removeToast);
   t.appendChild(dismiss);
 
-  document.body.appendChild(t);
+  stack.appendChild(t);
+  // Keep the newest message visible when a long-running session produces
+  // enough persistent notifications to make the region scroll.
+  stack.scrollTop = stack.scrollHeight;
   requestAnimationFrame(() => { requestAnimationFrame(() => t.classList.add('show')); });
 }
 function haptic(ms = 10){ if (navigator.vibrate) navigator.vibrate(ms); }
