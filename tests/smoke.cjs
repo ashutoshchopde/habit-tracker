@@ -484,16 +484,8 @@ async function main() {
     const customHabitId = await customHabit.getAttribute('data-habit-id');
     const completionToggle = customHabit.getByRole('button', { name: 'Mark Evening journaling done' });
     await completionToggle.click();
-    const undoToast = page.locator('.toast');
-    await undoToast.waitFor();
-    await page.waitForTimeout(4300);
-    assert.equal(await undoToast.isVisible(), true,
-      'An actionable Undo notification must remain available without a timeout');
-    assert.equal(await undoToast.getByRole('button', { name:'Undo' }).isVisible(), true,
-      'Undo must remain an explicit, accessible button');
-    await undoToast.getByRole('button', { name:'Dismiss notification' }).click();
     assert.equal(await page.locator('.toast').count(), 0,
-      'A persistent Undo notification must provide a direct dismiss control');
+      'Completing a habit must not open a persistent notification');
     await page.evaluate(() => window.__HT_TEST_API__.showToast('Habit saved'));
     const statusToast = page.locator('.toast');
     await statusToast.waitFor();
@@ -555,12 +547,14 @@ async function main() {
 
     // Completion can be reversed and the updated state survives a reload.
     await completedToggle.click();
+    assert.equal(await page.locator('.toast').count(), 0,
+      'Unmarking a habit must not open a persistent notification');
     const removedActivity = await page.evaluate(habitId => {
       const date = new Date();
       const dateKey = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
       return window.HabitActivityStore.createActivityStore(localStorage).get(habitId, dateKey);
     }, customHabitId);
-    assert.equal(removedActivity, null, 'Undo should remove the mirrored activity record');
+    assert.equal(removedActivity, null, 'Unmarking should remove the mirrored activity record');
     await page.reload({ waitUntil: 'networkidle' });
     const pendingToggle = page.getByRole('button', { name: 'Mark Evening journaling done' });
     await pendingToggle.waitFor();
@@ -1008,6 +1002,7 @@ async function main() {
       await caches.open('habit-tracker-v27');
       await caches.open('habit-tracker-v30');
       await caches.open('habit-tracker-v31');
+      await caches.open('habit-tracker-v33');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -1037,19 +1032,19 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v32')) {
-        throw new Error(`Expected the updated habit-tracker-v32 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v33')) {
+        throw new Error(`Expected the updated habit-tracker-v33 cache, found: ${cacheNames.join(', ')}`);
       }
       if (cacheNames.some(name => name === 'habit-tracker-v24' ||
           name === 'habit-tracker-v25' || name === 'habit-tracker-v27' ||
           name === 'habit-tracker-v29' || name === 'habit-tracker-v30' ||
-          name === 'habit-tracker-v31')) {
+          name === 'habit-tracker-v31' || name === 'habit-tracker-v32')) {
         throw new Error('Previous Habit Tracker caches should be removed when v32 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v32');
+      const cache = await caches.open('habit-tracker-v33');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
