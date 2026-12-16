@@ -178,7 +178,7 @@ async function main() {
     await page.getByRole('button', { name:'Expand all' }).click();
     await page.locator('.heatmap-grid[role="group"]').waitFor();
     await page.locator('.year-grid-scroll').waitFor();
-    await page.getByText('Weekly review', { exact:true }).waitFor();
+    await page.locator('.week-review-heading strong').waitFor();
     await page.getByText('Week to date', { exact:true }).waitFor();
     await page.getByText('By category', { exact:true }).waitFor();
     await page.locator('.category-mark').filter({ hasText:'L' }).waitFor();
