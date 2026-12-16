@@ -10,6 +10,7 @@ const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const html = read('index.html');
 const app = read('app.js');
 const activityStore = read('activity-store.js');
+const forgivingAnalytics = read('forgiving-analytics.js');
 const theme = read('theme.js');
 const sw = read('sw.js');
 const workflow = read('.github/workflows/ci.yaml');
@@ -52,7 +53,7 @@ test('HTML has no inline JavaScript, inline event handlers, or third-party scrip
 });
 
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app.js',app],['activity-store.js',activityStore],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app.js',app],['activity-store.js',activityStore],['forgiving-analytics.js',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -75,6 +76,17 @@ test('Activity storage is loaded before the app and precached for offline use', 
   assert.ok(appScript > activityScript, 'The activity store must load before app.js');
   assert.match(sw, /'\.\/activity-store\.js'/, 'The service worker must precache the activity store');
 });
+test('Forgiving analytics loads locally after activity storage and is precached offline', () => {
+  const activityScript = html.indexOf('<script src="./activity-store.js"></script>');
+  const forgivingScript = html.indexOf('<script src="./forgiving-analytics.js"></script>');
+  const appScript = html.indexOf('<script src="./app.js"></script>');
+  assert.ok(activityScript >= 0);
+  assert.ok(forgivingScript > activityScript);
+  assert.ok(appScript > forgivingScript);
+  assert.match(sw, /'\.\/forgiving-analytics\.js'/);
+  assert.match(forgivingAnalytics, /HabitForgivingAnalytics/);
+});
+ 
 test('Service worker only handles same-origin GET requests and reads its own cache', () => {
   assert.match(sw, /if\s*\(e\.request\.method\s*!==\s*'GET'\)\s*return;/);
   assert.match(sw, /if\s*\(url\.origin\s*!==\s*self\.location\.origin\)\s*return;/);
