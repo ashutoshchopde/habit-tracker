@@ -288,6 +288,7 @@ async function main() {
     const longName = 'Long accessibility stress test habit';
     await higPage.locator('#modal-content').getByRole('textbox', { name:'Name', exact:true }).fill(longName);
     await higPage.locator('#modal-content').getByRole('button', { name:'Save', exact:true }).click();
+    await waitForActiveTodayWindow(higPage);
     const longNameLayout = await higPage.locator('.today-slide.active .habit-name').filter({ hasText:longName }).evaluate(node => {
       const box = node.getBoundingClientRect();
       return { left:box.left, right:box.right, width:box.width,
@@ -302,6 +303,7 @@ async function main() {
       longNameLayout.overflow !== 'hidden',
       'Long habit names must remain readable at 325% text size: ' + JSON.stringify(longNameLayout));
     await higPage.reload({ waitUntil:'networkidle' });
+    await waitForActiveTodayWindow(higPage);
     assert.equal(await higPage.evaluate(() => document.documentElement.dataset.textSize),'maximum',
       'Selected maximum text size must persist after reload');
     assert.equal(await higPage.locator('.today-slide.active .habit-name').filter({ hasText:longName }).count(),1,
