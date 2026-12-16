@@ -10,7 +10,7 @@ const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
-const APP_VERSION = 14;
+const APP_VERSION = 15;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
@@ -2221,21 +2221,11 @@ function toggleDay(habitId, date){
   syncActivityCompletion(h, date, !wasDone);
   haptic(12);
 
-  const undo = () => { saveMonth(h.id, y, m, mask); syncActivityCompletion(h, date, wasDone); render(); };
-
   if (!wasDone){
     checkMilestone(h, date);
     const scheduled = state.habits.filter(x => !x.archived && isScheduledOn(x, date) && !isRestDay(x,date));
     const allDone = scheduled.length > 0 && scheduled.every(x => getBit(loadMonth(x.id, y, m), idx) === 1);
-    if (allDone){
-      fireConfetti();
-      const dayLabel = isSameDay(date,todayDate()) ? 'today' : date.toLocaleDateString(undefined,{month:'short',day:'numeric'});
-      showToast('🎉 All done for ' + dayLabel + '!', 'Undo', undo);
-    } else {
-      showToast(`✓ ${h.name}`, 'Undo', undo);
-    }
-  } else {
-    showToast(`Unmarked ${h.name}`, 'Undo', undo);
+    if (allDone) fireConfetti();
   }
 
   /* Unconditional full render — the targeted-update path was removed because it
