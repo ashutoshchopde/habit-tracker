@@ -105,13 +105,54 @@ test('built-in theme foreground tokens meet WCAG contrast in light and dark mode
             ' is ' + value.toFixed(2) + ':1; expected at least ' + minimum + ':1');
         }
       }
+      const generatedCss = await call('buildThemeStyle', theme);
       for (const token of ['blue','green']){
         const foreground = await call('contrastTextColor', palette[token]);
         const value = contrastRatio(foreground, palette[token]);
         assert.ok(value >= 4.5,
           themeName + ' ' + mode + ' foreground on --' + token +
           ' is ' + value.toFixed(2) + ':1; expected at least 4.5:1');
+        assert.ok(generatedCss.includes('--' + token + '-foreground:' + foreground + ';'),
+          themeName + ' ' + mode + ' theme CSS must emit the contrast-safe --' + token + '-foreground token');
       }
+    }
+  }
+});
+
+test('default light and dark theme tokens meet WCAG contrast requirements', async () => {
+  const result = await page.evaluate(() => {
+    const root = document.documentElement;
+    const output = {};
+    for (const mode of ['light','dark']){
+      root.setAttribute('data-theme', mode);
+      const css = getComputedStyle(root);
+      const hex = name => css.getPropertyValue('--' + name).trim();
+      output[mode] = {
+        bg:hex('bg'), card:hex('card'), text:hex('text'), muted:hex('muted'),
+        blue:hex('blue'), blueForeground:hex('blue-foreground'),
+        green:hex('green'), greenForeground:hex('green-foreground'),
+        orange:hex('orange'), red:hex('red')
+      };
+    }
+    root.removeAttribute('data-theme');
+    return output;
+  });
+  for (const [mode,palette] of Object.entries(result)){
+    for (const token of ['text','muted','blue','red']){
+      for (const surface of ['bg','card']){
+        assert.ok(contrastRatio(palette[token],palette[surface]) >= 4.5,
+          mode + ' default --' + token + ' must reach 4.5:1 on --' + surface);
+      }
+    }
+    for (const token of ['green','orange']){
+      for (const surface of ['bg','card']){
+        assert.ok(contrastRatio(palette[token],palette[surface]) >= 3.2,
+          mode + ' default --' + token + ' must reach 3.2:1 on --' + surface);
+      }
+    }
+    for (const token of ['blue','green']){
+      assert.ok(contrastRatio(palette[token + 'Foreground'],palette[token]) >= 4.5,
+        mode + ' default --' + token + ' foreground must reach 4.5:1 on its fill');
     }
   }
 });
