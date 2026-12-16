@@ -383,6 +383,17 @@ async function main() {
     await undoToast.getByRole('button', { name:'Dismiss notification' }).click();
     assert.equal(await page.locator('.toast').count(), 0,
       'A persistent Undo notification must provide a direct dismiss control');
+    await page.evaluate(() => window.__HT_TEST_API__.showToast('Habit saved'));
+    const statusToast = page.locator('.toast');
+    await statusToast.waitFor();
+    await page.waitForTimeout(4300);
+    assert.equal(await statusToast.isVisible(), true,
+      'Status-only notifications must remain available until dismissed');
+    assert.equal(await statusToast.getByRole('button', { name:'Dismiss notification' }).isVisible(), true,
+      'Status-only notifications must provide an accessible dismiss button');
+    await statusToast.getByRole('button', { name:'Dismiss notification' }).click();
+    assert.equal(await page.locator('.toast').count(), 0,
+      'Status-only notifications must close on explicit user action');
     const mirroredActivity = await page.evaluate(habitId => {
       const date = new Date();
       const dateKey = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
