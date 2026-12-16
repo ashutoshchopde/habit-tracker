@@ -424,12 +424,19 @@ async function main() {
     await customHabit.waitFor();
     await customHabit.getByText('Learning', { exact: true }).waitFor();
 
-    // The Today toolbar keeps filters collapsed until the user asks for them.
+    // A single Search & Filter control opens the shared panel containing both controls.
     assert.equal(await page.locator('#today-filter-panel').count(), 1);
     assert.equal(await page.locator('#today-filter-panel').isHidden(), true);
-    await page.getByRole('button', { name:'Search habits' }).click();
+    assert.equal(await page.locator('.today-icon-btn').count(), 1,
+      'Today should expose one combined search/filter action, not two adjacent buttons');
+    const searchAndFilterButton = page.getByRole('button', { name:'Search and filter habits' });
+    assert.equal(await searchAndFilterButton.count(), 1);
+    assert.equal(await page.getByRole('button', { name:'Search habits', exact:true }).count(), 0);
+    assert.equal(await page.getByRole('button', { name:'Filter habits', exact:true }).count(), 0);
+    await searchAndFilterButton.click();
     await page.locator('#today-filter-panel').waitFor();
-    assert.equal(await page.getByRole('button', { name:'Search habits' }).getAttribute('aria-expanded'), 'true');
+    assert.equal(await page.getByRole('button', { name:'Search and filter habits' })
+      .getAttribute('aria-expanded'), 'true');
 
     // Date navigation moves into history but never permits navigation into the future.
     const todayDateLabel = page.locator('.today-date-label');
@@ -444,6 +451,10 @@ async function main() {
     assert.equal(await page.locator('.today-slide').count(), 1,
       'A schedule with one populated time slot should render exactly one page');
     assert.equal(await page.locator('.today-slide.active').getAttribute('data-time-of-day'), 'evening');
+    assert.equal(await page.locator('.today-slide-heading').count(), 0,
+      'Time-of-day title cards should be omitted to preserve vertical screen space');
+    assert.equal(await page.locator('.today-slide.active').getAttribute('aria-label'), 'Evening habits',
+      'The slide should retain its accessible time-of-day name without a visible heading');
     assert.equal(await page.locator('.carousel-dot').count(), 0,
       'A single page should not display redundant pagination controls');
     const carouselStyle = await page.locator('.today-carousel').evaluate(node => ({
@@ -470,10 +481,10 @@ async function main() {
     assert.equal(await page.locator('#today-progress-card').innerText(), progressBeforeFilter);
     await page.getByLabel('Filter habits by category').selectOption('Learning');
     assert.equal(await page.locator('.today-slide.active [data-habit-id]').count(), 1);
-    await page.getByRole('button', { name:'Filter habits' }).click();
+    await page.getByRole('button', { name:'Search and filter habits' }).click();
     assert.equal(await page.locator('#today-filter-panel').isHidden(), true,
-      'Active filters should remain applied when the filter panel is collapsed');
-    await page.getByRole('button', { name:'Search habits' }).click();
+      'Active filters should remain applied when the combined panel is collapsed');
+    await page.getByRole('button', { name:'Search and filter habits' }).click();
     assert.equal(await page.locator('#today-filter-panel').isVisible(), true,
       'Search and filter controls should reopen without losing the active filter');
     await habitSearch.fill('not-a-real-habit');
@@ -1005,7 +1016,7 @@ async function main() {
       await caches.open('habit-tracker-v31');
       await caches.open('habit-tracker-v32');
       await caches.open('habit-tracker-v34');
-      await caches.open('habit-tracker-v36');
+      await caches.open('habit-tracker-v37');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -1035,8 +1046,8 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v36')) {
-        throw new Error(`Expected the updated habit-tracker-v36 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v37')) {
+        throw new Error(`Expected the updated habit-tracker-v37 cache, found: ${cacheNames.join(', ')}`);
       }
       if (cacheNames.some(name => name === 'habit-tracker-v24' ||
           name === 'habit-tracker-v25' || name === 'habit-tracker-v27' ||
@@ -1048,7 +1059,7 @@ async function main() {
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v36');
+      const cache = await caches.open('habit-tracker-v37');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
@@ -1281,10 +1292,10 @@ async function main() {
     ];
     for (const timeOption of todayTimeOptions) {
       const slide = timePage.locator('.today-slide[data-slide-index="' + timeOption.index + '"]');
-      assert.equal(await slide.locator('.today-slide-heading-title').innerText(), timeOption.label);
-      assert.equal(await slide.locator('.today-slide-heading-description').innerText(), timeOption.description);
-      assert.equal(await slide.locator('.today-slide-heading-icon').innerText(), timeOption.icon);
-      assert.equal(await slide.getAttribute('aria-label'), timeOption.label + ' habits');
+      assert.equal(await slide.locator('.today-slide-heading').count(),0,
+        'Time-of-day heading cards should not consume vertical space above the habits');
+      assert.equal(await slide.getAttribute('aria-label'), timeOption.label + ' habits',
+        'Each slide should retain its accessible time-of-day name');
     }
     assert.equal(await timePage.locator('.today-slide').count(),1,
       'An Anytime-only schedule should render exactly one page');
@@ -1352,6 +1363,13 @@ async function main() {
     assert.equal(await storedTime(), 'morning');
     assert.equal(await timePage.locator('.today-slide').count(),2,
       'Morning and Evening habits with no Afternoon habits should produce two pages');
+    assert.equal(await timePage.locator('.today-slide-heading').count(),0,
+      'No populated carousel page should render a redundant visible time-of-day heading');
+    assert.deepEqual(
+      await timePage.locator('.today-slide').evaluateAll(slides => slides.map(slide => slide.getAttribute('aria-label'))),
+      ['Morning habits','Evening habits'],
+      'Morning and Evening slide names should remain available to assistive technology'
+    );
     assert.equal(await timePage.getByRole('button', { name:'View Afternoon habits' }).count(),0,
       'An empty Afternoon slot must not produce a carousel page');
     assert.equal(await timePage.locator('.carousel-dot').count(),2,

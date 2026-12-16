@@ -1133,19 +1133,6 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
   scroll-snap-align:start;
   scroll-snap-stop:always;
 }
-.today-slide-heading{
-  display:flex;
-  align-items:center;
-  gap:12px;
-  margin:0 0 12px;
-  padding:11px 14px;
-  border:1px solid var(--sep);
-  border-radius:14px;
-  background:var(--card);
-}
-.today-slide-heading-icon{font-size:1.55rem;line-height:1}
-.today-slide-heading-title{color:var(--text);font-size:1rem;font-weight:750;line-height:1.2}
-.today-slide-heading-description{margin-top:3px;color:var(--muted);font-size:0.75rem;line-height:1.25}
 .today-slide-empty{
   display:grid;
   place-items:center;
