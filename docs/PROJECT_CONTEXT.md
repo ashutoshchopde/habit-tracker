@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 16 December 2026  
-> **Baseline main commit at this checkpoint:** `8abc206fa9e06998d391ed0090e0cd7b700a8889`
+> **Baseline main commit at this checkpoint:** `d83f69413aaffa4138adf369e3d9e1a67ba2780c`
 
 ## 1. What we are creating
 
@@ -166,18 +166,20 @@ At the baseline commit above, the following recent work is merged into `main`:
 - PR #49 — keyboard and screen-reader accessibility improvements.
 - PR #50 — weekly habit review.
 - PR #51 — Today habit search and category filters.
+- PR #52 — first-habit quick-start, backup/restore guide, and project continuity documentation.
+- PR #53 — Firefox and Playwright WebKit smoke coverage, made merge-blocking through the existing required `lint` gate.
 
-PR #52 merged the first-habit quick-start guide, backup/restore practice guide, and the earlier project continuity baseline. Issues #28 and #30 are closed. PRs #44 and #45 were closed as superseded after their intended content was rebuilt on current main.
+PRs #44 and #45 were closed as superseded after their documentation work was rebuilt in PR #52. Issues #28 and #30 are closed.
 
-The previous main checkpoint passed CI, CodeQL, and GitHub Pages deployment. The cross-browser automation programme in PR #53 is the next active development task at the time this checkpoint was written. Always re-check live status before relying on this historical checkpoint.
+The shared browser smoke suite now runs on Chromium (the required `lint` job), Firefox, and Playwright WebKit. CI uses Playwright 1.66.0. The WebKit update includes the upstream correction for offline service-worker navigation. PR #53 passed the Chromium `lint` job, Firefox and WebKit matrix jobs, CodeQL, and all language analyses before merge. Main-branch validation after merge must still be checked live rather than assumed from the PR result.
 
 ## 9. Recommended next priorities
 
-### Priority 1 — Cross-browser automation and real-device confirmation
+### Priority 1 — Physical-device compatibility confirmation
 
-The shared smoke suite is being enabled for Chromium, Firefox, and Playwright WebKit in CI. Keep the required Chromium `lint` gate stable, and investigate engine-specific failures rather than hiding or broadly skipping tests.
+Automated smoke coverage is now active in Chromium, Firefox, and Playwright WebKit, with cross-browser jobs required by the existing `lint` status check. Maintain that coverage and investigate engine-specific regressions instead of skipping them broadly.
 
-The automation does not complete physical-device validation. Follow [the Browser Compatibility and Real-Device Test Plan](browser-compatibility.md) on actual iPhone Safari (browser and installed PWA), Android Chrome (browser and installed PWA), desktop Firefox, and native macOS Safari. Record the tested OS/browser versions and results. Prioritize install/update behavior, offline launch, navigation, dialogs, touch targets, keyboard/screen-reader behavior, and backup/import/export flows.
+The remaining compatibility programme requires actual-device testing: iPhone Safari in browser mode and as an installed Home Screen PWA; Android Chrome in browser mode and as an installed PWA; and native macOS Safari. These tests have **not yet been physically performed**. Use [the Browser Compatibility and Real-Device Test Plan](browser-compatibility.md) to record device/OS/browser versions, results, and reproducible issues. Include offline launch and update behavior, safe areas, touch targets, dialogs, keyboard and screen-reader behavior, and backup/import/export workflows. Playwright WebKit is not a substitute for native Safari.
 
 ### Priority 2 — Data recovery and long-term reliability
 
