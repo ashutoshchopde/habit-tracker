@@ -1004,6 +1004,7 @@ async function main() {
       await caches.open('habit-tracker-v31');
       await caches.open('habit-tracker-v32');
       await caches.open('habit-tracker-v34');
+      await caches.open('habit-tracker-v36');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -1033,20 +1034,20 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v35')) {
-        throw new Error(`Expected the updated habit-tracker-v35 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v36')) {
+        throw new Error(`Expected the updated habit-tracker-v36 cache, found: ${cacheNames.join(', ')}`);
       }
       if (cacheNames.some(name => name === 'habit-tracker-v24' ||
           name === 'habit-tracker-v25' || name === 'habit-tracker-v27' ||
           name === 'habit-tracker-v29' || name === 'habit-tracker-v30' ||
           name === 'habit-tracker-v31' || name === 'habit-tracker-v32' || name === 'habit-tracker-v33' ||
-          name === 'habit-tracker-v34')) {
+          name === 'habit-tracker-v34' || name === 'habit-tracker-v35')) {
         throw new Error('Previous Habit Tracker caches should be removed when v35 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v35');
+      const cache = await caches.open('habit-tracker-v36');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
