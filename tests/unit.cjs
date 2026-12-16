@@ -142,7 +142,7 @@ test('activity records use validated versioned month buckets', async () => {
   assert.equal(restored.value, 450);
   const records = await page.evaluate(() => window.__HT_TEST_API__.activityStore.listForHabit('activity-record'));
   assert.deepEqual(records.map(item => [item.date,item.status]), [['2025-02-10','partial']]);
-  const invalidMonth = JSON.stringify({schemaVersion:1,days:{'31':{...window.__HT_TEST_API__.activityStore.get('activity-record','2025-02-10')}}});
+  const invalidMonth = JSON.stringify({schemaVersion:1,days:{'31':{...record}}});
   assert.equal(await page.evaluate(raw => window.__HT_TEST_API__.activityStore.sanitizeBucketString(raw, '2025-02'), invalidMonth), null);
   await assert.rejects(() => page.evaluate(value => window.__HT_TEST_API__.activityStore.set(value), {...record,date:'2025-02-30'}), /valid habitId and date/);
   await page.evaluate(() => window.__HT_TEST_API__.activityStore.remove('activity-record', '2025-02-10'));
