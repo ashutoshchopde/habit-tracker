@@ -280,6 +280,7 @@ async function main() {
       JSON.parse(localStorage.getItem('ht:meta:v1')).lastBackupAt
     );
     assert.ok(Number.isFinite(lastBackupAt) && lastBackupAt > 0, 'encrypted export must persist lastBackupAt');
+    await page.getByRole('button', { name: 'Done' }).click();
     await page.locator('#tabs [data-view="today"]').click();
     assert.equal(await page.locator('.backup-banner').count(), 0, 'successful encrypted export must clear the overdue banner');
     await page.reload({ waitUntil: 'networkidle' });
