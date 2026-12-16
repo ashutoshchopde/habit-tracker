@@ -943,7 +943,7 @@ async function main() {
 
     await editModal.getByLabel('Or type emoji', { exact: true }).fill('custom icon text');
     await assertButtonSelection(editIconGroup, 0, null, 'Edit Habit custom icon');
-    await editIconGroup.getByRole('button', { name: /^Initials (/ }).click();
+    await editIconGroup.getByRole('button', { name: /Initials/ }).click();
     await assertButtonSelection(editIconGroup, 1, null, 'Edit Habit initials choice');
     await editIconGroup.getByRole('button', { name: '💧', exact: true }).click();
     await assertButtonSelection(editIconGroup, 1, '💧', 'Edit Habit new preset icon');
