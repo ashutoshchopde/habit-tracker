@@ -118,7 +118,7 @@ async function main() {
     await page.getByText('Automated accessibility sample', { exact: true }).waitFor();
     await audit(page, 'Today view with a habit (light theme)');
 
-    const habitRow = page.locator('[data-habit-id]').filter({
+    const habitRow = page.locator('.today-slide.active [data-habit-id]').filter({
       has: page.getByText('Automated accessibility sample', { exact: true })
     });
     await habitRow.getByText('Automated accessibility sample', { exact: true }).click();
