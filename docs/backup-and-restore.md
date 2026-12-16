@@ -6,7 +6,7 @@ This guide uses invented habits in a separate browser profile. Do not use person
 
 1. Open [Habit Tracker](https://ashutoshchopde.github.io/habit-tracker/) in a fresh browser profile.
 2. On **Today**, add a fictional habit named **Practice backup** and mark it complete.
-3. Open **Settings → Data & Backup → Export JSON**. When asked **Encrypt this backup with a password?**, choose **Cancel** for this plain-JSON exercise. Save the JSON file outside the browser profile.
+3. Open **Settings → Data & Backup → Export JSON**, then choose **Save JSON**. This downloads a plain JSON file. It does not open the share sheet. Save that file outside the browser profile.
 4. Add a second fictional habit named **After export** and leave it incomplete.
 5. Open **Settings → Data & Backup → Import** and select the JSON file you just saved. At **Replace all current data with the imported file?**, choose **Cancel**. Confirm that **After export** is still present.
 6. Import the same JSON file again and confirm replacement. Verify that **Practice backup** is restored as completed and **After export** is no longer present. Reload the app and confirm the restored state remains.
@@ -15,7 +15,7 @@ This is deliberately a replace/restore exercise. JSON import does not merge the 
 
 ## Export a backup you can keep
 
-- In **Settings → Data & Backup → Export JSON**, choose whether to encrypt the backup. A plain JSON file can be read as text; an encrypted export uses a password and AES-GCM encryption.
+- In **Settings → Data & Backup → Export JSON**, choose **Save JSON** for a plain file or enter a password and choose **Save encrypted JSON**. A plain JSON file can be read as text; an encrypted export uses a password and AES-GCM encryption. **Share saved file** is optional and is only available after a file has been saved.
 - Save the exported file somewhere separate from the browser profile, such as a secure personal backup location. An export left only in a browser download folder that is later deleted is not a reliable backup.
 - To restore on another browser or device, open Habit Tracker there, choose **Settings → Data & Backup → Import**, select the JSON file, enter its password if it is encrypted, and confirm the replacement.
 

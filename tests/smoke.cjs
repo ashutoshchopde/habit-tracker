@@ -175,9 +175,9 @@ async function main() {
     await habitToExport.getByRole('button', { name: 'Mark Evening journaling done' }).click();
 
     await page.locator('#tabs [data-view="settings"]').click();
-    page.once('dialog', dialog => dialog.dismiss()); // Choose an unencrypted backup.
     const downloadPromise = page.waitForEvent('download');
     await page.getByText('Export JSON', { exact: true }).click();
+    await page.getByRole('button', { name: 'Save JSON' }).click();
     const backupDownload = await downloadPromise;
     const backupPath = '/tmp/habit-tracker-e2e-backup.json';
     await backupDownload.saveAs(backupPath);
@@ -222,9 +222,9 @@ async function main() {
 
     // Create an automatic snapshot, remove active app data, and restore the snapshot.
     await page.locator('#tabs [data-view="settings"]').click();
-    page.once('dialog', dialog => dialog.dismiss());
     const autoBackupDownloadPromise = page.waitForEvent('download');
     await page.getByText('Export JSON', { exact: true }).click();
+    await page.getByRole('button', { name: 'Save JSON' }).click();
     await autoBackupDownloadPromise;
     await page.evaluate(() => {
       for (const key of Object.keys(localStorage)) {
@@ -255,21 +255,12 @@ async function main() {
 
     // Encrypted JSON export must contain ciphertext, then import with the password restores data.
     await page.locator('#tabs [data-view="settings"]').click();
-    const exportDialogMessages = [];
-    const handleExportDialog = async dialog => {
-      exportDialogMessages.push(dialog.message());
-      if (exportDialogMessages.length === 1) await dialog.accept(); // Confirm encryption.
-      else if (exportDialogMessages.length === 2) await dialog.accept('habit-test-password');
-      else await dialog.dismiss();
-    };
-    page.on('dialog', handleExportDialog);
-    const encryptedDownloadPromise = page.waitForEvent('download');
     await page.getByText('Export JSON', { exact: true }).click();
+    await page.locator('#export-password').fill('habit-test-password');
+    await page.locator('#export-password-confirm').fill('habit-test-password');
+    const encryptedDownloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Save encrypted JSON' }).click();
     const encryptedDownload = await encryptedDownloadPromise;
-    page.off('dialog', handleExportDialog);
-    assert.equal(exportDialogMessages.length, 2, 'Expected encryption confirmation and password prompt');
-    assert.match(exportDialogMessages[0], /Encrypt this backup/);
-    assert.match(exportDialogMessages[1], /Enter a password/);
     const encryptedPath = '/tmp/habit-tracker-e2e-encrypted.json';
     await encryptedDownload.saveAs(encryptedPath);
     const encryptedPayload = JSON.parse(require('node:fs').readFileSync(encryptedPath, 'utf8'));
@@ -528,8 +519,8 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v24')) {
-        throw new Error(`Expected the updated habit-tracker-v24 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v25')) {
+        throw new Error(`Expected the updated habit-tracker-v25 cache, found: ${cacheNames.join(', ')}`);
       }
       if (cacheNames.includes('habit-tracker-v23')) {
         throw new Error('The previous v19 cache should be removed when v20 activates');
@@ -537,7 +528,7 @@ async function main() {
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v24');
+      const cache = await caches.open('habit-tracker-v25');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }

@@ -8,7 +8,7 @@ const AUTOBACKUP_1 = 'ht:autobackup_1';
 const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
-const APP_VERSION = 8;
+const APP_VERSION = 9;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
@@ -792,31 +792,104 @@ function applyImport(clean){
 }
 
 /* ---------- export / import ---------- */
-async function exportData(){
-  autoBackup();
+function collectExportSnapshot(){
   const data = { app: 'habit-tracker', version: APP_VERSION, exportedAt: new Date().toISOString(), meta: state, data: {}, notes: {} };
   for (const k of Object.keys(localStorage)){
     if (k.startsWith(DATA_PREFIX)) data.data[k] = localStorage.getItem(k);
     if (k.startsWith(NOTE_PREFIX)) data.notes[k] = localStorage.getItem(k);
   }
-  let json = JSON.stringify(data, null, 2);
-  const usePass = confirm('Encrypt this backup with a password?\n(Recommended if sharing)');
-  if (usePass){
-    const pass = prompt('Enter a password:');
-    if (!pass) return;
-    try { json = JSON.stringify(await encryptData(json, pass), null, 2); }
-    catch (e) { alert('Encryption failed.'); return; }
+  return data;
+}
+function exportFilename(){
+  return `habit-backup-${formatLocalDate(new Date())}.json`;
+}
+function markBackupSaved(){
+  state.lastBackupAt = Date.now();
+  saveMeta();
+}
+/* Saving a backup always downloads a file. Sharing is a separate, explicit action. */
+function saveExportFile(json){
+  const name = exportFilename();
+  const blob = new Blob([json], { type: 'application/json' });
+  downloadBlob(blob, name);
+  markBackupSaved();
+  return new File([blob], name, { type: 'application/json' });
+}
+async function shareExportFile(file){
+  if (!file){
+    showToast('Save the backup before sharing it');
+    return;
   }
-  const file = new File([new Blob([json], { type: 'application/json' })], `habit-backup-${formatLocalDate(new Date())}.json`, { type: 'application/json' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })){
+  if (!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] }))){
+    showToast('Sharing is not available in this browser');
+    return;
+  }
+  try {
+    await navigator.share({ files: [file], title: 'Habit Tracker Backup' });
+  } catch (e) {
+    if (e && e.name === 'AbortError') showToast('Share cancelled');
+    else showToast('Could not open the share sheet');
+  }
+}
+function openExportSheet(){
+  autoBackup();
+  _focusRestore = document.activeElement;
+  const c = document.getElementById('modal-content');
+  c.innerHTML = '';
+  let savedFile = null;
+
+  c.appendChild(el('div', { class: 'sheet-header' },
+    el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Cancel'),
+    el('div', { class: 'sheet-title' }, 'Export JSON'),
+    el('button', { class: 'sheet-btn primary', type: 'button', onclick: hideModal }, 'Done')));
+  c.appendChild(el('div', { class: 'backup-center-intro' },
+    'Saves a JSON file on this device. Nothing is shared unless you tap Share after the file is saved.'));
+
+  const savePlain = el('button', { class: 'btn', type: 'button' }, 'Save JSON');
+  savePlain.onclick = () => {
+    savedFile = saveExportFile(JSON.stringify(collectExportSnapshot(), null, 2));
+    shareBtn.disabled = false;
+    showToast('Backup saved');
+    render();
+  };
+  c.appendChild(savePlain);
+
+  c.appendChild(el('label', { for: 'export-password', style: 'margin-top:16px' }, 'Password'));
+  const passInput = el('input', {
+    id: 'export-password', type: 'password', autocomplete: 'new-password',
+    placeholder: 'Password for an encrypted backup'
+  });
+  c.appendChild(passInput);
+  c.appendChild(el('label', { for: 'export-password-confirm' }, 'Confirm password'));
+  const passConfirm = el('input', {
+    id: 'export-password-confirm', type: 'password', autocomplete: 'new-password',
+    placeholder: 'Repeat the password'
+  });
+  c.appendChild(passConfirm);
+
+  const saveEncrypted = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:10px' }, 'Save encrypted JSON');
+  saveEncrypted.onclick = async () => {
+    const pass = passInput.value;
+    if (!pass){ showToast('Enter a password'); return; }
+    if (pass !== passConfirm.value){ showToast('Passwords do not match'); return; }
+    saveEncrypted.disabled = true;
     try {
-      await navigator.share({ files: [file], title: 'Habit Tracker Backup' });
-      state.lastBackupAt = Date.now(); saveMeta(); render();
-    } catch (e) {}
-  } else {
-    downloadBlob(file, file.name);
-    state.lastBackupAt = Date.now(); saveMeta(); render();
-  }
+      const json = JSON.stringify(await encryptData(JSON.stringify(collectExportSnapshot()), pass), null, 2);
+      savedFile = saveExportFile(json);
+      shareBtn.disabled = false;
+      showToast('Encrypted backup saved');
+      render();
+    } catch (e) {
+      saveEncrypted.disabled = false;
+      alert('Encryption failed.');
+    }
+  };
+  c.appendChild(saveEncrypted);
+
+  const shareBtn = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:10px', disabled: 'disabled' }, 'Share saved file');
+  shareBtn.onclick = () => shareExportFile(savedFile);
+  c.appendChild(shareBtn);
+  showModal();
 }
 function importData(){
   const input = document.createElement('input');
@@ -1132,7 +1205,7 @@ function render(){
   document.getElementById('btnAdd').style.display = currentView === 'today' ? '' : 'none';
   if (localStorage.getItem(BACKUP_FAILED_FLAG)){
     localStorage.removeItem(BACKUP_FAILED_FLAG);
-    setTimeout(() => showToast('⚠️ Auto-backup storage full — export to file', 'Export', exportData), 600);
+    setTimeout(() => showToast('⚠️ Auto-backup storage full — export to file', 'Export', openExportSheet), 600);
   }
 }
 
@@ -1170,8 +1243,8 @@ function renderToday(view){
   if (active.length > 0 && (!state.lastBackupAt || (Date.now() - state.lastBackupAt > 7 * 86400000))){
     const banner = el('div', { class: 'backup-banner', role: 'button', tabindex: '0' },
       el('span', {}, '⚠️ Backup overdue'), el('span', {}, 'Tap to export'));
-    banner.onclick = exportData;
-    banner.onkeydown = onKeyActivate(exportData);
+    banner.onclick = openExportSheet;
+    banner.onkeydown = onKeyActivate(openExportSheet);
     view.appendChild(banner);
   }
 
@@ -2347,7 +2420,7 @@ function renderSettings(view){
 
   view.appendChild(el('div', { class: 'section-header' }, 'Data & Backup'));
   const g1 = el('div', { class: 'grouped' });
-  g1.appendChild(mkRow('Export JSON', 'Encrypted or plain', exportData));
+  g1.appendChild(mkRow('Export JSON', 'Saves a file on this device', openExportSheet));
   g1.appendChild(mkRow('Import', 'Restore from file', importData));
   g1.appendChild(mkRow('Export CSV', 'For Excel / Sheets', exportCSV));
   g1.appendChild(mkRow('Restore Auto-Backup', 'Review and verify both restore points', restoreAutoBackup));
