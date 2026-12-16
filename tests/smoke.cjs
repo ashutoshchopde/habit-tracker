@@ -432,7 +432,7 @@ async function main() {
     }));
     await seedPage.goto(origin, { waitUntil: 'load' });
     await seedPage.evaluate(async () => {
-      await caches.open('habit-tracker-v21__previous__');
+      await caches.open('habit-tracker-v20');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -465,7 +465,7 @@ async function main() {
       if (!cacheNames.includes('habit-tracker-v21')) {
         throw new Error(`Expected the updated habit-tracker-v21 cache, found: ${cacheNames.join(', ')}`);
       }
-      if (cacheNames.includes('habit-tracker-v21__previous__')) {
+      if (cacheNames.includes('habit-tracker-v20')) {
         throw new Error('The previous v19 cache should be removed when v20 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
