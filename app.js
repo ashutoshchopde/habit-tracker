@@ -1652,17 +1652,17 @@ function renderLargeTitle(view,title){
   const inlineTitle = document.getElementById('viewTitle');
   inlineTitle.textContent = title;
   topbar.classList.remove('is-scrolled');
-  const sentinel = el('div',{class:'large-title-sentinel','aria-hidden':'true'});
   const heading = el('h1',{class:'large-title'},title);
-  view.appendChild(sentinel);
+  const sentinel = el('div',{class:'large-title-sentinel','aria-hidden':'true'});
   view.appendChild(heading);
+  view.appendChild(sentinel);
   if (_titleObserver){ _titleObserver.disconnect(); _titleObserver = null; }
   if (typeof IntersectionObserver === 'function'){
-    const scrollRoot = document.getElementById('view');
+    const topbarHeight = Math.ceil(topbar.getBoundingClientRect().height);
     _titleObserver = new IntersectionObserver(entries => {
       const entry = entries[entries.length - 1];
       if (entry) topbar.classList.toggle('is-scrolled',!entry.isIntersecting);
-    },{root:scrollRoot,rootMargin:'0px',threshold:0});
+    },{root:null,rootMargin:'-' + topbarHeight + 'px 0px 0px 0px',threshold:0});
     _titleObserver.observe(sentinel);
   }
 }
