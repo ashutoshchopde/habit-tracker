@@ -123,7 +123,7 @@ test('selected accent shades are recalculated when appearance changes', async ()
   await page.evaluate(() => {
     const state = window.__HT_TEST_API__.getState();
     state.themePreset = 'default';
-    state.accentColor = '#FFCC00';
+    state.accentColor = '#FF9500';
     window.__HT_TEST_API__.setState(state);
     window.__HT_TEST_API__.applyTheme('light');
   });
