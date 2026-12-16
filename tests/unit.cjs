@@ -1176,3 +1176,131 @@ test('lower-frequency weekend habits do not receive the daily missed-day buffer'
   assert.equal(result.tolerated,0);
   assert.equal(result.eligible,2);
 });
+
+
+test('Today carousel builds only populated time-slot pages and filters completed Anytime habits by completion slot', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const build = (fixtures, states = {}) => {
+      const bySlot = { morning:[], afternoon:[], evening:[], anytime:[] };
+      for (const fixture of fixtures) {
+        bySlot[fixture.slot].push({
+          id:fixture.id, name:fixture.name, timeOfDay:fixture.slot
+        });
+      }
+      return api.buildTodayCarouselSlides(
+        bySlot,
+        habitValue => !(states[habitValue.id] && states[habitValue.id].completed),
+        habitValue => states[habitValue.id]?.completedInSlot || null
+      ).map(slide => ({
+        key:slide.key,
+        rows:slide.rows.map(item => ({
+          name:item.habit.name,
+          carryoverLabel:item.carryoverLabel || null
+        }))
+      }));
+    };
+
+    const morningEveningAnytime = [
+      {id:'morning',name:'Morning routine',slot:'morning'},
+      {id:'evening',name:'Evening routine',slot:'evening'},
+      {id:'water',name:'Drink water',slot:'anytime'}
+    ];
+    const allAnytime = [
+      {id:'water',name:'Drink water',slot:'anytime'},
+      {id:'read',name:'Read a book',slot:'anytime'}
+    ];
+    const morningAndAnytime = [
+      {id:'morning',name:'Morning routine',slot:'morning'},
+      {id:'water',name:'Drink water',slot:'anytime'}
+    ];
+    const threeFixedSlots = [
+      {id:'morning',name:'Morning routine',slot:'morning'},
+      {id:'afternoon',name:'Afternoon routine',slot:'afternoon'},
+      {id:'evening',name:'Evening routine',slot:'evening'},
+      {id:'water',name:'Drink water',slot:'anytime'}
+    ];
+
+    return {
+      morningEvening:build(morningEveningAnytime),
+      anytimeOnly:build(allAnytime),
+      morningAndAnytime:build(morningAndAnytime),
+      empty:build([]),
+      completedInMorning:build(morningEveningAnytime,{
+        water:{completed:true,completedInSlot:'morning'}
+      }),
+      completedInAfternoon:build(threeFixedSlots,{
+        water:{completed:true,completedInSlot:'afternoon'}
+      })
+    };
+  });
+
+  assert.deepEqual(result.morningEvening.map(slide => slide.key),['morning','evening'],
+    'A missing Afternoon slot must not create an empty carousel page');
+  assert.deepEqual(result.morningEvening[1].rows,[
+    {name:'Evening routine',carryoverLabel:null},
+    {name:'Drink water',carryoverLabel:null},
+    {name:'Morning routine',carryoverLabel:'Morning'}
+  ]);
+  assert.deepEqual(result.anytimeOnly.map(slide => slide.key),['anytime'],
+    'An Anytime-only schedule must use one page instead of three duplicates');
+  assert.deepEqual(result.anytimeOnly[0].rows.map(row => row.name),['Drink water','Read a book']);
+  assert.deepEqual(result.morningAndAnytime.map(slide => slide.key),['morning'],
+    'Anytime habits should share the only populated fixed-time page');
+  assert.deepEqual(result.empty,[],'No scheduled habits should not create empty carousel pages');
+
+  const morningNames = result.completedInMorning[0].rows.map(row => row.name);
+  const eveningNames = result.completedInMorning[1].rows.map(row => row.name);
+  assert.ok(morningNames.includes('Drink water'),
+    'An Anytime habit completed in Morning must remain visible on its completion page');
+  assert.ok(!eveningNames.includes('Drink water'),
+    'An Anytime habit completed in Morning must be hidden from later pages');
+
+  const beforeCompletionNames = result.completedInAfternoon[0].rows.map(row => row.name);
+  const completionNames = result.completedInAfternoon[1].rows.map(row => row.name);
+  const afterCompletionNames = result.completedInAfternoon[2].rows.map(row => row.name);
+  assert.ok(beforeCompletionNames.includes('Drink water'),
+    'An Anytime habit completed in Afternoon remains visible in earlier views');
+  assert.ok(completionNames.includes('Drink water'),
+    'An Anytime habit remains visible in its completion slot');
+  assert.ok(!afterCompletionNames.includes('Drink water'),
+    'An Anytime habit completed in Afternoon must be hidden from Evening');
+});
+
+test('activity records preserve a validated completion time slot', async () => {
+  const result = await page.evaluate(() => {
+    const store = window.__HT_TEST_API__.activityStore;
+    const record = {
+      habitId:'carousel-slot-test',
+      date:'2026-12-17',
+      schemaVersion:window.HabitActivityStore.SCHEMA_VERSION,
+      status:'completed',
+      source:'app',
+      value:null,
+      durationSeconds:null,
+      completedAt:'2026-12-17T08:00:00.000Z',
+      createdAt:'2026-12-17T08:00:00.000Z',
+      updatedAt:'2026-12-17T08:00:00.000Z',
+      reason:null,
+      completedInSlot:'morning'
+    };
+    store.set(record);
+    const stored = store.get(record.habitId,record.date);
+    let invalidRejected = false;
+    try {
+      store.set({...record,completedInSlot:'overnight'});
+    } catch (error) {
+      invalidRejected = error instanceof TypeError;
+    }
+    store.remove(record.habitId,record.date);
+    return {
+      completedInSlot:stored && stored.completedInSlot,
+      invalidRejected,
+      removed:store.get(record.habitId,record.date) === null
+    };
+  });
+
+  assert.equal(result.completedInSlot,'morning');
+  assert.equal(result.invalidRejected,true,'Unknown completion slots must be rejected');
+  assert.equal(result.removed,true,'The test record should be cleaned up');
+});
