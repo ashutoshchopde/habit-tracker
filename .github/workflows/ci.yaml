@@ -37,7 +37,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Syntax check
-        run: node --check app.js && node --check activity-store.js && node --check forgiving-analytics.js && node --check theme.js && node --check sw.js && node --check tests/security.cjs && node --check tests/unit.cjs && node --check tests/smoke.cjs && node --check tests/accessibility.cjs && node --check tests/capture-demo.cjs
+        run: node --check app.js && node --check themes.js && node --check activity-store.js && node --check forgiving-analytics.js && node --check theme.js && node --check sw.js && node --check tests/security.cjs && node --check tests/unit.cjs && node --check tests/smoke.cjs && node --check tests/accessibility.cjs && node --check tests/capture-demo.cjs
       - name: Security lint
         run: npx --yes eslint@8.57.1 app.js activity-store.js forgiving-analytics.js theme.js sw.js
       - name: Verify critical functions exist
