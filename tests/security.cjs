@@ -9,6 +9,7 @@ const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const html = read('index.html');
 const app = read('app.js');
+const activityStore = read('activity-store.js');
 const theme = read('theme.js');
 const sw = read('sw.js');
 const workflow = read('.github/workflows/ci.yaml');
