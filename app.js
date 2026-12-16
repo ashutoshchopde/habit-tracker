@@ -831,35 +831,27 @@ function showToast(message, actionLabel, actionCb){
   const existing = document.querySelector('.toast');
   if (existing) existing.remove();
 
-  // Keep actionable notifications available until the user acts or dismisses
-  // them. A time-limited Undo can disappear before a user has time to respond.
+  // Notifications do not disappear on a timer. This gives everyone time to
+  // read status feedback and use recovery actions before explicitly closing it.
   const hasAction = Boolean(actionLabel && actionCb);
-  const t = el('div', { class: 'toast' + (hasAction ? ' toast-persistent' : '') },
+  const t = el('div', { class: 'toast toast-persistent' },
     el('span', { role: 'status', 'aria-live': 'polite' }, message));
 
   if (hasAction){
     const btn = el('button', { class: 'toast-action', type: 'button' }, actionLabel);
     btn.addEventListener('click', () => { actionCb(); t.remove(); });
-    const dismiss = el('button', {
-      class: 'toast-dismiss', type: 'button',
-      'aria-label': 'Dismiss notification'
-    }, '×');
-    dismiss.addEventListener('click', () => t.remove());
     t.appendChild(btn);
-    t.appendChild(dismiss);
   }
+
+  const dismiss = el('button', {
+    class: 'toast-dismiss', type: 'button',
+    'aria-label': 'Dismiss notification'
+  }, '×');
+  dismiss.addEventListener('click', () => t.remove());
+  t.appendChild(dismiss);
 
   document.body.appendChild(t);
   requestAnimationFrame(() => { requestAnimationFrame(() => t.classList.add('show')); });
-
-  // Plain status feedback remains transient; controls and recovery actions
-  // never disappear without an explicit user action.
-  if (!hasAction){
-    setTimeout(() => {
-      t.classList.remove('show');
-      setTimeout(() => t.remove(), 320);
-    }, 4000);
-  }
 }
 function haptic(ms = 10){ if (navigator.vibrate) navigator.vibrate(ms); }
 function avatarInitial(name){
