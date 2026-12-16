@@ -97,6 +97,8 @@ async function main() {
     await page.locator('#tabs [data-view="settings"]').click();
     await page.getByRole('heading', { name: 'Settings' }).waitFor();
     await page.getByText('Data & Backup', { exact: true }).waitFor();
+    await page.getByText('Backup health', { exact: true }).waitFor();
+    await page.getByText(/restore points verified/).waitFor();
     await page.getByText('Privacy', { exact: true }).waitFor();
 
     // Export a real JSON backup, clear app data, then restore through the Import UI.
@@ -167,13 +169,17 @@ async function main() {
     });
     await page.reload({ waitUntil: 'networkidle' });
     await page.locator('#tabs [data-view="settings"]').click();
-    // Accept the synchronous confirm inside the dialog handler so the click can finish.
+    // Review the available restore point before confirming a validated restore.
+    await page.locator('.grouped-row').filter({ hasText: 'Restore Auto-Backup' }).click();
+    await page.getByRole('heading', { name: 'Backup Center' }).waitFor();
+    await page.getByText('Latest snapshot', { exact: true }).waitFor();
     const restoreDialogPromise = page.waitForEvent('dialog').then(async dialog => {
       assert.match(dialog.message(), /Overwrite current data/);
+      assert.match(dialog.message(), /safety snapshot/);
       await dialog.accept();
       return dialog;
     });
-    await page.locator('.grouped-row').filter({ hasText: 'Restore Auto-Backup' }).click();
+    await page.getByRole('button', { name: 'Restore latest snapshot' }).click();
     await restoreDialogPromise;
     await page.locator('#tabs [data-view="today"]').click();
     await page.locator('#done-count-btn').click();

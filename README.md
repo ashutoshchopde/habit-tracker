@@ -63,7 +63,8 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 - Optional AES-GCM encrypted JSON exports.
 - CSV export for spreadsheets.
 - Calendar export using `.ics`.
-- Rotating local auto-backups.
+- Two rotating local auto-backups with snapshot validation and pre-restore safety copies.
+- Backup health summary for habits, completion history, notes, and approximate local storage use.
 
 ## Try it now
 

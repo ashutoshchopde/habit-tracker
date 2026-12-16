@@ -595,17 +595,18 @@ function autoBackup(){
     }
     const json = JSON.stringify(data);
     const slot1 = localStorage.getItem(AUTOBACKUP_1);
-    // setItem is atomic: on quota failure the prior slot remains unchanged.
+    // A successful slot-1 write is the safety boundary. Rotation is best-effort.
     // Never delete either existing snapshot to force a new write.
     localStorage.setItem(AUTOBACKUP_1, json);
     if (slot1) {
-      // The newest snapshot is already safe in slot 1; rotation is best-effort.
       try { localStorage.setItem(AUTOBACKUP_2, slot1); } catch (e) {}
     }
     try { localStorage.setItem(AUTOBACKUP_TIME, Date.now().toString()); } catch (e) {}
+    return true;
   } catch (e) {
     console.warn('auto-backup failed', e);
     try { localStorage.setItem(BACKUP_FAILED_FLAG, '1'); } catch (e2) {}
+    return false;
   }
 }
 function checkAutoBackup(){
@@ -776,7 +777,10 @@ function importData(){
         const clean = sanitizeImport(parsed);
         if (!clean) throw new Error('Invalid file format');
         if (!confirm('Replace all current data with the imported file?')) return;
-        autoBackup();
+        if (!autoBackup()) {
+          alert('A safety backup could not be created. Import was cancelled to protect your current data.');
+          return;
+        }
         applyImport(clean);
       } catch (e) { alert('Import failed: ' + e.message); }
     };
@@ -2022,12 +2026,33 @@ function renderSettings(view){
     () => { state.graceEnabled = !state.graceEnabled; saveMeta(); render(); }));
   view.appendChild(gp);
 
+  view.appendChild(el('div', { class: 'section-header' }, 'Backup health'));
+  const backupHealth = getBackupHealth();
+  const latestBackupLabel = backupHealth.latestBackupAt
+    ? new Date(backupHealth.latestBackupAt).toLocaleString()
+    : 'No automatic snapshot recorded yet';
+  const healthCard = el('div', { class:'backup-health-card' },
+    el('div', { class:'backup-health-top' },
+      el('strong', {}, backupHealth.validSnapshots + ' of 2 restore points verified'),
+      el('span', { class:'backup-health-status ' + (backupHealth.validSnapshots > 0 ? 'valid' : 'empty') },
+        backupHealth.validSnapshots > 0 ? 'Protected' : 'No valid snapshot')),
+    el('div', { class:'backup-health-stats' },
+      el('div', {}, el('strong', {}, String(backupHealth.activeHabits)), el('span', {}, 'Active habits')),
+      el('div', {}, el('strong', {}, String(backupHealth.completionMonths)), el('span', {}, 'History months')),
+      el('div', {}, el('strong', {}, String(backupHealth.noteCount)), el('span', {}, 'Daily notes'))),
+    el('div', { class:'backup-health-footer' },
+      el('span', {}, 'Latest snapshot'),
+      el('strong', {}, latestBackupLabel)),
+    el('div', { class:'backup-health-storage' },
+      'Approx. app data stored on this device: ' + formatBackupSize(backupHealth.appStorageBytes)));
+  view.appendChild(healthCard);
+
   view.appendChild(el('div', { class: 'section-header' }, 'Data & Backup'));
   const g1 = el('div', { class: 'grouped' });
   g1.appendChild(mkRow('Export JSON', 'Encrypted or plain', exportData));
   g1.appendChild(mkRow('Import', 'Restore from file', importData));
   g1.appendChild(mkRow('Export CSV', 'For Excel / Sheets', exportCSV));
-  g1.appendChild(mkRow('Restore Auto-Backup', 'Last daily snapshot', restoreAutoBackup));
+  g1.appendChild(mkRow('Restore Auto-Backup', 'Review and verify both restore points', restoreAutoBackup));
   g1.appendChild(mkRow('Load sample data', 'Add demo habits + history', loadSampleData));
   g1.appendChild(mkRow('Habit packs', 'Starter habit collections', openPackPicker));
   view.appendChild(g1);
@@ -2461,14 +2486,112 @@ function openPrivacy(){
 }
 
 /* ---------- backup restore & sample ---------- */
-function restoreAutoBackup(){
-  const raw = localStorage.getItem(AUTOBACKUP_1) || localStorage.getItem(AUTOBACKUP_2);
-  if (!raw) return showToast('No auto-backup found');
-  if (!confirm('Overwrite current data with the last auto-backup?')) return;
+function inspectAutoBackupSlot(key, label){
+  const raw = localStorage.getItem(key);
+  if (!raw) return { key, label, available:false, valid:false, habitCount:0, activeHabits:0, archivedHabits:0, completionMonths:0, noteCount:0, sizeBytes:0, clean:null };
   try {
     const clean = sanitizeImport(JSON.parse(raw));
-    if (clean) applyImport(clean);
-  } catch (e) { alert('Restore failed.'); }
+    if (!clean) throw new Error('Invalid snapshot structure');
+    const activeHabits = clean.meta.habits.filter(h => !h.archived).length;
+    const archivedHabits = clean.meta.habits.length - activeHabits;
+    return {
+      key, label, available:true, valid:true,
+      habitCount:clean.meta.habits.length, activeHabits, archivedHabits,
+      completionMonths:Object.keys(clean.data).length,
+      noteCount:Object.keys(clean.notes).length,
+      sizeBytes:raw.length * 2,
+      clean
+    };
+  } catch (e) {
+    return { key, label, available:true, valid:false, habitCount:0, activeHabits:0, archivedHabits:0, completionMonths:0, noteCount:0, sizeBytes:raw.length * 2, clean:null };
+  }
+}
+function getBackupHealth(){
+  const keys = Object.keys(localStorage);
+  const appKeys = keys.filter(k => k === META_KEY || k === AUTOBACKUP_1 || k === AUTOBACKUP_2 ||
+    k === AUTOBACKUP_TIME || k === BACKUP_FAILED_FLAG || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX));
+  const activeHabits = state.habits.filter(h => !h.archived).length;
+  const archivedHabits = state.habits.length - activeHabits;
+  const snapshots = [
+    inspectAutoBackupSlot(AUTOBACKUP_1, 'Latest snapshot'),
+    inspectAutoBackupSlot(AUTOBACKUP_2, 'Previous snapshot')
+  ];
+  const timestamp = Number(localStorage.getItem(AUTOBACKUP_TIME) || 0);
+  const appStorageBytes = appKeys.reduce((sum, key) => {
+    const value = localStorage.getItem(key) || '';
+    return sum + (key.length + value.length) * 2;
+  }, 0);
+  return {
+    activeHabits,
+    archivedHabits,
+    completionMonths:keys.filter(k => k.startsWith(DATA_PREFIX)).length,
+    noteCount:keys.filter(k => k.startsWith(NOTE_PREFIX)).length,
+    appStorageBytes,
+    latestBackupAt:Number.isFinite(timestamp) && timestamp > 0 ? timestamp : null,
+    validSnapshots:snapshots.filter(s => s.valid).length,
+    snapshots:snapshots.map(s => ({
+      key:s.key,label:s.label,available:s.available,valid:s.valid,
+      habitCount:s.habitCount,activeHabits:s.activeHabits,archivedHabits:s.archivedHabits,
+      completionMonths:s.completionMonths,noteCount:s.noteCount,sizeBytes:s.sizeBytes
+    }))
+  };
+}
+function formatBackupSize(bytes){
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+  if (bytes < 1024) return bytes + ' B';
+  return (bytes / 1024).toFixed(1) + ' KB';
+}
+function restoreAutoBackupSlot(key, label){
+  const snapshot = inspectAutoBackupSlot(key, label);
+  if (!snapshot.valid || !snapshot.clean){
+    showToast(snapshot.available ? 'This snapshot is damaged and cannot be restored' : 'No snapshot available');
+    return false;
+  }
+  const description = snapshot.habitCount + ' habits, ' + snapshot.completionMonths + ' completion months and ' + snapshot.noteCount + ' notes';
+  if (!confirm('Overwrite current data with ' + label.toLowerCase() + '?\\nSnapshot contains ' + description + '. A safety snapshot of your current data will be created first.')) return false;
+  if (!autoBackup()){
+    alert('A safety backup could not be created. Restore was cancelled to protect your current data.');
+    return false;
+  }
+  hideModal();
+  applyImport(snapshot.clean);
+  return true;
+}
+function restoreAutoBackup(){
+  _focusRestore = document.activeElement;
+  const c = document.getElementById('modal-content'); c.innerHTML = '';
+  c.appendChild(el('div', { class:'sheet-header' },
+    el('button', { class:'sheet-btn', type:'button', onclick:hideModal }, 'Cancel'),
+    el('div', { class:'sheet-title' }, 'Backup Center'),
+    el('button', { class:'sheet-btn primary', type:'button', onclick:hideModal }, 'Done')));
+  c.appendChild(el('div', { class:'backup-center-intro' },
+    'Review your two on-device restore points before replacing current data. A fresh safety snapshot is created before any restore.'));
+  const slots = [
+    inspectAutoBackupSlot(AUTOBACKUP_1, 'Latest snapshot'),
+    inspectAutoBackupSlot(AUTOBACKUP_2, 'Previous snapshot')
+  ];
+  for (const slot of slots){
+    const card = el('div', { class:'backup-snapshot-card' });
+    const head = el('div', { class:'backup-snapshot-head' },
+      el('div', { class:'backup-snapshot-title' }, slot.label),
+      el('span', { class:'backup-snapshot-state ' + (slot.valid ? 'valid' : slot.available ? 'invalid' : 'empty') },
+        slot.valid ? 'Verified' : slot.available ? 'Needs attention' : 'Not available'));
+    card.appendChild(head);
+    if (slot.valid){
+      card.appendChild(el('div', { class:'backup-snapshot-detail' },
+        slot.activeHabits + ' active · ' + slot.archivedHabits + ' archived habits'));
+      card.appendChild(el('div', { class:'backup-snapshot-detail' },
+        slot.completionMonths + ' completion months · ' + slot.noteCount + ' daily notes · ' + formatBackupSize(slot.sizeBytes)));
+      const restore = el('button', { class:'btn secondary backup-restore-btn', type:'button' }, 'Restore ' + slot.label.toLowerCase());
+      restore.onclick = () => restoreAutoBackupSlot(slot.key, slot.label);
+      card.appendChild(restore);
+    } else {
+      card.appendChild(el('div', { class:'backup-snapshot-detail' },
+        slot.available ? 'This snapshot could not be validated. Your data has not been changed.' : 'There is no saved restore point in this slot.'));
+    }
+    c.appendChild(card);
+  }
+  showModal();
 }
 
 function loadSampleData(){
@@ -2692,7 +2815,7 @@ if (window.__HT_TEST__ === true) {
     sanitizeHabit, sanitizeImport, applyImport, csvCell, icsEscape,
     icsFold, rruleFor, validateTheme, buildThemeStyle,
     computeBestDayOfWeek, computeMostConsistent, computeYearActivity, autoBackup,
-    checkAutoBackup, restoreAutoBackup
+    checkAutoBackup, inspectAutoBackupSlot, getBackupHealth, restoreAutoBackupSlot, restoreAutoBackup
   };
 }
 

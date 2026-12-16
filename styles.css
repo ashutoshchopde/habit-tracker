@@ -530,3 +530,39 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
   display:grid;place-items:center;background:var(--fill);color:var(--blue);
   font-size:15px;font-weight:750;
 }
+
+
+/* ---------- Backup Center and local data health ---------- */
+.backup-health-card{
+  padding:16px;background:var(--card);border:1px solid var(--sep);
+  border-radius:var(--radius);margin-bottom:4px;min-width:0;
+}
+.backup-health-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.backup-health-top strong{font-size:15px}
+.backup-health-status,.backup-snapshot-state{
+  display:inline-flex;align-items:center;border-radius:999px;padding:4px 8px;
+  font-size:10px;font-weight:750;white-space:nowrap;
+}
+.backup-health-status.valid,.backup-snapshot-state.valid{background:rgba(52,199,89,.14);color:var(--green)}
+.backup-health-status.empty,.backup-snapshot-state.empty{background:var(--fill);color:var(--muted)}
+.backup-snapshot-state.invalid{background:rgba(255,149,0,.16);color:var(--orange)}
+.backup-health-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}
+.backup-health-stats>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.backup-health-stats strong{font-size:21px;font-weight:750;font-variant-numeric:tabular-nums}
+.backup-health-stats span{font-size:11px;color:var(--muted)}
+.backup-health-footer{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding-top:12px;border-top:1px solid var(--sep);font-size:12px}
+.backup-health-footer span{color:var(--muted);flex-shrink:0}
+.backup-health-footer strong{text-align:right;font-weight:600}
+.backup-health-storage{margin-top:8px;font-size:11px;color:var(--muted)}
+.backup-center-intro{font-size:13px;line-height:1.55;color:var(--muted);margin:0 2px 14px}
+.backup-snapshot-card{padding:14px;background:var(--fill);border-radius:12px;margin-top:10px}
+.backup-snapshot-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.backup-snapshot-title{font-size:15px;font-weight:700}
+.backup-snapshot-detail{font-size:12px;color:var(--muted);margin-top:7px}
+.backup-restore-btn{margin-top:12px;font-size:14px;padding:11px 14px}
+@media(max-width:360px){
+  .backup-health-card{padding:12px}
+  .backup-health-stats strong{font-size:18px}
+  .backup-health-footer{flex-wrap:wrap}
+  .backup-health-footer strong{text-align:left}
+}
