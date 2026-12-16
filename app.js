@@ -781,7 +781,7 @@ function sanitizeImport(parsed){
   let activityCount = 0;
   if (parsed.activities && typeof parsed.activities === 'object' && !Array.isArray(parsed.activities)){
     for (const [k, v] of Object.entries(parsed.activities)){
-      if (activityCount >= 1000) break;
+      if (activityCount >= 1000) throw new Error('Too many activity buckets (max 1000)');
       const match = k.match(/^ht:a:([A-Za-z0-9_-]{1,64}):(\d{4})-(\d{2})$/);
       if (!match || !validIds.has(match[1])) continue;
       const month = match[2] + '-' + match[3];
@@ -840,6 +840,7 @@ function applyImport(clean){
     for (const [k, v] of Object.entries(clean.data)) localStorage.setItem(k, v);
     for (const [k, v] of Object.entries(clean.notes)) localStorage.setItem(k, v);
     for (const [k, v] of Object.entries(clean.activities || {})) localStorage.setItem(k, v);
+    migrateActivityHistory();
     applyTheme(state.theme);
     applyAccent(state.accentColor);
     injectThemeStyle(state.themePreset || 'default');
@@ -3291,7 +3292,7 @@ function getBackupHealth(){
     snapshots:snapshots.map(s => ({
       key:s.key,label:s.label,available:s.available,valid:s.valid,
       habitCount:s.habitCount,activeHabits:s.activeHabits,archivedHabits:s.archivedHabits,
-      completionMonths:s.completionMonths,noteCount:s.noteCount,sizeBytes:s.sizeBytes
+      completionMonths:s.completionMonths,activityMonths:s.activityMonths,noteCount:s.noteCount,sizeBytes:s.sizeBytes
     }))
   };
 }
