@@ -79,8 +79,11 @@ async function main() {
     await page.locator('#tabs [data-view="today"]').click();
     const moreToday = page.locator('#view .expander').filter({ hasText: 'more today' });
     if (await moreToday.count()) await moreToday.click();
+    // Anytime habits are intentionally repeated in multiple time windows.
+    // Check that each sample habit exists in the carousel without assuming a
+    // page-wide locator is unique.
     for (const name of ['Drink water', 'Read', 'Exercise']) {
-      await page.locator('#view .habit-name').filter({ hasText: name }).waitFor();
+      await page.locator('#view .today-slide .habit-name').filter({ hasText: name }).first().waitFor();
     }
     await page.screenshot({
       path: path.join(outputDir, 'today-desktop.png'),
@@ -189,7 +192,7 @@ async function main() {
     const iphoneMoreToday = iphonePage.locator('#view .expander').filter({ hasText: 'more today' });
     if (await iphoneMoreToday.count()) await iphoneMoreToday.click();
     for (const name of ['Drink water', 'Read', 'Exercise']) {
-      await iphonePage.locator('#view .habit-name').filter({ hasText: name }).waitFor();
+      await iphonePage.locator('#view .today-slide .habit-name').filter({ hasText: name }).first().waitFor();
     }
     await iphonePage.screenshot({
       path: path.join(outputDir, 'today-iphone-pwa.png'),
