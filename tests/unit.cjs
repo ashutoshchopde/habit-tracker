@@ -527,6 +527,8 @@ test('weekly review calculates week-to-date targets, completion and active days'
   await call('saveMonth', daily.id, 2025, 0, (1 << 0) | (1 << 2));
   await call('saveMonth', weekdays.id, 2025, 0, (1 << 2) | (1 << 3));
   await call('saveMonth', weekly.id, 2025, 0, (1 << 1) | (1 << 3));
+  assert.equal(await call('loadMonth', daily.id, 2025, 0), (1 << 0) | (1 << 2));
+  assert.equal(await call('countDoneInRange', daily, {__date:'2025-01-06T00:00:00'}, {__date:'2025-01-08T00:00:00'}), 2);
 
   const result = await call('computeWeekReview',
     [daily,weekdays,weekly],
@@ -563,7 +565,7 @@ test('weekly review handles completed weeks, paused habits and future start date
   const result = await call('computeWeekReview',
     [daily,weekdays,weekly,paused],
     {__date:'2025-01-06T00:00:00'},
-    {__date:'2025-01-12T00:00:00'});
+    {__date:'2025-01-13T00:00:00'});
   assert.equal(result.isCurrentWeek, false);
   assert.equal(result.totalExpected, 11);
   assert.equal(result.totalCompleted, 5);
