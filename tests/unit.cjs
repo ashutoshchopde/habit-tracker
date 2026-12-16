@@ -467,7 +467,7 @@ test('local metadata persists and reloads sanitized values', async () => {
   await call('setState', {version:6,habits:[],userName:'',theme:'system',weekStart:1,lastBackupAt:null,accentColor:'',graceEnabled:false,graceUsed:{},themePreset:'default',customTheme:null});
   await call('loadMeta');
   const state = await page.evaluate(() => window.__HT_TEST_API__.getState());
-  assert.equal(state.version,9,'Existing v6 metadata should load under the current app version');
+  assert.equal(state.version,10,'Existing metadata should load under the current app version');
   assert.equal(state.theme,'dark');
   assert.equal(state.weekStart,0);
   assert.equal(state.accentColor,'#FF0000');
@@ -578,6 +578,30 @@ test('auto-backup reports failure without overwriting prior snapshots and succes
   assert.equal(await call('autoBackup'), true);
 });
 
+test('automatic and JSON export backups retain validated activity buckets', async () => {
+  const constants = await page.evaluate(() => window.__HT_TEST_API__.constants);
+  await page.evaluate(c => {
+    localStorage.clear();
+    const api = window.__HT_TEST_API__;
+    const state = api.getState();
+    state.habits = [habit({id:'backup-activity'})];
+    state.activityMigrationVersion = 1;
+    api.setState(state);
+    const timestamp = new Date().toISOString();
+    api.activityStore.set({
+      habitId:'backup-activity',date:'2025-03-04',schemaVersion:1,status:'completed',source:'app',
+      value:null,durationSeconds:null,completedAt:timestamp,createdAt:timestamp,updatedAt:timestamp,reason:null
+    });
+  }, constants);
+  assert.equal(await call('autoBackup'), true);
+  const snapshot = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), constants.AUTOBACKUP_1);
+  assert.equal(Object.keys(snapshot.activities).length, 1);
+  const inspected = await call('inspectAutoBackupSlot', constants.AUTOBACKUP_1, 'Latest snapshot');
+  assert.equal(inspected.valid, true);
+  assert.equal(inspected.activityMonths, 1);
+  const exported = await call('collectExportSnapshot');
+  assert.equal(Object.keys(exported.activities).length, 1);
+});
 test('backup inspection validates both snapshots and reports a safe preview', async () => {
   const constants = await page.evaluate(() => window.__HT_TEST_API__.constants);
   const valid = {
