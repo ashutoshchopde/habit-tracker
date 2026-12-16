@@ -604,21 +604,22 @@ function computeForgivingRecovery(active,start,end){
   return { currentMissRun,lastRecovery:latest.length ? latest[0] : null };
 }
 function computeForgivingSummary(active,today){
+  // Both rolling windows use completed days through yesterday. Today's activity
+  // remains visible in the Today view and cannot consume a miss buffer early.
+  const periodEnd = new Date(today);
+  periodEnd.setDate(periodEnd.getDate()-1);
   const windows = {};
   for (const days of [7,30]){
-    const start = new Date(today);
+    const start = new Date(periodEnd);
     start.setDate(start.getDate()-(days-1));
-    windows[days] = computeForgivingWindow(active,start,today);
+    windows[days] = computeForgivingWindow(active,start,periodEnd);
   }
-  // A scheduled day is not a missed opportunity until it has elapsed.
-  const recoveryEnd = new Date(today);
-  recoveryEnd.setDate(recoveryEnd.getDate()-1);
-  const recoveryStart = new Date(recoveryEnd);
+  const recoveryStart = new Date(periodEnd);
   recoveryStart.setDate(recoveryStart.getDate()-29);
   return {
     last7Days:windows[7],
     last30Days:windows[30],
-    recovery:computeForgivingRecovery(active,recoveryStart,recoveryEnd)
+    recovery:computeForgivingRecovery(active,recoveryStart,periodEnd)
   };
 }
 function formatForgivingUnits(value){
@@ -2349,7 +2350,7 @@ function renderForgivingInsights(view,active,today){
   }
   card.appendChild(el('p',{class:'forgiving-recovery'},recoveryText));
   card.appendChild(el('p',{class:'forgiving-footnote'},
-    'Lower-frequency habits use their weekly targets instead of a daily buffer. Existing streaks and history are unchanged.'));
+    'Progress windows use completed days through yesterday. Lower-frequency habits use their weekly targets instead of a daily buffer; existing streaks and history are unchanged.'));
   view.appendChild(card);
 }
 
