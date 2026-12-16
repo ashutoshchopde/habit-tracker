@@ -152,6 +152,22 @@ async function main() {
     const selectableDays = completionCalendar.locator('button.day:not([disabled])');
     assert.ok(await selectableDays.count() > 0);
     assert.ok(await selectableDays.first().getAttribute('aria-label'));
+    const restDayButton = page.getByRole('button', { name:'Mark as rest day' });
+    await restDayButton.waitFor();
+    await restDayButton.click();
+    const restDayStatus = await page.evaluate(habitId => {
+      const date = new Date();
+      const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
+      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key)?.status || null;
+    }, customHabitId);
+    assert.equal(restDayStatus,'skipped');
+    await page.getByRole('button', { name:'Undo rest day' }).click();
+    const restoredActivity = await page.evaluate(habitId => {
+      const date = new Date();
+      const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
+      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
+    }, customHabitId);
+    assert.equal(restoredActivity,null,'Undo should remove only the rest-day record');
     await page.keyboard.press('Escape');
 
 
