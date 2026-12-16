@@ -1090,10 +1090,10 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 }
 
 /* Native buttons and labelled icon actions keep a 44pt interactive hit area. */
-button,select,input:not([type="checkbox"]):not([type="radio"]),textarea{
+button,select,input:not([type="checkbox"]):not([type="radio"]),textarea,[role="button"]{
   min-height:44px;
 }
-button[aria-label],button[title],.carousel-dot{
+button[aria-label],button[title],.carousel-dot,[role="button"][aria-label]{
   min-width:44px;
 }
 @media(max-width:360px){
