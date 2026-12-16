@@ -5,6 +5,7 @@ All notable project changes are documented here.
 ## [Unreleased]
 
 ### Added
+- Today time-of-day carousel prioritizes unfinished habits before completed habits, including pending carryovers, while preserving manual order within each status group.
 - Friendly time-of-day choices with expressive icons, clear labels, short descriptions, and matching Today carousel headings.
 - Forgiving 7-day and 30-day progress insights with proportional partial-activity credit.
 - Date-aware Today navigation with a daily progress card and collapsible search/category controls.
