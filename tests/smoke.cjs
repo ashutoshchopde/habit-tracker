@@ -126,7 +126,8 @@ async function main() {
     await customHabit.getByText('Learning', { exact: true }).waitFor();
 
     // The Today toolbar keeps filters collapsed until the user asks for them.
-    assert.equal(await page.locator('#today-filter-panel').count(), 0);
+    assert.equal(await page.locator('#today-filter-panel').count(), 1);
+    assert.equal(await page.locator('#today-filter-panel').isHidden(), true);
     await page.getByRole('button', { name:'Search habits' }).click();
     await page.locator('#today-filter-panel').waitFor();
     assert.equal(await page.getByRole('button', { name:'Search habits' }).getAttribute('aria-expanded'), 'true');
