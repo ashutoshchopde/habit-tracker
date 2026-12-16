@@ -38,6 +38,19 @@ async function waitForServer(url, child) {
   throw new Error('Timed out waiting for the local HTTP server');
 }
 
+// Wait for both the semantic active state and the physical scroll position.
+// During smooth scrolling, the carousel can briefly mark a slide active before
+// it is fully in place; interacting at that moment may target an inert slide.
+async function activateTodayWindow(page, slot, index) {
+  await page.getByRole('button', { name: `View ${slot} habits` }).click();
+  await page.waitForFunction(slideIndex => {
+    const carousel = document.querySelector('.today-carousel');
+    const slide = document.querySelector(`.today-slide[data-slide-index="${slideIndex}"]`);
+    if (!carousel || !slide || !slide.classList.contains('active') || slide.inert) return false;
+    return Math.abs(carousel.scrollLeft - slideIndex * carousel.clientWidth) <= 1;
+  }, index);
+}
+
 async function main() {
   const port = await reservePort();
   const origin = `http://127.0.0.1:${port}`;
@@ -198,11 +211,9 @@ async function main() {
     // Completed habits remain visible in their time-of-day panel. A reload
     // selects the current time window, so explicitly activate Evening before
     // interacting with an Evening habit; offscreen carousel slides are inert.
-    await page.getByRole('button', { name: 'View evening habits' }).click();
+    await activateTodayWindow(page, 'evening', 2);
     const eveningSlide = page.locator('.today-slide.active');
     await eveningSlide.waitFor();
-    await page.waitForFunction(() =>
-      document.querySelector('.today-slide.active')?.getAttribute('aria-label') === 'Evening habits');
     const completedToggle = eveningSlide.getByRole('button', { name: 'Mark Evening journaling not done' });
     await completedToggle.waitFor();
     assert.equal(await completedToggle.getAttribute('aria-pressed'), 'true');
@@ -219,6 +230,9 @@ async function main() {
     const pendingToggle = page.getByRole('button', { name: 'Mark Evening journaling done' });
     await pendingToggle.waitFor();
     assert.equal(await pendingToggle.getAttribute('aria-pressed'), 'false');
+
+    // Reload resets the carousel's position; settle Evening before opening its calendar.
+    await activateTodayWindow(page, 'evening', 2);
 
     // Habit calendars expose dates as labelled native buttons rather than click-only elements.
     const pendingHabitRow = page.locator('.today-slide.active [data-habit-id]').filter({
@@ -320,6 +334,7 @@ async function main() {
 
     // Export a real JSON backup, clear app data, then restore through the Import UI.
     await page.locator('#tabs [data-view="today"]').click();
+    await activateTodayWindow(page, 'evening', 2);
     const habitToExport = page.locator('.today-slide.active [data-habit-id]').filter({
       has: page.getByText('Evening journaling', { exact: true })
     });
