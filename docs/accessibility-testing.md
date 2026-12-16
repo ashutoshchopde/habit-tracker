@@ -14,6 +14,7 @@ The audit visits representative rendered states:
 - Habit detail dialog.
 - Stats and Settings views.
 - Today, Stats, and Settings in the dark theme as well as the light theme.
+- Add Habit and habit detail dialogs in the dark theme.
 
 Axe runs its WCAG 2.0 and 2.1 Level A/AA rule tags, plus WCAG 2.2 Level AA rules. **Every automated violation, including colour contrast, fails the required CI audit.** The audit covers the default light and dark themes across Today, Add Habit, habit detail, Stats, and Settings. The test also verifies that future heatmap cells remain visible without relying on reduced opacity. Built-in preset themes and user-imported custom themes are not yet part of the automated contrast matrix and must be reviewed separately.
 
