@@ -1626,9 +1626,10 @@ function toggleDay(habitId, date){
   const mask = loadMonth(h.id, y, m);
   const wasDone = getBit(mask, idx) === 1;
   saveMonth(h.id, y, m, setBit(mask, idx, wasDone ? 0 : 1));
+  syncActivityCompletion(h, date, !wasDone);
   haptic(12);
 
-  const undo = () => { saveMonth(h.id, y, m, mask); render(); };
+  const undo = () => { saveMonth(h.id, y, m, mask); syncActivityCompletion(h, date, wasDone); render(); };
 
   if (!wasDone){
     checkMilestone(h, date);
@@ -1673,6 +1674,7 @@ function openQuickBackfill(active, yest){
       const mask = loadMonth(h.id, y, m);
       const isDone = getBit(mask, idx) === 1;
       saveMonth(h.id, y, m, setBit(mask, idx, isDone ? 0 : 1));
+      syncActivityCompletion(h, yest, !isDone);
       haptic(8);
       check.classList.toggle('on', !isDone);
       check.style.background = !isDone ? h.color : '';
@@ -3240,9 +3242,11 @@ function inspectAutoBackupSlot(key, label){
     const sourceHabitCount = parsed.meta.habits.length;
     const sourceDataCount = parsed.data && typeof parsed.data === 'object' ? Object.keys(parsed.data).length : 0;
     const sourceNoteCount = parsed.notes && typeof parsed.notes === 'object' ? Object.keys(parsed.notes).length : 0;
-    if (clean.meta.habits.length !== sourceHabitCount ||
-        Object.keys(clean.data).length !== sourceDataCount ||
-        Object.keys(clean.notes).length !== sourceNoteCount) {
+  const sourceActivityCount = parsed.activities && typeof parsed.activities === 'object' ? Object.keys(parsed.activities).length : 0;
+  if (clean.meta.habits.length !== sourceHabitCount ||
+      Object.keys(clean.data).length !== sourceDataCount ||
+      Object.keys(clean.notes).length !== sourceNoteCount ||
+      Object.keys(clean.activities).length !== sourceActivityCount) {
       throw new Error('Snapshot contains records that cannot be restored completely');
     }
     const activeHabits = clean.meta.habits.filter(h => !h.archived).length;
@@ -3251,6 +3255,7 @@ function inspectAutoBackupSlot(key, label){
       key, label, available:true, valid:true,
       habitCount:clean.meta.habits.length, activeHabits, archivedHabits,
       completionMonths:Object.keys(clean.data).length,
+      activityMonths:Object.keys(clean.activities).length,
       noteCount:Object.keys(clean.notes).length,
       sizeBytes:raw.length * 2,
       clean
@@ -3262,7 +3267,7 @@ function inspectAutoBackupSlot(key, label){
 function getBackupHealth(){
   const keys = Object.keys(localStorage);
   const appKeys = keys.filter(k => k === META_KEY || k === AUTOBACKUP_1 || k === AUTOBACKUP_2 ||
-    k === AUTOBACKUP_TIME || k === BACKUP_FAILED_FLAG || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX));
+    k === AUTOBACKUP_TIME || k === BACKUP_FAILED_FLAG || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX));
   const activeHabits = state.habits.filter(h => !h.archived).length;
   const archivedHabits = state.habits.length - activeHabits;
   const snapshots = [
@@ -3278,6 +3283,7 @@ function getBackupHealth(){
     activeHabits,
     archivedHabits,
     completionMonths:keys.filter(k => k.startsWith(DATA_PREFIX)).length,
+    activityMonths:keys.filter(k => k.startsWith(ACTIVITY_PREFIX)).length,
     noteCount:keys.filter(k => k.startsWith(NOTE_PREFIX)).length,
     appStorageBytes,
     latestBackupAt:Number.isFinite(timestamp) && timestamp > 0 ? timestamp : null,
@@ -3372,6 +3378,7 @@ function loadSampleData(){
       if (Math.random() > 0.2){
         const mask = loadMonth(h.id, d.getFullYear(), d.getMonth());
         saveMonth(h.id, d.getFullYear(), d.getMonth(), setBit(mask, d.getDate() - 1, 1));
+        syncActivityCompletion(h, d, true);
       }
     }
   }
@@ -3464,6 +3471,7 @@ function checkDayRollover(){
 function init(){
   console.log(`Habit Tracker v${APP_VERSION} loaded`);
   loadMeta();
+  migrateActivityHistory();
   applyTheme(state.theme || 'system');
   applyAccent(state.accentColor);
   injectThemeStyle(state.themePreset || 'default');
@@ -3554,7 +3562,7 @@ if (window.__HT_TEST__ === true) {
     setState: next => { state = next; _monthCache = new Map(); },
     resetMonthCache: () => { _monthCache = new Map(); },
     constants: {
-      APP_VERSION, META_KEY, DATA_PREFIX, NOTE_PREFIX, AUTOBACKUP_1,
+      APP_VERSION, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, TRACKING_TYPES, AUTOBACKUP_1,
       AUTOBACKUP_2, AUTOBACKUP_TIME, BACKUP_FAILED_FLAG,
       COLORS, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
     },
@@ -3562,7 +3570,7 @@ if (window.__HT_TEST__ === true) {
     sanitizeColor, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
-    noteKey, loadMonth, saveMonth, resolveTheme, applyTheme, applyAccent,
+    noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
     isScheduledOn, expectedForMonth, expectedForWeek, completedInMonth,
     countDoneInRange, statusFor, pctFor, computeStreaks,
     sanitizeHabit, sanitizeImport, applyImport, csvCell, icsEscape,
