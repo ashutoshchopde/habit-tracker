@@ -266,6 +266,7 @@ body{
 .heatmap-day[data-level="2"]{background:rgba(52,199,89,.55);color:#fff}
 .heatmap-day[data-level="3"]{background:rgba(52,199,89,.8);color:#fff}
 .heatmap-day[data-level="4"]{background:var(--green);color:#fff}
+.heatmap-day.future[data-level="0"]{background:var(--card);color:var(--text)}
 .heatmap-legend{ display:flex;align-items:center;gap:5px; margin-top:14px;justify-content:flex-end; font-size:11px;color:var(--muted); flex-wrap:wrap; }
 .heatmap-legend span{padding:0 3px}
 .heatmap-legend-box{ width:12px;height:12px;border-radius:3px; }
