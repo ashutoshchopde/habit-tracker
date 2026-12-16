@@ -142,24 +142,61 @@ async function main() {
     await page.keyboard.press('Escape');
 
 
-    // Main navigation renders both secondary views.
+    // Stats is a compact, three-view dashboard: overview, searchable habits, and collapsible trends.
     await page.locator('#tabs [data-view="stats"]').click();
     await page.getByRole('heading', { name: 'Stats' }).waitFor();
     assert.equal(await page.locator('#tabs [data-view="stats"]').getAttribute('aria-current'), 'page');
     assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), null);
-    await page.getByText('By habit', { exact: true }).waitFor();
-    await page.getByText('Year in review', { exact: true }).waitFor();
-    await page.getByText('Weekly review', { exact: true }).waitFor();
-    await page.getByText('Week to date', { exact: true }).waitFor();
+    await page.getByRole('tab', { name:'Overview' }).waitFor();
+    assert.equal(await page.getByRole('tab', { name:'Overview' }).getAttribute('aria-selected'), 'true');
+    await page.getByText('Habit snapshot', { exact:true }).waitFor();
+    assert.ok(await page.locator('[data-stats-habit]').count() <= 3);
+
+    // The Habits view filters, sorts, and opens an individual habit calendar.
+    await page.getByRole('tab', { name:'Habits' }).click();
+    assert.equal(await page.getByRole('tab', { name:'Habits' }).getAttribute('aria-selected'), 'true');
+    assert.equal(await page.locator('[data-stats-habit]').count(), 2);
+    await page.getByRole('searchbox', { name:'Search habits by name or category' }).fill('journaling');
+    assert.equal(await page.locator('[data-stats-habit]').count(), 1);
+    await page.getByLabel('Filter habits by category').selectOption('Learning');
+    assert.equal(await page.locator('[data-stats-habit]').count(), 1);
+    await page.getByLabel('Sort habits').selectOption('name');
+    await page.getByRole('searchbox', { name:'Search habits by name or category' }).fill('no-match');
+    await page.getByText('No habits match your search and category filter.', { exact:true }).waitFor();
+    await page.getByRole('searchbox', { name:'Search habits by name or category' }).fill('');
+    await page.getByLabel('Filter habits by category').selectOption('all');
+    await page.locator('[data-stats-habit]').filter({hasText:'Evening journaling'}).click();
+    await page.getByText(/Current streak:/).waitFor();
+    await page.keyboard.press('Escape');
+
+    // The Trends view starts compact; Expand/Collapse All and individual sections work.
+    await page.getByRole('tab', { name:'Trends' }).click();
+    for (const section of ['monthly','yearly','weekly','categories']) {
+      assert.equal(await page.locator('#stats-' + section + '-content').getAttribute('hidden'), '');
+      assert.equal(await page.locator('[data-stats-toggle="' + section + '"]').getAttribute('aria-expanded'), 'false');
+    }
+    await page.getByRole('button', { name:'Expand all' }).click();
+    await page.getByRole('group', { name:/daily completion heatmap/ }).waitFor();
+    await page.getByRole('group', { name:/yearly consistency overview/ }).waitFor();
+    await page.getByText('Weekly review', { exact:true }).waitFor();
+    await page.getByText('Week to date', { exact:true }).waitFor();
+    await page.getByText('By category', { exact:true }).waitFor();
+    await page.locator('.category-mark').filter({ hasText:'L' }).waitFor();
     const weeklyNext = page.getByRole('button', { name:'Next week' });
     assert.equal(await weeklyNext.isDisabled(), true);
     await page.getByRole('button', { name:'Previous week' }).click();
     assert.equal(await weeklyNext.isDisabled(), false);
     await weeklyNext.click();
-    await page.getByText('Week to date', { exact: true }).waitFor();
-    await page.getByText('By category', { exact: true }).waitFor();
-    await page.locator('.category-mark').filter({ hasText: 'L' }).waitFor();
-    await page.getByRole('group', { name: /daily completion heatmap/ }).waitFor();
+    await page.getByText('Week to date', { exact:true }).waitFor();
+    await page.getByRole('button', { name:'Collapse all' }).click();
+    for (const section of ['monthly','yearly','weekly','categories']) {
+      assert.equal(await page.locator('#stats-' + section + '-content').getAttribute('hidden'), '');
+    }
+    // Collapsed preferences survive a reload.
+    await page.reload({ waitUntil:'networkidle' });
+    await page.locator('#tabs [data-view="stats"]').click();
+    await page.getByRole('tab', { name:'Trends' }).click();
+    assert.equal(await page.locator('[data-stats-toggle="yearly"]').getAttribute('aria-expanded'), 'false');
 
     await page.locator('#tabs [data-view="settings"]').click();
     await page.getByRole('heading', { name: 'Settings' }).waitFor();
