@@ -868,6 +868,8 @@ test('forgiving summary does not label the current day as missed before it ends'
     api.setState({ ...api.getState(), weekStart:1, habits:[habitValue] });
   },h);
   const summary = await call('computeForgivingSummary',[h],{__date:'2025-01-05T00:00:00'});
+  assert.equal(summary.last7Days.scheduled,4,
+    'The rolling window should include completed days through yesterday, not the unfinished current day');
   assert.equal(summary.recovery.currentMissRun,4);
 });
 
