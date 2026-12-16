@@ -665,8 +665,10 @@ async function main() {
       if (!cacheNames.includes('habit-tracker-v30')) {
         throw new Error(`Expected the updated habit-tracker-v30 cache, found: ${cacheNames.join(', ')}`);
       }
-      if (cacheNames.includes('habit-tracker-v24') || cacheNames.includes('habit-tracker-v25')) {
-        throw new Error('Previous Habit Tracker caches should be removed when v29 activates');
+      if (cacheNames.some(name => name === 'habit-tracker-v24' ||
+          name === 'habit-tracker-v25' || name === 'habit-tracker-v27' ||
+          name === 'habit-tracker-v29')) {
+        throw new Error('Previous Habit Tracker caches should be removed when v30 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
