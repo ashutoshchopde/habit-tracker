@@ -5,6 +5,7 @@ All notable project changes are documented here.
 ## [Unreleased]
 
 ### Added
+- iOS HIG visual foundation with semantic typography, a collapsing large title, toolbar Add action, consistent SVG navigation icons, flat system palettes, inset-grouped Settings controls, and accessible native-style switches.
 - More compact Today layout removes repeated time-of-day heading cards and combines Search and Filter into one accessible toolbar action while retaining both panel controls.
 - Today time-of-day carousel creates pages only for populated slots (including a single Anytime-only page), carries incomplete Anytime habits through their completion slot, hides them from later slots, and prioritizes unfinished habits including pending carryovers.
 - Friendly time-of-day choices with expressive icons, clear labels, short descriptions, and matching Today carousel headings.
