@@ -517,6 +517,27 @@ select{
   background:rgba(255,255,255,.2); border:0; color:var(--blue);
   padding:6px 10px; border-radius:6px; font-weight:700; cursor:pointer; font-size:0.8125rem; min-height:44px;
 }
+.toast{
+  bottom:calc(90px + env(safe-area-inset-bottom));
+}
+.toast-persistent{gap:8px}
+.toast-dismiss{
+  display:grid;
+  place-items:center;
+  flex:0 0 44px;
+  width:44px;
+  height:44px;
+  min-width:44px;
+  padding:0;
+  border:0;
+  border-radius:50%;
+  background:rgba(255,255,255,.14);
+  color:#fff;
+  font:inherit;
+  font-size:1.25rem;
+  cursor:pointer;
+}
+.toast-dismiss:focus-visible{outline:3px solid #fff;outline-offset:2px}
 
 button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visible {
   outline: 3px solid var(--blue); outline-offset: 2px; border-radius: inherit;
