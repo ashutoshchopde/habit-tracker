@@ -782,7 +782,7 @@ function sanitizeImport(parsed){
   if (parsed.activities && typeof parsed.activities === 'object' && !Array.isArray(parsed.activities)){
     for (const [k, v] of Object.entries(parsed.activities)){
       if (activityCount >= 1000) break;
-      const match = k.match(/^ht:a:([A-Za-z0-9_-]{1,64}):(\\d{4})-(\\d{2})$/);
+      const match = k.match(/^ht:a:([A-Za-z0-9_-]{1,64}):(\d{4})-(\d{2})$/);
       if (!match || !validIds.has(match[1])) continue;
       const month = match[2] + '-' + match[3];
       const monthNumber = Number(match[3]);
@@ -1001,7 +1001,7 @@ function exportCSV(){
   let csv = 'Date,Habit,Status,Note,TimeOfDay\n';
   for (const h of state.habits){
     for (const k of Object.keys(localStorage)){
-      const match = k.match(new RegExp('^ht:d:' + h.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':(\\d{4})-(\\d{2})$'));
+      const match = k.match(new RegExp('^ht:d:' + h.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':(\d{4})-(\d{2})$'));
       if (match){
         const y = parseInt(match[1], 10), m = parseInt(match[2], 10) - 1;
         const mask = parseInt(localStorage.getItem(k), 36);
@@ -3242,11 +3242,11 @@ function inspectAutoBackupSlot(key, label){
     const sourceHabitCount = parsed.meta.habits.length;
     const sourceDataCount = parsed.data && typeof parsed.data === 'object' ? Object.keys(parsed.data).length : 0;
     const sourceNoteCount = parsed.notes && typeof parsed.notes === 'object' ? Object.keys(parsed.notes).length : 0;
-  const sourceActivityCount = parsed.activities && typeof parsed.activities === 'object' ? Object.keys(parsed.activities).length : 0;
-  if (clean.meta.habits.length !== sourceHabitCount ||
-      Object.keys(clean.data).length !== sourceDataCount ||
-      Object.keys(clean.notes).length !== sourceNoteCount ||
-      Object.keys(clean.activities).length !== sourceActivityCount) {
+    const sourceActivityCount = parsed.activities && typeof parsed.activities === 'object' ? Object.keys(parsed.activities).length : 0;
+    if (clean.meta.habits.length !== sourceHabitCount ||
+        Object.keys(clean.data).length !== sourceDataCount ||
+        Object.keys(clean.notes).length !== sourceNoteCount ||
+        Object.keys(clean.activities).length !== sourceActivityCount) {
       throw new Error('Snapshot contains records that cannot be restored completely');
     }
     const activeHabits = clean.meta.habits.filter(h => !h.archived).length;
