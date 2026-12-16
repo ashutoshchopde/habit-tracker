@@ -426,7 +426,7 @@ async function main() {
     }));
     await seedPage.goto(origin, { waitUntil: 'load' });
     await seedPage.evaluate(async () => {
-      await caches.open('habit-tracker-v18');
+      await caches.open('habit-tracker-v19');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -456,16 +456,16 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v19')) {
-        throw new Error(`Expected the updated habit-tracker-v19 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v20')) {
+        throw new Error(`Expected the updated habit-tracker-v20 cache, found: ${cacheNames.join(', ')}`);
       }
-      if (cacheNames.includes('habit-tracker-v18')) {
-        throw new Error('The previous v18 cache should be removed when v19 activates');
+      if (cacheNames.includes('habit-tracker-v19')) {
+        throw new Error('The previous v19 cache should be removed when v20 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v19');
+      const cache = await caches.open('habit-tracker-v20');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
