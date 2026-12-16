@@ -206,7 +206,7 @@ The repository includes browser-backed unit tests and Playwright smoke tests. To
 ```sh
 npm install --no-save --no-audit --no-fund playwright@1.66.0 axe-core@4.14.1
 npx playwright install chromium
-node --test tests/unit.cjs tests/smoke.cjs
+node --test tests/security.cjs tests/unit.cjs tests/smoke.cjs
 node tests/accessibility.cjs
 ```
 
