@@ -33,6 +33,17 @@
     }
     return out;
   }
+  function contrastTextColor(background){
+    var match = /^#([0-9a-f]{6})$/i.exec(String(background || '').trim());
+    if (!match) return '#FFFFFF';
+    var hex = match[1];
+    var channels = [0,2,4].map(function(offset){ return parseInt(hex.slice(offset,offset+2),16) / 255; });
+    var linear = function(channel){
+      return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+    };
+    var luminance = 0.2126*linear(channels[0]) + 0.7152*linear(channels[1]) + 0.0722*linear(channels[2]);
+    return luminance > 0.179 ? '#000000' : '#FFFFFF';
+  }
   function buildThemeCSS(theme){
     var css = [];
     ['light','dark'].forEach(function(mode){
@@ -42,6 +53,8 @@
        'sep','fill','tabbar-bg'].forEach(function(k){
         if (p[k]) rules.push('--' + k + ':' + p[k] + ';');
       });
+      if (p.blue) rules.push('--blue-foreground:' + contrastTextColor(p.blue) + ';');
+      if (p.green) rules.push('--green-foreground:' + contrastTextColor(p.green) + ';');
       if (p.gradColors && p.gradColors.length >= 2) {
         var stops = p.gradColors.map(function(c, i){
           return c + ' ' + Math.round(i * 100 / (p.gradColors.length - 1)) + '%';
@@ -67,6 +80,7 @@
           && /^#[0-9A-Fa-f]{6}$/.test(m.accentColor)
           && m.accentColor.toLowerCase() !== '#007aff') {
         document.documentElement.style.setProperty('--blue', m.accentColor);
+        document.documentElement.style.setProperty('--blue-foreground', contrastTextColor(m.accentColor));
       }
     } else {
       var theme = null;
