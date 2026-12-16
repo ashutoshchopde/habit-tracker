@@ -1088,8 +1088,17 @@ async function main() {
     await selfTestPage.goto(`${origin}/?selftest=1`, { waitUntil: 'networkidle' });
     await selfTestPage.getByText(/Self-test results/).waitFor();
     const report = await selfTestPage.locator('body').innerText();
-    assert.match(report, /✓ render defined/);
-    assert.doesNotMatch(report, /✗/);
+    assert.match(report,/Self-test results/);
+    const selfTestOverlay = selfTestPage.locator('.self-test-results');
+    const failedSelfTests = selfTestOverlay.locator('.self-test-result[data-pass="false"]');
+    assert.equal(await failedSelfTests.count(),0,
+      'The built-in self-test must report no failed checks: ' + await failedSelfTests.allTextContents());
+    const renderCheck = selfTestOverlay.locator('.self-test-result[data-pass="true"]')
+      .filter({hasText:'render defined'});
+    assert.equal(await renderCheck.count(),1,
+      'The render self-test must be represented by one passing result row');
+    assert.equal(await renderCheck.locator('svg[aria-hidden="true"]').count(),1,
+      'Passing self-test rows must use the unified decorative SVG success icon');
 
     // Seed Cache Storage before the app's service worker installs. Cache Storage
     // is shared by same-origin apps, so activation must preserve unrelated caches.
