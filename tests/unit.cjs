@@ -476,6 +476,20 @@ test('backup inspection validates both snapshots and reports a safe preview', as
   assert.equal(latest.noteCount, 1);
   assert.equal(previous.available, true);
   assert.equal(previous.valid, false);
+
+  const oversized = {
+    ...valid,
+    notes:Object.fromEntries(Array.from({length:1001}, (_,i) => [
+      'ht:n:test-habit:2025-01-' + String(i + 1).padStart(2, '0'),
+      'note'
+    ]))
+  };
+  await page.evaluate(({key,raw}) => localStorage.setItem(key, raw), {
+    key:constants.AUTOBACKUP_1,raw:JSON.stringify(oversized)
+  });
+  const truncated = await call('inspectAutoBackupSlot', constants.AUTOBACKUP_1, 'Latest snapshot');
+  assert.equal(truncated.valid, false,
+    'A snapshot that would lose records during sanitization must not be presented as restorable');
 });
 
 test('backup health reports local habit, history, notes, snapshots and approximate size', async () => {
