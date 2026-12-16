@@ -88,6 +88,8 @@ The service worker caches the app shell and assets. Navigation requests use a ne
 
 ## Live demo and quick tour
 
+[Follow the quick-start walkthrough](docs/quick-start.md) to create, complete, and review your first habit.
+
 **[Launch Habit Tracker](https://ashutoshchopde.github.io/habit-tracker/)** — no account or installation is needed to try it.
 
 For a quick product tour, open the app in a fresh browser profile and:
@@ -232,9 +234,11 @@ Your data is stored in your browser, not in a cloud account.
 
 Use **Settings → Export JSON** to create a backup. You can optionally encrypt the export with a passphrase. CSV is available for spreadsheet use, and `.ics` exports can be imported into compatible calendar applications.
 
-Keep your export somewhere safe. The app cannot recover data after browser storage is cleared unless you have a backup.
+Keep your export somewhere safe. The app cannot recover data after browser storage is cleared unless you have a backup. See the [backup and restore guide](docs/backup-and-restore.md) for a synthetic practice run, encrypted exports, and safe recovery.
 
 ## Contributing
+
+For maintainers and future contributors, see the [project context and step-by-step continuation guide](docs/PROJECT_CONTEXT.md) for the architecture, product principles, validation workflow, and next priorities.
 
 Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
