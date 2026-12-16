@@ -319,15 +319,23 @@ async function main() {
       view.appendChild(spacer);
       const scrollHeight = view.scrollHeight;
       const clientHeight = view.clientHeight;
+      let scrollEventSeen = false;
+      view.addEventListener('scroll',() => { scrollEventSeen = true; },{once:true});
       view.scrollTop = 220;
       await new Promise(resolve => setTimeout(resolve, 150));
       const scrollTop = view.scrollTop;
+      const titleRect = document.querySelector('#view .large-title').getBoundingClientRect();
+      const viewRect = view.getBoundingClientRect();
       const collapsed = document.querySelector('#topbar').classList.contains('is-scrolled');
       view.scrollTop = 0;
       await new Promise(resolve => setTimeout(resolve, 150));
       const expanded = !document.querySelector('#topbar').classList.contains('is-scrolled');
       spacer.remove();
-      return {collapsed,expanded,scrollTop,scrollHeight,clientHeight};
+      return {
+        collapsed,expanded,scrollTop,scrollHeight,clientHeight,scrollEventSeen,
+        titleBottom:titleRect.bottom,viewTop:viewRect.top,
+        overflowY:getComputedStyle(view).overflowY
+      };
     });
     assert.ok(largeTitleCollapse.scrollHeight > largeTitleCollapse.clientHeight &&
       largeTitleCollapse.scrollTop > 0,
