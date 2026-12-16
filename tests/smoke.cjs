@@ -811,6 +811,7 @@ async function main() {
     await seedPage.evaluate(async () => {
       await caches.open('habit-tracker-v24');
       await caches.open('habit-tracker-v27');
+      await caches.open('habit-tracker-v30');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -840,13 +841,13 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v30')) {
-        throw new Error(`Expected the updated habit-tracker-v30 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v31')) {
+        throw new Error(`Expected the updated habit-tracker-v31 cache, found: ${cacheNames.join(', ')}`);
       }
       if (cacheNames.some(name => name === 'habit-tracker-v24' ||
           name === 'habit-tracker-v25' || name === 'habit-tracker-v27' ||
-          name === 'habit-tracker-v29')) {
-        throw new Error('Previous Habit Tracker caches should be removed when v30 activates');
+          name === 'habit-tracker-v29' || name === 'habit-tracker-v30')) {
+        throw new Error('Previous Habit Tracker caches should be removed when v31 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
