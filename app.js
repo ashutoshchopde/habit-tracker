@@ -226,7 +226,9 @@ function loadMeta(){
       graceUsed: sanitizeGraceUsed(parsed.graceUsed),
       activityMigrationVersion: Number.isInteger(parsed.activityMigrationVersion) && parsed.activityMigrationVersion >= 1 ? 1 : 0,
       themePreset: themeSettings.themePreset,
-      customTheme: themeSettings.customTheme
+      customTheme: themeSettings.customTheme,
+      textSize: sanitizeTextSize(parsed.textSize),
+      hapticsEnabled: parsed.hapticsEnabled !== false
     };
     // Persist the sanitized representation so unsafe or obsolete theme values
     // are not repeatedly loaded from localStorage on subsequent launches.
@@ -1157,8 +1159,8 @@ function sanitizeImport(parsed){
       activityMigrationVersion: Number.isInteger(parsed.meta.activityMigrationVersion) && parsed.meta.activityMigrationVersion >= 1 ? 1 : 0,
       themePreset: themeSettings.themePreset,
       customTheme: themeSettings.customTheme,
-      textSize: sanitizeTextSize(parsed.textSize),
-      hapticsEnabled: parsed.hapticsEnabled !== false
+      textSize: sanitizeTextSize(parsed.meta.textSize),
+      hapticsEnabled: parsed.meta.hapticsEnabled !== false
     },
     data, notes, activities
   };
@@ -1180,6 +1182,7 @@ function applyImport(clean){
     for (const [k, v] of Object.entries(clean.notes)) localStorage.setItem(k, v);
     for (const [k, v] of Object.entries(clean.activities || {})) localStorage.setItem(k, v);
     migrateActivityHistory();
+    applyTextSize(state.textSize || 'standard');
     applyTheme(state.theme);
     applyAccent(state.accentColor);
     injectThemeStyle(state.themePreset || 'default');
