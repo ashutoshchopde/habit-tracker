@@ -74,6 +74,7 @@ The Stats Overview derives rolling 7-day and 30-day progress from activity recor
 - Completed records receive full credit.
 - Partial quantitative and timer records receive credit in proportion to the recorded value or duration, capped at the habit target. An unmeasured partial record receives a conservative 50% credit.
 - Planned rest days are excluded from the eligible target; they do not earn completion credit.
+- For day-based routines with at least five scheduled days in a calendar week, one missed scheduled opportunity per habit per week is buffered. The buffer is applied independently in each rolling window. Weekend and lower-frequency routines do not receive a daily buffer; they are evaluated against their own weekly target.
 - Daily schedules use scheduled dates. Weekly-frequency schedules are evaluated against their existing weekly target and prorated only for the portion of the week inside a rolling window.
 - Recovery insights describe a return after missed scheduled opportunities. Current-day opportunities and unfinished weekly goals are not marked missed. They do not change the existing current/best streak calculations or rewrite history.
 - If an activity record is unavailable, the existing completion bitmask remains a read fallback.
