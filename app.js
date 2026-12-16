@@ -2052,19 +2052,15 @@ function renderToday(view){
         el('div',{class:'today-slide-heading-description'},timeOption.description)
       )
     ));
-    if (!definition.list.length && !definition.carryover.length){
+    if (!definition.rows.length){
       slide.appendChild(el('div',{class:'today-slide-empty'},
         'No ' + timeOption.label + ' habits scheduled.'));
     } else {
       const group = el('div',{class:'grouped'});
-      for (const habit of definition.list){
-        group.appendChild(renderHabitRow(habit,viewDate,y,m,{
-          disableSwipe:true,showWeekDots:true
-        }));
-      }
-      for (const item of definition.carryover){
+      for (const item of definition.rows){
         group.appendChild(renderHabitRow(item.habit,viewDate,y,m,{
-          disableSwipe:true,showWeekDots:true,carryoverLabel:item.label
+          disableSwipe:true,showWeekDots:true,
+          ...(item.carryoverLabel ? {carryoverLabel:item.carryoverLabel} : {})
         }));
       }
       slide.appendChild(group);
