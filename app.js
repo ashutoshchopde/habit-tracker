@@ -3925,7 +3925,10 @@ function buildThemeStyle(theme){
     const visibleBlue = p.blue ? contrastSafeColor(p.blue, surfaces, contrastMinimum.blue) : null;
     const visibleGreen = p.green ? contrastSafeColor(p.green, surfaces, contrastMinimum.green) : null;
     if (visibleBlue) rules.push(`--blue-foreground:${contrastTextColor(visibleBlue)};`);
-    if (visibleGreen) rules.push(`--green-foreground:${contrastTextColor(visibleGreen)};`);
+    if (visibleGreen){
+      rules.push(`--green-foreground:${contrastTextColor(visibleGreen)};`);
+      rules.push(`--today-progress-count-color:${visibleGreen};`);
+    }
     if (p.gradColors && p.gradColors.length >= 2){
       const stops = p.gradColors.map((c, i) =>
         c + ' ' + Math.round(i * 100 / (p.gradColors.length - 1)) + '%').join(',');
