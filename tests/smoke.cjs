@@ -172,7 +172,7 @@ async function main() {
     // Review the available restore point before confirming a validated restore.
     await page.locator('.grouped-row').filter({ hasText: 'Restore Auto-Backup' }).click();
     await page.getByText('Backup Center', { exact: true }).waitFor();
-    await page.getByText('Latest snapshot', { exact: true }).waitFor();
+    await page.locator('#modal-content').getByText('Latest snapshot', { exact: true }).waitFor();
     const restoreDialogPromise = page.waitForEvent('dialog').then(async dialog => {
       assert.match(dialog.message(), /Overwrite current data/);
       assert.match(dialog.message(), /safety snapshot/);
