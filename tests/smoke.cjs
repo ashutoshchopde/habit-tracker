@@ -93,6 +93,97 @@ async function main() {
     assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), 'page');
     assert.equal(await page.locator('#tabs [data-view="stats"]').getAttribute('aria-current'), null);
 
+    // iPhone HIG regression baseline: floating navigation, scalable text,
+    // content margins, non-truncated habit names, and reduced-motion support.
+    const higPage = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 3,
+      isMobile: true,
+      hasTouch: true
+    });
+    await higPage.addInitScript(() => { window.__HT_TEST__ = true; });
+    await higPage.goto(origin, { waitUntil: 'networkidle' });
+    const phoneLayout = await higPage.locator('#tabs').evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      const style = getComputedStyle(node);
+      return {
+        left: rect.left,
+        right: rect.right,
+        bottom: rect.bottom,
+        width: rect.width,
+        height: rect.height,
+        radius: parseFloat(style.borderTopLeftRadius),
+        position: style.position,
+        contentPadding: getComputedStyle(document.querySelector('#view')).paddingLeft
+      };
+    });
+    assert.equal(phoneLayout.position, 'fixed');
+    assert.ok(phoneLayout.left >= 16 && phoneLayout.right <= 374,
+      'iPhone tab bar should float inside the 16pt horizontal safe margin: ' +
+      JSON.stringify(phoneLayout));
+    assert.ok(phoneLayout.width <= 358,
+      'iPhone tab bar should not span the full screen width: ' + JSON.stringify(phoneLayout));
+    assert.ok(phoneLayout.bottom < 840 && phoneLayout.radius >= 20,
+      'iPhone tab bar should be a floating capsule above the home indicator: ' +
+      JSON.stringify(phoneLayout));
+    assert.equal(phoneLayout.contentPadding, '16px',
+      'Compact-width content margins should be 16pt');
+
+    const phoneTargets = await higPage.locator('#btnAdd, #tabs .tab').evaluateAll(nodes =>
+      nodes.map(node => {
+        const rect = node.getBoundingClientRect();
+        return { label: node.getAttribute('aria-label'), width: rect.width, height: rect.height };
+      })
+    );
+    assert.ok(phoneTargets.every(target => target.width >= 44 && target.height >= 44),
+      'Primary iPhone actions must meet 44x44pt minimum targets: ' + JSON.stringify(phoneTargets));
+
+    const textScale = await higPage.evaluate(() => {
+      document.documentElement.style.fontSize = '20px';
+      return {
+        root: getComputedStyle(document.documentElement).fontSize,
+        body: getComputedStyle(document.body).fontSize
+      };
+    });
+    assert.ok(parseFloat(textScale.body) >= 20,
+      'Body typography must scale with the root text size rather than remain fixed in pixels: ' +
+      JSON.stringify(textScale));
+
+    const noTruncation = await higPage.evaluate(() => {
+      const sample = document.createElement('div');
+      sample.className = 'habit-name';
+      sample.textContent = 'A deliberately long user-created habit name that must wrap instead of being clipped';
+      document.body.appendChild(sample);
+      const style = getComputedStyle(sample);
+      const result = {
+        whiteSpace: style.whiteSpace,
+        overflow: style.overflow,
+        textOverflow: style.textOverflow
+      };
+      sample.remove();
+      return result;
+    });
+    assert.ok(noTruncation.whiteSpace !== 'nowrap' &&
+      noTruncation.overflow !== 'hidden' && noTruncation.textOverflow !== 'ellipsis',
+      'User-created habit names must wrap and remain readable: ' + JSON.stringify(noTruncation));
+
+    await higPage.setViewportSize({ width: 834, height: 1112 });
+    const tabletMargin = await higPage.locator('#view').evaluate(node => getComputedStyle(node).paddingLeft);
+    assert.equal(tabletMargin, '20px', 'Regular-width content margins should be 20pt');
+
+    await higPage.emulateMedia({ reducedMotion: 'reduce' });
+    const reducedMotion = await higPage.locator('.modal-sheet').evaluate(node => ({
+      animationDuration: getComputedStyle(node).animationDuration,
+      transitionDuration: getComputedStyle(node).transitionDuration
+    }));
+    assert.ok(
+      reducedMotion.animationDuration.split(',').every(value => parseFloat(value) <= 0.001) &&
+      reducedMotion.transitionDuration.split(',').every(value => parseFloat(value) <= 0.001),
+      'Reduced Motion must disable non-essential animation and transitions: ' +
+      JSON.stringify(reducedMotion)
+    );
+    await higPage.close();
+
     // Dialogs expose a name, receive initial focus, trap Tab, and restore focus on Escape.
     await page.getByRole('button', { name:'Add habit' }).click();
     const dialog = page.locator('.modal-sheet');
