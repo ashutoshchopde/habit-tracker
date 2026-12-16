@@ -717,8 +717,22 @@ function svgNode(tag, attrs = {}){
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
   return node;
 }
-function checkmarkSvg(){
-  const svg = svgNode('svg', { viewBox:'0 0 24 24', fill:'none', stroke:'white', 'stroke-width':'3' });
+function contrastTextColor(background){
+  const match = /^#([0-9a-f]{6})$/i.exec(String(background || '').trim());
+  if (!match) return '#FFFFFF';
+  const hex = match[1];
+  const channels = [0,2,4].map(offset => parseInt(hex.slice(offset,offset+2),16) / 255);
+  const linear = channel => channel <= 0.04045
+    ? channel / 12.92
+    : ((channel + 0.055) / 1.055) ** 2.4;
+  const luminance = 0.2126*linear(channels[0]) +
+    0.7152*linear(channels[1]) + 0.0722*linear(channels[2]);
+  // The WCAG crossover point selects whichever of black or white gives the
+  // stronger contrast, keeping palette labels and completion marks legible.
+  return luminance > 0.179 ? '#000000' : '#FFFFFF';
+}
+function checkmarkSvg(strokeColor = 'white'){
+  const svg = svgNode('svg', { viewBox:'0 0 24 24', fill:'none', stroke:strokeColor, 'stroke-width':'3' });
   svg.appendChild(svgNode('path', { d:'M5 12l5 5L20 7' }));
   return svg;
 }
@@ -854,7 +868,9 @@ function avatarInitial(name){
 }
 function makeAvatar(h, small){
   const cls = 'habit-avatar' + (small ? ' sm' : '') + (h.icon ? ' has-icon' : '');
-  const style = h.icon ? 'background:rgba(0,0,0,0.06)' : `background:${h.color}`;
+  const style = h.icon
+    ? 'background:rgba(0,0,0,0.06);color:var(--text)'
+    : `background:${h.color};color:${contrastTextColor(h.color)}`;
   return el('div', { class: cls, style, 'aria-hidden': 'true' }, h.icon ? h.icon : avatarInitial(h.name));
 }
 /* Download helper: create URL, click, revoke 1s later. Delay is required —
@@ -2035,7 +2051,7 @@ function renderHabitRow(h,today,y,m,options = {}){
     'aria-label': done ? `Mark ${h.name} not done` : `Mark ${h.name} done`,
     'aria-pressed': done ? 'true' : 'false'
   });
-  if (done) toggle.appendChild(checkmarkSvg());
+  if (done) toggle.appendChild(checkmarkSvg(contrastTextColor(h.color)));
   toggle.onclick = (ev) => { ev.stopPropagation(); toggleDay(h.id, today); };
   row.appendChild(toggle);
 
@@ -2140,7 +2156,7 @@ function openQuickBackfill(active, yest){
       el('div', { class: 'habit-main' }, el('div', { class: 'habit-name' }, h.name)));
     const check = el('button', { class: 'check' + (done ? ' on' : ''), type: 'button',
       style: done ? `background:${h.color};border-color:${h.color}` : `border-color:${h.color}` });
-    if (done) check.appendChild(checkmarkSvg());
+    if (done) check.appendChild(checkmarkSvg(contrastTextColor(h.color)));
     /* Inline toggle — flip the checkbox in place instead of re-opening the
        modal, which previously re-attached listeners on every tap. */
     check.onclick = () => {
@@ -2153,7 +2169,7 @@ function openQuickBackfill(active, yest){
       check.style.background = !isDone ? h.color : '';
       check.style.borderColor = h.color;
       check.replaceChildren();
-      if (!isDone) check.appendChild(checkmarkSvg());
+      if (!isDone) check.appendChild(checkmarkSvg(contrastTextColor(h.color)));
     };
     row.appendChild(check); g.appendChild(row);
   });
@@ -4460,7 +4476,7 @@ if (window.__HT_TEST__ === true) {
       COLORS, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
     },
     u8ToB64, b64ToU8, deriveKey, encryptData, decryptData,
-    sanitizeColor, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate,
+    sanitizeColor, contrastTextColor, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
     noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
