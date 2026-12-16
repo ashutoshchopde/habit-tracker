@@ -20,6 +20,22 @@ Axe runs its WCAG 2.0 and 2.1 Level A/AA rule tags, plus WCAG 2.2 Level AA rules
 
 The audit complements—not replaces—the Playwright checks for accessible names, landmarks, keyboard focus, modal behavior, and selected states in tests/smoke.cjs.
 
+## iPhone HIG layout and interaction regression checks
+
+The shared Playwright smoke suite also checks the app's responsive and interaction rules at representative viewport sizes:
+
+| Test viewport | Purpose | Automated checks |
+|---|---|---|
+| 390 × 844, mobile/touch | Compact iPhone layout | Floating capsule navigation, safe-area spacing, 16pt content margin, scalable text, 44pt primary/navigation/form targets, no clipped long habit names, reduced motion |
+| 320 × 700, mobile/touch | Narrow iPhone layout | Calendar date targets remain at least 44 × 44 CSS px |
+| 834 × 1112, desktop/tablet context | Regular-width layout | 20pt content margin and centered navigation geometry |
+
+Additional tests cover 44pt carousel-pagination hit areas, persistent/dismissible Undo notifications, and non-text contrast for the Add action. Unit tests check that every built-in habit accent colour receives a black or white foreground with at least 4.5:1 contrast for avatar initials and completion marks. Shape and outline changes distinguish completed, partial, rest, missed, and pending activity states so status is not conveyed by colour alone.
+
+The text-scaling test increases the document root font size and verifies that body typography follows it; CSS typography uses relative rem sizing. This is a browser-level scaling regression check, **not proof of full native iOS Dynamic Type integration**. Confirm text sizing and reflow on an actual iPhone, in Safari and in the installed Home Screen PWA, including the largest accessibility text settings.
+
+The navigation and blur treatment are progressive web styling. They do not use native SwiftUI/UIKit Liquid Glass APIs. Playwright WebKit is a Safari-engine compatibility signal, not a substitute for native iOS Safari or standalone-PWA validation.
+
 Run locally from the repository root after installing the test dependencies and Chromium:
 
     npm install --no-save --no-audit --no-fund playwright@1.66.0 axe-core@4.14.1
