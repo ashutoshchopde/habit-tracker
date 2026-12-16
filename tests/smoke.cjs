@@ -324,7 +324,6 @@ async function main() {
     await fileChooser.setFiles(backupPath);
 
     await page.locator('#tabs [data-view="today"]').click();
-    await page.locator('#done-count-btn').click();
     const restoredHabit = page.getByRole('button', { name: 'Mark Evening journaling not done' });
     await restoredHabit.waitFor();
     assert.equal(await restoredHabit.getAttribute('aria-pressed'), 'true');
@@ -344,7 +343,6 @@ async function main() {
     assert.match(importAlert.message(), /Import failed/);
     await importAlert.accept();
     await page.locator('#tabs [data-view="today"]').click();
-    await page.locator('#done-count-btn').click();
     await restoredHabit.waitFor();
     assert.equal(await restoredHabit.getAttribute('aria-pressed'), 'true');
 
@@ -376,7 +374,6 @@ async function main() {
     await page.getByRole('button', { name: 'Restore latest snapshot' }).click();
     await restoreDialogPromise;
     await page.locator('#tabs [data-view="today"]').click();
-    await page.locator('#done-count-btn').click();
     const autoRestoredHabit = page.getByRole('button', { name: 'Mark Evening journaling not done' });
     await autoRestoredHabit.waitFor();
     assert.equal(await autoRestoredHabit.getAttribute('aria-pressed'), 'true');
@@ -444,7 +441,6 @@ async function main() {
     assert.match(importDialogMessages[0], /Encrypted backup\. Enter password/);
     assert.match(importDialogMessages[1], /Replace all current data/);
     await page.locator('#tabs [data-view="today"]').click();
-    await page.locator('#done-count-btn').click();
     const encryptedRestoredHabit = page.getByRole('button', { name: 'Mark Evening journaling not done' });
     await encryptedRestoredHabit.waitFor();
     assert.equal(await encryptedRestoredHabit.getAttribute('aria-pressed'), 'true');
