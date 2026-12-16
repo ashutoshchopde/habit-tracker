@@ -115,6 +115,7 @@ let todayDateOffset = 0;
 let todayFiltersOpen = false;
 let todayCarouselIndex = null;
 let todayCarouselSlotKey = null;
+let _titleObserver = null;
 let statsTab = 'overview';
 let statsPreferences = {
   monthlyCollapsed:true, yearlyCollapsed:true, weeklyCollapsed:true,
@@ -833,6 +834,40 @@ function currentThemeSurfaceColors(){
     const value = rootStyle.getPropertyValue(key).trim();
     return /^#[0-9a-f]{6}$/i.test(value) ? value : fallback[index];
   });
+}
+function icon(name, options = {}){
+  const filled = options.filled === true;
+  const svg = svgNode('svg', {
+    viewBox:'0 0 24 24', width:'24', height:'24',
+    fill:'none', stroke:'currentColor', 'stroke-width':'1.65',
+    'stroke-linecap':'round', 'stroke-linejoin':'round',
+    'aria-hidden':'true', focusable:'false', class:'app-icon'
+  });
+  const addPath = (d, attrs = {}) => svg.appendChild(svgNode('path', { d, ...attrs }));
+  const addCircle = (attrs = {}) => svg.appendChild(svgNode('circle', attrs));
+  const addRect = (attrs = {}) => svg.appendChild(svgNode('rect', attrs));
+  switch (name){
+    case 'plus': addPath('M12 5v14M5 12h14'); break;
+    case 'chevron-right': addPath('m9 18 6-6-6-6'); break;
+    case 'chevron-left': addPath('m15 18-6-6 6-6'); break;
+    case 'close': addPath('m6 6 12 12M18 6 6 18'); break;
+    case 'search': addCircle({cx:'10.8',cy:'10.8',r:'6.8'}); addPath('m16 16 4.2 4.2'); break;
+    case 'warning': addPath('M10.3 4.1 2.5 18a1.5 1.5 0 0 0 1.3 2.2h16.4a1.5 1.5 0 0 0 1.3-2.2L13.7 4.1a2 2 0 0 0-3.4 0Z'); addPath('M12 9v4.5M12 17h.01'); break;
+    case 'today':
+      if (filled){ addCircle({cx:'12',cy:'12',r:'9',fill:'currentColor',stroke:'none'}); addPath('m7.5 12.2 2.8 2.8 6.3-6.2',{stroke:'var(--card)','stroke-width':'2.1'}); }
+      else { addCircle({cx:'12',cy:'12',r:'9'}); addPath('m8.5 12.2 2.5 2.5 4.5-5'); }
+      break;
+    case 'stats':
+      if (filled){ addRect({x:'4',y:'11',width:'4',height:'9',rx:'1',fill:'currentColor',stroke:'none'}); addRect({x:'10',y:'4',width:'4',height:'16',rx:'1',fill:'currentColor',stroke:'none'}); addRect({x:'16',y:'8',width:'4',height:'12',rx:'1',fill:'currentColor',stroke:'none'}); }
+      else { addPath('M6 19V11M12 19V5M18 19v-6'); }
+      break;
+    case 'settings':
+      if (filled){ addPath('M19.4 13.5a1.7 1.7 0 0 0 0-3l-.1-.1a1.7 1.7 0 0 1-.4-1.8l.1-.2a1.7 1.7 0 0 0-2.1-2.1l-.2.1a1.7 1.7 0 0 1-1.8-.4l-.1-.1a1.7 1.7 0 0 0-3 0l-.1.1a1.7 1.7 0 0 1-1.8.4l-.2-.1a1.7 1.7 0 0 0-2.1 2.1l.1.2a1.7 1.7 0 0 1-.4 1.8l-.1.1a1.7 1.7 0 0 0 0 3l.1.1a1.7 1.7 0 0 1 .4 1.8l-.1.2a1.7 1.7 0 0 0 2.1 2.1l.2-.1a1.7 1.7 0 0 1 1.8.4l.1.1a1.7 1.7 0 0 0 3 0l.1-.1a1.7 1.7 0 0 1 1.8-.4l.2.1a1.7 1.7 0 0 0 2.1-2.1l-.1-.2a1.7 1.7 0 0 1 .4-1.8l.1-.1Z',{fill:'currentColor',stroke:'none'}); addCircle({cx:'12',cy:'12',r:'3.1',fill:'var(--card)',stroke:'none'}); }
+      else { addCircle({cx:'12',cy:'12',r:'3'}); addPath('M19.4 15.1a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5v.1h-2.6V20a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1-1.8-1.8.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H6.4v-2.6h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1 1.8-1.8.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5v-.1H15v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1 1.8 1.8-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1h.1v2.6h-.1a1.7 1.7 0 0 0-1.5 1Z'); }
+      break;
+    default: addCircle({cx:'12',cy:'12',r:'9'}); addPath('M12 8v4m0 4h.01');
+  }
+  return svg;
 }
 function checkmarkSvg(strokeColor = 'white'){
   const svg = svgNode('svg', { viewBox:'0 0 24 24', fill:'none', stroke:strokeColor, 'stroke-width':'3' });
@@ -1610,17 +1645,37 @@ function openStreakCardModal(h){
   prepareFile();
   showModal();
 }
+/* ---------- large-title navigation ---------- */
+function renderLargeTitle(view,title){
+  const topbar = document.getElementById('topbar');
+  const inlineTitle = document.getElementById('viewTitle');
+  inlineTitle.textContent = title;
+  topbar.classList.remove('is-scrolled');
+  const sentinel = el('div',{class:'large-title-sentinel','aria-hidden':'true'});
+  const heading = el('h1',{class:'large-title'},title);
+  view.appendChild(sentinel);
+  view.appendChild(heading);
+  if (_titleObserver){ _titleObserver.disconnect(); _titleObserver = null; }
+  if (typeof IntersectionObserver === 'function'){
+    _titleObserver = new IntersectionObserver(entries => {
+      const entry = entries[entries.length - 1];
+      if (entry) topbar.classList.toggle('is-scrolled',!entry.isIntersecting);
+    },{root:null,rootMargin:'-72px 0px 0px 0px',threshold:0});
+    _titleObserver.observe(sentinel);
+  }
+}
+
 /* ---------- main render dispatcher ---------- */
 function render(){
   _monthCache = new Map();
   _lastDayKey = dayKey(todayDate());
   const view = document.getElementById('view');
   view.innerHTML = '';
+  const title = currentView === 'today' ? 'Today' : currentView === 'stats' ? 'Stats' : 'Settings';
+  renderLargeTitle(view,title);
   if (currentView === 'today') renderToday(view);
   else if (currentView === 'stats') renderStats(view);
   else renderSettings(view);
-  document.getElementById('viewTitle').textContent =
-    currentView === 'today' ? 'Today' : currentView === 'stats' ? 'Stats' : 'Settings';
   document.querySelectorAll('#tabs .tab').forEach(t => {
     const active = t.dataset.view === currentView;
     t.classList.toggle('active', active);
@@ -3850,54 +3905,83 @@ function openTextSizePicker(){
   showModal();
 }
 function renderSettings(view){
-  view.appendChild(el('div', { class: 'section-header', style: 'margin-top:8px' }, 'Personalize'));
-  const gp = el('div', { class: 'grouped' });
+  view.appendChild(el('div', { class:'section-header settings-section-header' }, 'Personalize'));
+  const gp = el('div', { class:'grouped settings-grouped' });
 
-  const mkRow = (title, sub, fn) => {
-    const r = el('div', { class: 'grouped-row', role: 'button', tabindex: '0' },
-      el('div', { class: 'habit-main' },
-        el('div', { class: 'habit-name', style: 'color:var(--text)' }, title),
-        el('div', { class: 'habit-meta' }, sub)));
-    r.onclick = fn; r.onkeydown = onKeyActivate(fn);
-    return r;
+  const mkRow = (title, sub, fn, id) => {
+    const row = el('button', {
+      class:'grouped-row settings-disclosure-row', type:'button',
+      'aria-label':String(title) + (sub ? ', ' + String(sub) : '')
+    });
+    if (id) row.id = id;
+    row.appendChild(el('span',{class:'settings-row-copy'},
+      el('span',{class:'settings-row-title'},title),
+      el('span',{class:'settings-row-value'},sub || '')));
+    row.appendChild(icon('chevron-right'));
+    row.onclick = fn;
+    return row;
+  };
+  const mkSelectRow = (title, options, value, onChange) => {
+    const row = el('div',{class:'grouped-row settings-select-row'});
+    row.appendChild(el('span',{class:'settings-row-copy'},
+      el('span',{class:'settings-row-title'},title)));
+    const select = el('select',{
+      class:'settings-inline-select','aria-label':title
+    });
+    for (const option of options){
+      select.appendChild(el('option',{value:option.value},option.label));
+    }
+    select.value = String(value);
+    select.addEventListener('change',() => onChange(select.value));
+    row.appendChild(select);
+    return row;
+  };
+  const mkSwitchRow = (title, value, description, onChange, disabled = false) => {
+    const row = el('div',{class:'grouped-row settings-switch-row'});
+    row.appendChild(el('span',{class:'settings-row-copy'},
+      el('span',{class:'settings-row-title'},title),
+      el('span',{class:'settings-row-value'},description || '')));
+    const control = el('input',{
+      type:'checkbox',role:'switch','aria-label':title,
+      class:'settings-switch',...(disabled ? {disabled:true} : {})
+    });
+    control.checked = Boolean(value);
+    control.addEventListener('change',() => onChange(control.checked));
+    row.appendChild(control);
+    return row;
   };
 
   gp.appendChild(mkRow(state.userName || 'Your Name',
     state.userName ? 'Tap to change' : 'Get a personalized greeting', openNameForm));
-
-  const themeLabel = { system:'Match system', light:'Light', dark:'Dark' }[state.theme || 'system'];
-  gp.appendChild(mkRow('Appearance', themeLabel, openThemePicker));
+  gp.appendChild(mkSelectRow('Appearance',[
+    {value:'system',label:'System'},
+    {value:'light',label:'Light'},
+    {value:'dark',label:'Dark'}
+  ],state.theme || 'system',value => { applyTheme(value); render(); }));
 
   const presetName = state.themePreset === 'custom' ? ((state.customTheme && state.customTheme.name) || 'Custom') :
     state.themePreset === 'default' ? 'Default' :
     (window.HABIT_THEMES && window.HABIT_THEMES[state.themePreset] && window.HABIT_THEMES[state.themePreset].name) || 'Default';
-  gp.appendChild(mkRow('Theme', presetName, openThemePresetPicker));
-
-  const weekLabel = state.weekStart === 1 ? 'Monday' : 'Sunday';
-  gp.appendChild(mkRow('Week starts on', weekLabel, openWeekStartPicker));
-
-  const textSizeRow = mkRow('Text size', textSizeOption(state.textSize).label, openTextSizePicker);
-  textSizeRow.id = 'setting-text-size';
-  gp.appendChild(textSizeRow);
-  const hapticLabel = supportsHaptics()
-    ? (state.hapticsEnabled === false ? 'Off' : 'On · where supported')
-    : 'Not supported in this browser';
-  gp.appendChild(mkRow('Haptic feedback', hapticLabel, () => {
-    if (!supportsHaptics()){
-      showToast('Haptic feedback is not available in this browser. Visual feedback remains enabled.');
-      return;
-    }
-    state.hapticsEnabled = state.hapticsEnabled === false;
-    saveMeta();
-    render();
+  gp.appendChild(mkRow('Theme',presetName,openThemePresetPicker));
+  gp.appendChild(mkSelectRow('Week Start',[
+    {value:'0',label:'Sunday'},
+    {value:'1',label:'Monday'}
+  ],state.weekStart === 1 ? '1' : '0',value => {
+    state.weekStart = Number(value); saveMeta(); render();
   }));
 
+  const textSizeRow = mkRow('Text size',textSizeOption(state.textSize).label,openTextSizePicker,'setting-text-size');
+  gp.appendChild(textSizeRow);
+  const hapticsSupported = supportsHaptics();
+  gp.appendChild(mkSwitchRow('Haptic feedback',state.hapticsEnabled !== false,
+    hapticsSupported ? 'Where supported by this device' : 'Not supported in this browser',
+    value => { state.hapticsEnabled = value; saveMeta(); render(); },!hapticsSupported));
   gp.appendChild(mkRow('Accent color',
     state.themePreset !== 'default' ? 'Using theme default' : (state.accentColor || 'Default'),
     openAccentPicker));
-
-  gp.appendChild(mkRow('Streak Grace', state.graceEnabled ? '1 miss/week forgiven' : 'Off',
-    () => { state.graceEnabled = !state.graceEnabled; saveMeta(); render(); }));
+  gp.appendChild(mkSwitchRow('Streak Grace',state.graceEnabled,
+    'Forgive one missed opportunity each week',
+    value => { state.graceEnabled = value; saveMeta(); render(); }));
   view.appendChild(gp);
 
   view.appendChild(el('div', { class: 'section-header' }, 'Backup health'));
@@ -3922,7 +4006,7 @@ function renderSettings(view){
   view.appendChild(healthCard);
 
   view.appendChild(el('div', { class: 'section-header' }, 'Data & Backup'));
-  const g1 = el('div', { class: 'grouped' });
+  const g1 = el('div', { class:'grouped settings-grouped' });
   g1.appendChild(mkRow('Export JSON', 'Saves a file on this device', openExportSheet));
   g1.appendChild(mkRow('Import', 'Restore from file', importData));
   g1.appendChild(mkRow('Export CSV', 'For Excel / Sheets', exportCSV));
@@ -3934,7 +4018,7 @@ function renderSettings(view){
   const instState = installState();
   if (instState !== 'unsupported'){
     view.appendChild(el('div', { class: 'section-header' }, 'Home Screen'));
-    const g2 = el('div', { class: 'grouped' });
+    const g2 = el('div', { class:'grouped settings-grouped' });
     let label, sub;
     if (instState === 'installed'){ label = 'Installed ✓'; sub = 'Running from home screen'; }
     else if (instState === 'chromium-ready'){ label = 'Install app'; sub = 'Add to home screen'; }
@@ -3943,7 +4027,7 @@ function renderSettings(view){
     view.appendChild(g2);
   }
 
-  const g3 = el('div', { class: 'grouped' });
+  const g3 = el('div', { class:'grouped settings-grouped' });
   g3.appendChild(mkRow('Privacy', 'Our promise', openPrivacy));
   view.appendChild(g3);
 
