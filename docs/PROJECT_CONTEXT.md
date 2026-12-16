@@ -200,7 +200,7 @@ At the `main` baseline commit above, `APP_VERSION` is 12 and the service-worker 
 
 ### Priority 1 — Maintain automated browser and accessibility coverage
 
-Keep Chromium and Playwright WebKit smoke tests required through the stable `lint` gate. Retain the axe-core 4.14.1 audit as a merge-blocking check for WCAG A/AA automated violations in the default light and dark themes. Do not suppress contrast results or weaken the audit to make CI pass; inspect foreground/background measurements and fix the component styling.
+Keep Chromium and Playwright WebKit smoke tests required through the stable `lint` gate. Retain the axe-core 4.14.1 audit as a merge-blocking check for WCAG A/AA automated violations across default light/dark states and Today/Settings in every built-in preset and appearance. Keep unit contrast checks for all built-in theme tokens and generated accent foregrounds. Do not suppress contrast results or weaken the audit to make CI pass; inspect foreground/background measurements and fix the component styling.
 
 Use [the Browser Compatibility and Real-Device Test Plan](browser-compatibility.md) for remaining physical-device browser checks. Playwright WebKit is not a substitute for native iOS Safari, Android Chrome, or installed-PWA testing.
 
