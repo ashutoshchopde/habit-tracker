@@ -127,15 +127,21 @@ async function main() {
       'iPhone tab bar should be a floating capsule above the home indicator: ' +
       JSON.stringify(phoneLayout));
     const fabContrast = await higPage.locator('#btnAdd').evaluate(button => {
-      const rgb = value => String(value).match(/[\\d.]+/g).slice(0,3).map(Number);
+      const rgb = value => {
+        const channels = String(value).match(/[\d.]+/g);
+        if (!channels || channels.length < 3) {
+          throw new Error('Expected an RGB color for contrast calculation, received: ' + value);
+        }
+        return channels.slice(0,3).map(Number);
+      };
       const luminance = color => {
         const channels = rgb(color).map(value => value / 255).map(value =>
           value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
         return 0.2126*channels[0] + 0.7152*channels[1] + 0.0722*channels[2];
       };
       const background = getComputedStyle(button).backgroundColor;
-      const stroke = getComputedStyle(button.querySelector('path')).stroke;
-      const pair = [luminance(background),luminance(stroke)].sort((a,b) => b-a);
+      const foreground = getComputedStyle(button).color;
+      const pair = [luminance(background),luminance(foreground)].sort((a,b) => b-a);
       return { ratio:(pair[0]+0.05)/(pair[1]+0.05),background,stroke };
     });
     assert.ok(fabContrast.ratio >= 3,
