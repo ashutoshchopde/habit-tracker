@@ -155,6 +155,7 @@ async function main() {
     const restDayButton = page.getByRole('button', { name:'Mark as rest day' });
     await restDayButton.waitFor();
     await restDayButton.click();
+    await page.locator('#today-ring').getByText('0 of 1 completed').waitFor();
     const restDayStatus = await page.evaluate(habitId => {
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
@@ -162,6 +163,7 @@ async function main() {
     }, customHabitId);
     assert.equal(restDayStatus,'skipped');
     await page.getByRole('button', { name:'Undo rest day' }).click();
+    await page.locator('#today-ring').getByText('0 of 2 completed').waitFor();
     const restoredActivity = await page.evaluate(habitId => {
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
