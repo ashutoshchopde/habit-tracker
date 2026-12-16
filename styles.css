@@ -787,6 +787,36 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 }
 
 
+
+/* ---------- Today floating New Habit action ---------- */
+.fab-add{
+  position:fixed;
+  right:calc(18px + env(safe-area-inset-right));
+  bottom:calc(74px + env(safe-area-inset-bottom));
+  z-index:7;
+  display:grid;
+  place-items:center;
+  width:56px;
+  height:56px;
+  padding:0;
+  border:0;
+  border-radius:50%;
+  background:var(--green);
+  color:#fff;
+  box-shadow:0 8px 22px rgba(52,199,89,.34);
+  cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;
+  transition:transform .15s ease, box-shadow .15s ease;
+}
+.fab-add svg{width:26px;height:26px}
+.fab-add:active{transform:scale(.94);box-shadow:0 4px 12px rgba(52,199,89,.28)}
+.fab-add:focus-visible{outline:3px solid var(--blue);outline-offset:4px}
+.fab-add[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){
+  .fab-add{transition:none}
+}
+
 /* ---------- forgiving progress ---------- */
 .forgiving-card{
   margin:18px 0 22px;padding:16px;border:1px solid var(--sep);
