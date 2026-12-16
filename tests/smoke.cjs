@@ -873,9 +873,9 @@ async function main() {
 
     await formPage.getByLabel('Name', { exact: true }).fill('Labelled habit');
     await formPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
-    await formPage.getByRole('button', { name: 'Open Labelled habit' }).waitFor();
+    await formPage.getByRole('button', { name: /Labelled habit/ }).waitFor();
 
-    await formPage.getByRole('button', { name: 'Open Labelled habit' }).click();
+    await formPage.getByRole('button', { name: /Labelled habit/ }).click();
     await formPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
     await assertHabitFormLabels('Edit Habit');
 
@@ -904,7 +904,7 @@ async function main() {
     await formPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();
 
     // Edit uses the same form builder, so verify it remains accessible in dark mode too.
-    await formPage.getByRole('button', { name: 'Open Labelled habit' }).click();
+    await formPage.getByRole('button', { name: /Labelled habit/ }).click();
     await formPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
     await assertHabitFormLabels('Edit Habit (dark theme)');
     await formPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();

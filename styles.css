@@ -101,6 +101,12 @@ body{
 }
 .grouped-row:active{background:var(--fill)}
 .grouped-row.no-press:active{background:transparent}
+.habit-open{
+  display:flex;align-items:center;gap:12px;flex:1;min-width:0;min-height:44px;
+  padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;
+  cursor:pointer;appearance:none;-webkit-appearance:none;
+}
+.habit-open:focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:10px}
 
 .habit-avatar{
   width:40px;height:40px;border-radius:11px;
