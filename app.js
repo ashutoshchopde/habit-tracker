@@ -560,17 +560,19 @@ function computeForgivingRecovery(active,start,end){
         weekEnd.setDate(weekEnd.getDate()+6);
         if (weekEnd > end) break;
         const target = expectedForWeek(h,week);
-        let skippedDays = 0, earnedRecords = 0;
+        let scheduledDays = 0, skippedDays = 0, earnedRecords = 0;
         const cursor = new Date(week);
         while (cursor <= weekEnd){
           if (isScheduledOn(h,cursor)){
+            scheduledDays++;
             const activity = getForgivingActivity(h,cursor,records);
             if (activity.status === 'skipped') skippedDays++;
             else earnedRecords += activity.credit;
           }
           cursor.setDate(cursor.getDate()+1);
         }
-        const eligible = Math.max(0,target-target*skippedDays/7);
+        const expected = target * scheduledDays / 7;
+        const eligible = Math.max(0,expected-target*skippedDays/7);
         if (target > 0){
           const earned = Math.min(eligible,earnedRecords);
           const status = eligible <= 0 ? 'skipped' :
@@ -605,7 +607,7 @@ function computeForgivingSummary(active,today){
   };
 }
 function formatForgivingUnits(value){
-  return Number.isInteger(value) ? String(value) : value.toFixed(1).replace(/\\.0$/,'');
+  return Number.isInteger(value) ? String(value) : value.toFixed(1).replace(/\.0$/,'');
 }
 
 /* PURE: computeStreaks no longer mutates state.graceUsed. Each pass uses a
