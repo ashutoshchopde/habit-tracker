@@ -744,7 +744,7 @@ test('Today habit filters match names and categories case-insensitively', async 
 });
 
 
-test('forgiving progress credits partial activity, preserves legacy completions and excludes rest days', async () => {
+test('forgiving progress buffers one miss, credits partial activity, preserves legacy history and excludes rest days', async () => {
   await page.evaluate(h => {
     localStorage.clear();
     const api = window.__HT_TEST_API__;
@@ -775,6 +775,7 @@ test('forgiving progress credits partial activity, preserves legacy completions 
   assert.equal(result.tolerated,1);
   assert.equal(result.eligible,3);
   assert.equal(result.earned,2.5);
+  assert.equal(result.missed,0.5);
   assert.equal(result.restDays,1);
   assert.equal(result.completionRate,83);
 });
