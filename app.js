@@ -1851,6 +1851,7 @@ function renderToday(view){
     slideElements.forEach((slide,slideIndex) => {
       const active = slideIndex === index;
       slide.classList.toggle('active',active);
+      slide.inert = !active;
       if (active) slide.removeAttribute('aria-hidden');
       else slide.setAttribute('aria-hidden','true');
     });
