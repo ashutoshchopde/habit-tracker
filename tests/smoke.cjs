@@ -794,7 +794,7 @@ async function main() {
 
     // Primary mobile controls meet a 44px minimum target in the Today view.
     await uxPage.locator('#tabs [data-view="today"]').click();
-    const touchTargets = await uxPage.locator('#btnAdd, #tabs .tab, .check').evaluateAll(elements =>
+    const touchTargets = await uxPage.locator('#btnAdd, #tabs .tab, .check, .today-icon-btn, .date-step-btn').evaluateAll(elements =>
       elements.map(el => {
         const rect = el.getBoundingClientRect();
         return {
@@ -810,6 +810,17 @@ async function main() {
         target.width >= 44 && target.height >= 44,
         `Touch target is smaller than 44px: ${JSON.stringify(target)}`
       );
+    }
+    const carouselDots = await uxPage.locator('.carousel-dot').evaluateAll(elements =>
+      elements.map(element => {
+        const rect = element.getBoundingClientRect();
+        return {width:rect.width,height:rect.height};
+      })
+    );
+    assert.equal(carouselDots.length,3);
+    for (const dot of carouselDots){
+      assert.ok(dot.width >= 24 && dot.height >= 24,
+        `Carousel pagination target is smaller than 24px: ${JSON.stringify(dot)}`);
     }
 
     // A habit can also be completed with the keyboard, not only by pointer or touch.
