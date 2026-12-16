@@ -33,6 +33,7 @@ The following capabilities are present in the current product and should be pres
 
 ### Progress and reflection
 - Monthly and yearly activity heatmaps.
+- Stats dashboard with Overview, Habits, and Trends views; searchable and sortable habit performance; collapsible historical analytics.
 - Category-level progress and per-habit insights.
 - Weekly habit review and annual consistency metrics.
 - Shareable progress cards.
@@ -173,7 +174,9 @@ At the baseline commit above, the following work is merged into `main`:
 - PR #55 — automated axe-core accessibility regression coverage, semantic habit-row controls, and keyboard-focusable yearly heatmap scrolling.
 - PR #57 — local plain/encrypted JSON file export, with successful backup timestamp and overdue-warning handling corrected for iPhone PWA usage. Issue #56 is closed.
 - PR #29 — Playwright Add/Edit coverage for Specific Days and Custom (N/week) schedules, including reload persistence.
-- PR #60 — colour-contrast remediation across default light/dark UI states, with contrast failures now merge-blocking in the axe audit.\n- PR #61 — project continuity and accessibility documentation refresh.\n- PR #62 — streamlined Add/Edit Habit sheet with a name-first, compact configuration flow.
+- PR #60 — colour-contrast remediation across default light/dark UI states, with contrast failures now merge-blocking in the axe audit.
+- PR #61 — project continuity and accessibility documentation refresh.
+- PR #62 — streamlined Add/Edit Habit sheet with a name-first, compact configuration flow.
 
 PRs #44 and #45 were closed as superseded after their documentation work was rebuilt in PR #52. Issues #28, #30, and #56 are closed.
 
