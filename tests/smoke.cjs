@@ -125,14 +125,41 @@ async function main() {
     await customHabit.waitFor();
     await customHabit.getByText('Learning', { exact: true }).waitFor();
 
+    // The Today toolbar keeps filters collapsed until the user asks for them.
+    assert.equal(await page.locator('#today-filter-panel').count(), 0);
+    await page.getByRole('button', { name:'Search habits' }).click();
+    await page.locator('#today-filter-panel').waitFor();
+    assert.equal(await page.getByRole('button', { name:'Search habits' }).getAttribute('aria-expanded'), 'true');
+
+    // Date navigation moves into history but never permits navigation into the future.
+    const todayDateLabel = page.locator('.today-date-label');
+    await page.getByRole('button', { name:'Previous day' }).click();
+    assert.match(await todayDateLabel.innerText(), /^Yesterday/);
+    assert.equal(await page.getByRole('button', { name:'Next day' }).isEnabled(), true);
+    await page.getByRole('button', { name:'Next day' }).click();
+    assert.match(await todayDateLabel.innerText(), /^Today/);
+    assert.equal(await page.getByRole('button', { name:'Next day' }).isEnabled(), false);
+
+    // Time-of-day panels expose native horizontal scrolling and working pagination dots.
+    assert.equal(await page.locator('.carousel-dot').count(), 3);
+    await page.getByRole('button', { name:'View evening habits' }).click();
+    await page.waitForFunction(() =>
+      document.querySelector('.carousel-dot[aria-current="true"]')?.getAttribute('aria-label') === 'View evening habits');
+    const carouselStyle = await page.locator('.today-carousel').evaluate(node => ({
+      overflowX:getComputedStyle(node).overflowX,
+      snap:getComputedStyle(node).scrollSnapType
+    }));
+    assert.ok(['auto','scroll'].includes(carouselStyle.overflowX));
+    assert.match(carouselStyle.snap, /x mandatory/);
+
     // Search and category filters narrow habit rows without changing overall daily progress.
-    const ringBeforeFilter = await page.locator('#today-ring').innerText();
+    const progressBeforeFilter = await page.locator('#today-progress-card').innerText();
     const habitSearch = page.getByRole('searchbox', { name:'Search habits by name or category' });
     await habitSearch.fill('journaling');
     const filteredRows = page.locator('[data-habit-id]');
     assert.equal(await filteredRows.count(), 1);
     await filteredRows.first().getByText('Evening journaling', { exact:true }).waitFor();
-    assert.equal(await page.locator('#today-ring').innerText(), ringBeforeFilter);
+    assert.equal(await page.locator('#today-progress-card').innerText(), progressBeforeFilter);
     await page.getByLabel('Filter habits by category').selectOption('Learning');
     assert.equal(await page.locator('[data-habit-id]').count(), 1);
     await habitSearch.fill('not-a-real-habit');
@@ -183,7 +210,7 @@ async function main() {
     const restDayButton = page.getByRole('button', { name:'Mark as rest day' });
     await restDayButton.waitFor();
     await restDayButton.click();
-    await page.locator('#today-ring').getByText('0 of 1 completed').waitFor();
+    await page.locator('#today-progress-card .today-progress-count').getByText('0 / 1').waitFor();
     await completionCalendar.locator('button.day.rest-day').click();
     const restDayStatus = await page.evaluate(habitId => {
       const date = new Date();
@@ -192,7 +219,7 @@ async function main() {
     }, customHabitId);
     assert.equal(restDayStatus,'skipped');
     await page.getByRole('button', { name:'Undo rest day' }).click();
-    await page.locator('#today-ring').getByText('0 of 2 completed').waitFor();
+    await page.locator('#today-progress-card .today-progress-count').getByText('0 / 2').waitFor();
     const restoredActivity = await page.evaluate(habitId => {
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
@@ -639,8 +666,8 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v29')) {
-        throw new Error(`Expected the updated habit-tracker-v29 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v30')) {
+        throw new Error(`Expected the updated habit-tracker-v30 cache, found: ${cacheNames.join(', ')}`);
       }
       if (cacheNames.includes('habit-tracker-v24') || cacheNames.includes('habit-tracker-v25')) {
         throw new Error('Previous Habit Tracker caches should be removed when v29 activates');
@@ -648,7 +675,7 @@ async function main() {
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v29');
+      const cache = await caches.open('habit-tracker-v30');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
