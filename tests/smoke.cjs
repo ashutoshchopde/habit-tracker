@@ -119,7 +119,7 @@ async function main() {
     await page.locator('#habit-summary-category').click();
     await page.locator('#habit-form-category').selectOption('Learning');
     await page.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
-    const customHabit = page.locator('[data-habit-id]').filter({
+    const customHabit = page.locator('.today-slide.active [data-habit-id]').filter({
       has: page.getByText('Evening journaling', { exact: true })
     });
     await customHabit.waitFor();
@@ -156,12 +156,12 @@ async function main() {
     const progressBeforeFilter = await page.locator('#today-progress-card').innerText();
     const habitSearch = page.getByRole('searchbox', { name:'Search habits by name or category' });
     await habitSearch.fill('journaling');
-    const filteredRows = page.locator('[data-habit-id]');
+    const filteredRows = page.locator('.today-slide.active [data-habit-id]');
     assert.equal(await filteredRows.count(), 1);
     await filteredRows.first().getByText('Evening journaling', { exact:true }).waitFor();
     assert.equal(await page.locator('#today-progress-card').innerText(), progressBeforeFilter);
     await page.getByLabel('Filter habits by category').selectOption('Learning');
-    assert.equal(await page.locator('[data-habit-id]').count(), 1);
+    assert.equal(await page.locator('.today-slide.active [data-habit-id]').count(), 1);
     await habitSearch.fill('not-a-real-habit');
     await page.getByText('No habits match your search and category filter.', { exact:true }).waitFor();
     await page.getByRole('button', { name:'Clear filters' }).click();
@@ -178,8 +178,7 @@ async function main() {
     }, customHabitId);
     assert.equal(mirroredActivity, 'completed', 'One-tap completion should also write an activity record');
     await page.reload({ waitUntil: 'networkidle' });
-    // Completed habits are intentionally collapsed under the "Done today" expander.
-    await page.locator('#done-count-btn').click();
+    // Completed habits remain visible in their time-of-day panel.
     const completedToggle = page.getByRole('button', { name: 'Mark Evening journaling not done' });
     await completedToggle.waitFor();
     assert.equal(await completedToggle.getAttribute('aria-pressed'), 'true');
@@ -198,7 +197,7 @@ async function main() {
     assert.equal(await pendingToggle.getAttribute('aria-pressed'), 'false');
 
     // Habit calendars expose dates as labelled native buttons rather than click-only elements.
-    const pendingHabitRow = page.locator('[data-habit-id]').filter({
+    const pendingHabitRow = page.locator('.today-slide.active [data-habit-id]').filter({
       has: page.getByText('Evening journaling', { exact:true })
     });
     await pendingHabitRow.getByText('Evening journaling', { exact:true }).click();
@@ -297,7 +296,7 @@ async function main() {
 
     // Export a real JSON backup, clear app data, then restore through the Import UI.
     await page.locator('#tabs [data-view="today"]').click();
-    const habitToExport = page.locator('[data-habit-id]').filter({
+    const habitToExport = page.locator('.today-slide.active [data-habit-id]').filter({
       has: page.getByText('Evening journaling', { exact: true })
     });
     await habitToExport.getByRole('button', { name: 'Mark Evening journaling done' }).click();
@@ -747,7 +746,7 @@ async function main() {
     // Add a habit so its completion control can be included in touch-target checks.
     await uxPage.locator('#tabs [data-view="today"]').click();
     await uxPage.getByRole('button').filter({ hasText: 'Read 10 pages' }).click();
-    const uxHabit = uxPage.locator('[data-habit-id]').filter({
+    const uxHabit = uxPage.locator('.today-slide.active [data-habit-id]').filter({
       has: uxPage.getByText('Read 10 pages', { exact: true })
     });
     await uxHabit.waitFor();
@@ -1112,7 +1111,7 @@ async function main() {
       const meta = JSON.parse(localStorage.getItem('ht:meta:v1') || '{}');
       return (meta.habits || []).find(habit => habit.name === habitName) || null;
     }, name);
-    const habitRow = name => formPage.locator('[data-habit-id]').filter({
+    const habitRow = name => formPage.locator('.today-slide.active [data-habit-id]').filter({
       has: formPage.getByText(name, { exact: true })
     });
     const allDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
