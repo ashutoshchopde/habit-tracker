@@ -17,6 +17,9 @@ The core product promise is:
 - Users can export their data and control recovery themselves.
 - The interface should be fast, accessible, responsive, and usable on phones and desktop browsers.
 - The browser UI follows iPhone-oriented hierarchy, safe-area, floating-control, responsive-margin, touch-target, text-reflow, contrast, non-colour status, and reduced-motion principles where web-platform capabilities allow.
+- Settings includes user-controlled text-size presets from 100% to 325%, with adaptive reflow at the largest sizes; this is app-managed PWA text scaling, not native iOS Dynamic Type integration.
+- The navigation/control layer uses CSS translucency as a Liquid Glass-inspired web treatment; native SwiftUI/UIKit Liquid Glass APIs are unavailable to this PWA.
+- Haptics are optional and feature-detected through `navigator.vibrate()`; iOS Safari/WebKit does not expose that API, so visual interaction feedback remains the fallback.
 
 This is a product built to be useful without collecting user data. Treat privacy, local ownership, and data integrity as design requirements, not optional enhancements.
 
