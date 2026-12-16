@@ -126,6 +126,20 @@ async function main() {
     assert.ok(phoneLayout.bottom < 840 && phoneLayout.radius >= 20,
       'iPhone tab bar should be a floating capsule above the home indicator: ' +
       JSON.stringify(phoneLayout));
+    const fabContrast = await higPage.locator('#btnAdd').evaluate(button => {
+      const rgb = value => String(value).match(/[\\d.]+/g).slice(0,3).map(Number);
+      const luminance = color => {
+        const channels = rgb(color).map(value => value / 255).map(value =>
+          value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+        return 0.2126*channels[0] + 0.7152*channels[1] + 0.0722*channels[2];
+      };
+      const background = getComputedStyle(button).backgroundColor;
+      const stroke = getComputedStyle(button.querySelector('path')).stroke;
+      const pair = [luminance(background),luminance(stroke)].sort((a,b) => b-a);
+      return { ratio:(pair[0]+0.05)/(pair[1]+0.05),background,stroke };
+    });
+    assert.ok(fabContrast.ratio >= 3,
+      'The primary add icon must meet 3:1 non-text contrast: ' + JSON.stringify(fabContrast));
     assert.equal(phoneLayout.contentPadding, '16px',
       'Compact-width content margins should be 16pt');
 
