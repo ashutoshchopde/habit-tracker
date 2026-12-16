@@ -1272,8 +1272,6 @@ async function main() {
     });
     assert.equal(await storedTime(), 'anytime', 'Add Habit should persist the selected time of day');
 
-    assert.equal(await storedTime(), 'anytime', 'Add Habit should persist the selected time of day');
-
     // The Today carousel uses the same friendly names and descriptions as Add/Edit.
     const todayTimeOptions = [
       { index:0, label:'Morning', description:'Start your day', icon:'🌅' },
@@ -1289,8 +1287,18 @@ async function main() {
       assert.equal(await timePage.getByRole('button', { name:'View ' + timeOption.label + ' habits', exact:true }).count(),1);
     }
 
-    // The Anytime habit is visible on Today and can be edited from its detail sheet.
-    await timePage.getByRole('button').filter({ hasText: 'Time control QA' })[activateTimeOption]();
+    // Wait for the first Today render to settle, then interact with the active
+    // carousel panel. Anytime habits are intentionally repeated in all three
+    // panels, so an unscoped locator can resolve an inert offscreen duplicate.
+    await waitForActiveTodayWindow(timePage);
+    const activeTimeSlide = timePage.locator('.today-slide.active');
+    const anytimeHabitRow = activeTimeSlide.locator('[data-habit-id]').filter({
+      has:timePage.getByText('Time control QA',{exact:true})
+    });
+    await anytimeHabitRow.waitFor();
+    assert.equal(await anytimeHabitRow.count(),1,
+      'The active Today panel should contain one actionable Anytime habit row');
+    await anytimeHabitRow.locator('.habit-open')[activateTimeOption]();
     await timePage.locator('#modal-content').getByRole('button', { name: 'Edit' })[activateTimeOption]();
     await timePage.locator('#habit-summary-time')[activateTimeOption]();
     const editTimeGroup = timePage.getByRole('group', { name: 'Time of day' });
