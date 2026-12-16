@@ -52,6 +52,7 @@ async function main() {
     browser = await browserType.launch({ headless: true });
 
     const page = await browser.newPage();
+    await page.addInitScript(() => { window.__HT_TEST__ = true; });
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
 
@@ -82,8 +83,20 @@ async function main() {
     // A starter habit can be added and remains after a reload.
     await page.getByRole('button').filter({ hasText: 'Read 10 pages' }).click();
     await page.getByText('Read 10 pages', { exact: true }).waitFor();
+    const starterBeforeReload = await page.evaluate(() => ({
+      meta: localStorage.getItem('ht:meta:v1'),
+      habits: window.__HT_TEST_API__?.getState().habits.map(h => h.name) || []
+    }));
+    assert.ok(starterBeforeReload.meta && starterBeforeReload.meta.includes('Read 10 pages'),
+      'Starter habit should be saved to localStorage before reload: ' + JSON.stringify(starterBeforeReload));
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByText('Read 10 pages', { exact: true }).waitFor();
+    const starterAfterReload = await page.evaluate(() => ({
+      meta: localStorage.getItem('ht:meta:v1'),
+      habits: window.__HT_TEST_API__?.getState().habits.map(h => h.name) || [],
+      body: document.body.innerText.slice(0,1200)
+    }));
+    assert.ok(starterAfterReload.habits.includes('Read 10 pages'),
+      'Starter habit was not restored after reload: ' + JSON.stringify(starterAfterReload));
 
     // Create a custom habit through the real form and verify completion persists.
     await page.getByRole('button', { name: 'Add habit' }).click();
