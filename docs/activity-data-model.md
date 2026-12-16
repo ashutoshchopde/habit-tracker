@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document describes the persistence foundation introduced before quantitative, timer and skip controls are exposed in the UI. The application remains local-first: activity records are stored in browser `localStorage`; no service or remote database is introduced.
+This document describes the local-first activity persistence foundation used by binary completion, planned rest days, and forgiving progress analytics. Activity records remain in browser `localStorage`; no service or remote database is introduced.
 
 ## Habit tracking configuration
 
@@ -65,16 +65,24 @@ During this transition, current binary completion, Undo, yesterday backfill, and
 
 JSON export, encrypted JSON export, automatic backups, import validation, restore rollback, and backup inspection include the `activities` map. Old backups without `activities` remain valid and are migrated after restore.
 
-## Deliberate scope limits
+## Forgiving analytics and rest days
 
-- No quantitative or timer entry UI yet.
-- No explicit skip/rest-day UI yet.
-- No missed-record generation.
-- No analytics definitions or dashboard changes yet.
-- No native widget integration.
+The per-habit calendar can record an intentional rest day as a `skipped` activity with `reason: "Rest day"`. It is an explicit daily record, not a fabricated missed entry. The user can undo the rest-day marker. A completed date cannot also be marked as a rest day.
 
-These are subsequent work items. Phase 2 should build Habit Strength and Bounce-Back metrics from this record model after richer tracking controls are implemented.
+The Stats Overview derives rolling 7-day and 30-day progress from activity records and the habit schedule:
+
+Both rolling windows use completed calendar days through yesterday. Today's activity remains in the Today view and does not reduce a rolling score or consume the missed-day buffer before the day ends.
+
+- Completed records receive full credit.
+- Partial quantitative and timer records receive credit in proportion to the recorded value or duration, capped at the habit target. An unmeasured partial record receives a conservative 50% credit.
+- Planned rest days are excluded from the eligible target; they do not earn completion credit.
+- For day-based routines with at least five scheduled days in a calendar week, one missed scheduled opportunity per habit per week is buffered. The buffer is applied independently in each rolling window. Weekend and lower-frequency routines do not receive a daily buffer; they are evaluated against their own weekly target.
+- Daily schedules use scheduled dates. Weekly-frequency schedules are evaluated against their existing weekly target and prorated only for the portion of the week inside a rolling window.
+- Recovery insights describe a return after missed scheduled opportunities. Current-day opportunities and unfinished weekly goals are not marked missed. They do not change the existing current/best streak calculations or rewrite history.
+- If an activity record is unavailable, the existing completion bitmask remains a read fallback.
+
+No schema migration was needed: all records continue to use activity schema v1. Quantitative/timer entry controls and native widget integration remain future work.
 
 ## Regression coverage
 
-`tests/unit.cjs` covers record validation, dates within calendar months, idempotent migration, preservation of existing records, retry after a partial storage failure, tracking metadata defaults, and backup/import compatibility. `tests/smoke.cjs` verifies that the existing one-tap completion and Undo flows mirror activity records.
+`tests/unit.cjs` covers record validation, dates within calendar months, idempotent migration, preservation of existing records, retry after a partial storage failure, backup/import compatibility, forgiving window calculations, weekly targets, proportional partial credit, and recovery after rest days. `tests/smoke.cjs` verifies legacy completion mirroring plus rest-day recording and undo.

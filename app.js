@@ -10,7 +10,7 @@ const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
-const APP_VERSION = 10;
+const APP_VERSION = 11;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
@@ -220,7 +220,7 @@ function sanitizeGraceUsed(obj) {
   if (!obj || typeof obj !== 'object') return {};
   const out = {};
   let count = 0;
-  for (const [k,v] of Object.entries(obj)) {
+  for (const [k] of Object.entries(obj)) {
     if (count >= 300) break;
     if (typeof k === 'string' && /^\d{4}-\d{1,2}-\d{1,2}$/.test(k)) {
       out[k] = true;
@@ -437,6 +437,198 @@ function statusFor(c, e){
   return 'red';
 }
 function pctFor(c, e){ if (e <= 0) return null; return Math.round(Math.min(100, (c / e) * 100)); }
+
+function getHabitActivityMap(h){
+  try { return new Map(activityStore.listForHabit(h.id).map(record => [record.date,record])); }
+  catch (error) {
+    console.warn('Activity records could not be read for forgiving analytics.', error);
+    return new Map();
+  }
+}
+function getActivityRecordForDate(h,date){
+  try { return activityStore.get(h.id,formatLocalDate(date)); }
+  catch (error) { console.warn('Activity record could not be read.', error); return null; }
+}
+function isRestDay(h,date){
+  const record = getActivityRecordForDate(h,date);
+  return !!record && record.status === 'skipped';
+}
+function activityCreditForRecord(h,record){
+  if (!record) return 0;
+  if (record.status === 'completed') return 1;
+  if (record.status !== 'partial') return 0;
+  if (h.trackingType === 'quantitative' && Number.isFinite(record.value) &&
+      Number.isFinite(h.targetValue) && h.targetValue > 0) {
+    return Math.max(0,Math.min(1,record.value / h.targetValue));
+  }
+  if (h.trackingType === 'timer' && Number.isFinite(record.durationSeconds) &&
+      Number.isFinite(h.targetValue) && h.targetValue > 0) {
+    return Math.max(0,Math.min(1,record.durationSeconds / h.targetValue));
+  }
+  return 0.5;
+}
+function getForgivingActivity(h,date,records){
+  const record = records.get(formatLocalDate(date));
+  if (record){
+    if (record.status === 'skipped') return { status:'skipped',credit:0 };
+    if (record.status === 'completed' || record.status === 'partial'){
+      return { status:record.status,credit:activityCreditForRecord(h,record) };
+    }
+  }
+  const done = getBit(loadMonth(h.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
+  return done ? { status:'completed',credit:1 } : { status:'missed',credit:0 };
+}
+function computeForgivingWindow(active,start,end){
+  const totals = { scheduled:0,excused:0,tolerated:0,earned:0,restDays:0 };
+  for (const h of active){
+    if (h.paused) continue;
+    const records = getHabitActivityMap(h);
+    const perDaySchedule = ['daily','weekdays','weekend','specific_days'].includes(h.type);
+    const weekStats = new Map();
+    if (perDaySchedule){
+      const cursor = new Date(start);
+      const habitStart = new Date(h.startDate + 'T00:00:00');
+      if (cursor < habitStart) cursor.setTime(habitStart.getTime());
+      while (cursor <= end){
+        if (isScheduledOn(h,cursor)){
+          const activity = getForgivingActivity(h,cursor,records);
+          const weekKey = formatLocalDate(getWeekStart(cursor));
+          const week = weekStats.get(weekKey) || { scheduled:0,missed:0 };
+          week.scheduled++;
+          totals.scheduled++;
+          if (activity.status === 'skipped'){
+            totals.excused++;
+            totals.restDays++;
+          } else if (activity.status === 'missed'){
+            week.missed++;
+          } else totals.earned += activity.credit;
+          weekStats.set(weekKey,week);
+        }
+        cursor.setDate(cursor.getDate()+1);
+      }
+      for (const week of weekStats.values()){
+        // A single missed opportunity is buffered only for routines that
+        // actually had at least five scheduled days in that calendar week.
+        if (week.scheduled >= 5 && week.missed > 0) totals.tolerated++;
+      }
+      continue;
+    }
+
+    let week = getWeekStart(start);
+    while (week <= end){
+      const weekEnd = new Date(week);
+      weekEnd.setDate(weekEnd.getDate()+6);
+      const overlapStart = week > start ? new Date(week) : new Date(start);
+      const overlapEnd = weekEnd < end ? weekEnd : new Date(end);
+      const weeklyTarget = expectedForWeek(h,week);
+      if (weeklyTarget > 0){
+        let scheduledDays = 0, skippedDays = 0, earnedRecords = 0;
+        const cursor = new Date(overlapStart);
+        while (cursor <= overlapEnd){
+          if (isScheduledOn(h,cursor)){
+            scheduledDays++;
+            const activity = getForgivingActivity(h,cursor,records);
+            if (activity.status === 'skipped'){
+              skippedDays++;
+              totals.restDays++;
+            } else earnedRecords += activity.credit;
+          }
+          cursor.setDate(cursor.getDate()+1);
+        }
+        const target = weeklyTarget * scheduledDays / 7;
+        const excluded = Math.min(target,weeklyTarget * skippedDays / 7);
+        const eligible = Math.max(0,target-excluded);
+        totals.scheduled += target;
+        totals.excused += excluded;
+        totals.earned += Math.min(weeklyTarget,earnedRecords);
+      }
+      week.setDate(week.getDate()+7);
+    }
+  }
+  return window.HabitForgivingAnalytics.summarizeWindow(totals);
+}
+function computeForgivingRecovery(active,start,end){
+  const latest = [];
+  let currentMissRun = 0;
+  for (const h of active){
+    if (h.paused) continue;
+    const records = getHabitActivityMap(h);
+    const opportunities = [];
+    const perDaySchedule = ['daily','weekdays','weekend','specific_days'].includes(h.type);
+    if (perDaySchedule){
+      const cursor = new Date(start);
+      const habitStart = new Date(h.startDate + 'T00:00:00');
+      if (cursor < habitStart) cursor.setTime(habitStart.getTime());
+      while (cursor <= end){
+        if (isScheduledOn(h,cursor)){
+          const activity = getForgivingActivity(h,cursor,records);
+          opportunities.push({ date:formatLocalDate(cursor),status:activity.status });
+        }
+        cursor.setDate(cursor.getDate()+1);
+      }
+    } else {
+      // Recovery is reported only for fully elapsed weekly periods. A current
+      // week is still in progress and must not be labelled as a missed goal.
+      let week = getWeekStart(start);
+      if (week < start) week.setDate(week.getDate()+7);
+      while (week <= end){
+        const weekEnd = new Date(week);
+        weekEnd.setDate(weekEnd.getDate()+6);
+        if (weekEnd > end) break;
+        const target = expectedForWeek(h,week);
+        let scheduledDays = 0, skippedDays = 0, earnedRecords = 0;
+        const cursor = new Date(week);
+        while (cursor <= weekEnd){
+          if (isScheduledOn(h,cursor)){
+            scheduledDays++;
+            const activity = getForgivingActivity(h,cursor,records);
+            if (activity.status === 'skipped') skippedDays++;
+            else earnedRecords += activity.credit;
+          }
+          cursor.setDate(cursor.getDate()+1);
+        }
+        const expected = target * scheduledDays / 7;
+        const eligible = Math.max(0,expected-target*skippedDays/7);
+        if (target > 0){
+          const earned = Math.min(eligible,earnedRecords);
+          const status = eligible <= 0 ? 'skipped' :
+            earned >= eligible - 0.000001 ? 'completed' : earned > 0 ? 'partial' : 'missed';
+          opportunities.push({ date:formatLocalDate(weekEnd),status });
+        }
+        week.setDate(week.getDate()+7);
+      }
+    }
+    const recovery = window.HabitForgivingAnalytics.computeRecovery(opportunities);
+    currentMissRun += recovery.currentMissRun;
+    if (recovery.lastRecovery){
+      latest.push(Object.assign({ habitName:h.name,weekly:!perDaySchedule },recovery.lastRecovery));
+    }
+  }
+  latest.sort((a,b) => b.recoveredOn.localeCompare(a.recoveredOn));
+  return { currentMissRun,lastRecovery:latest.length ? latest[0] : null };
+}
+function computeForgivingSummary(active,today){
+  // Both rolling windows use completed days through yesterday. Today's activity
+  // remains visible in the Today view and cannot consume a miss buffer early.
+  const periodEnd = new Date(today);
+  periodEnd.setDate(periodEnd.getDate()-1);
+  const windows = {};
+  for (const days of [7,30]){
+    const start = new Date(periodEnd);
+    start.setDate(start.getDate()-(days-1));
+    windows[days] = computeForgivingWindow(active,start,periodEnd);
+  }
+  const recoveryStart = new Date(periodEnd);
+  recoveryStart.setDate(recoveryStart.getDate()-29);
+  return {
+    last7Days:windows[7],
+    last30Days:windows[30],
+    recovery:computeForgivingRecovery(active,recoveryStart,periodEnd)
+  };
+}
+function formatForgivingUnits(value){
+  return Number.isInteger(value) ? String(value) : value.toFixed(1).replace(/\.0$/,'');
+}
 
 /* PURE: computeStreaks no longer mutates state.graceUsed. Each pass uses a
    local Set — current-streak walks backward, best-streak walks forward,
@@ -1339,7 +1531,7 @@ function renderToday(view){
     return;
   }
 
-  const schedToday = filteredActive.filter(h => isScheduledOn(h, today));
+  const schedToday = filteredActive.filter(h => isScheduledOn(h, today) && !isRestDay(h,today));
   const doneToday = schedToday.filter(h => getBit(loadMonth(h.id, y, m), today.getDate() - 1) === 1);
 
   view.appendChild(renderHero());
@@ -1494,7 +1686,7 @@ function renderHero(){
 
 function renderTodayRing(active, today){
   const y = today.getFullYear(), m = today.getMonth();
-  const sched = active.filter(h => isScheduledOn(h, today));
+  const sched = active.filter(h => isScheduledOn(h, today) && !isRestDay(h,today));
   const done = sched.filter(h => getBit(loadMonth(h.id, y, m), today.getDate() - 1) === 1);
   const total = sched.length;
   const completed = done.length;
@@ -1608,10 +1800,10 @@ function makeBackfillBtn(active, yest){
 
 function syncBackfillBtn(active, today){
   const y = today.getFullYear(), m = today.getMonth();
-  const sched = active.filter(x => isScheduledOn(x, today));
+  const sched = active.filter(x => isScheduledOn(x, today) && !isRestDay(x,today));
   const done = sched.filter(x => getBit(loadMonth(x.id, y, m), today.getDate() - 1) === 1);
   const yest = new Date(today); yest.setDate(yest.getDate() - 1);
-  const schedYest = active.filter(x => isScheduledOn(x, yest));
+  const schedYest = active.filter(x => isScheduledOn(x, yest) && !isRestDay(x,yest));
   const shouldShow = sched.length > 0 && done.length === sched.length && schedYest.length > 0;
 
   const slot = document.getElementById('backfill-slot');
@@ -1640,7 +1832,7 @@ function toggleDay(habitId, date){
 
   if (!wasDone){
     checkMilestone(h, date);
-    const scheduled = state.habits.filter(x => !x.archived && isScheduledOn(x, date));
+    const scheduled = state.habits.filter(x => !x.archived && isScheduledOn(x, date) && !isRestDay(x,date));
     const allDone = scheduled.length > 0 && scheduled.every(x => getBit(loadMonth(x.id, y, m), idx) === 1);
     if (allDone){
       fireConfetti();
@@ -1668,7 +1860,7 @@ function openQuickBackfill(active, yest){
     el('button', { class: 'sheet-btn primary', type: 'button', onclick: () => { hideModal(); render(); } }, 'Done')
   ));
   const g = el('div', { class: 'grouped', style: 'margin:0' });
-  active.filter(h => isScheduledOn(h, yest)).forEach(h => {
+  active.filter(h => isScheduledOn(h, yest) && !isRestDay(h,yest)).forEach(h => {
     const done = getBit(loadMonth(h.id, y, m), idx) === 1;
     const row = el('div', { class: 'grouped-row' }, makeAvatar(h, true),
       el('div', { class: 'habit-main' }, el('div', { class: 'habit-name' }, h.name)));
@@ -2130,6 +2322,42 @@ function renderStatsHabitRows(container,habits,statsById,emptyMessage){
     if (stats) container.appendChild(statsHabitRow(h,stats));
   }
 }
+function renderForgivingInsights(view,active,today){
+  const summary = computeForgivingSummary(active,today);
+  const card = el('section',{class:'forgiving-card','aria-label':'Forgiving consistency insights'});
+  card.appendChild(el('div',{class:'forgiving-heading'},
+    el('strong',{},'Consistency, not perfection'),
+    el('p',{},'Small wins count. One missed opportunity per week is forgiven for routines scheduled at least five days a week; planned rest days are excluded.')));
+  const metrics = el('div',{class:'forgiving-metrics'});
+  const metric = (value,label,detail) => el('div',{class:'forgiving-metric'},
+    el('strong',{},value),el('span',{},label),el('small',{},detail));
+  const last7 = summary.last7Days, last30 = summary.last30Days;
+  metrics.appendChild(metric(last7.completionRate == null ? '—' : last7.completionRate + '%',
+    'Last 7 days',formatForgivingUnits(last7.earned) + ' / ' + formatForgivingUnits(last7.eligible) +
+      ' eligible · ' + formatForgivingUnits(last7.tolerated) + ' forgiven'));
+  metrics.appendChild(metric(last30.completionRate == null ? '—' : last30.completionRate + '%',
+    'Last 30 days',formatForgivingUnits(last30.earned) + ' / ' + formatForgivingUnits(last30.eligible) +
+      ' eligible · ' + formatForgivingUnits(last30.tolerated) + ' forgiven'));
+  metrics.appendChild(metric(String(last30.restDays),'Rest days','Excluded from progress'));
+  card.appendChild(metrics);
+
+  const recovery = summary.recovery.lastRecovery;
+  let recoveryText = 'A missed opportunity does not erase earlier progress. Keep your next step small.';
+  if (recovery){
+    const unit = recovery.weekly ? 'weekly goal' : 'scheduled day';
+    const plural = recovery.missedOpportunities === 1 ? '' : 's';
+    recoveryText = recovery.habitName + ' picked back up after ' + recovery.missedOpportunities +
+      ' ' + unit + plural + (recovery.daysBetween === null ? '.' :
+      ' over ' + recovery.daysBetween + ' calendar days.');
+  } else if (summary.recovery.currentMissRun > 0){
+    recoveryText = 'Your next small action can restart the routine. Earlier progress still counts.';
+  }
+  card.appendChild(el('p',{class:'forgiving-recovery'},recoveryText));
+  card.appendChild(el('p',{class:'forgiving-footnote'},
+    'Progress windows use completed days through yesterday. Lower-frequency habits use their weekly targets instead of a daily buffer; existing streaks and history are unchanged.'));
+  view.appendChild(card);
+}
+
 function renderStatsOverview(view,active,today){
   if (!active.length){
     view.appendChild(el('section',{class:'stats-welcome-card'},
@@ -2139,7 +2367,7 @@ function renderStatsOverview(view,active,today){
     return;
   }
   const review = statsWeekReview(active,today);
-  const scheduledToday = active.filter(h => isScheduledOn(h,today));
+  const scheduledToday = active.filter(h => isScheduledOn(h,today) && !isRestDay(h,today));
   const completedToday = scheduledToday.filter(h =>
     getBit(loadMonth(h.id,today.getFullYear(),today.getMonth()),today.getDate()-1) === 1
   ).length;
@@ -2157,6 +2385,7 @@ function renderStatsOverview(view,active,today){
       el('span',{},'Active days'))
   );
   view.appendChild(metrics);
+  renderForgivingInsights(view,active,today);
 
   const firstStart = active.reduce((earliest,h) => {
     const date = new Date(h.startDate + 'T00:00:00');
@@ -2471,8 +2700,10 @@ function openCalendar(habitId){
       const hasNote = !!localStorage.getItem(noteKey(h.id, formatLocalDate(date)));
       const isSelected = isSameDay(date, selectedDate);
       const scheduled = isScheduledOn(h, date);
+      const activityRecord = getActivityRecordForDate(h,date);
+      const restDay = !!activityRecord && activityRecord.status === 'skipped';
       const dateLabel = date.toLocaleDateString(undefined, { weekday:'long', year:'numeric', month:'long', day:'numeric' });
-      const stateLabel = [done ? 'completed' : 'not completed'];
+      const stateLabel = [done ? 'completed' : restDay ? 'rest day' : 'not completed'];
       if (hasNote) stateLabel.push('has a note');
       if (!scheduled) stateLabel.push('not scheduled for this habit');
       if (date > today) stateLabel.push('future date');
@@ -2481,6 +2712,7 @@ function openCalendar(habitId){
         type:'button',
         class: 'day' +
           (done ? ' done' : '') +
+          (restDay ? ' rest-day' : '') +
           (date > today ? ' future' : '') +
           (!scheduled ? ' off' : '') +
           (isSameDay(date, today) ? ' today' : '') +
@@ -2493,7 +2725,8 @@ function openCalendar(habitId){
       }, String(d));
       if (!cell.disabled){
         cell.onclick = () => {
-          toggleDay(h.id, date);
+          // Selecting a planned rest day must not convert it into a completion.
+          if (!restDay) toggleDay(h.id, date);
           selectedDate = date;
           draw();
         };
@@ -2524,6 +2757,41 @@ function openCalendar(habitId){
     };
     c.appendChild(textarea);
     c.appendChild(saveNoteBtn);
+
+    const selectedRecord = getActivityRecordForDate(h,selectedDate);
+    const isRestDay = !!selectedRecord && selectedRecord.status === 'skipped' &&
+      selectedRecord.reason === 'Rest day';
+    const selectedDone = getBit(loadMonth(h.id,selectedDate.getFullYear(),selectedDate.getMonth()),
+      selectedDate.getDate()-1) === 1;
+    if (isScheduledOn(h,selectedDate) && selectedDate <= today &&
+        (!selectedRecord || isRestDay) && !selectedDone){
+      const restButton = el('button',{
+        class:'btn secondary',type:'button',style:'margin-top:10px;width:100%'
+      },isRestDay ? 'Undo rest day' : 'Mark as rest day');
+      restButton.classList.add('rest-day-action');
+      restButton.onclick = () => {
+        if (isRestDay){
+          activityStore.remove(h.id,dateStr);
+          showToast('Rest day removed');
+        } else {
+          const timestamp = new Date().toISOString();
+          activityStore.set({
+            habitId:h.id,date:dateStr,schemaVersion:window.HabitActivityStore.SCHEMA_VERSION,
+            status:'skipped',source:'app',value:null,durationSeconds:null,
+            completedAt:null,createdAt:timestamp,updatedAt:timestamp,reason:'Rest day'
+          });
+          showToast('Rest day recorded');
+        }
+        render();
+        _focusRestore = document.querySelector('#tabs .tab[aria-current="page"]') ||
+          document.getElementById('btnAdd');
+        draw();
+        showModal('.rest-day-action');
+      };
+      c.appendChild(restButton);
+    } else if (isRestDay){
+      c.appendChild(el('div',{class:'habit-meta','aria-live':'polite'},'This date is marked as a rest day.'));
+    }
   }
   draw(); showModal();
 }
@@ -3927,6 +4195,7 @@ if (window.__HT_TEST__ === true) {
     sanitizeHabit, sanitizeImport, applyImport, collectExportSnapshot, csvCell, icsEscape,
     icsFold, rruleFor, validateTheme, buildThemeStyle,
     computeBestDayOfWeek, computeMostConsistent, computeYearActivity, computeWeekReview, filterTodayHabits, autoBackup,
+    computeForgivingWindow, computeForgivingSummary, computeForgivingRecovery, activityCreditForRecord,
     checkAutoBackup, inspectAutoBackupSlot, getBackupHealth, restoreAutoBackupSlot, restoreAutoBackup
   };
 }

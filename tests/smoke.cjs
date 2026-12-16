@@ -52,8 +52,15 @@ async function main() {
     browser = await browserType.launch({ headless: true });
 
     const page = await browser.newPage();
+    await page.addInitScript(() => { window.__HT_TEST__ = true; });
     const pageErrors = [];
+    const browserMessages = [];
     page.on('pageerror', error => pageErrors.push(error.message));
+    page.on('console', message => {
+      if (message.type() === 'error' || message.type() === 'warning') {
+        browserMessages.push(message.type() + ': ' + message.text());
+      }
+    });
 
     // First launch: the app shell and starter habits should render.
     await page.goto(origin, { waitUntil: 'networkidle' });
@@ -81,9 +88,25 @@ async function main() {
 
     // A starter habit can be added and remains after a reload.
     await page.getByRole('button').filter({ hasText: 'Read 10 pages' }).click();
-    await page.getByText('Read 10 pages', { exact: true }).waitFor();
+    const starterAfterClick = await page.evaluate(() => ({
+      meta: localStorage.getItem('ht:meta:v1'),
+      habits: window.__HT_TEST_API__?.getState().habits.map(h => h.name) || [],
+      body: document.body.innerText.slice(0,1600),
+      view: document.querySelector('#view')?.innerText.slice(0,1200) || ''
+    }));
+    assert.ok(starterAfterClick.habits.includes('Read 10 pages') &&
+      starterAfterClick.meta && starterAfterClick.meta.includes('Read 10 pages') &&
+      starterAfterClick.view.includes('Read 10 pages'),
+      'Starter habit was not added/rendered after click: ' +
+      JSON.stringify({starterAfterClick,pageErrors,browserMessages}));
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByText('Read 10 pages', { exact: true }).waitFor();
+    const starterAfterReload = await page.evaluate(() => ({
+      meta: localStorage.getItem('ht:meta:v1'),
+      habits: window.__HT_TEST_API__?.getState().habits.map(h => h.name) || [],
+      body: document.body.innerText.slice(0,1200)
+    }));
+    assert.ok(starterAfterReload.habits.includes('Read 10 pages'),
+      'Starter habit was not restored after reload: ' + JSON.stringify(starterAfterReload));
 
     // Create a custom habit through the real form and verify completion persists.
     await page.getByRole('button', { name: 'Add habit' }).click();
@@ -152,6 +175,25 @@ async function main() {
     const selectableDays = completionCalendar.locator('button.day:not([disabled])');
     assert.ok(await selectableDays.count() > 0);
     assert.ok(await selectableDays.first().getAttribute('aria-label'));
+    const restDayButton = page.getByRole('button', { name:'Mark as rest day' });
+    await restDayButton.waitFor();
+    await restDayButton.click();
+    await page.locator('#today-ring').getByText('0 of 1 completed').waitFor();
+    await completionCalendar.locator('button.day.rest-day').click();
+    const restDayStatus = await page.evaluate(habitId => {
+      const date = new Date();
+      const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
+      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key)?.status || null;
+    }, customHabitId);
+    assert.equal(restDayStatus,'skipped');
+    await page.getByRole('button', { name:'Undo rest day' }).click();
+    await page.locator('#today-ring').getByText('0 of 2 completed').waitFor();
+    const restoredActivity = await page.evaluate(habitId => {
+      const date = new Date();
+      const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
+      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
+    }, customHabitId);
+    assert.equal(restoredActivity,null,'Undo should remove only the rest-day record');
     await page.keyboard.press('Escape');
 
 
@@ -163,6 +205,9 @@ async function main() {
     await page.getByRole('tab', { name:'Overview' }).waitFor();
     assert.equal(await page.getByRole('tab', { name:'Overview' }).getAttribute('aria-selected'), 'true');
     await page.getByText('Habit snapshot', { exact:true }).waitFor();
+    await page.getByText('Consistency, not perfection', { exact:true }).waitFor();
+    await page.getByText('Last 7 days', { exact:true }).waitFor();
+    await page.getByText('Last 30 days', { exact:true }).waitFor();
     assert.ok(await page.locator('[data-stats-habit]').count() <= 3);
 
     // The Habits view filters, sorts, and opens an individual habit calendar.
@@ -589,8 +634,8 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v27')) {
-        throw new Error(`Expected the updated habit-tracker-v27 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v28')) {
+        throw new Error(`Expected the updated habit-tracker-v28 cache, found: ${cacheNames.join(', ')}`);
       }
       if (cacheNames.includes('habit-tracker-v24') || cacheNames.includes('habit-tracker-v25')) {
         throw new Error('Previous Habit Tracker caches should be removed when v26 activates');
@@ -598,7 +643,7 @@ async function main() {
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v27');
+      const cache = await caches.open('habit-tracker-v28');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }

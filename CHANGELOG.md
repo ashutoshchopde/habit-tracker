@@ -2,6 +2,12 @@
 
 All notable project changes are documented here.
 
+## [Unreleased]
+
+### Added
+- Forgiving 7-day and 30-day progress insights with proportional partial-activity credit.
+- Planned rest-day markers and recovery insights, without rewriting history or changing existing streak calculations.
+
 ## [6.0.0] — first tagged release
 
 The first planned public release, aligned with the application's displayed version 6. Publish the corresponding Git tag and GitHub Release after this launch PR is merged.
