@@ -418,3 +418,17 @@ test('yearly activity analytics handle leap years and empty schedules', async ()
   assert.equal(result.activeDays, 0);
   assert.equal(result.completionRate, 0);
 });
+
+
+test('habit categories are validated and legacy records default safely', async () => {
+  const categories = await page.evaluate(() => window.__HT_TEST_API__.constants.HABIT_CATEGORIES);
+  assert.deepEqual(categories, ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other']);
+  assert.equal(await call('sanitizeCategory', 'Learning'), 'Learning');
+  assert.equal(await call('sanitizeCategory', 'https://invalid.example'), 'Personal');
+  const legacy = await call('migrateHabit', habit(), 0);
+  assert.equal(legacy.category, 'Personal');
+  const categorized = await call('sanitizeHabit', habit({category:'Work'}), 0);
+  assert.equal(categorized.category, 'Work');
+  const invalid = await call('sanitizeHabit', habit({category:'<img src=x onerror=alert(1)>'}), 0);
+  assert.equal(invalid.category, 'Personal');
+});

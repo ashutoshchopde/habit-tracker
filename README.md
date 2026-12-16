@@ -33,6 +33,7 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 
 ### Build routines
 - Daily, weekday, weekend, weekly, fortnightly, custom-frequency, and specific-day schedules.
+- Health, Fitness, Learning, Work, Mindfulness, Personal, and Other habit categories.
 - Morning, afternoon, evening, and anytime habit groups.
 - Starter habit packs for Fitness, Reading, Focus, and Sobriety.
 - Custom habit icons, colours, and themes.
@@ -46,7 +47,8 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 
 ### Understand your progress
 - Daily completion ring.
-- Monthly activity heatmap.
+- Monthly and yearly activity heatmaps.
+- Annual completion rate, active-day count, and category breakdown.
 - Best-day and most-consistent-habit insights.
 - Shareable 1080 × 1080 streak cards.
 

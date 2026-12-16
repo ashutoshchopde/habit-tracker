@@ -62,11 +62,13 @@ async function main() {
     // Create a custom habit through the real form and verify completion persists.
     await page.getByRole('button', { name: 'Add habit' }).click();
     await page.getByPlaceholder('e.g. Read').fill('Evening journaling');
+    await page.locator('#habit-form-category').selectOption('Learning');
     await page.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
     const customHabit = page.locator('[data-habit-id]').filter({
       has: page.getByText('Evening journaling', { exact: true })
     });
     await customHabit.waitFor();
+    await customHabit.getByText('Learning', { exact: true }).waitFor();
     const completionToggle = customHabit.getByRole('button', { name: 'Mark Evening journaling done' });
     await completionToggle.click();
     await page.reload({ waitUntil: 'networkidle' });
@@ -88,6 +90,8 @@ async function main() {
     await page.getByRole('heading', { name: 'Stats' }).waitFor();
     await page.getByText('By habit', { exact: true }).waitFor();
     await page.getByText('Year in review', { exact: true }).waitFor();
+    await page.getByText('By category', { exact: true }).waitFor();
+    await page.getByText('Learning', { exact: true }).waitFor();
     await page.getByRole('group', { name: /daily completion heatmap/ }).waitFor();
 
     await page.locator('#tabs [data-view="settings"]').click();
