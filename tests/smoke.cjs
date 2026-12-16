@@ -522,7 +522,7 @@ async function main() {
     await seedPage.goto(origin, { waitUntil: 'load' });
     await seedPage.evaluate(async () => {
       await caches.open('habit-tracker-v24');
-      await caches.open('habit-tracker-v26');
+      await caches.open('habit-tracker-v27');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -552,8 +552,8 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v26')) {
-        throw new Error(`Expected the updated habit-tracker-v26 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v27')) {
+        throw new Error(`Expected the updated habit-tracker-v27 cache, found: ${cacheNames.join(', ')}`);
       }
       if (cacheNames.includes('habit-tracker-v24') || cacheNames.includes('habit-tracker-v25')) {
         throw new Error('Previous Habit Tracker caches should be removed when v26 activates');
@@ -561,7 +561,7 @@ async function main() {
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v26');
+      const cache = await caches.open('habit-tracker-v27');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
