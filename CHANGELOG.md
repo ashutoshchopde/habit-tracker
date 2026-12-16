@@ -12,7 +12,7 @@ All notable project changes are documented here.
 - iPhone-oriented floating translucent navigation, safe-area-aware controls, 16pt compact and 20pt regular content margins, and progressive blur fallbacks.
 - Scalable rem-based app typography, wrapping for long content, and global Reduce Motion support.
 - 44pt minimum interactive targets, including the narrow-phone calendar grid; distinct shape/outline cues for activity states; high-contrast habit initials and completion marks.
-- Persistent, dismissible Undo notifications for actions with recovery behavior; status-only messages remain transient.
+- Persistent, dismissible notifications for all status and recovery messages; Undo remains available until used or dismissed, and no toast disappears on a timer.
 - Planned rest-day markers and recovery insights, without rewriting history or changing existing streak calculations.
 
 ## [6.0.0] — first tagged release
