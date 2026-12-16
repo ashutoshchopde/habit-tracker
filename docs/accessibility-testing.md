@@ -16,7 +16,7 @@ The audit visits representative rendered states:
 - Today, Stats, and Settings in the dark theme as well as the light theme.
 - Add Habit and habit detail dialogs in the dark theme.
 
-Axe runs its WCAG 2.0 and 2.1 Level A/AA rule tags, plus WCAG 2.2 Level AA rules. **Every automated violation, including colour contrast, fails the required CI audit.** The audit covers the default light and dark themes across Today, Add Habit, habit detail, Stats, and Settings. The test also verifies that future heatmap cells remain visible without relying on reduced opacity. Built-in preset themes and user-imported custom themes are not yet part of the automated contrast matrix and must be reviewed separately.
+Axe runs its WCAG 2.0 and 2.1 Level A/AA rule tags, plus WCAG 2.2 Level AA rules. **Every automated violation, including colour contrast, fails the required CI audit.** The audit covers the default light and dark themes across Today, Add Habit, habit detail, Stats, and Settings, plus Today and Settings in both appearances for every shipped built-in preset. Unit tests enforce contrast for text, muted, primary, success and destructive tokens against both background and card surfaces; warning accents meet the non-text contrast threshold. Primary blue and success green fills receive independently computed high-contrast foregrounds. User-imported custom themes remain user-defined and are not included in the full axe matrix; manually review their colors after import. The test also verifies that future heatmap cells remain visible without relying on reduced opacity.
 
 The audit complements—not replaces—the Playwright checks for accessible names, landmarks, keyboard focus, modal behavior, and selected states in tests/smoke.cjs.
 
@@ -30,7 +30,7 @@ The shared Playwright smoke suite also checks the app's responsive and interacti
 | 320 × 700, mobile/touch | Narrow iPhone layout | Calendar date targets remain at least 44 × 44 CSS px |
 | 834 × 1112, desktop/tablet context | Regular-width layout | 20pt content margin and centered navigation geometry |
 
-Additional tests cover 44pt carousel-pagination hit areas, persistent/dismissible notifications for both status-only and actionable messages, and non-text contrast for the Add action. Unit tests check that every built-in habit accent colour receives a black or white foreground with at least 4.5:1 contrast for avatar initials and completion marks. Shape and outline changes distinguish completed, partial, rest, missed, and pending activity states so status is not conveyed by colour alone.
+Additional tests cover 44pt carousel-pagination hit areas, persistent/dismissible notifications for both status-only and actionable messages, and non-text contrast for the Add action. Unit tests check that every built-in habit accent colour receives a black or white foreground with at least 4.5:1 contrast for avatar initials and completion marks. They also check all shipped theme palettes and the default light/dark design tokens. Shape and outline changes distinguish completed, partial, rest, missed, and pending activity states so status is not conveyed by colour alone.
 
 The text-scaling test increases the document root font size and verifies that body typography follows it; CSS typography uses relative rem sizing. This is a browser-level scaling regression check, **not proof of full native iOS Dynamic Type integration**. Confirm text sizing and reflow on an actual iPhone, in Safari and in the installed Home Screen PWA, including the largest accessibility text settings.
 
