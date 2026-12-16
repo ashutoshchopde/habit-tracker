@@ -31,7 +31,7 @@ const TEXT_SIZE_OPTIONS = Object.freeze([
   { value:'large', label:'Large (125%)', percent:125 },
   { value:'larger', label:'Larger (150%)', percent:150 },
   { value:'extra-large', label:'Extra large (200%)', percent:200 },
-  { value:'maximum', label:'Maximum (300%)', percent:300 }
+  { value:'maximum', label:'Maximum (325%)', percent:325 }
 ]);
 const STARTER_TEMPLATES = [
   { name:'Drink water', icon:'💧', color:'#00C7BE', type:'daily' },
