@@ -1719,8 +1719,7 @@ function renderToday(view){
   view.appendChild(renderTodayProgress(active,viewDate));
 
   const filtersActive = !!todaySearchQuery.trim() || todayCategoryFilter !== 'all';
-  if (todayFiltersOpen || filtersActive){
-    const filterPanel = el('section',{
+  const filterPanel = el('section',{
       id:'today-filter-panel',class:'habit-filter-panel','aria-label':'Find habits'
     });
     const search = el('input',{
@@ -1768,8 +1767,8 @@ function renderToday(view){
       };
       filterPanel.appendChild(clear);
     }
-    view.appendChild(filterPanel);
-  }
+  filterPanel.hidden = !(todayFiltersOpen || filtersActive);
+  view.appendChild(filterPanel);
 
   if (filtersActive){
     const archivedSuffix = filteredArchived.length
@@ -2074,7 +2073,8 @@ function toggleDay(habitId, date){
     const allDone = scheduled.length > 0 && scheduled.every(x => getBit(loadMonth(x.id, y, m), idx) === 1);
     if (allDone){
       fireConfetti();
-      showToast('🎉 All done for today!', 'Undo', undo);
+      const dayLabel = isSameDay(date,todayDate()) ? 'today' : date.toLocaleDateString(undefined,{month:'short',day:'numeric'});
+      showToast('🎉 All done for ' + dayLabel + '!', 'Undo', undo);
     } else {
       showToast(`✓ ${h.name}`, 'Undo', undo);
     }
