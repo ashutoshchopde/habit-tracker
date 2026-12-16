@@ -1220,17 +1220,31 @@ test('Today carousel builds only populated time-slot pages and filters completed
       {id:'evening',name:'Evening routine',slot:'evening'},
       {id:'water',name:'Drink water',slot:'anytime'}
     ];
+    const afternoonOnly = [
+      {id:'afternoon',name:'Afternoon routine',slot:'afternoon'},
+      {id:'water',name:'Drink water',slot:'anytime'}
+    ];
+    const morningAndAfternoon = [
+      {id:'morning',name:'Morning routine',slot:'morning'},
+      {id:'afternoon',name:'Afternoon routine',slot:'afternoon'},
+      {id:'water',name:'Drink water',slot:'anytime'}
+    ];
 
     return {
       morningEvening:build(morningEveningAnytime),
       anytimeOnly:build(allAnytime),
       morningAndAnytime:build(morningAndAnytime),
+      afternoonOnly:build(afternoonOnly),
+      morningAndAfternoon:build(morningAndAfternoon),
       empty:build([]),
       completedInMorning:build(morningEveningAnytime,{
         water:{completed:true,completedInSlot:'morning'}
       }),
       completedInAfternoon:build(threeFixedSlots,{
         water:{completed:true,completedInSlot:'afternoon'}
+      }),
+      completedAnytimeOnly:build(allAnytime,{
+        water:{completed:true,completedInSlot:'anytime'}
       })
     };
   });
@@ -1247,6 +1261,14 @@ test('Today carousel builds only populated time-slot pages and filters completed
   assert.deepEqual(result.anytimeOnly[0].rows.map(row => row.name),['Drink water','Read a book']);
   assert.deepEqual(result.morningAndAnytime.map(slide => slide.key),['morning'],
     'Anytime habits should share the only populated fixed-time page');
+  assert.deepEqual(result.afternoonOnly.map(slide => slide.key),['afternoon'],
+    'An Afternoon-only schedule should create one Afternoon page');
+  assert.deepEqual(result.morningAndAfternoon.map(slide => slide.key),['morning','afternoon'],
+    'A missing Evening slot must not create an empty carousel page');
+  assert.deepEqual(result.completedAnytimeOnly.map(slide => slide.key),['anytime'],
+    'A completed Anytime-only schedule should still use its one page');
+  assert.ok(result.completedAnytimeOnly[0].rows.some(row => row.name === 'Drink water'),
+    'Completed Anytime habits remain visible on the single Anytime page');
   assert.deepEqual(result.empty,[],'No scheduled habits should not create empty carousel pages');
 
   const morningNames = result.completedInMorning[0].rows.map(row => row.name);
