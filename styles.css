@@ -416,7 +416,7 @@ select{
   background:var(--blue);color:#fff; font-size:17px;font-weight:600;font-family:inherit;
   margin-top:16px;cursor:pointer; min-height:44px;
 }
-.btn.secondary{background:var(--fill);color:var(--blue)}
+.btn.secondary{background:var(--fill);color:var(--text)}
 .btn.danger{background:var(--fill);color:var(--red)}
 .btn:active{opacity:.7}
 
