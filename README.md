@@ -49,7 +49,7 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 ### Understand your progress
 - Daily completion ring.
 - Monthly and yearly activity heatmaps.
-- Annual completion rate, active-day count, and category breakdown.
+- Annual completion rate, active-day count, category breakdown, and weekly habit review.
 - Best-day and most-consistent-habit insights.
 - Shareable 1080 × 1080 streak cards.
 

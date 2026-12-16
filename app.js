@@ -87,6 +87,7 @@ let currentView = 'today';
 let showArchived = false;
 let heatmapState = { y: 0, m: 0 };
 let yearHeatmapOffset = 0;
+let weekReviewOffset = 0;
 let _monthCache = new Map();
 let _lastDayKey = '';
 let _focusRestore = null;
@@ -1610,6 +1611,140 @@ function renderYearHeatmap(view, active, today){
   view.appendChild(card);
 }
 
+/* ---------- weekly review ---------- */
+function computeWeekReview(active, weekStart, today){
+  const start = new Date(weekStart);
+  start.setHours(0,0,0,0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
+  const cutoff = today < end ? new Date(today) : end;
+  cutoff.setHours(0,0,0,0);
+  let totalExpected = 0, totalCompleted = 0;
+  const dayKeys = new Set();
+  const habits = [];
+
+  for (const h of active){
+    const perDaySchedule = ['daily','weekdays','weekend','specific_days'].includes(h.type);
+    let expected = 0;
+    if (perDaySchedule){
+      const cursor = new Date(start);
+      while (cursor <= cutoff){
+        if (isScheduledOn(h, cursor)) expected++;
+        cursor.setDate(cursor.getDate() + 1);
+      }
+    } else {
+      expected = expectedForWeek(h, start);
+    }
+    const rawCompleted = countDoneInRange(h, start, cutoff);
+    const completed = expected > 0 ? Math.min(expected, rawCompleted) : 0;
+    totalExpected += expected;
+    totalCompleted += completed;
+
+    if (expected > 0){
+      const cursor = new Date(start);
+      while (cursor <= cutoff){
+        if (isScheduledOn(h, cursor) && getBit(loadMonth(h.id, cursor.getFullYear(), cursor.getMonth()), cursor.getDate() - 1) === 1){
+          dayKeys.add(formatLocalDate(cursor));
+        }
+        cursor.setDate(cursor.getDate() + 1);
+      }
+    }
+    habits.push({
+      id:h.id,
+      name:h.name,
+      category:sanitizeCategory(h.category),
+      expected,
+      completed,
+      completionRate:expected ? Math.round(completed / expected * 100) : null,
+      paused:!!h.paused
+    });
+  }
+
+  const isCurrentWeek = start.getTime() === getWeekStart(today).getTime();
+  return {
+    start,
+    end,
+    cutoff,
+    isCurrentWeek,
+    totalExpected,
+    totalCompleted,
+    completionRate:totalExpected ? Math.round(totalCompleted / totalExpected * 100) : 0,
+    activeDays:dayKeys.size,
+    habits
+  };
+}
+
+function renderWeeklyReview(view, active, today){
+  const weekStart = getWeekStart(today);
+  weekStart.setDate(weekStart.getDate() + weekReviewOffset * 7);
+  const review = computeWeekReview(active, weekStart, today);
+  const label = review.isCurrentWeek
+    ? 'Week to date'
+    : review.start.toLocaleDateString(undefined, { month:'short', day:'numeric' }) +
+      ' – ' + review.end.toLocaleDateString(undefined, { month:'short', day:'numeric', year:'numeric' });
+
+  const card = el('section', { class:'week-review-card', 'aria-label':'Weekly habit review' });
+  const header = el('div', { class:'week-review-header' },
+    el('div', { class:'week-review-heading' },
+      el('strong', {}, 'Weekly review'),
+      el('span', {}, label)));
+  const nav = el('div', { class:'week-review-nav' });
+  const prev = el('button', { type:'button', class:'heatmap-nav', 'aria-label':'Previous week' }, '‹');
+  prev.onclick = () => { weekReviewOffset--; render(); };
+  const next = el('button', { type:'button', class:'heatmap-nav', 'aria-label':'Next week' }, '›');
+  next.disabled = weekReviewOffset >= 0;
+  next.onclick = () => { if (weekReviewOffset < 0){ weekReviewOffset++; render(); } };
+  nav.appendChild(prev);
+  nav.appendChild(next);
+  header.appendChild(nav);
+  card.appendChild(header);
+
+  card.appendChild(el('div', { class:'week-review-note' },
+    'Daily habits count scheduled days elapsed; weekly-frequency habits use their full weekly target.'));
+
+  const metrics = el('div', { class:'week-review-metrics' },
+    el('div', { class:'week-review-metric' },
+      el('strong', {}, review.completionRate + '%'),
+      el('span', {}, 'Target completion')),
+    el('div', { class:'week-review-metric' },
+      el('strong', {}, review.totalCompleted + '/' + review.totalExpected),
+      el('span', {}, 'Completed / target')),
+    el('div', { class:'week-review-metric' },
+      el('strong', {}, String(review.activeDays)),
+      el('span', {}, 'Active days')));
+  card.appendChild(metrics);
+
+  const list = el('div', { class:'week-review-list' });
+  const sorted = review.habits.slice().sort((a,b) => {
+    if (a.completionRate == null && b.completionRate == null) return a.name.localeCompare(b.name);
+    if (a.completionRate == null) return 1;
+    if (b.completionRate == null) return -1;
+    return a.completionRate - b.completionRate || a.name.localeCompare(b.name);
+  });
+  for (const habit of sorted){
+    const meta = habit.completionRate == null
+      ? (habit.paused ? 'Paused' : 'No target this week')
+      : habit.completed + '/' + habit.expected + ' · ' + habit.category;
+    const row = el('div', { class:'week-review-row' },
+      el('div', { class:'week-review-row-top' },
+        el('div', { class:'week-review-habit' },
+          el('strong', {}, habit.name),
+          el('span', {}, meta)),
+        el('span', { class:'week-review-percent' },
+          habit.completionRate == null ? '—' : habit.completionRate + '%')));
+    if (habit.completionRate != null){
+      const track = el('div', { class:'week-review-track', role:'progressbar',
+        'aria-label':habit.name + ' weekly completion',
+        'aria-valuemin':'0','aria-valuemax':'100','aria-valuenow':String(habit.completionRate) });
+      track.appendChild(el('span', { style:'width:' + habit.completionRate + '%' }));
+      row.appendChild(track);
+    }
+    list.appendChild(row);
+  }
+  card.appendChild(list);
+  view.appendChild(card);
+}
+
 /* ---------- stats ---------- */
 function renderStats(view){
   const today = todayDate();
@@ -1657,6 +1792,7 @@ function renderStats(view){
   view.appendChild(card);
 
   renderYearHeatmap(view, active, today);
+  renderWeeklyReview(view, active, today);
 
   const categoryTotals = new Map();
   for (const h of active){
@@ -2897,7 +3033,7 @@ if (window.__HT_TEST__ === true) {
     countDoneInRange, statusFor, pctFor, computeStreaks,
     sanitizeHabit, sanitizeImport, applyImport, csvCell, icsEscape,
     icsFold, rruleFor, validateTheme, buildThemeStyle,
-    computeBestDayOfWeek, computeMostConsistent, computeYearActivity, autoBackup,
+    computeBestDayOfWeek, computeMostConsistent, computeYearActivity, computeWeekReview, autoBackup,
     checkAutoBackup, inspectAutoBackupSlot, getBackupHealth, restoreAutoBackupSlot, restoreAutoBackup
   };
 }

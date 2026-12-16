@@ -124,6 +124,14 @@ async function main() {
     assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), null);
     await page.getByText('By habit', { exact: true }).waitFor();
     await page.getByText('Year in review', { exact: true }).waitFor();
+    await page.getByText('Weekly review', { exact: true }).waitFor();
+    await page.getByText('Week to date', { exact: true }).waitFor();
+    const weeklyNext = page.getByRole('button', { name:'Next week' });
+    assert.equal(await weeklyNext.isDisabled(), true);
+    await page.getByRole('button', { name:'Previous week' }).click();
+    assert.equal(await weeklyNext.isDisabled(), false);
+    await weeklyNext.click();
+    await page.getByText('Week to date', { exact: true }).waitFor();
     await page.getByText('By category', { exact: true }).waitFor();
     await page.locator('.category-mark').filter({ hasText: 'L' }).waitFor();
     await page.getByRole('group', { name: /daily completion heatmap/ }).waitFor();

@@ -578,3 +578,35 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 }
 .cal .day:disabled{cursor:default}
 .cal .day:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+
+
+/* ---------- weekly review ---------- */
+.week-review-card{
+  margin-top:16px;padding:16px;background:var(--card);
+  border:1px solid var(--sep);border-radius:var(--radius);min-width:0;
+}
+.week-review-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.week-review-heading{display:flex;flex-direction:column;gap:3px;min-width:0}
+.week-review-heading strong{font-size:18px;letter-spacing:-.25px}
+.week-review-heading span{font-size:12px;color:var(--muted);font-weight:600}
+.week-review-nav{display:flex;gap:6px}
+.week-review-nav .heatmap-nav:disabled{opacity:.3;cursor:not-allowed}
+.week-review-note{margin-top:10px;font-size:11px;line-height:1.45;color:var(--muted)}
+.week-review-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 16px}
+.week-review-metric{display:flex;flex-direction:column;gap:3px;min-width:0}
+.week-review-metric strong{font-size:clamp(17px,4vw,22px);font-weight:750;font-variant-numeric:tabular-nums}
+.week-review-metric span{font-size:10px;line-height:1.25;color:var(--muted)}
+.week-review-list{display:flex;flex-direction:column;gap:12px}
+.week-review-row{min-width:0}
+.week-review-row-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.week-review-habit{display:flex;flex-direction:column;gap:2px;min-width:0}
+.week-review-habit strong{font-size:13px;overflow-wrap:anywhere}
+.week-review-habit span{font-size:11px;color:var(--muted)}
+.week-review-percent{font-size:13px;font-weight:750;font-variant-numeric:tabular-nums;flex-shrink:0}
+.week-review-track{height:6px;margin-top:6px;border-radius:999px;background:var(--fill);overflow:hidden}
+.week-review-track span{display:block;height:100%;border-radius:inherit;background:var(--green)}
+@media(max-width:360px){
+  .week-review-card{padding:12px}
+  .week-review-metrics{gap:5px}
+  .week-review-metric span{font-size:9px}
+}
