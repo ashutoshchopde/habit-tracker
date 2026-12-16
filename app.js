@@ -10,7 +10,7 @@ const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
-const APP_VERSION = 17;
+const APP_VERSION = 18;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
@@ -114,6 +114,7 @@ let todayCategoryFilter = 'all';
 let todayDateOffset = 0;
 let todayFiltersOpen = false;
 let todayCarouselIndex = null;
+let todayCarouselSlotKey = null;
 let statsTab = 'overview';
 let statsPreferences = {
   monthlyCollapsed:true, yearlyCollapsed:true, weeklyCollapsed:true,
@@ -346,16 +347,23 @@ function migrateActivityHistory(){
     return { migrated:0, preserved:0, buckets:0, error:error.message };
   }
 }
-function syncActivityCompletion(habit, date, completed){
+function syncActivityCompletion(habit, date, completed, completionSlot){
   try {
     const dateString = formatLocalDate(date);
     if (!completed) { activityStore.remove(habit.id, dateString); return; }
     const timestamp = new Date().toISOString();
-    activityStore.set({
+    const record = {
       habitId:habit.id, date:dateString, schemaVersion:window.HabitActivityStore.SCHEMA_VERSION,
       status:'completed', source:'app', value:null, durationSeconds:null,
       completedAt:timestamp, createdAt:timestamp, updatedAt:timestamp, reason:null
-    });
+    };
+    if (habit.timeOfDay === 'anytime'){
+      const slot = ['morning','afternoon','evening','anytime'].includes(completionSlot)
+        ? completionSlot
+        : isSameDay(date,todayDate()) ? currentTimeSlot() : null;
+      if (slot) record.completedInSlot = slot;
+    }
+    activityStore.set(record);
   } catch (error) {
     console.warn('Activity record mirror failed; legacy completion history remains available.', error);
   }
@@ -1661,6 +1669,50 @@ function isCompletedOnDate(habit,date){
   return getBit(loadMonth(habit.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
 }
 
+function buildTodayCarouselSlides(bySlot,isPending,completedInSlotFor){
+  const fixedSlotKeys = ['morning','afternoon','evening'];
+  const populatedSlots = fixedSlotKeys.filter(key =>
+    Array.isArray(bySlot[key]) && bySlot[key].length > 0
+  );
+  const pending = typeof isPending === 'function' ? isPending : () => true;
+  const completionSlot = typeof completedInSlotFor === 'function'
+    ? completedInSlotFor : () => null;
+  const sortPendingFirst = rows => rows
+    .map((row,index) => ({row,index,pending:pending(row.habit)}))
+    .sort((a,b) => Number(b.pending)-Number(a.pending) || a.index-b.index)
+    .map(entry => entry.row);
+  const slideRows = (habits,carryovers = []) => sortPendingFirst([
+    ...habits.map(habit => ({habit})),
+    ...carryovers.map(item => ({habit:item.habit,carryoverLabel:item.label}))
+  ]);
+
+  if (!populatedSlots.length){
+    return bySlot.anytime && bySlot.anytime.length
+      ? [{key:'anytime',rows:slideRows(bySlot.anytime)}]
+      : [];
+  }
+
+  return populatedSlots.map(key => {
+    const slotIndex = fixedSlotKeys.indexOf(key);
+    const visibleAnytime = (bySlot.anytime || []).filter(habit => {
+      if (pending(habit)) return true;
+      const completedSlot = completionSlot(habit);
+      const completedIndex = fixedSlotKeys.indexOf(completedSlot);
+      // Legacy completions have no slot metadata; preserve their existing visibility.
+      return completedIndex < 0 || slotIndex <= completedIndex;
+    });
+    const carryovers = fixedSlotKeys
+      .slice(0,slotIndex)
+      .flatMap(previousSlot => (bySlot[previousSlot] || [])
+        .filter(pending)
+        .map(habit => ({habit,label:TIME_OF_DAY_BY_VALUE[previousSlot].label})));
+    return {
+      key,
+      rows:slideRows([...(bySlot[key] || []),...visibleAnytime],carryovers)
+    };
+  });
+}
+
 function renderTodayHeader(viewDate){
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
@@ -1678,6 +1730,7 @@ function renderTodayHeader(viewDate){
   previous.onclick = () => {
     todayDateOffset--;
     todayCarouselIndex = null;
+    todayCarouselSlotKey = null;
     render();
   };
   const next = el('button',{
@@ -1688,6 +1741,7 @@ function renderTodayHeader(viewDate){
     if (todayDateOffset < 0){
       todayDateOffset++;
       todayCarouselIndex = null;
+      todayCarouselSlotKey = null;
       render();
     }
   };
@@ -1961,150 +2015,167 @@ function renderToday(view){
   }
 
   const isPending = habit => !isCompletedOnDate(habit,viewDate);
-  const sortPendingFirst = rows => rows
-    .map((row,index) => ({row,index,pending:isPending(row.habit)}))
-    .sort((a,b) => Number(b.pending)-Number(a.pending) || a.index-b.index)
-    .map(entry => entry.row);
-  const slideRows = (habits,carryovers = []) => sortPendingFirst([
-    ...habits.map(habit => ({habit})),
-    ...carryovers.map(item => ({habit:item.habit,carryoverLabel:item.label}))
-  ]);
-  const slideDefs = [
-    {key:'morning',rows:slideRows([...bySlot.morning,...bySlot.anytime])},
-    {
-      key:'afternoon',
-      rows:slideRows(
-        [...bySlot.afternoon,...bySlot.anytime],
-        bySlot.morning.filter(isPending).map(habit => ({habit,label:'Morning'}))
-      )
-    },
-    {
-      key:'evening',
-      rows:slideRows(
-        [...bySlot.evening,...bySlot.anytime],
-        [
-          ...bySlot.afternoon.filter(isPending).map(habit => ({habit,label:'Afternoon'})),
-          ...bySlot.morning.filter(isPending).map(habit => ({habit,label:'Morning'}))
-        ]
-      )
+  const slideDefs = buildTodayCarouselSlides(
+    bySlot,
+    isPending,
+    habit => {
+      const record = getActivityRecordForDate(habit,viewDate);
+      return record && record.completedInSlot;
     }
-  ];
+  );
 
-  const slotKeys = ['morning','afternoon','evening'];
-  const preferredIndex = slotKeys.indexOf(currentTimeSlot());
-  const searchOrder = [0,1,2].map(offset => (preferredIndex + offset) % 3);
-  let defaultSlide = searchOrder.find(index => bySlot[slotKeys[index]].length > 0);
-  if (defaultSlide == null) defaultSlide = Math.max(0,preferredIndex);
-  if (Number.isInteger(todayCarouselIndex) && todayCarouselIndex >= 0 && todayCarouselIndex < 3){
-    defaultSlide = todayCarouselIndex;
+  if (!slideDefs.length){
+    todayCarouselIndex = null;
+    todayCarouselSlotKey = null;
+    view.appendChild(el('div',{class:'today-slide-empty'},
+      'No matching habits are scheduled for this day.'));
   } else {
-    todayCarouselIndex = defaultSlide;
-  }
-
-  const dotsWrap = el('div',{
-    class:'carousel-dots','role':'group','aria-label':'Time of day views'
-  });
-  const carousel = el('div',{
-    class:'today-carousel',role:'region',
-    'aria-label':'Swipe between morning, afternoon, and evening habits',
-    tabindex:'0'
-  });
-  const slideElements = [];
-  const dotElements = [];
-
-  const setActiveDot = index => {
-    dotElements.forEach((dot,dotIndex) => {
-      dot.classList.toggle('active',dotIndex === index);
-      if (dotIndex === index) dot.setAttribute('aria-current','true');
-      else dot.removeAttribute('aria-current');
-    });
-    slideElements.forEach((slide,slideIndex) => {
-      const active = slideIndex === index;
-      slide.classList.toggle('active',active);
-      slide.inert = !active;
-      if (active) slide.removeAttribute('aria-hidden');
-      else slide.setAttribute('aria-hidden','true');
-    });
-  };
-  const scrollToSlide = index => {
-    const slide = slideElements[index];
-    if (!slide) return;
-    todayCarouselIndex = index;
-    const left = carousel.scrollLeft +
-      slide.getBoundingClientRect().left - carousel.getBoundingClientRect().left;
-    const reduceMotion = window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    carousel.scrollTo({left,behavior:reduceMotion ? 'auto' : 'smooth'});
-    setActiveDot(index);
-  };
-
-  slideDefs.forEach((definition,index) => {
-    const timeOption = TIME_OF_DAY_BY_VALUE[definition.key];
-    const slide = el('section',{
-      class:'today-slide','data-slide-index':String(index),
-      'data-time-of-day':definition.key,
-      'aria-label':timeOption.label + ' habits'
-    });
-    slide.appendChild(el('div',{class:'today-slide-heading'},
-      el('span',{class:'today-slide-heading-icon','aria-hidden':'true'},timeOption.icon),
-      el('div',{class:'today-slide-heading-copy'},
-        el('div',{class:'today-slide-heading-title',role:'heading','aria-level':'2'},timeOption.label),
-        el('div',{class:'today-slide-heading-description'},timeOption.description)
-      )
-    ));
-    if (!definition.rows.length){
-      slide.appendChild(el('div',{class:'today-slide-empty'},
-        'No ' + timeOption.label + ' habits scheduled.'));
-    } else {
-      const group = el('div',{class:'grouped'});
-      for (const item of definition.rows){
-        group.appendChild(renderHabitRow(item.habit,viewDate,y,m,{
-          disableSwipe:true,showWeekDots:true,
-          ...(item.carryoverLabel ? {carryoverLabel:item.carryoverLabel} : {})
-        }));
-      }
-      slide.appendChild(group);
+    const slotKeys = ['morning','afternoon','evening'];
+    const rememberedIndex = slideDefs.findIndex(definition => definition.key === todayCarouselSlotKey);
+    let defaultSlide = rememberedIndex;
+    if (defaultSlide < 0){
+      const preferredIndex = slotKeys.indexOf(currentTimeSlot());
+      const searchOrder = [0,1,2].map(offset => (preferredIndex + offset) % 3);
+      const preferredKey = searchOrder
+        .map(index => slotKeys[index])
+        .find(key => slideDefs.some(definition => definition.key === key));
+      defaultSlide = preferredKey
+        ? slideDefs.findIndex(definition => definition.key === preferredKey)
+        : slideDefs.findIndex(definition => definition.key === 'anytime');
+      if (defaultSlide < 0) defaultSlide = 0;
     }
-    slideElements.push(slide);
-    carousel.appendChild(slide);
+    todayCarouselIndex = defaultSlide;
+    todayCarouselSlotKey = slideDefs[defaultSlide].key;
 
-    const dot = el('button',{
-      class:'carousel-dot' + (index === defaultSlide ? ' active' : ''),
-      type:'button','aria-label':'View ' + timeOption.label + ' habits',
-      title:'View ' + timeOption.label + ' habits'
+    const paginationEnabled = slideDefs.length > 1;
+    const dotsWrap = paginationEnabled ? el('div',{
+      class:'carousel-dots','role':'group','aria-label':'Time of day views'
+    }) : null;
+    const slideLabels = slideDefs.map(definition => TIME_OF_DAY_BY_VALUE[definition.key].label);
+    const carousel = el('div',{
+      class:'today-carousel',role:'region',
+      'aria-label':'Swipe between ' + slideLabels.join(', ') + ' habit views',
+      tabindex:'0'
     });
-    dot.dataset.slideIndex = String(index);
-    dot.onclick = () => scrollToSlide(index);
-    if (index === defaultSlide) dot.setAttribute('aria-current','true');
-    dotElements.push(dot);
-    dotsWrap.appendChild(dot);
-  });
+    const slideElements = [];
+    const dotElements = [];
 
-  setActiveDot(defaultSlide);
-  view.appendChild(dotsWrap);
-  view.appendChild(carousel);
-  let carouselReady = false;
-  requestAnimationFrame(() => {
-    if (!carousel.isConnected) return;
-    // A user can tap a pagination dot before this first animation frame runs.
-    // Use the latest requested index instead of overwriting it with the default.
-    const initialIndex = Number.isInteger(todayCarouselIndex) ? todayCarouselIndex : defaultSlide;
-    carousel.scrollLeft = initialIndex * carousel.clientWidth;
-    setActiveDot(initialIndex);
-    carouselReady = true;
-  });
-
-  let scrollFrame = null;
-  carousel.addEventListener('scroll',() => {
-    if (!carouselReady || scrollFrame) return;
-    scrollFrame = requestAnimationFrame(() => {
-      const index = Math.max(0,Math.min(2,
-        Math.round(carousel.scrollLeft / Math.max(1,carousel.clientWidth))));
+    const setActiveDot = index => {
+      dotElements.forEach((dot,dotIndex) => {
+        dot.classList.toggle('active',dotIndex === index);
+        if (dotIndex === index) dot.setAttribute('aria-current','true');
+        else dot.removeAttribute('aria-current');
+      });
+      slideElements.forEach((slide,slideIndex) => {
+        const active = slideIndex === index;
+        slide.classList.toggle('active',active);
+        slide.inert = !active;
+        if (active) slide.removeAttribute('aria-hidden');
+        else slide.setAttribute('aria-hidden','true');
+      });
+    };
+    const scrollToSlide = index => {
+      const slide = slideElements[index];
+      if (!slide) return;
       todayCarouselIndex = index;
+      todayCarouselSlotKey = slideDefs[index].key;
+      const left = carousel.scrollLeft +
+        slide.getBoundingClientRect().left - carousel.getBoundingClientRect().left;
+      const reduceMotion = window.matchMedia &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const previousScrollBehavior = carousel.style.scrollBehavior;
+      if (reduceMotion) carousel.style.scrollBehavior = 'auto';
+      carousel.scrollTo({left,behavior:reduceMotion ? 'auto' : 'smooth'});
+      carousel.style.scrollBehavior = previousScrollBehavior;
       setActiveDot(index);
-      scrollFrame = null;
+    };
+
+    slideDefs.forEach((definition,index) => {
+      const timeOption = TIME_OF_DAY_BY_VALUE[definition.key];
+      const slide = el('section',{
+        class:'today-slide','data-slide-index':String(index),
+        'data-time-of-day':definition.key,
+        'aria-label':timeOption.label + ' habits'
+      });
+      slide.appendChild(el('div',{class:'today-slide-heading'},
+        el('span',{class:'today-slide-heading-icon','aria-hidden':'true'},timeOption.icon),
+        el('div',{class:'today-slide-heading-copy'},
+          el('div',{class:'today-slide-heading-title',role:'heading','aria-level':'2'},timeOption.label),
+          el('div',{class:'today-slide-heading-description'},timeOption.description)
+        )
+      ));
+      if (!definition.rows.length){
+        slide.appendChild(el('div',{class:'today-slide-empty'},
+          'No ' + timeOption.label + ' habits scheduled.'));
+      } else {
+        const group = el('div',{class:'grouped'});
+        for (const item of definition.rows){
+          group.appendChild(renderHabitRow(item.habit,viewDate,y,m,{
+            disableSwipe:true,showWeekDots:true,completionSlot:definition.key,
+            ...(item.carryoverLabel ? {carryoverLabel:item.carryoverLabel} : {})
+          }));
+        }
+        slide.appendChild(group);
+      }
+      slideElements.push(slide);
+      carousel.appendChild(slide);
+
+      if (paginationEnabled){
+        const dot = el('button',{
+          class:'carousel-dot' + (index === defaultSlide ? ' active' : ''),
+          type:'button','aria-label':'View ' + timeOption.label + ' habits',
+          title:'View ' + timeOption.label + ' habits'
+        });
+        dot.dataset.slideIndex = String(index);
+        dot.onclick = () => scrollToSlide(index);
+        if (index === defaultSlide) dot.setAttribute('aria-current','true');
+        dotElements.push(dot);
+        dotsWrap.appendChild(dot);
+      }
     });
-  },{passive:true});
+
+    setActiveDot(defaultSlide);
+    if (paginationEnabled) view.appendChild(dotsWrap);
+    view.appendChild(carousel);
+
+    let carouselReady = false;
+    const currentSlideIndex = () => Math.max(0,Math.min(slideElements.length-1,
+      Number.isInteger(todayCarouselIndex) ? todayCarouselIndex : defaultSlide));
+    const alignActiveSlide = () => {
+      if (!carousel.isConnected || !carousel.clientWidth) return;
+      const index = currentSlideIndex();
+      const previousScrollBehavior = carousel.style.scrollBehavior;
+      carousel.style.scrollBehavior = 'auto';
+      carousel.scrollLeft = index * carousel.clientWidth;
+      carousel.style.scrollBehavior = previousScrollBehavior;
+      setActiveDot(index);
+    };
+    requestAnimationFrame(() => {
+      if (!carousel.isConnected) return;
+      alignActiveSlide();
+      carouselReady = true;
+      if (typeof ResizeObserver === 'function'){
+        const resizeObserver = new ResizeObserver(() => {
+          if (!carouselReady || !carousel.isConnected) return;
+          requestAnimationFrame(alignActiveSlide);
+        });
+        resizeObserver.observe(carousel);
+      }
+    });
+
+    let scrollFrame = null;
+    carousel.addEventListener('scroll',() => {
+      if (!carouselReady || scrollFrame) return;
+      scrollFrame = requestAnimationFrame(() => {
+        const index = Math.max(0,Math.min(slideElements.length-1,
+          Math.round(carousel.scrollLeft / Math.max(1,carousel.clientWidth))));
+        todayCarouselIndex = index;
+        todayCarouselSlotKey = slideDefs[index].key;
+        setActiveDot(index);
+        scrollFrame = null;
+      });
+    },{passive:true});
+  }
 
   if (filteredArchived.length){
     if (!showArchived){
@@ -2180,7 +2251,7 @@ function renderHabitRow(h,today,y,m,options = {}){
     'aria-pressed': done ? 'true' : 'false'
   });
   if (done) toggle.appendChild(checkmarkSvg(contrastTextColor(h.color)));
-  toggle.onclick = (ev) => { ev.stopPropagation(); toggleDay(h.id, today); };
+  toggle.onclick = (ev) => { ev.stopPropagation(); toggleDay(h.id, today, options.completionSlot); };
   row.appendChild(toggle);
 
   if (!options.disableSwipe){
@@ -2235,14 +2306,14 @@ function syncBackfillBtn(active, today){
   }
 }
 
-function toggleDay(habitId, date){
+function toggleDay(habitId, date, completionSlot){
   const h = state.habits.find(x => x.id === habitId);
   if (!h || h.archived || h.paused || !isScheduledOn(h, date)) return;
   const y = date.getFullYear(), m = date.getMonth(), idx = date.getDate() - 1;
   const mask = loadMonth(h.id, y, m);
   const wasDone = isCompletedOnDate(h,date);
   saveMonth(h.id, y, m, setBit(mask, idx, wasDone ? 0 : 1));
-  syncActivityCompletion(h, date, !wasDone);
+  syncActivityCompletion(h, date, !wasDone, completionSlot);
   haptic(12);
 
   if (!wasDone){
@@ -4677,7 +4748,7 @@ if (window.__HT_TEST__ === true) {
     countDoneInRange, statusFor, pctFor, computeStreaks,
     sanitizeHabit, sanitizeImport, applyImport, collectExportSnapshot, csvCell, icsEscape,
     icsFold, rruleFor, validateTheme, buildThemeStyle,
-    computeBestDayOfWeek, computeMostConsistent, computeYearActivity, computeWeekReview, filterTodayHabits, autoBackup,
+    computeBestDayOfWeek, computeMostConsistent, computeYearActivity, computeWeekReview, filterTodayHabits, buildTodayCarouselSlides, autoBackup,
     computeForgivingWindow, computeForgivingSummary, computeForgivingRecovery, activityCreditForRecord,
     checkAutoBackup, inspectAutoBackupSlot, getBackupHealth, restoreAutoBackupSlot, restoreAutoBackup
   };
