@@ -1626,16 +1626,18 @@ function renderMiniWeekDots(h,refDate){
     'aria-label':'Last seven days for ' + h.name
   });
   const today = todayDate();
+  const records = getHabitActivityMap(h);
   let streak = 0;
   const supportsDailyStreak = ['daily','weekdays','weekend','specific_days'].includes(h.type);
 
   for (let offset=6; offset>=0; offset--){
     const date = new Date(refDate);
     date.setDate(date.getDate()-offset);
-    const record = getActivityRecordForDate(h,date);
+    const record = records.get(formatLocalDate(date)) || null;
     const scheduled = isScheduledOn(h,date);
-    const rest = isRestDay(h,date);
-    const completed = isCompletedOnDate(h,date);
+    const rest = !!record && record.status === 'skipped';
+    const completed = record ? record.status === 'completed' :
+      getBit(loadMonth(h.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
     let stateKey = 'off', label = 'Not scheduled';
     if (rest){
       stateKey = 'rest';
@@ -1664,8 +1666,12 @@ function renderMiniWeekDots(h,refDate){
     for (let offset=0; offset<7; offset++){
       const date = new Date(refDate);
       date.setDate(date.getDate()-offset);
-      if (date > today || !isScheduledOn(h,date) || isRestDay(h,date)) continue;
-      if (isCompletedOnDate(h,date)) streak++;
+      if (date > today || !isScheduledOn(h,date)) continue;
+      const record = records.get(formatLocalDate(date)) || null;
+      if (record && record.status === 'skipped') continue;
+      const completed = record ? record.status === 'completed' :
+        getBit(loadMonth(h.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
+      if (completed) streak++;
       else if (isSameDay(date,today)) continue;
       else break;
     }
