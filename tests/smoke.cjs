@@ -1340,6 +1340,69 @@ async function main() {
     assert.ok(await carriedRow.locator('.habit-dot').first().getAttribute('aria-label'));
     assert.equal(await timePage.locator('.today-slide.active').getAttribute('data-slide-index'),'1');
 
+    // Today keeps unfinished tasks ahead of completed tasks while preserving
+    // manual order within each group. Toggling completion must reorder in place.
+    await timePage.evaluate(() => {
+      const api = window.__HT_TEST_API__;
+      const nextState = api.getState();
+      const baseHabit = nextState.habits.find(item => item.name === 'Time control QA');
+      const today = new Date();
+      const dateKey = today.getFullYear() + '-' +
+        String(today.getMonth() + 1).padStart(2, '0') + '-' +
+        String(today.getDate()).padStart(2, '0');
+      const fixtures = [
+        { name:'Pending task A', completed:false },
+        { name:'Completed task B', completed:true },
+        { name:'Pending task C', completed:false },
+        { name:'Completed task D', completed:true }
+      ].map((fixture,index) => ({
+        ...baseHabit,
+        id:'today-order-' + index,
+        name:fixture.name,
+        order:index,
+        timeOfDay:'morning',
+        type:'daily',
+        startDate:dateKey,
+        archived:false,
+        paused:false,
+        specificDays:[0,1,2,3,4,5,6]
+      }));
+      nextState.habits = fixtures;
+      api.setState(nextState);
+      api.saveMeta();
+      fixtures.forEach((habit,index) => {
+        if (index === 1 || index === 3) {
+          const mask = api.loadMonth(habit.id,today.getFullYear(),today.getMonth());
+          api.saveMonth(habit.id,today.getFullYear(),today.getMonth(),
+            api.setBit(mask,today.getDate()-1,1));
+        }
+      });
+    });
+    await timePage.reload({ waitUntil:'networkidle' });
+    await timePage.getByRole('button', { name:'View Morning habits' })[activateTimeOption]();
+    await waitForActiveTodayWindow(timePage,0);
+    const morningSlide = timePage.locator('.today-slide.active');
+    const morningHabitOrder = () => morningSlide.locator('[data-habit-id] .habit-name').allTextContents();
+    assert.deepEqual(await morningHabitOrder(),[
+      'Pending task A','Pending task C','Completed task B','Completed task D'
+    ],'Unfinished Morning habits should appear before completed habits, retaining manual order within each group');
+
+    await morningSlide.locator('[data-habit-id]').filter({
+      has:timePage.getByText('Pending task A',{exact:true})
+    }).getByRole('button',{name:'Mark Pending task A done'}).click();
+    await waitForActiveTodayWindow(timePage,0);
+    assert.deepEqual(await morningHabitOrder(),[
+      'Pending task C','Pending task A','Completed task B','Completed task D'
+    ],'Marking a habit done should move it below unfinished habits immediately');
+
+    await morningSlide.locator('[data-habit-id]').filter({
+      has:timePage.getByText('Completed task B',{exact:true})
+    }).getByRole('button',{name:'Mark Completed task B not done'}).click();
+    await waitForActiveTodayWindow(timePage,0);
+    assert.deepEqual(await morningHabitOrder(),[
+      'Completed task B','Pending task C','Pending task A','Completed task D'
+    ],'Unmarking a completed habit should move it back above completed habits');
+
     assert.deepEqual(timeErrors, [], `Unexpected time-of-day browser errors: ${timeErrors.join('; ')}`);
     await timeContext.close();
 
