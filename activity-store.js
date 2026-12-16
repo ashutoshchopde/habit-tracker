@@ -55,8 +55,14 @@
     };
   }
 
-  function sanitizeBucket(value) {
+  function sanitizeBucket(value, yearMonth) {
     if (!isObject(value) || value.schemaVersion !== SCHEMA_VERSION || !isObject(value.days)) return null;
+    let lastDay = 31;
+    if (yearMonth !== undefined) {
+      if (typeof yearMonth !== 'string' || !/^\\d{4}-(?:0[1-9]|1[0-2])$/.test(yearMonth)) return null;
+      const parts = yearMonth.split('-').map(Number);
+      lastDay = new Date(parts[0], parts[1], 0).getDate();
+    }
     const days = Object.create(null);
     for (const [day, entry] of Object.entries(value.days)) {
       if (!/^(?:[1-9]|[12]\d|3[01])$/.test(day)) return null;
@@ -92,7 +98,8 @@
       let parsed;
       try { parsed = JSON.parse(raw); }
       catch (error) { throw new Error('Activity bucket contains invalid JSON'); }
-      const clean = sanitizeBucket(parsed);
+      const monthMatch = key.match(/:(\\d{4}-\\d{2})$/);
+      const clean = sanitizeBucket(parsed, monthMatch ? monthMatch[1] : undefined);
       if (!clean) throw new Error('Activity bucket failed schema validation');
       return clean;
     }
@@ -146,10 +153,10 @@
       return records.sort((a, b) => a.date.localeCompare(b.date));
     }
 
-    function sanitizeBucketString(raw) {
+    function sanitizeBucketString(raw, yearMonth) {
       if (typeof raw !== 'string' || raw.length > 2000000) return null;
       try {
-        const clean = sanitizeBucket(JSON.parse(raw));
+        const clean = sanitizeBucket(JSON.parse(raw), yearMonth);
         return clean ? JSON.stringify(clean) : null;
       } catch (error) {
         return null;
