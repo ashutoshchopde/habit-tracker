@@ -33,28 +33,86 @@
     }
     return out;
   }
-  function contrastTextColor(background){
-    var match = /^#([0-9a-f]{6})$/i.exec(String(background || '').trim());
-    if (!match) return '#FFFFFF';
-    var hex = match[1];
-    var channels = [0,2,4].map(function(offset){ return parseInt(hex.slice(offset,offset+2),16) / 255; });
+  function relativeLuminance(hex){
+    var match = /^#([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+    if (!match) return null;
+    var channels = [0,2,4].map(function(offset){ return parseInt(match[1].slice(offset,offset+2),16) / 255; });
     var linear = function(channel){
       return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
     };
-    var luminance = 0.2126*linear(channels[0]) + 0.7152*linear(channels[1]) + 0.0722*linear(channels[2]);
+    return 0.2126*linear(channels[0]) + 0.7152*linear(channels[1]) + 0.0722*linear(channels[2]);
+  }
+  function colorContrastRatio(first,second){
+    var one = relativeLuminance(first), two = relativeLuminance(second);
+    if (one === null || two === null) return 0;
+    var values = [one,two].sort(function(a,b){ return b-a; });
+    return (values[0] + 0.05) / (values[1] + 0.05);
+  }
+  function contrastTextColor(background){
+    var luminance = relativeLuminance(background);
+    if (luminance === null) return '#FFFFFF';
     return luminance > 0.179 ? '#000000' : '#FFFFFF';
+  }
+  function contrastSafeColor(color,surfaces,minimum){
+    var match = /^#([0-9a-f]{6})$/i.exec(String(color || '').trim());
+    var validSurfaces = Array.isArray(surfaces)
+      ? surfaces.filter(function(surface){ return /^#[0-9a-f]{6}$/i.test(String(surface || '').trim()); })
+      : [];
+    if (!match || validSurfaces.length === 0) return color;
+    var original = '#' + match[1].toUpperCase();
+    var passes = function(candidate){
+      return validSurfaces.every(function(surface){ return colorContrastRatio(candidate,surface) >= minimum; });
+    };
+    if (passes(original)) return original;
+    var source = [0,2,4].map(function(offset){ return parseInt(original.slice(offset+1,offset+3),16); });
+    var candidates = [];
+    [0,255].forEach(function(target){
+      for (var step = 1; step <= 1000; step++){
+        var amount = step / 1000;
+        var candidate = '#' + source.map(function(channel){
+          return Math.round(channel*(1-amount)+target*amount).toString(16).padStart(2,'0');
+        }).join('').toUpperCase();
+        if (!passes(candidate)) continue;
+        var next = [0,2,4].map(function(offset){ return parseInt(candidate.slice(offset+1,offset+3),16); });
+        var distance = Math.sqrt(source.reduce(function(sum,channel,index){
+          return sum + Math.pow(channel-next[index],2);
+        },0));
+        candidates.push({color:candidate,distance:distance});
+        break;
+      }
+    });
+    if (candidates.length){
+      candidates.sort(function(a,b){ return a.distance-b.distance; });
+      return candidates[0].color;
+    }
+    var worst = function(candidate){
+      return Math.min.apply(null,validSurfaces.map(function(surface){ return colorContrastRatio(candidate,surface); }));
+    };
+    return worst('#000000') >= worst('#FFFFFF') ? '#000000' : '#FFFFFF';
   }
   function buildThemeCSS(theme){
     var css = [];
     ['light','dark'].forEach(function(mode){
       var p = theme[mode]; if (!p) return;
       var rules = [];
+      var defaultSurfaces = mode === 'dark' ? ['#000000','#1C1C1E'] : ['#F2F2F7','#FFFFFF'];
+      var surfaces = [
+        /^#[0-9a-f]{6}$/i.test(p.bg || '') ? p.bg : defaultSurfaces[0],
+        /^#[0-9a-f]{6}$/i.test(p.card || '') ? p.card : defaultSurfaces[1]
+      ];
+      var contrastMinimum = {text:4.5,muted:4.5,blue:4.6,green:4.6,orange:3.2,red:4.5};
       ['bg','card','text','muted','blue','green','orange','red',
        'sep','fill','tabbar-bg'].forEach(function(k){
-        if (p[k]) rules.push('--' + k + ':' + p[k] + ';');
+        if (!p[k]) return;
+        var value = contrastMinimum[k]
+          ? contrastSafeColor(p[k],surfaces,contrastMinimum[k])
+          : p[k];
+        rules.push('--' + k + ':' + value + ';');
       });
-      if (p.blue) rules.push('--blue-foreground:' + contrastTextColor(p.blue) + ';');
-      if (p.green) rules.push('--green-foreground:' + contrastTextColor(p.green) + ';');
+      var visibleBlue = p.blue ? contrastSafeColor(p.blue,surfaces,contrastMinimum.blue) : null;
+      var visibleGreen = p.green ? contrastSafeColor(p.green,surfaces,contrastMinimum.green) : null;
+      if (visibleBlue) rules.push('--blue-foreground:' + contrastTextColor(visibleBlue) + ';');
+      if (visibleGreen) rules.push('--green-foreground:' + contrastTextColor(visibleGreen) + ';');
       if (p.gradColors && p.gradColors.length >= 2) {
         var stops = p.gradColors.map(function(c, i){
           return c + ' ' + Math.round(i * 100 / (p.gradColors.length - 1)) + '%';
@@ -79,8 +137,10 @@
       if (typeof m.accentColor === 'string'
           && /^#[0-9A-Fa-f]{6}$/.test(m.accentColor)
           && m.accentColor.toLowerCase() !== '#007aff') {
-        document.documentElement.style.setProperty('--blue', m.accentColor);
-        document.documentElement.style.setProperty('--blue-foreground', contrastTextColor(m.accentColor));
+        var defaultSurfaces = resolved === 'dark' ? ['#000000','#1C1C1E'] : ['#F2F2F7','#FFFFFF'];
+        var visibleAccent = contrastSafeColor(m.accentColor,defaultSurfaces,4.6);
+        document.documentElement.style.setProperty('--blue', visibleAccent);
+        document.documentElement.style.setProperty('--blue-foreground', contrastTextColor(visibleAccent));
       }
     } else {
       var theme = null;
