@@ -1048,7 +1048,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
   font-weight:650;
   white-space:nowrap;
 }
-.today-carousel .grouped-row{min-width:0}
+.today-carousel .grouped-row{min-width:0;touch-action:pan-x pan-y}
 @media(max-width:360px){
   .today-header{gap:6px}
   .today-greeting{font-size:20px}
