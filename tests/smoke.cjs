@@ -695,6 +695,10 @@ async function main() {
     }, customHabitId);
     assert.equal(restoredActivity,null,'Undo should remove only the rest-day record');
     await page.keyboard.press('Escape');
+    while (await page.locator('.toast').count()){
+      await page.locator('.toast').last()
+        .getByRole('button',{name:'Dismiss notification'}).click();
+    }
 
 
     // Stats is a compact, three-view dashboard: overview, searchable habits, and collapsible trends.
