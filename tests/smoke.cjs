@@ -66,6 +66,11 @@ async function main() {
     await page.goto(origin, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: 'Today' }).waitFor();
     await page.getByText('Start your first habit:').waitFor();
+    assert.equal(await page.locator('#topbar').isVisible(), true,
+      'Today page title must remain visible for visual and assistive navigation');
+    assert.equal(await page.locator('#btnAdd').isVisible(), true,
+      'Floating New Habit action must be visible on Today');
+    assert.match(await page.locator('#btnAdd').getAttribute('class'), /\\bfab-add\\b/);
 
     assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), 'page');
     assert.equal(await page.locator('#tabs [data-view="stats"]').getAttribute('aria-current'), null);
