@@ -88,6 +88,34 @@ test('habit accent palette selects readable foregrounds for initials and checkma
   }
 });
 
+test('built-in theme foreground tokens meet WCAG contrast in light and dark modes', async () => {
+  const themes = await page.evaluate(() => window.HABIT_THEMES);
+  const tokenRequirements = [
+    ['text',4.5], ['muted',4.5], ['blue',4.6], ['green',4.6], ['red',4.5],
+    ['orange',3.2]
+  ];
+  for (const [themeName, theme] of Object.entries(themes)){
+    for (const mode of ['light','dark']){
+      const palette = theme[mode];
+      for (const [token, minimum] of tokenRequirements){
+        for (const surface of ['bg','card']){
+          const value = contrastRatio(palette[token], palette[surface]);
+          assert.ok(value >= minimum,
+            themeName + ' ' + mode + ' --' + token + ' contrast on --' + surface +
+            ' is ' + value.toFixed(2) + ':1; expected at least ' + minimum + ':1');
+        }
+      }
+      for (const token of ['blue','green']){
+        const foreground = await call('contrastTextColor', palette[token]);
+        const value = contrastRatio(foreground, palette[token]);
+        assert.ok(value >= 4.5,
+          themeName + ' ' + mode + ' foreground on --' + token +
+          ' is ' + value.toFixed(2) + ':1; expected at least 4.5:1');
+      }
+    }
+  }
+});
+
 test('test hooks are opt-in and app constants are present', async () => {
   assert.equal(await page.evaluate(() => window.__HT_TEST__), true);
   assert.equal(api.constants.COLORS.length, 10);
