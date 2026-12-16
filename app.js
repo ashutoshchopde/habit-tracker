@@ -4,11 +4,12 @@
 const META_KEY = 'ht:meta:v1';
 const DATA_PREFIX = 'ht:d:';
 const NOTE_PREFIX = 'ht:n:';
+const ACTIVITY_PREFIX = 'ht:a:';
 const AUTOBACKUP_1 = 'ht:autobackup_1';
 const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
-const APP_VERSION = 9;
+const APP_VERSION = 10;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
@@ -23,6 +24,7 @@ const TYPE_LABELS = {
 const TYPES = Object.keys(TYPE_LABELS);
 const SLOT_LABELS = { morning:'Morning', afternoon:'Afternoon', evening:'Evening', anytime:'Anytime' };
 const SLOT_ORDER = ['morning','afternoon','evening','anytime'];
+const TRACKING_TYPES = ['binary','quantitative','timer'];
 const STARTER_TEMPLATES = [
   { name:'Drink water', icon:'💧', color:'#00C7BE', type:'daily' },
   { name:'Read 10 pages', icon:'📚', color:'#FF9500', type:'daily' },
@@ -76,8 +78,10 @@ let state = {
   version: APP_VERSION, habits: [], userName: '', theme: 'system',
   weekStart: 1, lastBackupAt: null, accentColor: '',
   graceEnabled: false, graceUsed: {},
+  activityMigrationVersion: 0,
   themePreset: 'default', customTheme: null
 };
+const activityStore = window.HabitActivityStore.createActivityStore(window.localStorage);
 let currentView = 'today';
 let showArchived = false;
 let heatmapState = { y: 0, m: 0 };
@@ -197,6 +201,7 @@ function loadMeta(){
       accentColor: migrateAccent(parsed.accentColor),
       graceEnabled: !!parsed.graceEnabled,
       graceUsed: sanitizeGraceUsed(parsed.graceUsed),
+      activityMigrationVersion: Number.isInteger(parsed.activityMigrationVersion) && parsed.activityMigrationVersion >= 1 ? 1 : 0,
       themePreset: themeSettings.themePreset,
       customTheme: themeSettings.customTheme
     };
@@ -219,6 +224,15 @@ function sanitizeGraceUsed(obj) {
   return out;
 }
 function sanitizeCategory(value){ return HABIT_CATEGORIES.includes(value) ? value : 'Personal'; }
+function sanitizeTrackingConfig(h){
+  const trackingType = TRACKING_TYPES.includes(h && h.trackingType) ? h.trackingType : 'binary';
+  if (trackingType === 'binary') return { trackingType:'binary', targetValue:null, unit:'' };
+  const targetValue = Number.isFinite(h.targetValue) && h.targetValue > 0 && h.targetValue <= 1000000000 ? h.targetValue : null;
+  const unit = trackingType === 'timer' ? 'seconds' :
+    (typeof h.unit === 'string' && /^[\\p{L}\\p{N}µμ%./_-]{1,24}$/u.test(h.unit) ? h.unit : '');
+  if (targetValue === null || !unit) return { trackingType:'binary', targetValue:null, unit:'' };
+  return { trackingType:trackingType, targetValue:targetValue, unit:unit };
+}
 function migrateHabit(h, i){
   if (!h || typeof h !== 'object') return null;
   if (!h.id || !/^[A-Za-z0-9_-]{1,64}$/.test(h.id)) h.id = 'h' + i + Date.now().toString(36);
@@ -256,10 +270,16 @@ function migrateHabit(h, i){
     h.startDate = earliest ? formatLocalDate(earliest) : formatLocalDate(new Date());
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(h.startDate)) h.startDate = formatLocalDate(new Date());
+  Object.assign(h, sanitizeTrackingConfig(h));
   return h;
 }
 function saveMeta(){
-  for (const h of state.habits){ if (h && typeof h === 'object') h.category = sanitizeCategory(h.category); }
+  for (const h of state.habits){
+    if (h && typeof h === 'object') {
+      h.category = sanitizeCategory(h.category);
+      Object.assign(h, sanitizeTrackingConfig(h));
+    }
+  }
   localStorage.setItem(META_KEY, JSON.stringify(state));
 }
 function monthKey(id,y,m){ return `${DATA_PREFIX}${id}:${y}-${String(m+1).padStart(2,'0')}`; }
@@ -277,6 +297,35 @@ function saveMonth(id,y,m,mask){
   const k = monthKey(id,y,m);
   localStorage.setItem(k, (mask >>> 0).toString(36));
   _monthCache.delete(k);
+}
+function migrateActivityHistory(){
+  if (state.activityMigrationVersion >= window.HabitActivityStore.SCHEMA_VERSION) {
+    return { migrated:0, preserved:0, buckets:0, alreadyMigrated:true };
+  }
+  try {
+    const result = activityStore.migrateLegacyCompletions(state.habits, false);
+    state.activityMigrationVersion = window.HabitActivityStore.SCHEMA_VERSION;
+    saveMeta();
+    return result;
+  } catch (error) {
+    state.activityMigrationVersion = 0;
+    console.warn('Activity history migration was deferred; legacy completion history remains available.', error);
+    return { migrated:0, preserved:0, buckets:0, error:error.message };
+  }
+}
+function syncActivityCompletion(habit, date, completed){
+  try {
+    const dateString = formatLocalDate(date);
+    if (!completed) { activityStore.remove(habit.id, dateString); return; }
+    const timestamp = new Date().toISOString();
+    activityStore.set({
+      habitId:habit.id, date:dateString, schemaVersion:window.HabitActivityStore.SCHEMA_VERSION,
+      status:'completed', source:'app', value:null, durationSeconds:null,
+      completedAt:timestamp, createdAt:timestamp, updatedAt:timestamp, reason:null
+    });
+  } catch (error) {
+    console.warn('Activity record mirror failed; legacy completion history remains available.', error);
+  }
 }
 
 /* ---------- theme ---------- */
