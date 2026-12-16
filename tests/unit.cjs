@@ -119,6 +119,37 @@ test('built-in theme foreground tokens meet WCAG contrast in light and dark mode
   }
 });
 
+test('selected accent shades are recalculated when appearance changes', async () => {
+  await page.evaluate(() => {
+    const state = window.__HT_TEST_API__.getState();
+    state.themePreset = 'default';
+    state.accentColor = '#FFCC00';
+    window.__HT_TEST_API__.setState(state);
+    window.__HT_TEST_API__.applyTheme('light');
+  });
+  for (const mode of ['light','dark']){
+    if(mode==='dark') await page.evaluate(() => window.__HT_TEST_API__.applyTheme('dark'));
+    const active = await page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      return {
+        blue:style.getPropertyValue('--blue').trim(),
+        bg:style.getPropertyValue('--bg').trim(),
+        card:style.getPropertyValue('--card').trim()
+      };
+    });
+    assert.ok(contrastRatio(active.blue,active.bg)>=4.6,
+      mode + ' selected accent must meet 4.6:1 on the active background');
+    assert.ok(contrastRatio(active.blue,active.card)>=4.6,
+      mode + ' selected accent must meet 4.6:1 on cards');
+  }
+  await page.evaluate(() => {
+    const state = window.__HT_TEST_API__.getState();
+    state.accentColor = '';
+    window.__HT_TEST_API__.setState(state);
+    window.__HT_TEST_API__.applyTheme('system');
+  });
+});
+
 test('user accent colors and imported custom theme tokens are contrast-adjusted at render time', async () => {
   const surfaces = await page.evaluate(() => {
     const root = document.documentElement;
