@@ -63,7 +63,7 @@ body{
   -webkit-tap-highlight-color:transparent;
   overscroll-behavior-y:none;
 }
-#app{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh;min-height:0;overflow:hidden}
 
 .update-banner{
   background:var(--blue); color:var(--blue-foreground,#fff); padding:12px 16px;
@@ -118,8 +118,10 @@ body{
 .toolbar-add:focus-visible{outline:3px solid var(--blue);outline-offset:3px;}
 .toolbar-add[hidden]{display:none!important;}
 #view{
-  flex:1;padding:4px calc(var(--content-inset) + env(safe-area-inset-right)) calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 16px) calc(var(--content-inset) + env(safe-area-inset-left));
-  overflow-x:hidden;min-width:0;
+  flex:1;min-height:0;min-width:0;
+  padding:4px calc(var(--content-inset) + env(safe-area-inset-right)) calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 16px) calc(var(--content-inset) + env(safe-area-inset-left));
+  overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
 }
 .large-title-sentinel{height:1px;width:100%;pointer-events:none;}
 .large-title{
