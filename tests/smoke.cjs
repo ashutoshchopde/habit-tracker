@@ -70,7 +70,7 @@ async function main() {
       'Today page title must remain visible for visual and assistive navigation');
     assert.equal(await page.locator('#btnAdd').isVisible(), true,
       'Floating New Habit action must be visible on Today');
-    assert.match(await page.locator('#btnAdd').getAttribute('class'), /\\bfab-add\\b/);
+    assert.match(await page.locator('#btnAdd').getAttribute('class'), /\bfab-add\b/);
 
     assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), 'page');
     assert.equal(await page.locator('#tabs [data-view="stats"]').getAttribute('aria-current'), null);
