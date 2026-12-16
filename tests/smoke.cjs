@@ -414,6 +414,9 @@ async function main() {
     await page.getByPlaceholder('e.g. Read').fill('Evening journaling');
     await page.locator('#habit-summary-category').click();
     await page.locator('#habit-form-category').selectOption('Learning');
+    await page.locator('#habit-summary-time').click();
+    await page.getByRole('group', { name:'Time of day' })
+      .getByRole('button', { name:'Evening, Wind down' }).click();
     await page.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
     const customHabit = page.locator('.today-slide.active [data-habit-id]').filter({
       has: page.getByText('Evening journaling', { exact: true })
@@ -437,27 +440,25 @@ async function main() {
     assert.match(await todayDateLabel.innerText(), /^Today/);
     assert.equal(await page.getByRole('button', { name:'Next day' }).isEnabled(), false);
 
-    // Time-of-day panels expose native horizontal scrolling and working pagination dots.
-    assert.equal(await page.locator('.carousel-dot').count(), 3);
-    await page.getByRole('button', { name:'View Evening habits' }).click();
-    await page.waitForFunction(() =>
-      document.querySelector('.carousel-dot[aria-current="true"]')?.getAttribute('aria-label') === 'View Evening habits');
+    // A single populated Evening slot renders one page without redundant pagination.
+    assert.equal(await page.locator('.today-slide').count(), 1,
+      'A schedule with one populated time slot should render exactly one page');
+    assert.equal(await page.locator('.today-slide.active').getAttribute('data-time-of-day'), 'evening');
+    assert.equal(await page.locator('.carousel-dot').count(), 0,
+      'A single page should not display redundant pagination controls');
     const carouselStyle = await page.locator('.today-carousel').evaluate(node => ({
       overflowX:getComputedStyle(node).overflowX,
       snap:getComputedStyle(node).scrollSnapType
     }));
     assert.ok(['auto','scroll'].includes(carouselStyle.overflowX));
-    assert.match(carouselStyle.snap, /x mandatory/);
+    assert.match(carouselStyle.snap, /x mandatory/,
+      'Native horizontal scroll snapping should remain enabled');
     const rowTouchAction = await page.locator('.today-slide.active .grouped-row').first()
       .evaluate(node => getComputedStyle(node).touchAction);
     assert.match(rowTouchAction, /pan-x/,
       'Horizontal swipes that start on habit rows must reach the native carousel');
     assert.match(rowTouchAction, /pan-y/,
       'Vertical page scrolling must remain available over habit rows');
-    const hiddenSlideIsInert = await page.locator('.today-slide[aria-hidden="true"]').first()
-      .evaluate(node => node.inert);
-    assert.equal(hiddenSlideIsInert, true,
-      'Offscreen time windows must be removed from keyboard and screen-reader navigation');
 
     // Search and category filters narrow habit rows without changing overall daily progress.
     const progressBeforeFilter = await page.locator('#today-progress-card').innerText();
@@ -538,7 +539,7 @@ async function main() {
     // Completed habits remain visible in their time-of-day panel. A reload
     // selects the current time window, so explicitly activate Evening before
     // interacting with an Evening habit; offscreen carousel slides are inert.
-    await activateTodayWindow(page, 'evening', 2);
+    await waitForActiveTodayWindow(page, 0);
     const eveningSlide = page.locator('.today-slide.active');
     await eveningSlide.waitFor();
     const completedToggle = eveningSlide.getByRole('button', { name: 'Mark Evening journaling not done' });
@@ -561,7 +562,7 @@ async function main() {
     assert.equal(await pendingToggle.getAttribute('aria-pressed'), 'false');
 
     // Reload resets the carousel's position; settle Evening before opening its calendar.
-    await activateTodayWindow(page, 'evening', 2);
+    await waitForActiveTodayWindow(page, 0);
 
     // Habit calendars expose dates as labelled native buttons rather than click-only elements.
     const pendingHabitRow = page.locator('.today-slide.active [data-habit-id]').filter({
@@ -663,7 +664,7 @@ async function main() {
 
     // Export a real JSON backup, clear app data, then restore through the Import UI.
     await page.locator('#tabs [data-view="today"]').click();
-    await activateTodayWindow(page, 'evening', 2);
+    await waitForActiveTodayWindow(page, 0);
     const habitToExport = page.locator('.today-slide.active [data-habit-id]').filter({
       has: page.getByText('Evening journaling', { exact: true })
     });
@@ -1356,6 +1357,10 @@ async function main() {
     assert.equal(await timePage.locator('.carousel-dot').count(),2,
       'Two populated time slots should show two pagination controls');
     await activateTodayWindow(timePage,'Evening',1);
+    const offscreenMorningIsInert = await timePage.locator('.today-slide[aria-hidden="true"]')
+      .evaluate(node => node.inert);
+    assert.equal(offscreenMorningIsInert,true,
+      'The offscreen Morning page must be inert for keyboard and screen-reader navigation');
     await timePage.setViewportSize({width:360,height:800});
     await waitForActiveTodayWindow(timePage,1);
     const carriedRow = timePage.locator('.today-slide.active [data-habit-id]').filter({
