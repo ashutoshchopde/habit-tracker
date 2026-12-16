@@ -54,6 +54,7 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 - Annual completion rate, active-day count, category breakdown, and weekly habit review.
 - Best-day and most-consistent-habit insights.
 - Rolling 7-day and 30-day forgiving progress, partial-activity credit, rest-day exclusions, and recovery insights.
+- Rolling windows use completed days through yesterday, keeping today's unfinished activity out of missed-day calculations.
 - A weekly missed-day buffer for frequently scheduled routines; lower-frequency habits keep their own weekly goals.
 - Shareable 1080 × 1080 streak cards.
 
