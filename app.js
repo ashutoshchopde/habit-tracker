@@ -1948,7 +1948,7 @@ function renderToday(view){
   }
 
   if (!active.length && !archived.length){
-    view.appendChild(el('div',{class:'empty'},'Start your first habit using + below.'));
+    view.appendChild(el('div',{class:'empty'},'Start your first habit using the + button above.'));
     const grid = el('div',{class:'template-grid'});
     for (const template of STARTER_TEMPLATES){
       const button = el('button',{class:'template-btn',type:'button'},
