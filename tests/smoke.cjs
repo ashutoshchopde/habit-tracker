@@ -288,7 +288,7 @@ async function main() {
     const longName = 'Long accessibility stress test habit';
     await higPage.locator('#modal-content').getByRole('textbox', { name:'Name', exact:true }).fill(longName);
     await higPage.locator('#modal-content').getByRole('button', { name:'Save', exact:true }).click();
-    const longNameLayout = await higPage.getByText(longName, { exact:true }).evaluate(node => {
+    const longNameLayout = await higPage.locator('.today-slide.active .habit-name').filter({ hasText:longName }).evaluate(node => {
       const box = node.getBoundingClientRect();
       return { left:box.left, right:box.right, width:box.width,
         scrollWidth:node.scrollWidth, clientWidth:node.clientWidth,
@@ -304,7 +304,7 @@ async function main() {
     await higPage.reload({ waitUntil:'networkidle' });
     assert.equal(await higPage.evaluate(() => document.documentElement.dataset.textSize),'maximum',
       'Selected maximum text size must persist after reload');
-    assert.equal(await higPage.getByText(longName, { exact:true }).count(),1,
+    assert.equal(await higPage.locator('.today-slide.active .habit-name').filter({ hasText:longName }).count(),1,
       'Text-size preference must not affect saved habit data');
 
     const noTruncation = await higPage.evaluate(() => {
