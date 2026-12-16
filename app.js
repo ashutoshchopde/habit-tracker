@@ -229,7 +229,7 @@ function sanitizeTrackingConfig(h){
   if (trackingType === 'binary') return { trackingType:'binary', targetValue:null, unit:'' };
   const targetValue = Number.isFinite(h.targetValue) && h.targetValue > 0 && h.targetValue <= 1000000000 ? h.targetValue : null;
   const unit = trackingType === 'timer' ? 'seconds' :
-    (typeof h.unit === 'string' && /^[\\p{L}\\p{N}µμ%./_-]{1,24}$/u.test(h.unit) ? h.unit : '');
+    (typeof h.unit === 'string' && /^[\p{L}\p{N}µμ%./_-]{1,24}$/u.test(h.unit) ? h.unit : '');
   if (targetValue === null || !unit) return { trackingType:'binary', targetValue:null, unit:'' };
   return { trackingType:trackingType, targetValue:targetValue, unit:unit };
 }
@@ -694,10 +694,11 @@ function checkMilestone(h, date){
 /* ---------- backup ---------- */
 function autoBackup(){
   try {
-    const data = { meta: state, data: {}, notes: {} };
+    const data = { meta: state, data: {}, notes: {}, activities: {} };
     for (const k of Object.keys(localStorage)){
       if (k.startsWith(DATA_PREFIX)) data.data[k] = localStorage.getItem(k);
       if (k.startsWith(NOTE_PREFIX)) data.notes[k] = localStorage.getItem(k);
+      if (k.startsWith(ACTIVITY_PREFIX)) data.activities[k] = localStorage.getItem(k);
     }
     const json = JSON.stringify(data);
     const slot1 = localStorage.getItem(AUTOBACKUP_1);
@@ -738,6 +739,7 @@ function sanitizeHabit(h, i){
     color: sanitizeColor(h.color),
     icon: (typeof h.icon === 'string') ? h.icon.slice(0, 12) : '',
     order: Number.isFinite(h.order) ? h.order : i,
+    ...sanitizeTrackingConfig(h),
     archived: !!h.archived,
     paused: !!h.paused,
     startDate: (typeof h.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.startDate))
@@ -775,6 +777,22 @@ function sanitizeImport(parsed){
       }
     }
   }
+  const activities = {};
+  let activityCount = 0;
+  if (parsed.activities && typeof parsed.activities === 'object' && !Array.isArray(parsed.activities)){
+    for (const [k, v] of Object.entries(parsed.activities)){
+      if (activityCount >= 1000) break;
+      const match = k.match(/^ht:a:([A-Za-z0-9_-]{1,64}):(\\d{4})-(\\d{2})$/);
+      if (!match || !validIds.has(match[1])) continue;
+      const month = match[2] + '-' + match[3];
+      const monthNumber = Number(match[3]);
+      if (monthNumber < 1 || monthNumber > 12 || typeof v !== 'string') throw new Error('Invalid activity record bucket');
+      const cleanBucket = activityStore.sanitizeBucketString(v, month);
+      if (!cleanBucket) throw new Error('Activity history failed validation');
+      activities[k] = cleanBucket;
+      activityCount++;
+    }
+  }
   const notes = {};
   let noteCount = 0;
   if (parsed.notes && typeof parsed.notes === 'object'){
@@ -799,27 +817,29 @@ function sanitizeImport(parsed){
       lastBackupAt: null,
       graceEnabled: !!parsed.meta.graceEnabled,
       graceUsed: sanitizeGraceUsed(parsed.meta.graceUsed),
+      activityMigrationVersion: Number.isInteger(parsed.meta.activityMigrationVersion) && parsed.meta.activityMigrationVersion >= 1 ? 1 : 0,
       themePreset: themeSettings.themePreset,
       customTheme: themeSettings.customTheme
     },
-    data, notes
+    data, notes, activities
   };
 }
 function applyImport(clean){
   const snapshot = {};
   for (const k of Object.keys(localStorage)){
-    if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX)){
+    if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX)){
       snapshot[k] = localStorage.getItem(k);
     }
   }
   try {
     for (const k of Object.keys(localStorage)){
-      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX)) localStorage.removeItem(k);
+      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX)) localStorage.removeItem(k);
     }
     state = clean.meta;
     saveMeta();
     for (const [k, v] of Object.entries(clean.data)) localStorage.setItem(k, v);
     for (const [k, v] of Object.entries(clean.notes)) localStorage.setItem(k, v);
+    for (const [k, v] of Object.entries(clean.activities || {})) localStorage.setItem(k, v);
     applyTheme(state.theme);
     applyAccent(state.accentColor);
     injectThemeStyle(state.themePreset || 'default');
@@ -828,7 +848,7 @@ function applyImport(clean){
     showToast('Restore complete ✓');
   } catch (err) {
     for (const k of Object.keys(localStorage)){
-      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX)) localStorage.removeItem(k);
+      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX)) localStorage.removeItem(k);
     }
     for (const [k, v] of Object.entries(snapshot)) localStorage.setItem(k, v);
     loadMeta();
@@ -839,10 +859,11 @@ function applyImport(clean){
 
 /* ---------- export / import ---------- */
 function collectExportSnapshot(){
-  const data = { app: 'habit-tracker', version: APP_VERSION, exportedAt: new Date().toISOString(), meta: state, data: {}, notes: {} };
+  const data = { app: 'habit-tracker', version: APP_VERSION, exportedAt: new Date().toISOString(), meta: state, data: {}, notes: {}, activities: {} };
   for (const k of Object.keys(localStorage)){
     if (k.startsWith(DATA_PREFIX)) data.data[k] = localStorage.getItem(k);
     if (k.startsWith(NOTE_PREFIX)) data.notes[k] = localStorage.getItem(k);
+    if (k.startsWith(ACTIVITY_PREFIX)) data.activities[k] = localStorage.getItem(k);
   }
   return data;
 }
