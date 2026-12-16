@@ -455,8 +455,8 @@ async function main() {
       if (!cacheNames.includes('habit-tracker-v19')) {
         throw new Error(`Expected the updated habit-tracker-v19 cache, found: ${cacheNames.join(', ')}`);
       }
-      if (cacheNames.includes('habit-tracker-v19')) {
-        throw new Error('The previous v17 cache should be removed when v18 activates');
+      if (cacheNames.includes('habit-tracker-v18')) {
+        throw new Error('The previous v18 cache should be removed when v19 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
