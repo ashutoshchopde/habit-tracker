@@ -39,7 +39,7 @@
   --sep:rgba(84,84,88,.6); --fill:rgba(120,120,128,.24);
   --blue:#0A84FF; --blue-foreground:#000000; --green:#30D158; --green-foreground:#000000; --orange:#FF9F0A; --red:#FF453A;
   --tabbar-bg:rgba(28,28,30,.85);
-  --grad: linear-gradient(135deg, #4F8CFF 0%, #A855F7 55%, #EC4899 100%);
+  --grad:var(--blue);
   --radius:14px;
   color-scheme: dark;
 }
@@ -157,7 +157,7 @@ body{
 .settings-grouped .grouped-row + .grouped-row::before{left:14px;right:0;}
 .settings-section-header{padding-left:20px;padding-right:20px;}
 .settings-disclosure-row{
-  width:100%;text-align:left;color:var(--text);font:inherit;background:transparent;
+  width:100%;text-align:left;color:var(--text);font:inherit;background:transparent;border:0;
   cursor:pointer;appearance:none;-webkit-appearance:none;
 }
 .settings-disclosure-row:active{background:var(--fill);}
