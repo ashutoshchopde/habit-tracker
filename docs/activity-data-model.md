@@ -71,6 +71,8 @@ The per-habit calendar can record an intentional rest day as a `skipped` activit
 
 The Stats Overview derives rolling 7-day and 30-day progress from activity records and the habit schedule:
 
+Both rolling windows use completed calendar days through yesterday. Today's activity remains in the Today view and does not reduce a rolling score or consume the missed-day buffer before the day ends.
+
 - Completed records receive full credit.
 - Partial quantitative and timer records receive credit in proportion to the recorded value or duration, capped at the habit target. An unmeasured partial record receives a conservative 50% credit.
 - Planned rest days are excluded from the eligible target; they do not earn completion credit.
