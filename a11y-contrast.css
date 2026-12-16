@@ -1,0 +1,8 @@
+/* WCAG AA contrast correction for light-theme interactive accents.
+ * #0066CC against the app's near-white surfaces exceeds the 4.5:1
+ * normal-text requirement. Dark theme retains its separately tuned token.
+ */
+:root,
+:root[data-theme="light"] {
+  --blue: #0066CC;
+}
