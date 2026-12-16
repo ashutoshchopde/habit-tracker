@@ -608,10 +608,11 @@ async function main() {
     // The habit row is a grouping container with separate native controls.
     // The detail opener and completion toggle must remain keyboard-operable peers.
     assert.equal(await uxHabit.getAttribute('role'), null, 'habit row must not masquerade as a button');
+    const uxOpen = uxHabit.locator('button.habit-open');
+    await expectOne(uxOpen, 'expected a dedicated native button to open the habit calendar');
+    await uxOpen.click();
     await uxPage.getByRole('dialog').waitFor();
     await uxPage.keyboard.press('Escape');
-    const uxOpen = uxHabit.getByRole('button').filter({ hasText: 'Read 10 pages' });
-    await expectOne(uxOpen, 'expected a dedicated native button to open the habit calendar');
     await uxOpen.focus();
     await uxPage.keyboard.press('Enter');
     await uxPage.getByRole('dialog').waitFor();
