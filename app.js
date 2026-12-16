@@ -2391,7 +2391,7 @@ function openHabitForm(habit){
     id: 'habit-form-icon-custom',
     type: 'text',
     placeholder: 'Or type emoji',
-    value: ''
+    value: draft.icon && !QUICK_ICONS.includes(draft.icon) ? draft.icon : ''
   });
 
   function currentInitial(){

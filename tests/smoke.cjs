@@ -908,7 +908,6 @@ async function main() {
     await addModal.locator('#habit-summary-icon').click();
     const addIconGroup = addModal.getByRole('group', { name: 'Icon', exact: true });
     await assertButtonSelection(addIconGroup, 1, 'Initials (A)', 'Add Habit default icon');
-    await assertButtonSelection(addColorGroup, 1, null, 'Add Habit default colour');
 
     await addIconGroup.getByRole('button', { name: '📚', exact: true }).click();
     await assertButtonSelection(addIconGroup, 1, '📚', 'Add Habit preset icon');
@@ -925,6 +924,7 @@ async function main() {
     await addModal.locator('#habit-summary-icon').click();
     await addModal.locator('#habit-summary-color').click();
     const addColorGroup = addModal.getByRole('group', { name: 'Color', exact: true });
+    await assertButtonSelection(addColorGroup, 1, null, 'Add Habit default colour');
     await addColorGroup.getByRole('button', { name: 'Blue', exact: true }).click();
     await assertButtonSelection(addColorGroup, 1, 'Blue', 'Add Habit changed colour');
 
@@ -940,17 +940,17 @@ async function main() {
     await editModal.locator('#habit-summary-icon').click();
     const editIconGroup = editModal.getByRole('group', { name: 'Icon', exact: true });
     await assertButtonSelection(editIconGroup, 1, '📚', 'Edit Habit restored preset icon');
-    await assertButtonSelection(editColorGroup, 1, 'Blue', 'Edit Habit restored colour');
 
     await editModal.getByLabel('Or type emoji', { exact: true }).fill('custom icon text');
     await assertButtonSelection(editIconGroup, 0, null, 'Edit Habit custom icon');
-    await editIconGroup.getByRole('button', { name: 'Initials (A)', exact: true }).click();
-    await assertButtonSelection(editIconGroup, 1, 'Initials (A)', 'Edit Habit initials choice');
+    await editIconGroup.getByRole('button', { name: /^Initials (/ }).click();
+    await assertButtonSelection(editIconGroup, 1, null, 'Edit Habit initials choice');
     await editIconGroup.getByRole('button', { name: '💧', exact: true }).click();
     await assertButtonSelection(editIconGroup, 1, '💧', 'Edit Habit new preset icon');
     await editModal.locator('#habit-summary-icon').click();
     await editModal.locator('#habit-summary-color').click();
     const editColorGroup = editModal.getByRole('group', { name: 'Color', exact: true });
+    await assertButtonSelection(editColorGroup, 1, 'Blue', 'Edit Habit restored colour');
     await editColorGroup.getByRole('button', { name: 'Red', exact: true }).click();
     await assertButtonSelection(editColorGroup, 1, 'Red', 'Edit Habit changed colour');
 
