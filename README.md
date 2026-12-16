@@ -45,6 +45,7 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 - Current and best streak tracking.
 - Optional weekly streak grace.
 - Streak milestones and completion celebrations.
+- Planned rest-day markers in the per-habit calendar.
 - Monthly calendar with per-day notes.
 
 ### Understand your progress
@@ -132,7 +133,7 @@ For a fresh capture set, open the [latest CI workflow runs](https://github.com/a
 
 ## Privacy and offline architecture
 
-Habit Tracker does not require an account or remote data service. Habit and activity records are stored in browser `localStorage`. The versioned activity store migrates existing binary completion history without deleting the legacy history.
+Habit Tracker does not require an account or remote data service. Habit and activity records are stored in browser `localStorage`. The versioned activity store migrates existing binary completion history without deleting the legacy history. Forgiving analytics are calculated locally from those records and schedules; they do not rewrite history or change the existing streak calculations.
 
 The service worker:
 - Handles same-origin GET requests only.
@@ -220,6 +221,7 @@ On Linux CI runners, install Chromium's system dependencies with `npx playwright
 | `index.html` | Application shell and security policy |
 | `app.js` | Application logic and migration orchestration |
 | `activity-store.js` | Versioned local activity records and legacy migration |
+| `forgiving-analytics.js` | Pure local progress and recovery calculations |
 | `styles.css` | UI styling and base themes |
 | `theme.js` | Early theme initialization |
 | `themes.js` | Built-in theme palettes |
