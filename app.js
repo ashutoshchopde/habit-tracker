@@ -2725,7 +2725,8 @@ function openCalendar(habitId){
       }, String(d));
       if (!cell.disabled){
         cell.onclick = () => {
-          toggleDay(h.id, date);
+          // Selecting a planned rest day must not convert it into a completion.
+          if (!restDay) toggleDay(h.id, date);
           selectedDate = date;
           draw();
         };
