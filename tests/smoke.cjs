@@ -1033,19 +1033,20 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v34')) {
-        throw new Error(`Expected the updated habit-tracker-v34 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v35')) {
+        throw new Error(`Expected the updated habit-tracker-v35 cache, found: ${cacheNames.join(', ')}`);
       }
       if (cacheNames.some(name => name === 'habit-tracker-v24' ||
           name === 'habit-tracker-v25' || name === 'habit-tracker-v27' ||
           name === 'habit-tracker-v29' || name === 'habit-tracker-v30' ||
-          name === 'habit-tracker-v31' || name === 'habit-tracker-v32' || name === 'habit-tracker-v33')) {
-        throw new Error('Previous Habit Tracker caches should be removed when v33 activates');
+          name === 'habit-tracker-v31' || name === 'habit-tracker-v32' || name === 'habit-tracker-v33' ||
+          name === 'habit-tracker-v34')) {
+        throw new Error('Previous Habit Tracker caches should be removed when v35 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v34');
+      const cache = await caches.open('habit-tracker-v35');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
@@ -1339,6 +1340,88 @@ async function main() {
       'Habit rows should show the previous seven calendar days');
     assert.ok(await carriedRow.locator('.habit-dot').first().getAttribute('aria-label'));
     assert.equal(await timePage.locator('.today-slide.active').getAttribute('data-slide-index'),'1');
+
+    // Today keeps unfinished tasks ahead of completed tasks while preserving
+    // manual order within each group. Toggling completion must reorder in place.
+    await timePage.evaluate(() => {
+      const api = window.__HT_TEST_API__;
+      const nextState = api.getState();
+      const baseHabit = nextState.habits.find(item => item.name === 'Time control QA');
+      const today = new Date();
+      const dateKey = today.getFullYear() + '-' +
+        String(today.getMonth() + 1).padStart(2, '0') + '-' +
+        String(today.getDate()).padStart(2, '0');
+      const fixtureSpecs = [
+        { name:'Pending task A', completed:false, timeOfDay:'morning' },
+        { name:'Completed task B', completed:true, timeOfDay:'morning' },
+        { name:'Pending task C', completed:false, timeOfDay:'morning' },
+        { name:'Completed task D', completed:true, timeOfDay:'morning' },
+        { name:'Pending morning carryover', completed:false, timeOfDay:'morning' },
+        { name:'Completed afternoon task', completed:true, timeOfDay:'afternoon' }
+      ];
+      const fixtures = fixtureSpecs.map((fixture,index) => ({
+        ...baseHabit,
+        id:'today-order-' + index,
+        name:fixture.name,
+        order:index,
+        timeOfDay:fixture.timeOfDay,
+        type:'daily',
+        startDate:dateKey,
+        archived:false,
+        paused:false,
+        specificDays:[0,1,2,3,4,5,6]
+      }));
+      nextState.habits = fixtures;
+      api.setState(nextState);
+      api.saveMeta();
+      fixtureSpecs.forEach((fixture,index) => {
+        if (fixture.completed) {
+          const habit = fixtures[index];
+          const mask = api.loadMonth(habit.id,today.getFullYear(),today.getMonth());
+          api.saveMonth(habit.id,today.getFullYear(),today.getMonth(),
+            api.setBit(mask,today.getDate()-1,1));
+        }
+      });
+    });
+    await timePage.reload({ waitUntil:'networkidle' });
+    await timePage.getByRole('button', { name:'View Morning habits' })[activateTimeOption]();
+    await waitForActiveTodayWindow(timePage,0);
+    const morningSlide = timePage.locator('.today-slide.active');
+    const morningHabitOrder = () => morningSlide.locator('[data-habit-id] .habit-name').allTextContents();
+    assert.deepEqual(await morningHabitOrder(),[
+      'Pending task A','Pending task C','Pending morning carryover','Completed task B','Completed task D'
+    ],'Unfinished Morning habits should appear before completed habits, retaining manual order within each group');
+
+    await morningSlide.locator('[data-habit-id]').filter({
+      has:timePage.getByText('Pending task A',{exact:true})
+    }).getByRole('button',{name:'Mark Pending task A done'}).click();
+    await waitForActiveTodayWindow(timePage,0);
+    assert.deepEqual(await morningHabitOrder(),[
+      'Pending task C','Pending morning carryover','Pending task A','Completed task B','Completed task D'
+    ],'Marking a habit done should move it below unfinished habits immediately');
+
+    await morningSlide.locator('[data-habit-id]').filter({
+      has:timePage.getByText('Completed task B',{exact:true})
+    }).getByRole('button',{name:'Mark Completed task B not done'}).click();
+    await waitForActiveTodayWindow(timePage,0);
+    assert.deepEqual(await morningHabitOrder(),[
+      'Completed task B','Pending task C','Pending morning carryover','Pending task A','Completed task D'
+    ],'Unmarking a completed habit should move it back above completed habits');
+
+    // Carryover habits are part of the same visible Today list, so pending
+    // carryovers must not be pushed below completed habits from this time slot.
+    await timePage.getByRole('button', { name:'View Afternoon habits' })[activateTimeOption]();
+    await waitForActiveTodayWindow(timePage,1);
+    const afternoonSlide = timePage.locator('.today-slide.active');
+    assert.deepEqual(
+      await afternoonSlide.locator('[data-habit-id] .habit-name').allTextContents(),
+      ['Completed task B','Pending task C','Pending morning carryover','Completed afternoon task'],
+      'Pending carryovers should appear before completed habits in the Afternoon slide'
+    );
+    const carryoverRow = afternoonSlide.locator('[data-habit-id]').filter({
+      has:timePage.getByText('Pending morning carryover',{exact:true})
+    });
+    await carryoverRow.locator('.slot-pill').getByText('Morning',{exact:true}).waitFor();
 
     assert.deepEqual(timeErrors, [], `Unexpected time-of-day browser errors: ${timeErrors.join('; ')}`);
     await timeContext.close();
