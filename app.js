@@ -1675,7 +1675,7 @@ function renderYearHeatmap(view, active, today){
       el('span', {}, 'Active days')));
   card.appendChild(metrics);
 
-  const layout = el('div', { class: 'year-grid-scroll', role: 'group', 'aria-label': year + ' daily completion heatmap' });
+  const layout = el('div', { class: 'year-grid-scroll', role: 'group', 'aria-label': year + ' daily completion heatmap', tabindex: '0' });
   const gridLayout = el('div', { class: 'year-grid-layout' });
   const labels = el('div', { class: 'year-weekday-labels', 'aria-hidden': 'true' });
   const weekdayNames = state.weekStart === 1 ? ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] : ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
