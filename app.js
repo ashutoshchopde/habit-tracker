@@ -2066,7 +2066,7 @@ function renderHabitRow(h,today,y,m,options = {}){
 }
 
 function makeBackfillBtn(active, yest){
-  const btn = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:12px; padding:10px; font-size:14px' }, '↺ Log yesterday');
+  const btn = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:12px; padding:10px; font-size:0.875rem' }, '↺ Log yesterday');
   btn.onclick = () => openQuickBackfill(active, yest);
   return btn;
 }
@@ -3875,7 +3875,7 @@ function openThemePresetPicker(){
 
   const defaultRow = el('div', { class: 'grouped-row', role: 'button', tabindex: '0' },
     el('div', { class: 'habit-main' }, el('div', { class: 'habit-name' }, 'Default')));
-  if (state.themePreset === 'default' || !state.themePreset) defaultRow.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:18px' }, '✓'));
+  if (state.themePreset === 'default' || !state.themePreset) defaultRow.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:1.125rem' }, '✓'));
   defaultRow.onclick = () => { applyThemePreset('default'); hideModal(); };
   defaultRow.onkeydown = onKeyActivate(defaultRow.onclick);
   g.appendChild(defaultRow);
@@ -3892,7 +3892,7 @@ function openThemePresetPicker(){
     if (lp.blue) dots.appendChild(el('div', { class: 'theme-dot', style: `background:${lp.blue}` }));
     if (lp.green) dots.appendChild(el('div', { class: 'theme-dot', style: `background:${lp.green}` }));
     row.appendChild(dots);
-    if (state.themePreset === id) row.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:18px;margin-left:8px' }, '✓'));
+    if (state.themePreset === id) row.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:1.125rem;margin-left:8px' }, '✓'));
     row.onclick = () => { applyThemePreset(id); hideModal(); };
     row.onkeydown = onKeyActivate(row.onclick);
     g.appendChild(row);
@@ -3902,7 +3902,7 @@ function openThemePresetPicker(){
     const customRow = el('div', { class: 'grouped-row', role: 'button', tabindex: '0' },
       el('div', { class: 'habit-main' },
         el('div', { class: 'habit-name' }, state.customTheme.name || 'Custom')));
-    if (state.themePreset === 'custom') customRow.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:18px' }, '✓'));
+    if (state.themePreset === 'custom') customRow.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:1.125rem' }, '✓'));
     customRow.onclick = () => { applyThemePreset('custom'); hideModal(); };
     customRow.onkeydown = onKeyActivate(customRow.onclick);
     g.appendChild(customRow);
@@ -4046,7 +4046,7 @@ function openThemePicker(){
       el('div', { class: 'habit-main' },
         el('div', { class: 'habit-name' }, o.l),
         el('div', { class: 'habit-meta' }, o.s)));
-    if ((state.theme || 'system') === o.v) row.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:18px' }, '✓'));
+    if ((state.theme || 'system') === o.v) row.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:1.125rem' }, '✓'));
     row.onclick = () => { applyTheme(o.v); hideModal(); render(); };
     row.onkeydown = onKeyActivate(row.onclick);
     g.appendChild(row);
@@ -4067,7 +4067,7 @@ function openWeekStartPicker(){
   for (const o of opts){
     const row = el('div', { class: 'grouped-row', role: 'button', tabindex: '0' },
       el('div', { class: 'habit-main' }, el('div', { class: 'habit-name' }, o.l)));
-    if (state.weekStart === o.v) row.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:18px' }, '✓'));
+    if (state.weekStart === o.v) row.appendChild(el('span', { style: 'color:var(--blue);font-weight:700;font-size:1.125rem' }, '✓'));
     row.onclick = () => { state.weekStart = o.v; saveMeta(); hideModal(); render(); };
     row.onkeydown = onKeyActivate(row.onclick);
     g.appendChild(row);
@@ -4333,7 +4333,7 @@ function runSelfTest(){
     results.push({ name: 'throw during test: ' + e.message, pass: false });
   }
   const overlay = document.createElement('div');
-  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.9);color:#fff;z-index:9999;padding:20px;overflow:auto;font-family:monospace;font-size:14px';
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.9);color:#fff;z-index:9999;padding:20px;overflow:auto;font-family:monospace;font-size:0.875rem';
   overlay.appendChild(document.createTextNode('Self-test results (v' + APP_VERSION + ')'));
   overlay.appendChild(document.createElement('br'));
   overlay.appendChild(document.createElement('br'));
