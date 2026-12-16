@@ -772,10 +772,11 @@ test('forgiving progress credits partial activity, preserves legacy completions 
     {__date:'2025-01-01T00:00:00'},{__date:'2025-01-05T00:00:00'});
   assert.equal(result.scheduled,5);
   assert.equal(result.excused,1);
-  assert.equal(result.eligible,4);
+  assert.equal(result.tolerated,1);
+  assert.equal(result.eligible,3);
   assert.equal(result.earned,2.5);
   assert.equal(result.restDays,1);
-  assert.equal(result.completionRate,63);
+  assert.equal(result.completionRate,83);
 });
 
 test('forgiving progress evaluates weekly habits against weekly targets, not daily streaks', async () => {
@@ -867,4 +868,20 @@ test('forgiving summary does not label the current day as missed before it ends'
   },h);
   const summary = await call('computeForgivingSummary',[h],{__date:'2025-01-05T00:00:00'});
   assert.equal(summary.recovery.currentMissRun,4);
+});
+
+
+test('lower-frequency weekend habits do not receive the daily missed-day buffer', async () => {
+  const h = habit({id:'forgiving-weekend',type:'weekend',startDate:'2025-01-01'});
+  await page.evaluate(habitValue => {
+    localStorage.clear();
+    const api = window.__HT_TEST_API__;
+    api.resetMonthCache();
+    api.setState({ ...api.getState(), weekStart:1, habits:[habitValue] });
+  },h);
+  const result = await call('computeForgivingWindow',[h],
+    {__date:'2025-01-04T00:00:00'},{__date:'2025-01-05T00:00:00'});
+  assert.equal(result.scheduled,2);
+  assert.equal(result.tolerated,0);
+  assert.equal(result.eligible,2);
 });
