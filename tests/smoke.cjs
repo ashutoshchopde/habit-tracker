@@ -424,12 +424,19 @@ async function main() {
     await customHabit.waitFor();
     await customHabit.getByText('Learning', { exact: true }).waitFor();
 
-    // The Today toolbar keeps filters collapsed until the user asks for them.
+    // A single Search & Filter control opens the shared panel containing both controls.
     assert.equal(await page.locator('#today-filter-panel').count(), 1);
     assert.equal(await page.locator('#today-filter-panel').isHidden(), true);
-    await page.getByRole('button', { name:'Search habits' }).click();
+    assert.equal(await page.locator('.today-icon-btn').count(), 1,
+      'Today should expose one combined search/filter action, not two adjacent buttons');
+    const searchAndFilterButton = page.getByRole('button', { name:'Search and filter habits' });
+    assert.equal(await searchAndFilterButton.count(), 1);
+    assert.equal(await page.getByRole('button', { name:'Search habits' }).count(), 0);
+    assert.equal(await page.getByRole('button', { name:'Filter habits' }).count(), 0);
+    await searchAndFilterButton.click();
     await page.locator('#today-filter-panel').waitFor();
-    assert.equal(await page.getByRole('button', { name:'Search habits' }).getAttribute('aria-expanded'), 'true');
+    assert.equal(await page.getByRole('button', { name:'Search and filter habits' })
+      .getAttribute('aria-expanded'), 'true');
 
     // Date navigation moves into history but never permits navigation into the future.
     const todayDateLabel = page.locator('.today-date-label');
@@ -444,6 +451,10 @@ async function main() {
     assert.equal(await page.locator('.today-slide').count(), 1,
       'A schedule with one populated time slot should render exactly one page');
     assert.equal(await page.locator('.today-slide.active').getAttribute('data-time-of-day'), 'evening');
+    assert.equal(await page.locator('.today-slide-heading').count(), 0,
+      'Time-of-day title cards should be omitted to preserve vertical screen space');
+    assert.equal(await page.locator('.today-slide.active').getAttribute('aria-label'), 'Evening habits',
+      'The slide should retain its accessible time-of-day name without a visible heading');
     assert.equal(await page.locator('.carousel-dot').count(), 0,
       'A single page should not display redundant pagination controls');
     const carouselStyle = await page.locator('.today-carousel').evaluate(node => ({
@@ -470,10 +481,10 @@ async function main() {
     assert.equal(await page.locator('#today-progress-card').innerText(), progressBeforeFilter);
     await page.getByLabel('Filter habits by category').selectOption('Learning');
     assert.equal(await page.locator('.today-slide.active [data-habit-id]').count(), 1);
-    await page.getByRole('button', { name:'Filter habits' }).click();
+    await page.getByRole('button', { name:'Search and filter habits' }).click();
     assert.equal(await page.locator('#today-filter-panel').isHidden(), true,
-      'Active filters should remain applied when the filter panel is collapsed');
-    await page.getByRole('button', { name:'Search habits' }).click();
+      'Active filters should remain applied when the combined panel is collapsed');
+    await page.getByRole('button', { name:'Search and filter habits' }).click();
     assert.equal(await page.locator('#today-filter-panel').isVisible(), true,
       'Search and filter controls should reopen without losing the active filter');
     await habitSearch.fill('not-a-real-habit');
@@ -1352,6 +1363,13 @@ async function main() {
     assert.equal(await storedTime(), 'morning');
     assert.equal(await timePage.locator('.today-slide').count(),2,
       'Morning and Evening habits with no Afternoon habits should produce two pages');
+    assert.equal(await timePage.locator('.today-slide-heading').count(),0,
+      'No populated carousel page should render a redundant visible time-of-day heading');
+    assert.deepEqual(
+      await timePage.locator('.today-slide').evaluateAll(slides => slides.map(slide => slide.getAttribute('aria-label'))),
+      ['Morning habits','Evening habits'],
+      'Morning and Evening slide names should remain available to assistive technology'
+    );
     assert.equal(await timePage.getByRole('button', { name:'View Afternoon habits' }).count(),0,
       'An empty Afternoon slot must not produce a carousel page');
     assert.equal(await timePage.locator('.carousel-dot').count(),2,
