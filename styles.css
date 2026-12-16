@@ -1,5 +1,6 @@
 /* ---------- Base & Themes ---------- */
 :root, :root[data-theme="light"]{
+  --content-inset:16px;
   --bg:#F2F2F7; --card:#FFFFFF;
   --text:#000000; --muted:#6B6B70;
   --sep:rgba(60,60,67,.16); --fill:rgba(120,120,128,.12);
@@ -10,6 +11,7 @@
   color-scheme: light;
 }
 :root[data-theme="dark"]{
+  --content-inset:16px;
   --bg:#000000; --card:#1C1C1E;
   --text:#FFFFFF; --muted:#8E8E93;
   --sep:rgba(84,84,88,.6); --fill:rgba(120,120,128,.24);
@@ -20,11 +22,16 @@
   color-scheme: dark;
 }
 *{box-sizing:border-box}
+html{
+  font-size:100%;
+  -webkit-text-size-adjust:100%;
+  text-size-adjust:100%;
+}
 html,body{margin:0;height:100%}
 body{
   background:var(--bg); color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",system-ui,sans-serif;
-  font-size:17px; line-height:1.4;
+  font-size:1.0625rem; line-height:1.4;
   -webkit-font-smoothing:antialiased;
   -webkit-tap-highlight-color:transparent;
   overscroll-behavior-y:none;
@@ -54,8 +61,17 @@ body{
 #topbar{
   position:sticky; top:0; z-index:5;
   display:flex; align-items:center; justify-content:space-between;
-  padding:calc(env(safe-area-inset-top) + 12px) 18px 10px;
+  padding:calc(env(safe-area-inset-top) + 12px) calc(var(--content-inset) + env(safe-area-inset-right)) 10px calc(var(--content-inset) + env(safe-area-inset-left));
   background:var(--bg);
+  border-bottom:1px solid transparent;
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  #topbar{
+    background:var(--tabbar-bg);
+    border-bottom-color:var(--sep);
+    backdrop-filter:saturate(180%) blur(18px);
+    -webkit-backdrop-filter:saturate(180%) blur(18px);
+  }
 }
 .brand{display:flex;align-items:center;gap:10px;min-width:0}
 .brand-icon{
@@ -68,7 +84,7 @@ body{
 #topbar h1{
   margin:0;font-size:28px;font-weight:700;
   letter-spacing:-.5px;line-height:1.1;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;
 }
 .icon-btn{
   width:44px;height:44px;border-radius:50%;border:0;
@@ -79,7 +95,7 @@ body{
 .icon-btn:active{transform:scale(.92)}
 .icon-btn svg{width:20px;height:20px}
 
-#view{flex:1;padding:4px 16px 120px;overflow-x:hidden;min-width:0}
+#view{flex:1;padding:4px var(--content-inset) calc(136px + env(safe-area-inset-bottom));overflow-x:hidden;min-width:0}
 
 .section-header{
   font-size:13px;font-weight:600;color:var(--muted);
@@ -121,7 +137,7 @@ body{
 .habit-main{flex:1;min-width:0}
 .habit-name{
   font-size:16px;font-weight:600;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;
 }
 .habit-meta{font-size:13px;color:var(--muted);margin-top:2px}
 
@@ -293,10 +309,20 @@ body{
 .template-btn:active { transform:scale(.96); background:var(--fill); }
 
 #tabs{
-  position:fixed;bottom:0;left:0;right:0;z-index:6; display:flex;
-  padding:6px 8px calc(6px + env(safe-area-inset-bottom));
-  background:var(--tabbar-bg); backdrop-filter:saturate(180%) blur(20px); -webkit-backdrop-filter:saturate(180%) blur(20px);
-  border-top:.5px solid var(--sep);
+  position:fixed;
+  left:calc(var(--content-inset) + env(safe-area-inset-left));
+  right:calc(var(--content-inset) + env(safe-area-inset-right));
+  bottom:calc(10px + env(safe-area-inset-bottom));
+  z-index:6;
+  display:flex;
+  gap:4px;
+  padding:6px 8px;
+  background:var(--tabbar-bg);
+  border:1px solid var(--sep);
+  border-radius:999px;
+  box-shadow:0 8px 28px rgba(0,0,0,.14);
+  backdrop-filter:saturate(180%) blur(20px);
+  -webkit-backdrop-filter:saturate(180%) blur(20px);
 }
 .tab{
   flex:1;display:flex;flex-direction:column; align-items:center;gap:3px;
@@ -328,7 +354,7 @@ body{
 }
 .habit-config-chip{
   display:inline-flex;align-items:center;justify-content:center;gap:6px;
-  min-height:36px;padding:6px 8px;border:1px solid var(--sep);
+  min-height:44px;padding:8px 10px;border:1px solid var(--sep);
   border-radius:999px;background:var(--fill);color:var(--text);
   font:inherit;font-size:13px;font-weight:650;cursor:pointer;
   touch-action:manipulation;-webkit-tap-highlight-color:transparent;
@@ -731,7 +757,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 .stats-habit-row:active{background:var(--fill)}
 .stats-habit-main{display:flex;flex:1;flex-direction:column;gap:4px;min-width:0}
 .stats-habit-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
-.stats-habit-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:650}
+.stats-habit-name{min-width:0;overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere;font-size:14px;font-weight:650}
 .stats-habit-percent{flex-shrink:0;font-size:13px;font-weight:750;font-variant-numeric:tabular-nums}
 .stats-habit-meta{font-size:11px;color:var(--muted);line-height:1.25}
 .stats-habit-progress{display:block;height:5px;margin-top:2px;overflow:hidden;border-radius:999px;background:var(--fill)}
@@ -793,7 +819,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 .fab-add{
   position:fixed;
   right:calc(18px + env(safe-area-inset-right));
-  bottom:calc(74px + env(safe-area-inset-bottom));
+  bottom:calc(92px + env(safe-area-inset-bottom));
   z-index:7;
   display:grid;
   place-items:center;
@@ -946,9 +972,11 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 .carousel-dot{
   display:grid;
   place-items:center;
-  width:24px;
-  height:24px;
-  flex:0 0 24px;
+  width:44px;
+  height:44px;
+  min-width:44px;
+  min-height:44px;
+  flex:0 0 44px;
   padding:0;
   border:0;
   border-radius:50%;
@@ -1049,6 +1077,25 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
   white-space:nowrap;
 }
 .today-carousel .grouped-row{min-width:0;touch-action:pan-x pan-y}
+
+/* Regular-width layouts receive Apple's standard 20pt iPad content inset. */
+@media(min-width:768px){
+  :root{--content-inset:20px}
+  #topbar{padding-left:calc(20px + env(safe-area-inset-left));padding-right:calc(20px + env(safe-area-inset-right))}
+  #tabs{
+    left:50%;right:auto;
+    width:min(520px,calc(100vw - 40px));
+    transform:translateX(-50%);
+  }
+}
+
+/* Native buttons and labelled icon actions keep a 44pt interactive hit area. */
+button,select,input:not([type="checkbox"]):not([type="radio"]),textarea{
+  min-height:44px;
+}
+button[aria-label],button[title],.carousel-dot{
+  min-width:44px;
+}
 @media(max-width:360px){
   .today-header{gap:6px}
   .today-greeting{font-size:20px}
@@ -1060,8 +1107,13 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
   .slot-pill{font-size:9px;padding:3px 6px}
 }
 @media(prefers-reduced-motion:reduce){
-  .today-carousel{scroll-behavior:auto}
-  .today-progress-fill,.carousel-dot,.carousel-dot::before{transition:none}
+  html:focus-within{scroll-behavior:auto!important}
+  *,*::before,*::after{
+    scroll-behavior:auto!important;
+    animation-duration:0.01ms!important;
+    animation-iteration-count:1!important;
+    transition-duration:0.01ms!important;
+  }
 }
 
 /* ---------- forgiving progress ---------- */
