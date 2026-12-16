@@ -1005,6 +1005,7 @@ async function main() {
       await caches.open('habit-tracker-v24');
       await caches.open('habit-tracker-v27');
       await caches.open('habit-tracker-v30');
+      await caches.open('habit-tracker-v31');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -1039,7 +1040,8 @@ async function main() {
       }
       if (cacheNames.some(name => name === 'habit-tracker-v24' ||
           name === 'habit-tracker-v25' || name === 'habit-tracker-v27' ||
-          name === 'habit-tracker-v29' || name === 'habit-tracker-v30')) {
+          name === 'habit-tracker-v29' || name === 'habit-tracker-v30' ||
+          name === 'habit-tracker-v31')) {
         throw new Error('Previous Habit Tracker caches should be removed when v32 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
