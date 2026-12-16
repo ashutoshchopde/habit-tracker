@@ -10,7 +10,7 @@ const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
-const APP_VERSION = 16;
+const APP_VERSION = 17;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
@@ -1961,20 +1961,32 @@ function renderToday(view){
   }
 
   const isPending = habit => !isCompletedOnDate(habit,viewDate);
+  const sortPendingFirst = rows => rows
+    .map((row,index) => ({row,index,pending:isPending(row.habit)}))
+    .sort((a,b) => Number(b.pending)-Number(a.pending) || a.index-b.index)
+    .map(entry => entry.row);
+  const slideRows = (habits,carryovers = []) => sortPendingFirst([
+    ...habits.map(habit => ({habit})),
+    ...carryovers.map(item => ({habit:item.habit,carryoverLabel:item.label}))
+  ]);
   const slideDefs = [
-    {key:'morning',list:[...bySlot.morning,...bySlot.anytime],carryover:[]},
+    {key:'morning',rows:slideRows([...bySlot.morning,...bySlot.anytime])},
     {
       key:'afternoon',
-      list:[...bySlot.afternoon,...bySlot.anytime],
-      carryover:bySlot.morning.filter(isPending).map(habit => ({habit,label:'Morning'}))
+      rows:slideRows(
+        [...bySlot.afternoon,...bySlot.anytime],
+        bySlot.morning.filter(isPending).map(habit => ({habit,label:'Morning'}))
+      )
     },
     {
       key:'evening',
-      list:[...bySlot.evening,...bySlot.anytime],
-      carryover:[
-        ...bySlot.afternoon.filter(isPending).map(habit => ({habit,label:'Afternoon'})),
-        ...bySlot.morning.filter(isPending).map(habit => ({habit,label:'Morning'}))
-      ]
+      rows:slideRows(
+        [...bySlot.evening,...bySlot.anytime],
+        [
+          ...bySlot.afternoon.filter(isPending).map(habit => ({habit,label:'Afternoon'})),
+          ...bySlot.morning.filter(isPending).map(habit => ({habit,label:'Morning'}))
+        ]
+      )
     }
   ];
 
