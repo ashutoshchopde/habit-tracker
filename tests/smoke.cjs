@@ -316,6 +316,8 @@ async function main() {
       const spacer = document.createElement('div');
       spacer.style.height = '1200px';
       const view = document.querySelector('#view');
+      view.scrollTop = 0;
+      await new Promise(resolve => setTimeout(resolve, 150));
       view.appendChild(spacer);
       const scrollHeight = view.scrollHeight;
       const clientHeight = view.clientHeight;
