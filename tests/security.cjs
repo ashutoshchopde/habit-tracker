@@ -52,7 +52,7 @@ test('HTML has no inline JavaScript, inline event handlers, or third-party scrip
 });
 
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app.js',app],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app.js',app],['activity-store.js',activityStore],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
