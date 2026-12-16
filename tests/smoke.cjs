@@ -316,10 +316,11 @@ async function main() {
       const spacer = document.createElement('div');
       spacer.style.height = '1200px';
       document.querySelector('#view').appendChild(spacer);
-      window.scrollTo(0, 220);
+      const view = document.querySelector('#view');
+      view.scrollTop = 220;
       await new Promise(resolve => setTimeout(resolve, 100));
       const collapsed = document.querySelector('#topbar').classList.contains('is-scrolled');
-      window.scrollTo(0, 0);
+      view.scrollTop = 0;
       await new Promise(resolve => setTimeout(resolve, 100));
       const expanded = !document.querySelector('#topbar').classList.contains('is-scrolled');
       spacer.remove();
