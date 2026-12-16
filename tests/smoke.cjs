@@ -213,6 +213,7 @@ async function main() {
         addZ:Number(style('#btnAdd').zIndex),
         modalZ:Number(style('.modal').zIndex),
         tabsBackdrop:tabGlass.backdropFilter || tabGlass.webkitBackdropFilter,
+        tabsOverflow:tabGlass.overflow,
         tabsRadius:parseFloat(tabGlass.borderTopLeftRadius),
         topEdge:getComputedStyle(tabs,'::before').content,
         contentBackdrop:contentSurface.backdropFilter || contentSurface.webkitBackdropFilter
@@ -225,10 +226,12 @@ async function main() {
       JSON.stringify(controlLayers));
     assert.ok(controlLayers.tabsRadius >= 20,
       'Liquid Glass navigation should retain its floating capsule silhouette');
+    assert.equal(controlLayers.tabsOverflow,'visible',
+      'Glass navigation must not clip keyboard focus outlines');
     assert.notEqual(controlLayers.topEdge, 'none',
       'The glass navigation needs a subtle top-edge highlight for separation from content');
-    assert.ok(controlLayers.tabsBackdrop !== 'none' || controlLayers.tabsBackdrop === '',
-      'Navigation should use progressive translucent material where the browser supports it');
+    assert.notEqual(controlLayers.tabsBackdrop,'none',
+      'Navigation should use progressive translucent material in supported browser engines');
     assert.equal(controlLayers.contentBackdrop, 'none',
       'Liquid Glass material should stay on functional controls, not ordinary content cards');
 
@@ -255,6 +258,8 @@ async function main() {
         label + ' must expose its selected state');
     }
     await higPage.getByRole('button', { name:'Done', exact:true }).click();
+    assert.equal(await higPage.getByRole('button', { name:/Haptic feedback/ }).count(),1,
+      'Settings must expose the haptic feedback preference with an accessible name');
 
     const maximumLayout = await higPage.evaluate(() => {
       const rect = selector => {
