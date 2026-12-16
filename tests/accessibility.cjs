@@ -126,6 +126,18 @@ async function main() {
 
     await page.locator('#tabs [data-view="stats"]').click();
     await page.getByRole('heading', { name: 'Stats' }).waitFor();
+    const heatmapScrollRegion = page.locator('.year-grid-scroll');
+    assert.equal(
+      await heatmapScrollRegion.getAttribute('tabindex'),
+      '0',
+      'yearly heatmap scroll region must be keyboard-focusable'
+    );
+    await heatmapScrollRegion.focus();
+    assert.equal(
+      await heatmapScrollRegion.evaluate(element => document.activeElement === element),
+      true,
+      'yearly heatmap scroll region must receive keyboard focus'
+    );
     await audit(page, 'Stats view (light theme)');
 
     await page.locator('#tabs [data-view="settings"]').click();
