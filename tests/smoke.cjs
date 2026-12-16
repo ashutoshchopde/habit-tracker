@@ -609,7 +609,7 @@ async function main() {
     // The detail opener and completion toggle must remain keyboard-operable peers.
     assert.equal(await uxHabit.getAttribute('role'), null, 'habit row must not masquerade as a button');
     const uxOpen = uxHabit.locator('button.habit-open');
-    await expectOne(uxOpen, 'expected a dedicated native button to open the habit calendar');
+    await uxOpen.waitFor();
     await uxOpen.click();
     await uxPage.getByRole('dialog').waitFor();
     await uxPage.keyboard.press('Escape');
