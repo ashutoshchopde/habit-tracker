@@ -927,6 +927,10 @@ async function main() {
     await timePage.reload({ waitUntil: 'networkidle' });
     assert.equal(await storedTime(), 'morning');
     await timePage.getByRole('button', { name:'View afternoon habits' })[activateTimeOption]();
+    await timePage.waitForFunction(() =>
+      document.querySelector('.today-slide.active')?.getAttribute('data-slide-index') === '1',
+      { timeout:5000 }
+    );
     const carriedRow = timePage.locator('.today-slide.active [data-habit-id]').filter({
       has:timePage.getByText('Time control QA',{exact:true})
     });
