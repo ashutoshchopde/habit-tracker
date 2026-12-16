@@ -34,6 +34,13 @@ async function waitForServer(url, child) {
 }
 
 async function audit(page, label) {
+  // Run axe against the stable, fully rendered dialog rather than the
+  // transient opacity used by the sheet's slideUp entry animation.
+  await page.evaluate(async () => {
+    const animations = Array.from(document.querySelectorAll('.modal-sheet'))
+      .flatMap(element => element.getAnimations());
+    await Promise.all(animations.map(animation => animation.finished.catch(() => {})));
+  });
   const result = await page.evaluate(async tags => {
     if (!window.axe || typeof window.axe.run !== 'function') {
       throw new Error('axe-core did not load in the browser context');
