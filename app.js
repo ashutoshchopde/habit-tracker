@@ -23,11 +23,6 @@ const TYPE_LABELS = {
 const TYPES = Object.keys(TYPE_LABELS);
 const SLOT_LABELS = { morning:'Morning', afternoon:'Afternoon', evening:'Evening', anytime:'Anytime' };
 const SLOT_ORDER = ['morning','afternoon','evening','anytime'];
-const HABIT_EMOJIS = [
-  '💪','🏋️','🏃','🚴','🏊','🤸','🧘','🚶','💧','🥗','🍎','💊','🦷','😴','🛌','☕',
-  '🧠','📚','📖','✍️','📝','🎯','💻','⌨️','📞','🎨','🎵','🎸','🧹','🧺','🍳','🪴',
-  '🌱','💰','📈','🙏','☀️','🌙','❤️','🔥','⭐','✨','🎓','🏆','🌍'
-];
 const STARTER_TEMPLATES = [
   { name:'Drink water', icon:'💧', color:'#00C7BE', type:'daily' },
   { name:'Read 10 pages', icon:'📚', color:'#FF9500', type:'daily' },
