@@ -10,7 +10,7 @@ const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
-const APP_VERSION = 18;
+const APP_VERSION = 19;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
@@ -1752,14 +1752,12 @@ function renderTodayHeader(viewDate){
     next
   );
 
-  const filtersActive = !!todaySearchQuery.trim() || todayCategoryFilter !== 'all';
-  const filtersVisible = todayFiltersOpen;
-  const searchButton = el('button',{
-    class:'today-icon-btn',type:'button','aria-label':'Search habits',
-    'aria-expanded':String(filtersVisible),'aria-controls':'today-filter-panel',
-    title:'Search habits'
+  const searchAndFilterButton = el('button',{
+    class:'today-icon-btn',type:'button','aria-label':'Search and filter habits',
+    'aria-expanded':String(todayFiltersOpen),'aria-controls':'today-filter-panel',
+    title:'Search and filter habits'
   },el('span',{'aria-hidden':'true'},'⌕'));
-  searchButton.onclick = () => {
+  searchAndFilterButton.onclick = () => {
     todayFiltersOpen = !todayFiltersOpen;
     render();
     if (todayFiltersOpen){
@@ -1767,22 +1765,9 @@ function renderTodayHeader(viewDate){
       if (input) input.focus();
     }
   };
-  const filterButton = el('button',{
-    class:'today-icon-btn',type:'button','aria-label':'Filter habits',
-    'aria-expanded':String(filtersVisible),'aria-controls':'today-filter-panel',
-    title:'Filter habits'
-  },el('span',{'aria-hidden':'true'},'☷'));
-  filterButton.onclick = () => {
-    todayFiltersOpen = !todayFiltersOpen;
-    render();
-    if (todayFiltersOpen){
-      const select = document.getElementById('today-habit-category');
-      if (select) select.focus();
-    }
-  };
 
   const actions = state.habits.length
-    ? el('div',{class:'today-actions'},searchButton,filterButton)
+    ? el('div',{class:'today-actions'},searchAndFilterButton)
     : el('div',{class:'today-actions','aria-hidden':'true'});
   return el('section',{class:'today-header','aria-label':'Today overview'},
     el('div',{class:'today-header-copy'},
@@ -2097,13 +2082,6 @@ function renderToday(view){
         'data-time-of-day':definition.key,
         'aria-label':timeOption.label + ' habits'
       });
-      slide.appendChild(el('div',{class:'today-slide-heading'},
-        el('span',{class:'today-slide-heading-icon','aria-hidden':'true'},timeOption.icon),
-        el('div',{class:'today-slide-heading-copy'},
-          el('div',{class:'today-slide-heading-title',role:'heading','aria-level':'2'},timeOption.label),
-          el('div',{class:'today-slide-heading-description'},timeOption.description)
-        )
-      ));
       if (!definition.rows.length){
         slide.appendChild(el('div',{class:'today-slide-empty'},
           'No ' + timeOption.label + ' habits scheduled.'));
