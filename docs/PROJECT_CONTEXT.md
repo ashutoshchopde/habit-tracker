@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 16 December 2026  
-> **Baseline main commit at this checkpoint:** `409e3abc2279ea93d964a57f8668848f44b6a6aa`
+> **Baseline main commit at this checkpoint:** `0657287ab0b63259ea69898d5579466c6b3ece1f`
 
 ## 1. What we are creating
 
@@ -52,9 +52,10 @@ The app is intentionally a static, client-side PWA. There is no application serv
 |---|---|
 | UI and application logic | HTML, CSS, vanilla JavaScript |
 | Main application | `app.js` |
+| Activity persistence and legacy migration | `activity-store.js` (schema v1) |
 | Themes | `theme.js`, `themes.js`, `styles.css` |
 | Starter habit collections | `packs.js` |
-| Persistent habit data | Browser `localStorage` |
+| Persistent habit data | Browser `localStorage`: metadata, legacy bitmasks, notes, and versioned activity buckets |
 | Encrypted exports | Web Crypto API (PBKDF2 key derivation + AES-GCM) |
 | Offline capability | `sw.js` service worker and Cache Storage |
 | Install metadata | `manifest.json` |
@@ -63,16 +64,19 @@ The app is intentionally a static, client-side PWA. There is no application serv
 
 ### Important data-safety constraints
 
-The application uses namespaced local-storage records, including metadata, completion-history, notes, and rotating automatic-backup entries. Do not casually rename or remove storage keys.
+The application uses namespaced local-storage records, including metadata, legacy completion bitmasks (`ht:d:`), notes, versioned monthly activity buckets (`ht:a:`), and rotating automatic-backup entries. See [Activity Data Model](activity-data-model.md). Do not casually rename or remove storage keys.
 
 When changing stored data:
 
 1. Preserve existing habit IDs, completion history, notes, preferences, and backups.
-2. Add explicit migration logic for any schema change.
-3. Treat imported JSON and custom themes as untrusted input.
-4. Reject malformed or unsafe input instead of partially applying it.
-5. Keep import/restore atomic: make a safety copy before replacing current data and cancel if that safety copy fails.
-6. Add regression tests for old-format migration, invalid imports, backup validation, and recovery paths.
+2. Keep legacy completion bitmasks until the activity-record cutover is separately verified.
+3. Add explicit migration logic for any schema change.
+4. Treat imported JSON and custom themes as untrusted input.
+5. Reject malformed or unsafe input instead of partially applying it.
+6. Keep import/restore atomic: make a safety copy before replacing current data and cancel if that safety copy fails.
+7. Add regression tests for old-format migration, invalid imports, backup validation, and recovery paths.
+
+Current binary logging continues to dual-write legacy bitmasks and activity records. Quantitative/timer/skip UI and forgiving analytics are not yet exposed; those changes must be delivered in later reviewed PRs.
 
 Do not introduce an account, backend database, cloud sync, analytics, or third-party tracking without an explicit product decision that revisits the privacy promise.
 
