@@ -243,7 +243,7 @@ For maintainers and future contributors, see the [project context and step-by-st
 Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 Useful contribution areas include:
-- Browser-based automated tests.
+- Browser-based automated tests; see the [cross-browser and real-device compatibility plan](docs/browser-compatibility.md).
 - Accessibility and keyboard navigation.
 - Mobile usability and responsive layouts.
 - Documentation and translations.

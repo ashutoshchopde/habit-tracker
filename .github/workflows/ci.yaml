@@ -17,9 +17,17 @@ concurrency:
 jobs:
   lint:
     # Keep this job name stable: the main-branch ruleset requires the "lint" check.
+    # The required lint gate also waits for the Firefox and WebKit matrix below.
+    needs: browser-compatibility
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - name: Require Firefox and WebKit compatibility
+        if: ${{ needs.browser-compatibility.result != 'success' }}
+        run: |
+          echo "Firefox/WebKit compatibility matrix did not pass: ${{ needs.browser-compatibility.result }}"
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -50,7 +58,7 @@ jobs:
           GITLEAKS_ENABLE_COMMENTS: "false"
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
       - name: Install Playwright
-        run: npm install --no-save --no-audit --no-fund playwright@1.56.1
+        run: npm install --no-save --no-audit --no-fund playwright@1.66.0
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Run unit and browser smoke tests
@@ -71,3 +79,29 @@ jobs:
             docs/demo/*.gif
           if-no-files-found: error
           retention-days: 7
+
+  browser-compatibility:
+    name: browser-compatibility (${{ matrix.browser }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install Playwright
+        run: npm install --no-save --no-audit --no-fund playwright@1.66.0
+      - name: Install ${{ matrix.browser }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Run cross-browser smoke tests
+        env:
+          PLAYWRIGHT_BROWSER: ${{ matrix.browser }}
+        run: node tests/smoke.cjs
