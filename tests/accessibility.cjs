@@ -74,7 +74,7 @@ async function audit(page, label) {
 
   if (result.violations.length) {
     const failure = '[a11y] ' + label + ': axe-core ' + result.version +
-      ' found WCAG A/AA violations:\\n' + JSON.stringify(result.violations, null, 2);
+      ' found WCAG A/AA violations:\n' + JSON.stringify(result.violations, null, 2);
     auditFailures.push(failure);
     console.error(failure);
     return;
@@ -201,7 +201,7 @@ async function main() {
     assert.deepEqual(
       auditFailures,
       [],
-      '[a11y] One or more accessibility states failed. Full collected results:\\n\\n' + auditFailures.join('\\n\\n')
+      '[a11y] One or more accessibility states failed. Full collected results:\n\n' + auditFailures.join('\n\n')
     );
     console.log('Automated accessibility audit completed. Native screen-reader operation still requires physical-device testing.');
   } finally {
