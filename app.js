@@ -449,6 +449,10 @@ function getActivityRecordForDate(h,date){
   try { return activityStore.get(h.id,formatLocalDate(date)); }
   catch (error) { console.warn('Activity record could not be read.', error); return null; }
 }
+function isRestDay(h,date){
+  const record = getActivityRecordForDate(h,date);
+  return !!record && record.status === 'skipped';
+}
 function activityCreditForRecord(h,record){
   if (!record) return 0;
   if (record.status === 'completed') return 1;
