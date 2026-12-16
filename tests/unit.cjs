@@ -62,6 +62,32 @@ const habit = (overrides = {}) => ({
   timeOfDay: 'anytime', ...overrides
 });
 
+function linearRgbChannel(channel){
+  const value = Number(channel) / 255;
+  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+}
+function relativeLuminance(hex){
+  const value = String(hex).replace('#','');
+  const rgb = [0,2,4].map(offset => parseInt(value.slice(offset,offset+2),16));
+  return 0.2126*linearRgbChannel(rgb[0]) +
+    0.7152*linearRgbChannel(rgb[1]) +
+    0.0722*linearRgbChannel(rgb[2]);
+}
+function contrastRatio(first,second){
+  const values=[relativeLuminance(first),relativeLuminance(second)].sort((a,b)=>b-a);
+  return (values[0]+0.05)/(values[1]+0.05);
+}
+
+test('habit accent palette selects readable foregrounds for initials and checkmarks', async () => {
+  for (const background of api.constants.COLORS){
+    const foreground = await call('contrastTextColor', background);
+    assert.ok(['#000000','#FFFFFF'].includes(foreground),
+      'Foreground must use a high-contrast neutral for ' + background);
+    assert.ok(contrastRatio(foreground,background) >= 4.5,
+      foreground + ' on ' + background + ' must reach 4.5:1');
+  }
+});
+
 test('test hooks are opt-in and app constants are present', async () => {
   assert.equal(await page.evaluate(() => window.__HT_TEST__), true);
   assert.equal(api.constants.COLORS.length, 10);
