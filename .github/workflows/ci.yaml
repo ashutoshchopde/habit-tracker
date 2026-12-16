@@ -39,7 +39,7 @@ jobs:
       - name: Syntax check
         run: node --check app.js && node --check activity-store.js && node --check theme.js && node --check sw.js && node --check tests/security.cjs && node --check tests/unit.cjs && node --check tests/smoke.cjs && node --check tests/accessibility.cjs && node --check tests/capture-demo.cjs
       - name: Security lint
-        run: npx --yes eslint@8.57.1 app.js theme.js sw.js
+        run: npx --yes eslint@8.57.1 app.js activity-store.js theme.js sw.js
       - name: Verify critical functions exist
         run: |
           for fn in "function render" "function checkAutoBackup" "function openThemePicker" "function openWeekStartPicker" "function moveHabit" "function newId" "function migrateAccent"; do
