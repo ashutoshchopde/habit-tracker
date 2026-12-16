@@ -10,12 +10,15 @@
     const source = values && typeof values === 'object' ? values : {};
     const scheduled = finiteNonNegative(source.scheduled);
     const excused = Math.min(scheduled, finiteNonNegative(source.excused));
-    const eligible = Math.max(0, scheduled - excused);
+    const beforeTolerance = Math.max(0, scheduled - excused);
+    const tolerated = Math.min(beforeTolerance, finiteNonNegative(source.tolerated));
+    const eligible = Math.max(0, beforeTolerance - tolerated);
     const earned = Math.min(eligible, finiteNonNegative(source.earned));
     const missed = Math.max(0, eligible - earned);
     return Object.freeze({
       scheduled: scheduled,
       excused: excused,
+      tolerated: tolerated,
       eligible: eligible,
       earned: earned,
       missed: missed,
