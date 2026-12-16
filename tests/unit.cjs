@@ -836,3 +836,22 @@ test('partial timer and quantitative entries receive bounded proportional credit
   assert.equal(timer,1);
   assert.equal(unknown,0.5);
 });
+
+
+test('weekly recovery waits for a full week before counting a missed goal', async () => {
+  const h = habit({id:'forgiving-weekly-recovery',type:'weekly',startDate:'2025-01-06'});
+  await page.evaluate(habitValue => {
+    localStorage.clear();
+    const api = window.__HT_TEST_API__;
+    api.resetMonthCache();
+    api.setState({ ...api.getState(), weekStart:1, habits:[habitValue] });
+  },h);
+  const inProgress = await call('computeForgivingRecovery',[h],
+    {__date:'2025-01-13T00:00:00'},{__date:'2025-01-14T00:00:00'});
+  assert.equal(inProgress.currentMissRun,0,
+    'An unfinished current week must not be counted as a missed weekly goal');
+  const elapsed = await call('computeForgivingRecovery',[h],
+    {__date:'2025-01-06T00:00:00'},{__date:'2025-01-14T00:00:00'});
+  assert.equal(elapsed.currentMissRun,1,
+    'A fully elapsed week with no completed weekly target is a missed opportunity');
+});
