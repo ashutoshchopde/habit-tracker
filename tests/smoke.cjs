@@ -706,6 +706,16 @@ async function main() {
     );
     await uxPage.keyboard.press('Enter');
     await uxPage.getByRole('heading', { name: 'Stats' }).waitFor();
+    assert.equal(await uxPage.locator('#btnAdd').isVisible(), false,
+      'Floating New Habit action must be hidden outside Today');
+    await uxPage.locator('#tabs [data-view="settings"]').click();
+    await uxPage.getByRole('heading', { name: 'Settings' }).waitFor();
+    assert.equal(await uxPage.locator('#btnAdd').isVisible(), false,
+      'Floating New Habit action must remain hidden in Settings');
+    await uxPage.locator('#tabs [data-view="today"]').click();
+    await uxPage.getByRole('heading', { name: 'Today' }).waitFor();
+    assert.equal(await uxPage.locator('#btnAdd').isVisible(), true,
+      'Floating New Habit action must reappear when returning to Today');
 
     // Add a habit so its completion control can be included in touch-target checks.
     await uxPage.locator('#tabs [data-view="today"]').click();
