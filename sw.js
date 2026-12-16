@@ -1,4 +1,4 @@
-const CACHE = 'habit-tracker-v26';
+const CACHE = 'habit-tracker-v27';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS = [
   './themes.js',
   './packs.js',
   './styles.css',
+  './activity-store.js',
   './app.js',
   './manifest.json',
   './icon.svg',

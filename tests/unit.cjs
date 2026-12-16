@@ -127,6 +127,130 @@ test('completion storage, cache invalidation and completion counts', async () =>
   assert.equal(await call('countDoneInRange', habit({}), {__date:'2025-01-01T00:00:00'}, {__date:'2025-01-03T00:00:00'}), 2);
 });
 
+test('activity records use validated versioned month buckets', async () => {
+  await page.evaluate(() => localStorage.clear());
+  const timestamp = new Date().toISOString();
+  const record = {
+    habitId:'activity-record', date:'2025-02-10', schemaVersion:1,
+    status:'partial', source:'app', value:450, durationSeconds:null,
+    completedAt:null, createdAt:null, updatedAt:timestamp, reason:null
+  };
+  const saved = await page.evaluate(value => window.__HT_TEST_API__.activityStore.set(value), record);
+  assert.equal(saved.status, 'partial');
+  assert.equal(saved.value, 450);
+  const restored = await page.evaluate(() => window.__HT_TEST_API__.activityStore.get('activity-record', '2025-02-10'));
+  assert.equal(restored.value, 450);
+  const records = await page.evaluate(() => window.__HT_TEST_API__.activityStore.listForHabit('activity-record'));
+  assert.deepEqual(records.map(item => [item.date,item.status]), [['2025-02-10','partial']]);
+  const invalidMonth = JSON.stringify({schemaVersion:1,days:{'31':{...record}}});
+  assert.equal(await page.evaluate(raw => window.__HT_TEST_API__.activityStore.sanitizeBucketString(raw, '2025-02'), invalidMonth), null);
+  await assert.rejects(() => page.evaluate(value => window.__HT_TEST_API__.activityStore.set(value), {...record,date:'2025-02-30'}), /valid habitId and date/);
+  await page.evaluate(() => window.__HT_TEST_API__.activityStore.remove('activity-record', '2025-02-10'));
+  assert.equal(await page.evaluate(() => window.__HT_TEST_API__.activityStore.get('activity-record', '2025-02-10')), null);
+});
+
+test('legacy bitmasks migrate idempotently without overwriting newer activity records', async () => {
+  await page.evaluate(() => {
+    localStorage.clear();
+    const api = window.__HT_TEST_API__;
+    const state = api.getState();
+    state.habits = [
+      {id:'legacy-one',name:'Legacy one',type:'daily',startDate:'2025-01-01',archived:false,paused:false},
+      {id:'legacy-archived',name:'Archived legacy',type:'daily',startDate:'2025-02-01',archived:true,paused:false}
+    ];
+    state.activityMigrationVersion = 0;
+    api.setState(state);
+    localStorage.setItem('ht:d:legacy-one:2025-01', '5');
+    localStorage.setItem('ht:d:legacy-archived:2025-02', '2');
+    const timestamp = new Date().toISOString();
+    api.activityStore.set({
+      habitId:'legacy-one',date:'2025-01-03',schemaVersion:1,status:'skipped',source:'widget',
+      value:null,durationSeconds:null,completedAt:null,createdAt:null,updatedAt:timestamp,reason:'Existing record'
+    });
+  });
+  const migrated = await call('migrateActivityHistory');
+  assert.equal(migrated.migrated, 2);
+  assert.equal(migrated.preserved, 1);
+  assert.equal(migrated.buckets, 2);
+  const first = await page.evaluate(() => window.__HT_TEST_API__.activityStore.listForHabit('legacy-one'));
+  assert.deepEqual(first.map(record => [record.date,record.status,record.source]), [
+    ['2025-01-01','completed','legacy'],
+    ['2025-01-03','skipped','widget']
+  ]);
+  const archived = await page.evaluate(() => window.__HT_TEST_API__.activityStore.get('legacy-archived','2025-02-02'));
+  assert.equal(archived.status, 'completed');
+  assert.equal(archived.source, 'legacy');
+  const state = await page.evaluate(() => window.__HT_TEST_API__.getState());
+  assert.equal(state.activityMigrationVersion, 1);
+  assert.equal(await page.evaluate(() => localStorage.getItem('ht:d:legacy-one:2025-01')), '5',
+    'The source bitmask must remain unchanged after migration');
+  assert.equal((await call('migrateActivityHistory')).alreadyMigrated, true);
+});
+
+test('legacy migration can retry safely after a partial storage failure', async () => {
+  const result = await page.evaluate(() => {
+    const values = new Map([
+      ['ht:d:retry-one:2025-01','1'],
+      ['ht:d:retry-two:2025-02','1']
+    ]);
+    let activityWrites = 0;
+    let failSecondWrite = true;
+    const storage = {
+      get length(){ return values.size; },
+      key(index){ return Array.from(values.keys())[index] || null; },
+      getItem(key){ return values.has(key) ? values.get(key) : null; },
+      setItem(key,value){
+        if (key.startsWith('ht:a:') && failSecondWrite && ++activityWrites === 2) throw new Error('simulated quota error');
+        values.set(key,String(value));
+      },
+      removeItem(key){ values.delete(key); }
+    };
+    const store = window.HabitActivityStore.createActivityStore(storage);
+    let firstError = '';
+    try { store.migrateLegacyCompletions([{id:'retry-one'},{id:'retry-two'}]); }
+    catch (error) { firstError = error.message; }
+    const partialCount = Array.from(values.keys()).filter(key => key.startsWith('ht:a:')).length;
+    failSecondWrite = false;
+    const second = store.migrateLegacyCompletions([{id:'retry-one'},{id:'retry-two'}]);
+    return {firstError,partialCount,second,finalCount:Array.from(values.keys()).filter(key => key.startsWith('ht:a:')).length};
+  });
+  assert.match(result.firstError, /simulated quota error/);
+  assert.equal(result.partialCount, 1);
+  assert.equal(result.second.migrated, 1);
+  assert.equal(result.second.preserved, 1);
+  assert.equal(result.finalCount, 2);
+});
+
+test('tracking configuration defaults legacy habits to binary and validates quantitative and timer targets', async () => {
+  const binary = await call('sanitizeTrackingConfig', {});
+  assert.deepEqual(binary, {trackingType:'binary',targetValue:null,unit:''});
+  const quantity = await call('sanitizeTrackingConfig', {trackingType:'quantitative',targetValue:2000,unit:'ml'});
+  assert.deepEqual(quantity, {trackingType:'quantitative',targetValue:2000,unit:'ml'});
+  const timer = await call('sanitizeTrackingConfig', {trackingType:'timer',targetValue:900,unit:'minutes'});
+  assert.deepEqual(timer, {trackingType:'timer',targetValue:900,unit:'seconds'});
+  const invalid = await call('sanitizeTrackingConfig', {trackingType:'quantitative',targetValue:-1,unit:'ml'});
+  assert.deepEqual(invalid, binary);
+});
+
+test('JSON import sanitizes and preserves activity buckets and tracking configuration', async () => {
+  const timestamp = new Date().toISOString();
+  const bucket = JSON.stringify({schemaVersion:1,days:{'2':{
+    schemaVersion:1,status:'completed',source:'import',value:2000,durationSeconds:null,
+    completedAt:timestamp,createdAt:timestamp,updatedAt:timestamp,reason:null
+  }}});
+  const clean = await call('sanitizeImport', {
+    meta:{habits:[habit({trackingType:'quantitative',targetValue:2000,unit:'ml'})],activityMigrationVersion:1},
+    data:{},notes:{},activities:{'ht:a:test-habit:2025-02':bucket}
+  });
+  assert.equal(clean.meta.activityMigrationVersion, 1);
+  assert.equal(clean.meta.habits[0].trackingType, 'quantitative');
+  assert.equal(clean.meta.habits[0].targetValue, 2000);
+  assert.equal(clean.activities['ht:a:test-habit:2025-02'], bucket);
+  const malformed = JSON.stringify({schemaVersion:1,days:{'31':{schemaVersion:1,status:'completed',source:'import',updatedAt:timestamp}}});
+  await assert.rejects(() => call('sanitizeImport', {
+    meta:{habits:[habit()]},activities:{'ht:a:test-habit:2025-02':malformed}
+  }), /Activity history failed validation/);
+});
 test('progress status and percentages handle zero, thresholds and over-completion', async () => {
   assert.equal(await call('statusFor', 0, 0), 'neutral');
   assert.equal(await call('statusFor', 4, 5), 'green');
@@ -343,7 +467,7 @@ test('local metadata persists and reloads sanitized values', async () => {
   await call('setState', {version:6,habits:[],userName:'',theme:'system',weekStart:1,lastBackupAt:null,accentColor:'',graceEnabled:false,graceUsed:{},themePreset:'default',customTheme:null});
   await call('loadMeta');
   const state = await page.evaluate(() => window.__HT_TEST_API__.getState());
-  assert.equal(state.version,9,'Existing v6 metadata should load under the current app version');
+  assert.equal(state.version,10,'Existing metadata should load under the current app version');
   assert.equal(state.theme,'dark');
   assert.equal(state.weekStart,0);
   assert.equal(state.accentColor,'#FF0000');
@@ -454,6 +578,30 @@ test('auto-backup reports failure without overwriting prior snapshots and succes
   assert.equal(await call('autoBackup'), true);
 });
 
+test('automatic and JSON export backups retain validated activity buckets', async () => {
+  const constants = await page.evaluate(() => window.__HT_TEST_API__.constants);
+  await page.evaluate(c => {
+    localStorage.clear();
+    const api = window.__HT_TEST_API__;
+    const state = api.getState();
+    state.habits = [{id:'backup-activity',name:'Backup',type:'daily',startDate:'2025-03-01',category:'Personal',color:'#34C759',icon:'',order:0,archived:false,paused:false,customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'}];
+    state.activityMigrationVersion = 1;
+    api.setState(state);
+    const timestamp = new Date().toISOString();
+    api.activityStore.set({
+      habitId:'backup-activity',date:'2025-03-04',schemaVersion:1,status:'completed',source:'app',
+      value:null,durationSeconds:null,completedAt:timestamp,createdAt:timestamp,updatedAt:timestamp,reason:null
+    });
+  }, constants);
+  assert.equal(await call('autoBackup'), true);
+  const snapshot = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), constants.AUTOBACKUP_1);
+  assert.equal(Object.keys(snapshot.activities).length, 1);
+  const inspected = await call('inspectAutoBackupSlot', constants.AUTOBACKUP_1, 'Latest snapshot');
+  assert.equal(inspected.valid, true);
+  assert.equal(inspected.activityMonths, 1);
+  const exported = await call('collectExportSnapshot');
+  assert.equal(Object.keys(exported.activities).length, 1);
+});
 test('backup inspection validates both snapshots and reports a safe preview', async () => {
   const constants = await page.evaluate(() => window.__HT_TEST_API__.constants);
   const valid = {

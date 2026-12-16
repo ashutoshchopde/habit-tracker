@@ -113,8 +113,15 @@ async function main() {
     assert.equal(await page.locator('#today-habit-search').inputValue(), '');
     assert.equal(await page.locator('#today-habit-category').inputValue(), 'all');
 
+    const customHabitId = await customHabit.getAttribute('data-habit-id');
     const completionToggle = customHabit.getByRole('button', { name: 'Mark Evening journaling done' });
     await completionToggle.click();
+    const mirroredActivity = await page.evaluate(habitId => {
+      const date = new Date();
+      const dateKey = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId, dateKey)?.status || null;
+    }, customHabitId);
+    assert.equal(mirroredActivity, 'completed', 'One-tap completion should also write an activity record');
     await page.reload({ waitUntil: 'networkidle' });
     // Completed habits are intentionally collapsed under the "Done today" expander.
     await page.locator('#done-count-btn').click();
@@ -124,6 +131,12 @@ async function main() {
 
     // Completion can be reversed and the updated state survives a reload.
     await completedToggle.click();
+    const removedActivity = await page.evaluate(habitId => {
+      const date = new Date();
+      const dateKey = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId, dateKey);
+    }, customHabitId);
+    assert.equal(removedActivity, null, 'Undo should remove the mirrored activity record');
     await page.reload({ waitUntil: 'networkidle' });
     const pendingToggle = page.getByRole('button', { name: 'Mark Evening journaling done' });
     await pendingToggle.waitFor();
@@ -509,7 +522,7 @@ async function main() {
     await seedPage.goto(origin, { waitUntil: 'load' });
     await seedPage.evaluate(async () => {
       await caches.open('habit-tracker-v24');
-      await caches.open('habit-tracker-v26');
+      await caches.open('habit-tracker-v27');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -539,8 +552,8 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v26')) {
-        throw new Error(`Expected the updated habit-tracker-v26 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v27')) {
+        throw new Error(`Expected the updated habit-tracker-v27 cache, found: ${cacheNames.join(', ')}`);
       }
       if (cacheNames.includes('habit-tracker-v24') || cacheNames.includes('habit-tracker-v25')) {
         throw new Error('Previous Habit Tracker caches should be removed when v26 activates');
@@ -548,7 +561,7 @@ async function main() {
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v26');
+      const cache = await caches.open('habit-tracker-v27');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }

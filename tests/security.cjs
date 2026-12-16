@@ -9,6 +9,7 @@ const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const html = read('index.html');
 const app = read('app.js');
+const activityStore = read('activity-store.js');
 const theme = read('theme.js');
 const sw = read('sw.js');
 const workflow = read('.github/workflows/ci.yaml');
@@ -51,7 +52,7 @@ test('HTML has no inline JavaScript, inline event handlers, or third-party scrip
 });
 
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app.js',app],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app.js',app],['activity-store.js',activityStore],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -67,6 +68,13 @@ test('Application scripts avoid dynamic code execution and HTML-string injection
   assert.doesNotMatch(app, /\.outerHTML\s*=/, 'outerHTML string replacement is prohibited');
 });
 
+test('Activity storage is loaded before the app and precached for offline use', () => {
+  const activityScript = html.indexOf('<script src="./activity-store.js"></script>');
+  const appScript = html.indexOf('<script src="./app.js"></script>');
+  assert.ok(activityScript >= 0, 'The activity store must be loaded by the app shell');
+  assert.ok(appScript > activityScript, 'The activity store must load before app.js');
+  assert.match(sw, /'\.\/activity-store\.js'/, 'The service worker must precache the activity store');
+});
 test('Service worker only handles same-origin GET requests and reads its own cache', () => {
   assert.match(sw, /if\s*\(e\.request\.method\s*!==\s*'GET'\)\s*return;/);
   assert.match(sw, /if\s*\(url\.origin\s*!==\s*self\.location\.origin\)\s*return;/);

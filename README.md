@@ -132,7 +132,7 @@ For a fresh capture set, open the [latest CI workflow runs](https://github.com/a
 
 ## Privacy and offline architecture
 
-Habit Tracker does not require an account or remote data service. Habit records are stored in browser `localStorage`.
+Habit Tracker does not require an account or remote data service. Habit and activity records are stored in browser `localStorage`. The versioned activity store migrates existing binary completion history without deleting the legacy history.
 
 The service worker:
 - Handles same-origin GET requests only.
@@ -149,6 +149,7 @@ The Content Security Policy restricts connections to the app's own origin. The a
 - CSS3
 - Vanilla JavaScript
 - Browser `localStorage`
+- Versioned local activity records (`activity-store.js`)
 - Service Workers
 - Web App Manifest
 - Web Crypto API
@@ -217,7 +218,8 @@ On Linux CI runners, install Chromium's system dependencies with `npx playwright
 | File | Purpose |
 |---|---|
 | `index.html` | Application shell and security policy |
-| `app.js` | Application logic |
+| `app.js` | Application logic and migration orchestration |
+| `activity-store.js` | Versioned local activity records and legacy migration |
 | `styles.css` | UI styling and base themes |
 | `theme.js` | Early theme initialization |
 | `themes.js` | Built-in theme palettes |

@@ -4,11 +4,12 @@
 const META_KEY = 'ht:meta:v1';
 const DATA_PREFIX = 'ht:d:';
 const NOTE_PREFIX = 'ht:n:';
+const ACTIVITY_PREFIX = 'ht:a:';
 const AUTOBACKUP_1 = 'ht:autobackup_1';
 const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
-const APP_VERSION = 9;
+const APP_VERSION = 10;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
@@ -23,6 +24,7 @@ const TYPE_LABELS = {
 const TYPES = Object.keys(TYPE_LABELS);
 const SLOT_LABELS = { morning:'Morning', afternoon:'Afternoon', evening:'Evening', anytime:'Anytime' };
 const SLOT_ORDER = ['morning','afternoon','evening','anytime'];
+const TRACKING_TYPES = ['binary','quantitative','timer'];
 const STARTER_TEMPLATES = [
   { name:'Drink water', icon:'💧', color:'#00C7BE', type:'daily' },
   { name:'Read 10 pages', icon:'📚', color:'#FF9500', type:'daily' },
@@ -76,8 +78,10 @@ let state = {
   version: APP_VERSION, habits: [], userName: '', theme: 'system',
   weekStart: 1, lastBackupAt: null, accentColor: '',
   graceEnabled: false, graceUsed: {},
+  activityMigrationVersion: 0,
   themePreset: 'default', customTheme: null
 };
+const activityStore = window.HabitActivityStore.createActivityStore(window.localStorage);
 let currentView = 'today';
 let showArchived = false;
 let heatmapState = { y: 0, m: 0 };
@@ -197,6 +201,7 @@ function loadMeta(){
       accentColor: migrateAccent(parsed.accentColor),
       graceEnabled: !!parsed.graceEnabled,
       graceUsed: sanitizeGraceUsed(parsed.graceUsed),
+      activityMigrationVersion: Number.isInteger(parsed.activityMigrationVersion) && parsed.activityMigrationVersion >= 1 ? 1 : 0,
       themePreset: themeSettings.themePreset,
       customTheme: themeSettings.customTheme
     };
@@ -219,6 +224,15 @@ function sanitizeGraceUsed(obj) {
   return out;
 }
 function sanitizeCategory(value){ return HABIT_CATEGORIES.includes(value) ? value : 'Personal'; }
+function sanitizeTrackingConfig(h){
+  const trackingType = TRACKING_TYPES.includes(h && h.trackingType) ? h.trackingType : 'binary';
+  if (trackingType === 'binary') return { trackingType:'binary', targetValue:null, unit:'' };
+  const targetValue = Number.isFinite(h.targetValue) && h.targetValue > 0 && h.targetValue <= 1000000000 ? h.targetValue : null;
+  const unit = trackingType === 'timer' ? 'seconds' :
+    (typeof h.unit === 'string' && /^[\p{L}\p{N}µμ%.\/_-]{1,24}$/u.test(h.unit) ? h.unit : '');
+  if (targetValue === null || !unit) return { trackingType:'binary', targetValue:null, unit:'' };
+  return { trackingType:trackingType, targetValue:targetValue, unit:unit };
+}
 function migrateHabit(h, i){
   if (!h || typeof h !== 'object') return null;
   if (!h.id || !/^[A-Za-z0-9_-]{1,64}$/.test(h.id)) h.id = 'h' + i + Date.now().toString(36);
@@ -256,10 +270,16 @@ function migrateHabit(h, i){
     h.startDate = earliest ? formatLocalDate(earliest) : formatLocalDate(new Date());
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(h.startDate)) h.startDate = formatLocalDate(new Date());
+  Object.assign(h, sanitizeTrackingConfig(h));
   return h;
 }
 function saveMeta(){
-  for (const h of state.habits){ if (h && typeof h === 'object') h.category = sanitizeCategory(h.category); }
+  for (const h of state.habits){
+    if (h && typeof h === 'object') {
+      h.category = sanitizeCategory(h.category);
+      Object.assign(h, sanitizeTrackingConfig(h));
+    }
+  }
   localStorage.setItem(META_KEY, JSON.stringify(state));
 }
 function monthKey(id,y,m){ return `${DATA_PREFIX}${id}:${y}-${String(m+1).padStart(2,'0')}`; }
@@ -277,6 +297,35 @@ function saveMonth(id,y,m,mask){
   const k = monthKey(id,y,m);
   localStorage.setItem(k, (mask >>> 0).toString(36));
   _monthCache.delete(k);
+}
+function migrateActivityHistory(){
+  if (state.activityMigrationVersion >= window.HabitActivityStore.SCHEMA_VERSION) {
+    return { migrated:0, preserved:0, buckets:0, alreadyMigrated:true };
+  }
+  try {
+    const result = activityStore.migrateLegacyCompletions(state.habits, false);
+    state.activityMigrationVersion = window.HabitActivityStore.SCHEMA_VERSION;
+    saveMeta();
+    return result;
+  } catch (error) {
+    state.activityMigrationVersion = 0;
+    console.warn('Activity history migration was deferred; legacy completion history remains available.', error);
+    return { migrated:0, preserved:0, buckets:0, error:error.message };
+  }
+}
+function syncActivityCompletion(habit, date, completed){
+  try {
+    const dateString = formatLocalDate(date);
+    if (!completed) { activityStore.remove(habit.id, dateString); return; }
+    const timestamp = new Date().toISOString();
+    activityStore.set({
+      habitId:habit.id, date:dateString, schemaVersion:window.HabitActivityStore.SCHEMA_VERSION,
+      status:'completed', source:'app', value:null, durationSeconds:null,
+      completedAt:timestamp, createdAt:timestamp, updatedAt:timestamp, reason:null
+    });
+  } catch (error) {
+    console.warn('Activity record mirror failed; legacy completion history remains available.', error);
+  }
 }
 
 /* ---------- theme ---------- */
@@ -645,10 +694,11 @@ function checkMilestone(h, date){
 /* ---------- backup ---------- */
 function autoBackup(){
   try {
-    const data = { meta: state, data: {}, notes: {} };
+    const data = { meta: state, data: {}, notes: {}, activities: {} };
     for (const k of Object.keys(localStorage)){
       if (k.startsWith(DATA_PREFIX)) data.data[k] = localStorage.getItem(k);
       if (k.startsWith(NOTE_PREFIX)) data.notes[k] = localStorage.getItem(k);
+      if (k.startsWith(ACTIVITY_PREFIX)) data.activities[k] = localStorage.getItem(k);
     }
     const json = JSON.stringify(data);
     const slot1 = localStorage.getItem(AUTOBACKUP_1);
@@ -689,6 +739,7 @@ function sanitizeHabit(h, i){
     color: sanitizeColor(h.color),
     icon: (typeof h.icon === 'string') ? h.icon.slice(0, 12) : '',
     order: Number.isFinite(h.order) ? h.order : i,
+    ...sanitizeTrackingConfig(h),
     archived: !!h.archived,
     paused: !!h.paused,
     startDate: (typeof h.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.startDate))
@@ -726,6 +777,22 @@ function sanitizeImport(parsed){
       }
     }
   }
+  const activities = {};
+  let activityCount = 0;
+  if (parsed.activities && typeof parsed.activities === 'object' && !Array.isArray(parsed.activities)){
+    for (const [k, v] of Object.entries(parsed.activities)){
+      if (activityCount >= 1000) throw new Error('Too many activity buckets (max 1000)');
+      const match = k.match(/^ht:a:([A-Za-z0-9_-]{1,64}):(\d{4})-(\d{2})$/);
+      if (!match || !validIds.has(match[1])) continue;
+      const month = match[2] + '-' + match[3];
+      const monthNumber = Number(match[3]);
+      if (monthNumber < 1 || monthNumber > 12 || typeof v !== 'string') throw new Error('Invalid activity record bucket');
+      const cleanBucket = activityStore.sanitizeBucketString(v, month);
+      if (!cleanBucket) throw new Error('Activity history failed validation');
+      activities[k] = cleanBucket;
+      activityCount++;
+    }
+  }
   const notes = {};
   let noteCount = 0;
   if (parsed.notes && typeof parsed.notes === 'object'){
@@ -750,27 +817,30 @@ function sanitizeImport(parsed){
       lastBackupAt: null,
       graceEnabled: !!parsed.meta.graceEnabled,
       graceUsed: sanitizeGraceUsed(parsed.meta.graceUsed),
+      activityMigrationVersion: Number.isInteger(parsed.meta.activityMigrationVersion) && parsed.meta.activityMigrationVersion >= 1 ? 1 : 0,
       themePreset: themeSettings.themePreset,
       customTheme: themeSettings.customTheme
     },
-    data, notes
+    data, notes, activities
   };
 }
 function applyImport(clean){
   const snapshot = {};
   for (const k of Object.keys(localStorage)){
-    if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX)){
+    if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX)){
       snapshot[k] = localStorage.getItem(k);
     }
   }
   try {
     for (const k of Object.keys(localStorage)){
-      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX)) localStorage.removeItem(k);
+      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX)) localStorage.removeItem(k);
     }
     state = clean.meta;
     saveMeta();
     for (const [k, v] of Object.entries(clean.data)) localStorage.setItem(k, v);
     for (const [k, v] of Object.entries(clean.notes)) localStorage.setItem(k, v);
+    for (const [k, v] of Object.entries(clean.activities || {})) localStorage.setItem(k, v);
+    migrateActivityHistory();
     applyTheme(state.theme);
     applyAccent(state.accentColor);
     injectThemeStyle(state.themePreset || 'default');
@@ -779,7 +849,7 @@ function applyImport(clean){
     showToast('Restore complete ✓');
   } catch (err) {
     for (const k of Object.keys(localStorage)){
-      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX)) localStorage.removeItem(k);
+      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX)) localStorage.removeItem(k);
     }
     for (const [k, v] of Object.entries(snapshot)) localStorage.setItem(k, v);
     loadMeta();
@@ -790,10 +860,11 @@ function applyImport(clean){
 
 /* ---------- export / import ---------- */
 function collectExportSnapshot(){
-  const data = { app: 'habit-tracker', version: APP_VERSION, exportedAt: new Date().toISOString(), meta: state, data: {}, notes: {} };
+  const data = { app: 'habit-tracker', version: APP_VERSION, exportedAt: new Date().toISOString(), meta: state, data: {}, notes: {}, activities: {} };
   for (const k of Object.keys(localStorage)){
     if (k.startsWith(DATA_PREFIX)) data.data[k] = localStorage.getItem(k);
     if (k.startsWith(NOTE_PREFIX)) data.notes[k] = localStorage.getItem(k);
+    if (k.startsWith(ACTIVITY_PREFIX)) data.activities[k] = localStorage.getItem(k);
   }
   return data;
 }
@@ -1556,9 +1627,10 @@ function toggleDay(habitId, date){
   const mask = loadMonth(h.id, y, m);
   const wasDone = getBit(mask, idx) === 1;
   saveMonth(h.id, y, m, setBit(mask, idx, wasDone ? 0 : 1));
+  syncActivityCompletion(h, date, !wasDone);
   haptic(12);
 
-  const undo = () => { saveMonth(h.id, y, m, mask); render(); };
+  const undo = () => { saveMonth(h.id, y, m, mask); syncActivityCompletion(h, date, wasDone); render(); };
 
   if (!wasDone){
     checkMilestone(h, date);
@@ -1603,6 +1675,7 @@ function openQuickBackfill(active, yest){
       const mask = loadMonth(h.id, y, m);
       const isDone = getBit(mask, idx) === 1;
       saveMonth(h.id, y, m, setBit(mask, idx, isDone ? 0 : 1));
+      syncActivityCompletion(h, yest, !isDone);
       haptic(8);
       check.classList.toggle('on', !isDone);
       check.style.background = !isDone ? h.color : '';
@@ -3170,9 +3243,11 @@ function inspectAutoBackupSlot(key, label){
     const sourceHabitCount = parsed.meta.habits.length;
     const sourceDataCount = parsed.data && typeof parsed.data === 'object' ? Object.keys(parsed.data).length : 0;
     const sourceNoteCount = parsed.notes && typeof parsed.notes === 'object' ? Object.keys(parsed.notes).length : 0;
+    const sourceActivityCount = parsed.activities && typeof parsed.activities === 'object' ? Object.keys(parsed.activities).length : 0;
     if (clean.meta.habits.length !== sourceHabitCount ||
         Object.keys(clean.data).length !== sourceDataCount ||
-        Object.keys(clean.notes).length !== sourceNoteCount) {
+        Object.keys(clean.notes).length !== sourceNoteCount ||
+        Object.keys(clean.activities).length !== sourceActivityCount) {
       throw new Error('Snapshot contains records that cannot be restored completely');
     }
     const activeHabits = clean.meta.habits.filter(h => !h.archived).length;
@@ -3181,6 +3256,7 @@ function inspectAutoBackupSlot(key, label){
       key, label, available:true, valid:true,
       habitCount:clean.meta.habits.length, activeHabits, archivedHabits,
       completionMonths:Object.keys(clean.data).length,
+      activityMonths:Object.keys(clean.activities).length,
       noteCount:Object.keys(clean.notes).length,
       sizeBytes:raw.length * 2,
       clean
@@ -3192,7 +3268,7 @@ function inspectAutoBackupSlot(key, label){
 function getBackupHealth(){
   const keys = Object.keys(localStorage);
   const appKeys = keys.filter(k => k === META_KEY || k === AUTOBACKUP_1 || k === AUTOBACKUP_2 ||
-    k === AUTOBACKUP_TIME || k === BACKUP_FAILED_FLAG || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX));
+    k === AUTOBACKUP_TIME || k === BACKUP_FAILED_FLAG || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX));
   const activeHabits = state.habits.filter(h => !h.archived).length;
   const archivedHabits = state.habits.length - activeHabits;
   const snapshots = [
@@ -3208,6 +3284,7 @@ function getBackupHealth(){
     activeHabits,
     archivedHabits,
     completionMonths:keys.filter(k => k.startsWith(DATA_PREFIX)).length,
+    activityMonths:keys.filter(k => k.startsWith(ACTIVITY_PREFIX)).length,
     noteCount:keys.filter(k => k.startsWith(NOTE_PREFIX)).length,
     appStorageBytes,
     latestBackupAt:Number.isFinite(timestamp) && timestamp > 0 ? timestamp : null,
@@ -3215,7 +3292,7 @@ function getBackupHealth(){
     snapshots:snapshots.map(s => ({
       key:s.key,label:s.label,available:s.available,valid:s.valid,
       habitCount:s.habitCount,activeHabits:s.activeHabits,archivedHabits:s.archivedHabits,
-      completionMonths:s.completionMonths,noteCount:s.noteCount,sizeBytes:s.sizeBytes
+      completionMonths:s.completionMonths,activityMonths:s.activityMonths,noteCount:s.noteCount,sizeBytes:s.sizeBytes
     }))
   };
 }
@@ -3302,6 +3379,7 @@ function loadSampleData(){
       if (Math.random() > 0.2){
         const mask = loadMonth(h.id, d.getFullYear(), d.getMonth());
         saveMonth(h.id, d.getFullYear(), d.getMonth(), setBit(mask, d.getDate() - 1, 1));
+        syncActivityCompletion(h, d, true);
       }
     }
   }
@@ -3394,6 +3472,7 @@ function checkDayRollover(){
 function init(){
   console.log(`Habit Tracker v${APP_VERSION} loaded`);
   loadMeta();
+  migrateActivityHistory();
   applyTheme(state.theme || 'system');
   applyAccent(state.accentColor);
   injectThemeStyle(state.themePreset || 'default');
@@ -3484,7 +3563,7 @@ if (window.__HT_TEST__ === true) {
     setState: next => { state = next; _monthCache = new Map(); },
     resetMonthCache: () => { _monthCache = new Map(); },
     constants: {
-      APP_VERSION, META_KEY, DATA_PREFIX, NOTE_PREFIX, AUTOBACKUP_1,
+      APP_VERSION, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, TRACKING_TYPES, AUTOBACKUP_1,
       AUTOBACKUP_2, AUTOBACKUP_TIME, BACKUP_FAILED_FLAG,
       COLORS, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
     },
@@ -3492,10 +3571,10 @@ if (window.__HT_TEST__ === true) {
     sanitizeColor, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
-    noteKey, loadMonth, saveMonth, resolveTheme, applyTheme, applyAccent,
+    noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
     isScheduledOn, expectedForMonth, expectedForWeek, completedInMonth,
     countDoneInRange, statusFor, pctFor, computeStreaks,
-    sanitizeHabit, sanitizeImport, applyImport, csvCell, icsEscape,
+    sanitizeHabit, sanitizeImport, applyImport, collectExportSnapshot, csvCell, icsEscape,
     icsFold, rruleFor, validateTheme, buildThemeStyle,
     computeBestDayOfWeek, computeMostConsistent, computeYearActivity, computeWeekReview, filterTodayHabits, autoBackup,
     checkAutoBackup, inspectAutoBackupSlot, getBackupHealth, restoreAutoBackupSlot, restoreAutoBackup
