@@ -1,7 +1,7 @@
 /* ---------- Base & Themes ---------- */
 :root, :root[data-theme="light"]{
   --bg:#F2F2F7; --card:#FFFFFF;
-  --text:#000000; --muted:#8E8E93;
+  --text:#000000; --muted:#6B6B70;
   --sep:rgba(60,60,67,.16); --fill:rgba(120,120,128,.12);
   --blue:#007AFF; --green:#34C759; --orange:#FF9500; --red:#FF3B30;
   --tabbar-bg:rgba(255,255,255,.85);

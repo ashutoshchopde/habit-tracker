@@ -8,7 +8,7 @@ const AUTOBACKUP_1 = 'ht:autobackup_1';
 const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
-const APP_VERSION = 8;
+const APP_VERSION = 9;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
@@ -21,7 +21,7 @@ const TYPE_LABELS = {
   custom_week:'Custom (N/week)', specific_days:'Specific Days'
 };
 const TYPES = Object.keys(TYPE_LABELS);
-const SLOT_LABELS = { morning:'Morning', afternoon:'Afternoon', evening:'Evening', anytime:'Anytime' };
+const SLOT_LABELS = { morning:'Morning', afternoon:'Afternoon', evening:'Eve (Evening)', anytime:'Anytime' };
 const SLOT_ORDER = ['morning','afternoon','evening','anytime'];
 const HABIT_EMOJIS = [
   '💪','🏋️','🏃','🚴','🏊','🤸','🧘','🚶','💧','🥗','🍎','💊','🦷','😴','🛌','☕',
@@ -2157,8 +2157,8 @@ function openHabitForm(habit){
   });
   const timeLabels = { morning:'AM', afternoon:'PM', evening:'Eve', anytime:'Any' };
   const timeNames = {
-    morning:'Morning (AM)',
-    afternoon:'Afternoon (PM)',
+    morning:'AM (Morning)',
+    afternoon:'PM (Afternoon)',
     evening:'Evening',
     anytime:'Any time'
   };

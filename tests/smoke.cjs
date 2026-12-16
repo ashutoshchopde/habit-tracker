@@ -688,9 +688,9 @@ async function main() {
 
     const timeGroup = timePage.getByRole('group', { name: 'Time of day' });
     const timeOptions = [
-      ['Morning (AM)', 'morning'],
-      ['Afternoon (PM)', 'afternoon'],
-      ['Evening', 'evening'],
+      ['AM (Morning)', 'morning'],
+      ['PM (Afternoon)', 'afternoon'],
+      ['Eve (Evening)', 'evening'],
       ['Any time', 'anytime']
     ];
     for (const [label, value] of timeOptions) {
