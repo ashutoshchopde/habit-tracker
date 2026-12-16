@@ -93,6 +93,10 @@ async function main() {
     assert.equal(await page.locator('#topbar #btnAdd').count(), 1,
       'The primary Add action must live in the top toolbar, not as a floating button');
     assert.doesNotMatch(await page.locator('#btnAdd').getAttribute('class'), /\bfab-add\b/);
+    assert.equal(await page.locator('#topbar .brand-icon').count(),0,
+      'The legacy brand tile must be removed from the compact navigation bar');
+    assert.equal(await page.locator('#btnAdd svg').count(),1,
+      'The toolbar Add action must contain one accessible SVG icon');
 
     assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), 'page');
     assert.equal(await page.locator('#tabs [data-view="stats"]').getAttribute('aria-current'), null);
@@ -255,6 +259,20 @@ async function main() {
       'The glass navigation must retain a subtle semantic separator');
     assert.equal(controlLayers.activeBackground,'rgba(0, 0, 0, 0)',
       'The selected tab must use a tinted icon rather than a tinted background pill');
+    const tabIconStyle = await higPage.locator('#tabs .tab[aria-current="page"] svg').evaluate(node => ({
+      viewBox:node.getAttribute('viewBox'),
+      width:node.getAttribute('width'),
+      strokeWidth:node.getAttribute('stroke-width'),
+      ariaHidden:node.getAttribute('aria-hidden'),
+      labelSize:getComputedStyle(document.querySelector('#tabs .tab')).fontSize,
+      letterSpacing:getComputedStyle(document.querySelector('#tabs .tab')).letterSpacing
+    }));
+    assert.equal(tabIconStyle.viewBox,'0 0 24 24');
+    assert.equal(tabIconStyle.width,'24');
+    assert.equal(tabIconStyle.strokeWidth,'1.65');
+    assert.equal(tabIconStyle.ariaHidden,'true');
+    assert.equal(tabIconStyle.labelSize,'11px');
+    assert.equal(tabIconStyle.letterSpacing,'0px');
     assert.notEqual(controlLayers.tabsBackdrop,'none',
       'Navigation should use progressive translucent material in supported browser engines');
     assert.equal(controlLayers.contentBackdrop, 'none',
