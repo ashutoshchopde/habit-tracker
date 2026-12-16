@@ -497,11 +497,68 @@ function el(tag, attrs = {}, ...kids){
   }
   return e;
 }
-function showModal(){ const m = document.getElementById('modal'); m.classList.remove('hidden'); m.setAttribute('aria-hidden', 'false'); }
+function getModalFocusable(m){
+  const selector = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+  return Array.from(m.querySelectorAll(selector)).filter(node =>
+    node.getClientRects().length > 0 &&
+    node.getAttribute('aria-hidden') !== 'true' &&
+    getComputedStyle(node).visibility !== 'hidden'
+  );
+}
+function showModal(){
+  const m = document.getElementById('modal');
+  const dialog = m.querySelector('.modal-sheet');
+  const title = m.querySelector('.sheet-title');
+  if (title){
+    if (!title.id) title.id = 'modal-dialog-title';
+    title.setAttribute('role', 'heading');
+    title.setAttribute('aria-level', '2');
+    dialog.setAttribute('aria-labelledby', title.id);
+    dialog.removeAttribute('aria-label');
+  } else {
+    dialog.setAttribute('aria-label', 'Dialog');
+    dialog.removeAttribute('aria-labelledby');
+  }
+  m.classList.remove('hidden');
+  m.setAttribute('aria-hidden', 'false');
+  const first = getModalFocusable(m)[0];
+  if (first) first.focus();
+  else {
+    dialog.setAttribute('tabindex', '-1');
+    dialog.focus();
+  }
+}
 function hideModal(){
-  const m = document.getElementById('modal'); m.classList.add('hidden'); m.setAttribute('aria-hidden', 'true');
-  if (_focusRestore && _focusRestore.focus) _focusRestore.focus();
+  const m = document.getElementById('modal');
+  m.classList.add('hidden');
+  m.setAttribute('aria-hidden', 'true');
+  if (_focusRestore && _focusRestore.isConnected && typeof _focusRestore.focus === 'function') _focusRestore.focus();
   _focusRestore = null;
+}
+function handleModalKeydown(e){
+  const m = document.getElementById('modal');
+  if (!m || m.classList.contains('hidden')) return;
+  if (e.key === 'Escape'){
+    e.preventDefault();
+    hideModal();
+    return;
+  }
+  if (e.key !== 'Tab') return;
+  const focusable = getModalFocusable(m);
+  const dialog = m.querySelector('.modal-sheet');
+  if (!focusable.length){
+    e.preventDefault();
+    dialog.focus();
+    return;
+  }
+  const first = focusable[0], last = focusable[focusable.length - 1];
+  if (e.shiftKey && (document.activeElement === first || !m.contains(document.activeElement))){
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && (document.activeElement === last || !m.contains(document.activeElement))){
+    e.preventDefault();
+    first.focus();
+  }
 }
 function onKeyActivate(handler){
   return (e) => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); handler(e); } };
@@ -1063,7 +1120,12 @@ function render(){
   else renderSettings(view);
   document.getElementById('viewTitle').textContent =
     currentView === 'today' ? 'Today' : currentView === 'stats' ? 'Stats' : 'Settings';
-  document.querySelectorAll('#tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.view === currentView));
+  document.querySelectorAll('#tabs .tab').forEach(t => {
+    const active = t.dataset.view === currentView;
+    t.classList.toggle('active', active);
+    if (active) t.setAttribute('aria-current', 'page');
+    else t.removeAttribute('aria-current');
+  });
   document.getElementById('btnAdd').style.display = currentView === 'today' ? '' : 'none';
   if (localStorage.getItem(BACKUP_FAILED_FLAG)){
     localStorage.removeItem(BACKUP_FAILED_FLAG);
@@ -1676,7 +1738,8 @@ function openCalendar(habitId){
     nav.appendChild(next);
     c.appendChild(nav);
 
-    const grid = el('div', { class: 'cal' });
+    const monthLabel = new Date(y, m, 1).toLocaleDateString(undefined, { month:'long', year:'numeric' });
+    const grid = el('div', { class:'cal', role:'group', 'aria-label': h.name + ' completion calendar, ' + monthLabel });
     (state.weekStart === 1 ? ['M','T','W','T','F','S','S'] : ['S','M','T','W','T','F','S']).forEach(d => grid.appendChild(el('div', { class: 'dow' }, d)));
     let off = new Date(y, m, 1).getDay() - state.weekStart; if (off < 0) off += 7;
     for (let i = 0; i < off; i++) grid.appendChild(el('div', { class: 'day empty' }));
@@ -1686,19 +1749,30 @@ function openCalendar(habitId){
       const done = getBit(loadMonth(h.id, y, m), d - 1) === 1;
       const hasNote = !!localStorage.getItem(noteKey(h.id, formatLocalDate(date)));
       const isSelected = isSameDay(date, selectedDate);
-      const cell = el('div', {
+      const scheduled = isScheduledOn(h, date);
+      const dateLabel = date.toLocaleDateString(undefined, { weekday:'long', year:'numeric', month:'long', day:'numeric' });
+      const stateLabel = [done ? 'completed' : 'not completed'];
+      if (hasNote) stateLabel.push('has a note');
+      if (!scheduled) stateLabel.push('not scheduled for this habit');
+      if (date > today) stateLabel.push('future date');
+      if (isSelected) stateLabel.push('selected');
+      const cell = el('button', {
+        type:'button',
         class: 'day' +
           (done ? ' done' : '') +
           (date > today ? ' future' : '') +
-          (!isScheduledOn(h, date) ? ' off' : '') +
+          (!scheduled ? ' off' : '') +
           (isSameDay(date, today) ? ' today' : '') +
           (hasNote ? ' has-note' : '') +
           (isSelected ? ' sel' : ''),
-        style: done ? `background:${h.color}` : ''
+        style: done ? 'background:' + h.color : '',
+        disabled: date > today || !scheduled,
+        'aria-label': dateLabel + ', ' + stateLabel.join(', '),
+        'aria-current': isSameDay(date, today) ? 'date' : null
       }, String(d));
-      if (date <= today){
+      if (!cell.disabled){
         cell.onclick = () => {
-          if (isScheduledOn(h, date)) toggleDay(h.id, date);
+          toggleDay(h.id, date);
           selectedDate = date;
           draw();
         };
@@ -2745,7 +2819,7 @@ function init(){
   });
   document.getElementById('btnAdd').onclick = () => openHabitForm(null);
   document.querySelector('#modal .modal-backdrop').onclick = hideModal;
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') hideModal(); });
+  document.addEventListener('keydown', handleModalKeydown);
 
   document.addEventListener('visibilitychange', checkDayRollover);
   setInterval(checkDayRollover, 60000);

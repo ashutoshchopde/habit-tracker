@@ -53,6 +53,25 @@ async function main() {
     await page.getByRole('heading', { name: 'Today' }).waitFor();
     await page.getByText('Start your first habit:').waitFor();
 
+    assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), 'page');
+    assert.equal(await page.locator('#tabs [data-view="stats"]').getAttribute('aria-current'), null);
+
+    // Dialogs expose a name, receive initial focus, trap Tab, and restore focus on Escape.
+    await page.getByRole('button', { name:'Add habit' }).click();
+    const dialog = page.locator('.modal-sheet');
+    const dialogTitleId = await dialog.getAttribute('aria-labelledby');
+    assert.ok(dialogTitleId);
+    assert.equal(await page.locator('#' + dialogTitleId).getAttribute('role'), 'heading');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Cancel');
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Gray');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Cancel');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#modal').getAttribute('aria-hidden'), 'true');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'btnAdd');
+
+
     // A starter habit can be added and remains after a reload.
     await page.getByRole('button', { name: /Read 10 pages/ }).click();
     await page.getByText('Read 10 pages', { exact: true }).waitFor();
@@ -85,9 +104,24 @@ async function main() {
     await pendingToggle.waitFor();
     assert.equal(await pendingToggle.getAttribute('aria-pressed'), 'false');
 
+    // Habit calendars expose dates as labelled native buttons rather than click-only elements.
+    const pendingHabitRow = page.locator('[data-habit-id]').filter({
+      has: page.getByText('Evening journaling', { exact:true })
+    });
+    await pendingHabitRow.getByText('Evening journaling', { exact:true }).click();
+    const completionCalendar = page.getByRole('group', { name:/Evening journaling completion calendar/ });
+    await completionCalendar.waitFor();
+    const selectableDays = completionCalendar.locator('button.day:not([disabled])');
+    assert.ok(await selectableDays.count() > 0);
+    assert.ok(await selectableDays.first().getAttribute('aria-label'));
+    await page.keyboard.press('Escape');
+
+
     // Main navigation renders both secondary views.
     await page.locator('#tabs [data-view="stats"]').click();
     await page.getByRole('heading', { name: 'Stats' }).waitFor();
+    assert.equal(await page.locator('#tabs [data-view="stats"]').getAttribute('aria-current'), 'page');
+    assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), null);
     await page.getByText('By habit', { exact: true }).waitFor();
     await page.getByText('Year in review', { exact: true }).waitFor();
     await page.getByText('By category', { exact: true }).waitFor();

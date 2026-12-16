@@ -40,6 +40,7 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 
 ### Stay consistent
 - One-tap habit completion.
+- Keyboard-operable habit calendars and accessible dialog focus management.
 - Current and best streak tracking.
 - Optional weekly streak grace.
 - Streak milestones and completion celebrations.
