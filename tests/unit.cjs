@@ -396,7 +396,7 @@ test('rotating auto-backups retain previous snapshot', async () => {
 test('yearly activity analytics count scheduled completions and exclude future dates', async () => {
   await page.evaluate(() => localStorage.clear());
   await call('resetMonthCache');
-  await call('saveMonth', 'test-habit', 2025, 0, (1 << 0) | (1 << 2));
+  await call('saveMonth', 'test-habit', 2025, 0, (1 << 5) | (1 << 7));
   const result = await call('computeYearActivity', [habit()], 2025, {__date:'2025-01-03T00:00:00'});
   assert.equal(result.days.length, 365);
   assert.equal(result.totalScheduled, 3);
@@ -524,10 +524,10 @@ test('weekly review calculates week-to-date targets, completion and active days'
   const daily = habit({id:'daily-review',name:'Daily',type:'daily',startDate:'2025-01-06'});
   const weekdays = habit({id:'weekday-review',name:'Weekdays',type:'weekdays',startDate:'2025-01-08'});
   const weekly = habit({id:'weekly-review',name:'Weekly',type:'weekly',startDate:'2025-01-01'});
-  await call('saveMonth', daily.id, 2025, 0, (1 << 0) | (1 << 2));
-  await call('saveMonth', weekdays.id, 2025, 0, (1 << 2) | (1 << 3));
-  await call('saveMonth', weekly.id, 2025, 0, (1 << 1) | (1 << 3));
-  assert.equal(await call('loadMonth', daily.id, 2025, 0), (1 << 0) | (1 << 2));
+  await call('saveMonth', daily.id, 2025, 0, (1 << 5) | (1 << 7));
+  await call('saveMonth', weekdays.id, 2025, 0, (1 << 7) | (1 << 8));
+  await call('saveMonth', weekly.id, 2025, 0, (1 << 6) | (1 << 8));
+  assert.equal(await call('loadMonth', daily.id, 2025, 0), (1 << 5) | (1 << 7));
   assert.equal(await call('countDoneInRange', daily, {__date:'2025-01-06T00:00:00'}, {__date:'2025-01-08T00:00:00'}), 2);
 
   const result = await call('computeWeekReview',
@@ -559,9 +559,9 @@ test('weekly review handles completed weeks, paused habits and future start date
   const weekdays = habit({id:'weekday-review',name:'Weekdays',type:'weekdays',startDate:'2025-01-08'});
   const weekly = habit({id:'weekly-review',name:'Weekly',type:'weekly',startDate:'2025-01-01'});
   const paused = habit({id:'paused-review',name:'Paused',paused:true});
-  await call('saveMonth', daily.id, 2025, 0, (1 << 0) | (1 << 2));
-  await call('saveMonth', weekdays.id, 2025, 0, (1 << 2) | (1 << 3));
-  await call('saveMonth', weekly.id, 2025, 0, (1 << 1) | (1 << 3));
+  await call('saveMonth', daily.id, 2025, 0, (1 << 5) | (1 << 7));
+  await call('saveMonth', weekdays.id, 2025, 0, (1 << 7) | (1 << 8));
+  await call('saveMonth', weekly.id, 2025, 0, (1 << 6) | (1 << 8));
   const result = await call('computeWeekReview',
     [daily,weekdays,weekly,paused],
     {__date:'2025-01-06T00:00:00'},
