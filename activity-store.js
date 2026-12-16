@@ -6,6 +6,7 @@
   const LEGACY_PREFIX = 'ht:d:';
   const VALID_STATUSES = new Set(['completed', 'partial', 'skipped']);
   const VALID_SOURCES = new Set(['legacy', 'app', 'import', 'widget']);
+  const VALID_COMPLETION_SLOTS = new Set(['morning', 'afternoon', 'evening', 'anytime']);
   const HABIT_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
   function isObject(value) {
@@ -35,14 +36,18 @@
     const completedAt = value.completedAt === undefined ? null : value.completedAt;
     const createdAt = value.createdAt === undefined ? null : value.createdAt;
     const reason = value.reason === undefined ? null : value.reason;
+    const hasCompletionSlot = Object.prototype.hasOwnProperty.call(value, 'completedInSlot');
+    const completedInSlot = value.completedInSlot;
 
+    if (hasCompletionSlot && (value.status !== 'completed' ||
+        (completedInSlot !== null && !VALID_COMPLETION_SLOTS.has(completedInSlot)))) return null;
     if (quantity !== null && (typeof quantity !== 'number' || !Number.isFinite(quantity) || quantity < 0 || quantity > 1000000000)) return null;
     if (durationSeconds !== null && (!Number.isInteger(durationSeconds) || durationSeconds < 0 || durationSeconds > 86400)) return null;
     if (!isValidTimestamp(completedAt, true) || !isValidTimestamp(createdAt, true) ||
         !isValidTimestamp(value.updatedAt, false)) return null;
     if (reason !== null && (typeof reason !== 'string' || reason.length > 280)) return null;
 
-    return {
+    const clean = {
       schemaVersion: SCHEMA_VERSION,
       status: value.status,
       source: value.source,
@@ -53,6 +58,8 @@
       updatedAt: value.updatedAt,
       reason: reason
     };
+    if (hasCompletionSlot) clean.completedInSlot = completedInSlot;
+    return clean;
   }
 
   function sanitizeBucket(value, yearMonth) {

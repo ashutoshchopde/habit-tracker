@@ -5,11 +5,11 @@ All notable project changes are documented here.
 ## [Unreleased]
 
 ### Added
-- Today time-of-day carousel prioritizes unfinished habits before completed habits, including pending carryovers, while preserving manual order within each status group.
+- Today time-of-day carousel creates pages only for populated slots (including a single Anytime-only page), carries incomplete Anytime habits through their completion slot, hides them from later slots, and prioritizes unfinished habits including pending carryovers.
 - Friendly time-of-day choices with expressive icons, clear labels, short descriptions, and matching Today carousel headings.
 - Forgiving 7-day and 30-day progress insights with proportional partial-activity credit.
 - Date-aware Today navigation with a daily progress card and collapsible search/category controls.
-- Swipeable Morning, Afternoon, and Evening habit panels with native scroll snapping, Anytime availability, and pending-task carryover.
+- Swipeable, responsive Today time-of-day panels with native scroll snapping, dynamically populated Morning/Afternoon/Evening or Anytime pages, and pending-task carryover.
 - Seven-day activity dots with partial/rest/missed/pending states and recent-streak context.
 - iPhone-oriented floating translucent navigation, safe-area-aware controls, 16pt compact and 20pt regular content margins, and progressive blur fallbacks.
 - Scalable rem-based app typography, wrapping for long content, and global Reduce Motion support.
