@@ -901,8 +901,8 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
   padding:0;
   border:0;
   border-radius:50%;
-  background:var(--green);
-  color:var(--green-foreground,#fff);
+  background:var(--fab-add-background,var(--green));
+  color:var(--fab-add-foreground,var(--green-foreground,#fff));
   box-shadow:0 8px 22px rgba(52,199,89,.34);
   cursor:pointer;
   -webkit-tap-highlight-color:transparent;
