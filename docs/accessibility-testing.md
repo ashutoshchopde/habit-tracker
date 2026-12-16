@@ -30,7 +30,7 @@ The shared Playwright smoke suite also checks the app's responsive and interacti
 | 320 × 700, mobile/touch | Narrow iPhone layout | Calendar date targets remain at least 44 × 44 CSS px |
 | 834 × 1112, desktop/tablet context | Regular-width layout | 20pt content margin and centered navigation geometry |
 
-Additional tests cover 44pt carousel-pagination hit areas, persistent/dismissible Undo notifications, and non-text contrast for the Add action. Unit tests check that every built-in habit accent colour receives a black or white foreground with at least 4.5:1 contrast for avatar initials and completion marks. Shape and outline changes distinguish completed, partial, rest, missed, and pending activity states so status is not conveyed by colour alone.
+Additional tests cover 44pt carousel-pagination hit areas, persistent/dismissible notifications for both status-only and actionable messages, and non-text contrast for the Add action. Unit tests check that every built-in habit accent colour receives a black or white foreground with at least 4.5:1 contrast for avatar initials and completion marks. Shape and outline changes distinguish completed, partial, rest, missed, and pending activity states so status is not conveyed by colour alone.
 
 The text-scaling test increases the document root font size and verifies that body typography follows it; CSS typography uses relative rem sizing. This is a browser-level scaling regression check, **not proof of full native iOS Dynamic Type integration**. Confirm text sizing and reflow on an actual iPhone, in Safari and in the installed Home Screen PWA, including the largest accessibility text settings.
 
