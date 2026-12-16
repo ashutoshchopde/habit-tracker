@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 16 December 2026  
-> **Baseline main commit at this checkpoint:** `5825cfe6587e834a2c2ade4a4b7f25ae5ad145b7`
+> **Baseline main commit at this checkpoint:** `d613759ae106d854dfff5d60a4b840d455d2d4b4`
 
 ## 1. What we are creating
 
@@ -16,6 +16,7 @@ The core product promise is:
 - The app remains usable offline after its app shell and assets have been cached.
 - Users can export their data and control recovery themselves.
 - The interface should be fast, accessible, responsive, and usable on phones and desktop browsers.
+- The browser UI follows iPhone-oriented hierarchy, safe-area, floating-control, responsive-margin, touch-target, text-reflow, contrast, non-colour status, and reduced-motion principles where web-platform capabilities allow.
 
 This is a product built to be useful without collecting user data. Treat privacy, local ownership, and data integrity as design requirements, not optional enhancements.
 
@@ -187,12 +188,13 @@ At the latest main commit above, the following work is merged into `main`:
 - PR #64 — compact Stats dashboard with Overview, Habits, and Trends views.
 - PR #65 — forgiving progress analytics, partial-activity credit, planned rest days, and recovery insights.
 - PR #66 — persistent New Habit floating action button with keyboard-accessible placement.
+- PR #67 — date-aware Today time-window carousel, progress card, Anytime availability, pending-task carryover, and seven-day activity context.
 
 PRs #44 and #45 were closed as superseded after their documentation work was rebuilt in PR #52. Issues #28, #30, and #56 are closed.
 
 The shared browser smoke suite runs on Chromium and Playwright WebKit using Playwright 1.66.0. Chromium is exercised in the required `lint` job and browser-compatibility matrix; WebKit is exercised in the browser-compatibility matrix as the Safari-engine signal. The strict axe-core 4.14.1 audit runs in the required `lint` job and covers representative empty/filled Today, Add Habit, habit-detail, Stats, and Settings states in both light and dark modes. Contrast failures are blocking, and the current audit passes without automated WCAG A/AA violations. Some axe checks still require human review; passing the automated audit is not a formal WCAG certification or a substitute for native assistive-technology testing.
 
-The app's current `APP_VERSION` is 12 and the service-worker cache is `habit-tracker-v30`. Increment the cache when changing cached application assets; increment the app version when the shipped application behavior changes. The remaining open issue is #58 for physical-device VoiceOver and TalkBack validation; it is intentionally deferred to the backlog.
+At the `main` baseline commit above, `APP_VERSION` is 12 and the service-worker cache is `habit-tracker-v30`. The active PR #68 branch advances the app to `APP_VERSION` 13 and `habit-tracker-v31` for the HIG UI and cache changes. No storage schema, habit schedule, completion, backup, import, or export format migration is part of PR #68. Increment the cache when changing cached application assets; increment the app version when shipped application behavior changes. The remaining open issue is #58 for physical-device VoiceOver and TalkBack validation; it is intentionally deferred to the backlog.
 
 ## 9. Recommended next priorities
 
@@ -206,9 +208,9 @@ Use [the Browser Compatibility and Real-Device Test Plan](browser-compatibility.
 
 Issue [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58) tracks the physical-device screen-reader matrix: iPhone Safari and installed Home Screen PWA with VoiceOver; Android Chrome and installed PWA with TalkBack. This work is intentionally deferred for now. No real-device VoiceOver or TalkBack validation has been completed. Do not claim native screen-reader support or WCAG conformance from axe or Playwright results alone. Follow [the Accessibility Test Guide](accessibility-testing.md) when this backlog item is selected.
 
-### Active feature branch — Today time-window carousel
+### Active feature branch — iPhone HIG and accessibility foundation
 
-Branch `feat/today-swipeable-time-windows` is built from latest `main` commit `5825cfe6587e834a2c2ade4a4b7f25ae5ad145b7`. It adds a date-aware Today header, collapsible search/category controls, a progress card, swipeable Morning/Afternoon/Evening panels, Anytime availability, pending-task carryover, and seven-day activity dots. It reuses the existing activity records, completion handlers, planned-rest handling, search/category rules, and current-day backfill. Carousel rows do not attach the legacy horizontal row-swipe listener, so native scroll snapping owns horizontal gestures. Keep the branch isolated until CI passes and the PR is reviewed.
+PR [#68](https://github.com/ashutoshchopde/habit-tracker/pull/68), branch `feat/iphone-hig-accessibility-foundation`, is based on `main` commit `d613759ae106d854dfff5d60a4b840d455d2d4b4`. It adds a floating translucent capsule tab bar and progressive topbar material, safe-area insets, 16pt compact and 20pt regular content margins, scalable rem typography, long-content wrapping, 44pt touch-target coverage (including narrow-phone calendar dates), reduced-motion support, higher-contrast habit initials/completion marks and Add icon, non-colour status cues, and persistent/dismissible Undo notifications. It advances `APP_VERSION` 12→13 and the service-worker cache `v30`→`v31`. It does not change the local storage schema or habit/schedule/completion/backup/import/export semantics. The actionable Undo toast behavior changes intentionally: recovery actions remain available until the user chooses them or dismisses them; plain status-only messages remain transient. Playwright checks are automated browser-engine coverage only. Native iOS Safari, installed Home Screen PWA, physical-device VoiceOver, and Android TalkBack validation remain outstanding manual checks. Keep the branch isolated until all CI checks pass and the PR is reviewed; do not merge without approval.
 
 ### Priority 2 — Data recovery and long-term reliability
 
