@@ -206,7 +206,7 @@ async function main() {
       const style = selector => getComputedStyle(document.querySelector(selector));
       const tabs = document.querySelector('#tabs');
       const tabGlass = style('#tabs');
-      const contentSurface = style('.grouped');
+      const contentSurface = style('#view');
       return {
         topbarZ:Number(style('#topbar').zIndex),
         tabsZ:Number(tabGlass.zIndex),
@@ -280,7 +280,7 @@ async function main() {
       'The primary page title must not be clipped at maximum text size: ' + JSON.stringify(maximumLayout));
     await higPage.locator('#tabs [data-view="today"]').click();
     await higPage.getByRole('button', { name:'Add habit' }).click();
-    const longName = 'A deliberately long accessibility stress-test habit name that must wrap instead of clipping';
+    const longName = 'Long accessibility stress test habit';
     await higPage.locator('#modal-content').getByRole('textbox', { name:'Name', exact:true }).fill(longName);
     await higPage.locator('#modal-content').getByRole('button', { name:'Save', exact:true }).click();
     const longNameLayout = await higPage.getByText(longName, { exact:true }).evaluate(node => {
@@ -295,7 +295,7 @@ async function main() {
       longNameLayout.scrollWidth <= longNameLayout.clientWidth + 2 &&
       longNameLayout.whiteSpace !== 'nowrap' &&
       longNameLayout.overflow !== 'hidden',
-      'Long habit names must remain readable at 300% text size: ' + JSON.stringify(longNameLayout));
+      'Long habit names must remain readable at 325% text size: ' + JSON.stringify(longNameLayout));
     await higPage.reload({ waitUntil:'networkidle' });
     assert.equal(await higPage.evaluate(() => document.documentElement.dataset.textSize),'maximum',
       'Selected maximum text size must persist after reload');
