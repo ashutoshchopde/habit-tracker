@@ -1061,7 +1061,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 }
 @media(prefers-reduced-motion:reduce){
   .today-carousel{scroll-behavior:auto}
-  .today-progress-fill,.carousel-dot{transition:none}
+  .today-progress-fill,.carousel-dot,.carousel-dot::before{transition:none}
 }
 
 /* ---------- forgiving progress ---------- */
