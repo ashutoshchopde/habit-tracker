@@ -932,10 +932,103 @@ async function main() {
     await assertHabitFormLabels('Edit Habit (dark theme)');
     await formPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();
 
+    // Specific Days: create a habit with a small weekday set, then edit the
+    // selection and verify the saved days survive a full page reload.
+    const savedHabit = async name => formPage.evaluate(habitName => {
+      const meta = JSON.parse(localStorage.getItem('ht:meta:v1') || '{}');
+      return (meta.habits || []).find(habit => habit.name === habitName) || null;
+    }, name);
+    const habitRow = name => formPage.locator('[data-habit-id]').filter({
+      has: formPage.getByText(name, { exact: true })
+    });
+    const allDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const specificDays = ['Monday', 'Wednesday', 'Friday'];
+
+    await formPage.getByRole('button', { name: 'Add habit' }).click();
+    let scheduleModal = formPage.locator('#modal-content');
+    await scheduleModal.getByRole('textbox', { name: 'Name', exact: true }).fill('Specific days QA');
+    await scheduleModal.getByRole('combobox', { name: 'Schedule', exact: true }).selectOption('specific_days');
+    let daysGroup = scheduleModal.getByRole('group', { name: 'Days', exact: true });
+    // New habits default to weekdays; clear that preset before selecting the
+    // exact set this test intends to persist.
+    for (const day of allDays) {
+      const option = daysGroup.getByRole('button', { name: day, exact: true });
+      if (await option.getAttribute('aria-pressed') === 'true') await option.click();
+    }
+    for (const day of specificDays) {
+      await daysGroup.getByRole('button', { name: day, exact: true }).click();
+    }
+    for (const day of allDays) {
+      assert.equal(
+        await daysGroup.getByRole('button', { name: day, exact: true }).getAttribute('aria-pressed'),
+        String(specificDays.includes(day)),
+        `Add Habit should expose the expected Specific Days state for ${day}`
+      );
+    }
+    await scheduleModal.getByRole('button', { name: 'Save', exact: true }).click();
+
+    let specificSaved = await savedHabit('Specific days QA');
+    assert.ok(specificSaved, 'Specific Days habit should be saved from the Add Habit UI');
+    assert.equal(specificSaved.type, 'specific_days');
+    assert.deepEqual([...specificSaved.specificDays].sort((a, b) => a - b), [1, 3, 5]);
+
+    await habitRow('Specific days QA').locator('button.habit-open').click();
+    await formPage.locator('#modal-content').getByRole('button', { name: 'Edit', exact: true }).click();
+    scheduleModal = formPage.locator('#modal-content');
+    daysGroup = scheduleModal.getByRole('group', { name: 'Days', exact: true });
+    for (const day of allDays) {
+      assert.equal(
+        await daysGroup.getByRole('button', { name: day, exact: true }).getAttribute('aria-pressed'),
+        String(specificDays.includes(day)),
+        `Edit Habit should restore the saved Specific Days selection for ${day}`
+      );
+    }
+    await daysGroup.getByRole('button', { name: 'Wednesday', exact: true }).click();
+    await daysGroup.getByRole('button', { name: 'Friday', exact: true }).click();
+    await daysGroup.getByRole('button', { name: 'Thursday', exact: true }).click();
+    await scheduleModal.getByRole('button', { name: 'Save', exact: true }).click();
+
+    specificSaved = await savedHabit('Specific days QA');
+    assert.deepEqual([...specificSaved.specificDays].sort((a, b) => a - b), [1, 4],
+      'Edit Habit should persist the changed Monday/Thursday schedule');
+    await formPage.reload({ waitUntil: 'networkidle' });
+    specificSaved = await savedHabit('Specific days QA');
+    assert.deepEqual([...specificSaved.specificDays].sort((a, b) => a - b), [1, 4],
+      'Edited Specific Days selection should survive reload');
+
+    // Custom (N/week): exercise the numeric target through Add and Edit,
+    // checking the stored value after both saves and after reloading.
+    await formPage.getByRole('button', { name: 'Add habit' }).click();
+    scheduleModal = formPage.locator('#modal-content');
+    await scheduleModal.getByRole('textbox', { name: 'Name', exact: true }).fill('Custom weekly QA');
+    await scheduleModal.getByRole('combobox', { name: 'Schedule', exact: true }).selectOption('custom_week');
+    const customTarget = scheduleModal.getByRole('spinbutton', { name: 'Custom times per week', exact: true });
+    await customTarget.fill('3');
+    await scheduleModal.getByRole('button', { name: 'Save', exact: true }).click();
+
+    let customSaved = await savedHabit('Custom weekly QA');
+    assert.ok(customSaved, 'Custom weekly habit should be saved from the Add Habit UI');
+    assert.equal(customSaved.type, 'custom_week');
+    assert.equal(customSaved.customTarget, 3);
+
+    await habitRow('Custom weekly QA').locator('button.habit-open').click();
+    await formPage.locator('#modal-content').getByRole('button', { name: 'Edit', exact: true }).click();
+    scheduleModal = formPage.locator('#modal-content');
+    const editCustomTarget = scheduleModal.getByRole('spinbutton', { name: 'Custom times per week', exact: true });
+    assert.equal(await editCustomTarget.inputValue(), '3', 'Edit Habit should restore the custom weekly target');
+    await editCustomTarget.fill('2');
+    await scheduleModal.getByRole('button', { name: 'Save', exact: true }).click();
+
+    customSaved = await savedHabit('Custom weekly QA');
+    assert.equal(customSaved.customTarget, 2, 'Edit Habit should persist the changed custom weekly target');
+    await formPage.reload({ waitUntil: 'networkidle' });
+    customSaved = await savedHabit('Custom weekly QA');
+    assert.equal(customSaved.customTarget, 2, 'Edited custom weekly target should survive reload');
+
     assert.deepEqual(formErrors, [], `Unexpected habit form browser errors: ${formErrors.join('; ')}`);
     await formContext.close();
 
-    console.log(`Browser smoke tests passed (${browserName}): first launch, habit creation + persistence, Stats, Settings, built-in self-test, time-of-day selection, and accessible Add/Edit Habit forms and icon/colour selected states.`);
+    console.log(`Browser smoke tests passed (${browserName}): first launch, habit creation + persistence, Stats, Settings, built-in self-test, time-of-day selection, Specific Days and Custom (N/week) Add/Edit persistence, and accessible Add/Edit Habit controls.`);
   } finally {
     if (browser) await browser.close();
     server.kill('SIGTERM');
