@@ -5,41 +5,41 @@ window.HABIT_THEMES = {
       bg:'#ECEFF4', card:'#FFFFFF', text:'#2E3440', muted:'#4C566A',
       sep:'rgba(46,52,64,.16)', fill:'rgba(46,52,64,.12)',
       'tabbar-bg':'rgba(255,255,255,.85)',
-      blue:'#5E81AC', green:'#A3BE8C', orange:'#D08770', red:'#BF616A',
+      blue:'#506D92', green:'#607053', orange:'#B57561', red:'#A3535B',
       gradColors:['#5E81AC','#88C0D0']
     },
     dark: {
-      bg:'#2E3440', card:'#3B4252', text:'#ECEFF4', muted:'#81A1C1',
+      bg:'#2E3440', card:'#3B4252', text:'#ECEFF4', muted:'#99B3CD',
       sep:'rgba(236,239,244,.16)', fill:'rgba(236,239,244,.12)',
       'tabbar-bg':'rgba(46,52,64,.85)',
-      blue:'#88C0D0', green:'#A3BE8C', orange:'#D08770', red:'#BF616A',
+      blue:'#88C0D0', green:'#A3BE8C', orange:'#D08770', red:'#D9A1A7',
       gradColors:['#5E81AC','#88C0D0']
     }
   },
   dracula: {
     name: 'Dracula',
     light: {
-      bg:'#F8F8F2', card:'#FFFFFF', text:'#282A36', muted:'#6272A4',
+      bg:'#F8F8F2', card:'#FFFFFF', text:'#282A36', muted:'#606FA0',
       sep:'rgba(40,42,54,.16)', fill:'rgba(40,42,54,.12)',
       'tabbar-bg':'rgba(255,255,255,.85)',
-      blue:'#6272A4', green:'#50FA7B', orange:'#FFB86C', red:'#FF5555',
+      blue:'#606FA0', green:'#29803F', orange:'#B2814C', red:'#C64242',
       gradColors:['#BD93F9','#FF79C6']
     },
     dark: {
-      bg:'#282A36', card:'#44475A', text:'#F8F8F2', muted:'#6272A4',
+      bg:'#282A36', card:'#44475A', text:'#F8F8F2', muted:'#AFB8D1',
       sep:'rgba(248,248,242,.16)', fill:'rgba(248,248,242,.12)',
       'tabbar-bg':'rgba(40,42,54,.85)',
-      blue:'#8BE9FD', green:'#50FA7B', orange:'#FFB86C', red:'#FF5555',
+      blue:'#8BE9FD', green:'#50FA7B', orange:'#FFB86C', red:'#FF9D9D',
       gradColors:['#BD93F9','#FF79C6']
     }
   },
   catppuccin: {
     name: 'Catppuccin',
     light: {
-      bg:'#EFF1F5', card:'#FFFFFF', text:'#4C4F69', muted:'#6C6F85',
+      bg:'#EFF1F5', card:'#FFFFFF', text:'#4C4F69', muted:'#696B81',
       sep:'rgba(76,79,105,.16)', fill:'rgba(76,79,105,.12)',
       'tabbar-bg':'rgba(255,255,255,.85)',
-      blue:'#1E66F5', green:'#40A02B', orange:'#FE640B', red:'#D20F39',
+      blue:'#1D62EC', green:'#317C21', orange:'#E55A0A', red:'#D20F39',
       gradColors:['#1E66F5','#8839EF']
     },
     dark: {
@@ -56,31 +56,31 @@ window.HABIT_THEMES = {
       bg:'#FDF6E3', card:'#FFFBF0', text:'#073642', muted:'#586E75',
       sep:'rgba(7,54,66,.16)', fill:'rgba(7,54,66,.12)',
       'tabbar-bg':'rgba(253,246,227,.85)',
-      blue:'#268BD2', green:'#859900', orange:'#CB4B16', red:'#DC322F',
+      blue:'#2074B0', green:'#687700', orange:'#CB4B16', red:'#D3302D',
       gradColors:['#268BD2','#6C71C4']
     },
     dark: {
       bg:'#002B36', card:'#073642', text:'#EEE8D5', muted:'#93A1A1',
       sep:'rgba(238,232,213,.16)', fill:'rgba(238,232,213,.12)',
       'tabbar-bg':'rgba(0,43,54,.85)',
-      blue:'#268BD2', green:'#859900', orange:'#CB4B16', red:'#DC322F',
+      blue:'#4EA1DA', green:'#90A318', orange:'#D05B2A', red:'#E87977',
       gradColors:['#268BD2','#6C71C4']
     }
   },
   gruvbox: {
     name: 'Gruvbox',
     light: {
-      bg:'#FBF1C7', card:'#FFF9E6', text:'#282828', muted:'#7C6F64',
+      bg:'#FBF1C7', card:'#FFF9E6', text:'#282828', muted:'#776A60',
       sep:'rgba(40,40,40,.16)', fill:'rgba(40,40,40,.12)',
       'tabbar-bg':'rgba(251,241,199,.85)',
-      blue:'#458588', green:'#98971A', orange:'#D79921', red:'#CC241D',
+      blue:'#3D7578', green:'#707013', orange:'#AF7D1B', red:'#CC241D',
       gradColors:['#458588','#B16286']
     },
     dark: {
-      bg:'#282828', card:'#3C3836', text:'#EBDBB2', muted:'#928374',
+      bg:'#282828', card:'#3C3836', text:'#EBDBB2', muted:'#ADA296',
       sep:'rgba(235,219,178,.16)', fill:'rgba(235,219,178,.12)',
       'tabbar-bg':'rgba(40,40,40,.85)',
-      blue:'#83A598', green:'#B8BB26', orange:'#FABD2F', red:'#FB4934',
+      blue:'#8BAA9E', green:'#B8BB26', orange:'#FABD2F', red:'#FC7E6F'
       gradColors:['#458588','#B16286']
     }
   },
