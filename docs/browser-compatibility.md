@@ -22,9 +22,11 @@ PLAYWRIGHT_BROWSER=webkit node tests/smoke.cjs
 
 The default engine is Chromium when `PLAYWRIGHT_BROWSER` is not set. CI pins Playwright 1.66.0 and uses Chromium and WebKit as separate matrix entries so a failure identifies the affected engine. The version includes the upstream WebKit fix for offline service-worker navigation (see [Playwright fix #42894](https://github.com/microsoft/playwright/commit/ea75b9f32ca4120efdfaf8f5b8cfd292f548f197)). The test harness uses a fresh browser context and synthetic data; it does not access a user's personal browser profile.
 
+The smoke suite includes HIG-oriented responsive checks at 390 × 844 and 320 × 700 mobile/touch viewports and an 834 × 1112 regular-width context. It verifies the floating capsule tab bar, compact/regular content margins, safe-area placement, 44pt interactive areas (including calendar dates and carousel dots), text reflow, reduced motion, non-text contrast, and actionable Undo persistence. These checks are automated browser tests; they do not claim physical-device or native screen-reader certification.
+
 ### Automated accessibility audit
 
-The required Chromium CI job also runs [the automated accessibility checks](accessibility-testing.md) with axe-core against Today, Add Habit, habit detail, Stats, and Settings in light and dark themes. This supplements the Playwright keyboard/name/landmark assertions. Colour-contrast findings are reported as warnings while palette remediation is tracked separately.
+The required Chromium CI job also runs [the automated accessibility checks](accessibility-testing.md) with axe-core against Today, Add Habit, habit detail, Stats, and Settings in light and dark themes. Every automated axe violation, including text-contrast violations, fails CI. Separate Playwright/unit assertions cover non-text contrast for habit-accent foregrounds and the primary Add glyph, minimum touch targets, and persistent recovery actions. This supplements the keyboard/name/landmark assertions.
 
 ### Physical-device validation matrix
 
