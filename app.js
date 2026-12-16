@@ -342,29 +342,34 @@ function resolveTheme(pref){
   if (pref === 'light' || pref === 'dark') return pref;
   return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
+function refreshAccessibleAccent(){
+  const root = document.documentElement;
+  const presetIsDefault = (state.themePreset || 'default') === 'default';
+  const cleaned = presetIsDefault ? migrateAccent(state.accentColor) : '';
+  if (cleaned){
+    // Preserve the saved user choice, but render the closest accessible shade
+    // for foreground uses against the active theme's background and card.
+    const visibleAccent = contrastSafeColor(cleaned, currentThemeSurfaceColors(), 4.6);
+    root.style.setProperty('--blue', visibleAccent);
+    root.style.setProperty('--blue-foreground', contrastTextColor(visibleAccent));
+  } else {
+    root.style.removeProperty('--blue');
+    root.style.removeProperty('--blue-foreground');
+  }
+}
 function applyTheme(pref){
   state.theme = pref || 'system';
   saveMeta();
   const resolved = resolveTheme(state.theme);
   document.documentElement.setAttribute('data-theme', resolved);
+  refreshAccessibleAccent();
   const tc = document.querySelector('meta[name="theme-color"]');
   if (tc) tc.setAttribute('content', resolved === 'dark' ? '#000000' : '#F2F2F7');
 }
 function applyAccent(color){
-  const cleaned = migrateAccent(color);
-  state.accentColor = cleaned;
+  state.accentColor = migrateAccent(color);
   saveMeta();
-  const presetIsDefault = (state.themePreset || 'default') === 'default';
-  if (cleaned && presetIsDefault){
-    // Preserve the saved user choice, but render the closest accessible shade
-    // for foreground uses against the active theme's background and card.
-    const visibleAccent = contrastSafeColor(cleaned, currentThemeSurfaceColors(), 4.6);
-    document.documentElement.style.setProperty('--blue', visibleAccent);
-    document.documentElement.style.setProperty('--blue-foreground', contrastTextColor(visibleAccent));
-  } else {
-    document.documentElement.style.removeProperty('--blue');
-    document.documentElement.style.removeProperty('--blue-foreground');
-  }
+  refreshAccessibleAccent();
 }
 
 /* ---------- schedule logic ---------- */
@@ -4559,6 +4564,7 @@ if (window.__HT_TEST__ === true) {
     },
     u8ToB64, b64ToU8, deriveKey, encryptData, decryptData,
     sanitizeColor, contrastTextColor, contrastSafeColor, colorContrastRatio, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate,
+    applyTheme, applyAccent, refreshAccessibleAccent,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
     noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
