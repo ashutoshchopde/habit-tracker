@@ -154,7 +154,7 @@ async function main() {
     assert.ok(await futureCells.count() > 0, 'yearly heatmap should expose future-day cells');
     const futureCellStyle = await futureCells.first().evaluate(element => ({
       opacity: getComputedStyle(element).opacity,
-      borderStyle: getComputedStyle(element).style.borderTopStyle
+      borderStyle: getComputedStyle(element).borderTopStyle
     }));
     assert.equal(futureCellStyle.opacity, '1', 'future-day cells must not fade their contrast');
     assert.equal(futureCellStyle.borderStyle, 'dashed', 'future-day cells must use a visible non-colour cue');
