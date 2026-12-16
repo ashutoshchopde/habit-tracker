@@ -516,3 +516,60 @@ test('backup health reports local habit, history, notes, snapshots and approxima
   assert.ok(health.appStorageBytes > 0);
   assert.equal(health.validSnapshots, 0);
 });
+
+
+test('weekly review calculates week-to-date targets, completion and active days', async () => {
+  await page.evaluate(() => localStorage.clear());
+  await call('resetMonthCache');
+  const daily = habit({id:'daily-review',name:'Daily',type:'daily',startDate:'2025-01-06'});
+  const weekdays = habit({id:'weekday-review',name:'Weekdays',type:'weekdays',startDate:'2025-01-08'});
+  const weekly = habit({id:'weekly-review',name:'Weekly',type:'weekly',startDate:'2025-01-01'});
+  await call('saveMonth', daily.id, 2025, 0, (1 << 5) | (1 << 7));
+  await call('saveMonth', weekdays.id, 2025, 0, (1 << 7) | (1 << 8));
+  await call('saveMonth', weekly.id, 2025, 0, (1 << 6) | (1 << 8));
+  assert.equal(await call('loadMonth', daily.id, 2025, 0), (1 << 5) | (1 << 7));
+  assert.equal(await call('countDoneInRange', daily, {__date:'2025-01-06T00:00:00'}, {__date:'2025-01-08T00:00:00'}), 2);
+
+  const result = await call('computeWeekReview',
+    [daily,weekdays,weekly],
+    {__date:'2025-01-06T00:00:00'},
+    {__date:'2025-01-08T00:00:00'});
+  assert.equal(result.isCurrentWeek, true);
+  assert.equal(result.totalExpected, 5);
+  assert.equal(result.totalCompleted, 4);
+  assert.equal(result.completionRate, 80);
+  assert.equal(result.activeDays, 3);
+  assert.deepEqual(result.habits.map(h => [h.name,h.expected,h.completed]), [
+    ['Daily',3,2],['Weekdays',1,1],['Weekly',1,1]
+  ]);
+
+  const futureWeekly = habit({id:'future-weekly',name:'Future weekly',type:'weekly',startDate:'2025-01-10'});
+  const futureResult = await call('computeWeekReview',
+    [futureWeekly],
+    {__date:'2025-01-06T00:00:00'},
+    {__date:'2025-01-08T00:00:00'});
+  assert.equal(futureResult.totalExpected, 0,
+    'A weekly target must not appear before the habit start date');
+});
+
+test('weekly review handles completed weeks, paused habits and future start dates', async () => {
+  await page.evaluate(() => localStorage.clear());
+  await call('resetMonthCache');
+  const daily = habit({id:'daily-review',name:'Daily',type:'daily',startDate:'2025-01-06'});
+  const weekdays = habit({id:'weekday-review',name:'Weekdays',type:'weekdays',startDate:'2025-01-08'});
+  const weekly = habit({id:'weekly-review',name:'Weekly',type:'weekly',startDate:'2025-01-01'});
+  const paused = habit({id:'paused-review',name:'Paused',paused:true});
+  await call('saveMonth', daily.id, 2025, 0, (1 << 5) | (1 << 7));
+  await call('saveMonth', weekdays.id, 2025, 0, (1 << 7) | (1 << 8));
+  await call('saveMonth', weekly.id, 2025, 0, (1 << 6) | (1 << 8));
+  const result = await call('computeWeekReview',
+    [daily,weekdays,weekly,paused],
+    {__date:'2025-01-06T00:00:00'},
+    {__date:'2025-01-13T00:00:00'});
+  assert.equal(result.isCurrentWeek, false);
+  assert.equal(result.totalExpected, 11);
+  assert.equal(result.totalCompleted, 5);
+  assert.equal(result.completionRate, 45);
+  assert.equal(result.activeDays, 4);
+  assert.equal(result.habits.find(h => h.name === 'Paused').expected, 0);
+});

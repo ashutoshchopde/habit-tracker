@@ -124,6 +124,14 @@ async function main() {
     assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), null);
     await page.getByText('By habit', { exact: true }).waitFor();
     await page.getByText('Year in review', { exact: true }).waitFor();
+    await page.getByText('Weekly review', { exact: true }).waitFor();
+    await page.getByText('Week to date', { exact: true }).waitFor();
+    const weeklyNext = page.getByRole('button', { name:'Next week' });
+    assert.equal(await weeklyNext.isDisabled(), true);
+    await page.getByRole('button', { name:'Previous week' }).click();
+    assert.equal(await weeklyNext.isDisabled(), false);
+    await weeklyNext.click();
+    await page.getByText('Week to date', { exact: true }).waitFor();
     await page.getByText('By category', { exact: true }).waitFor();
     await page.locator('.category-mark').filter({ hasText: 'L' }).waitFor();
     await page.getByRole('group', { name: /daily completion heatmap/ }).waitFor();
@@ -466,7 +474,7 @@ async function main() {
     }));
     await seedPage.goto(origin, { waitUntil: 'load' });
     await seedPage.evaluate(async () => {
-      await caches.open('habit-tracker-v21');
+      await caches.open('habit-tracker-v22');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -496,16 +504,16 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v22')) {
-        throw new Error(`Expected the updated habit-tracker-v22 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v23')) {
+        throw new Error(`Expected the updated habit-tracker-v23 cache, found: ${cacheNames.join(', ')}`);
       }
-      if (cacheNames.includes('habit-tracker-v21')) {
+      if (cacheNames.includes('habit-tracker-v22')) {
         throw new Error('The previous v19 cache should be removed when v20 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v22');
+      const cache = await caches.open('habit-tracker-v23');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
