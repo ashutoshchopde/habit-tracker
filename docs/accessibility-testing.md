@@ -49,7 +49,7 @@ Also verify native screen-reader navigation patterns: VoiceOver swipe navigation
 
 Colour contrast is a merge-blocking requirement for the default light and dark themes. Do not downgrade a contrast failure to a warning to make CI pass. Fix the foreground/background pair or the component treatment, then rerun the complete state matrix.
 
-The selected schedule option uses a high-contrast surface and border instead of white text on the blue fill. Backup messaging and status badges use the theme's primary text colour over tinted surfaces. Settings navigation labels also use the primary text colour rather than the default blue, which falls below the normal-text contrast threshold on a light surface. Future heatmap cells retain full opacity and use a dashed outline so their status is not conveyed by colour or fading alone.
+The time-of-day options use a solid card surface and primary text, with a border cue for the selected option. Form labels, modal sheet actions, and secondary detail actions use primary text rather than low-contrast blue or muted foregrounds. Backup messaging, status/category badges, and empty monthly heatmap day numbers also use the theme's primary text over their surfaces. Settings navigation labels avoid the default blue when it falls below the normal-text contrast threshold on a light surface. Future heatmap cells retain full opacity and use a dashed outline so their status is not conveyed by colour or fading alone.
 
 ## Result record template
 

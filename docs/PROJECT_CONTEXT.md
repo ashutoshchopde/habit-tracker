@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 16 December 2026  
-> **Baseline main commit at this checkpoint:** `d83f69413aaffa4138adf369e3d9e1a67ba2780c`
+> **Baseline main commit at this checkpoint:** `409e3abc2279ea93d964a57f8668848f44b6a6aa`
 
 ## 1. What we are creating
 
@@ -101,6 +101,7 @@ Do not introduce an account, backend database, cloud sync, analytics, or third-p
 | `tests/security.cjs` | Security policy and regression checks |
 | `tests/unit.cjs` | Unit and functional logic tests |
 | `tests/smoke.cjs` | Playwright browser and PWA smoke coverage |
+| `tests/accessibility.cjs` | axe-core WCAG A/AA audit across light/dark UI states |
 | `tests/capture-demo.cjs` | Genuine app screenshot capture |
 | `tests/build-demo-gif.py` | Product-tour GIF generation |
 | `.github/workflows/ci.yaml` | Pull-request and main-branch validation |
@@ -134,17 +135,18 @@ python3 -m http.server 4173
 
 Open `http://localhost:4173`. A local HTTP server is required for service-worker/PWA behavior; opening `index.html` using `file://` is not equivalent.
 
-Install the browser test dependency and Chromium:
+Install the test-only browser and accessibility dependencies and Chromium:
 
 ```sh
-npm install --no-save --no-audit --no-fund playwright@1.66.0
+npm install --no-save --no-audit --no-fund playwright@1.66.0 axe-core@4.14.1
 npx playwright install chromium
 ```
 
-Run the full automated test suite:
+Run the security, unit, and browser smoke suites, followed by the automated accessibility audit:
 
 ```sh
 node --test tests/security.cjs tests/unit.cjs tests/smoke.cjs
+node tests/accessibility.cjs
 ```
 
 Run the built-in functional self-test with the local server running:
@@ -153,33 +155,43 @@ Run the built-in functional self-test with the local server running:
 http://localhost:4173/?selftest=1
 ```
 
-The CI workflow also performs JavaScript syntax checks, ESLint security linting, critical-function checks, Gitleaks history/secret scanning, browser tests, and genuine screenshot/demo generation. The repository does not need a runtime package installation or bundling step.
+The CI workflow also performs JavaScript syntax checks, ESLint security linting, critical-function checks, Gitleaks history/secret scanning, Chromium unit/smoke/axe checks, Firefox and WebKit smoke tests, CodeQL, and genuine screenshot/demo generation. `axe-core` and Playwright are test-only tools; the app has no runtime dependency installation or bundling step. The automated axe audit does not emulate VoiceOver or TalkBack speech, gestures, rotor, or installed-PWA screen-reader behavior.
 
 ## 8. Current development checkpoint
 
-At the baseline commit above, the following recent work is merged into `main`:
+At the baseline commit above, the following work is merged into `main`:
 
 - PR #42 — GitHub Actions `setup-node` dependency update.
 - PR #46 — yearly consistency analytics.
 - PR #47 — habit categories and category insights.
 - PR #48 — Backup Center and local data health.
-- PR #49 — keyboard and screen-reader accessibility improvements.
+- PR #49 — keyboard navigation, dialog focus handling, and screen-reader-oriented accessibility semantics.
 - PR #50 — weekly habit review.
 - PR #51 — Today habit search and category filters.
 - PR #52 — first-habit quick-start, backup/restore guide, and project continuity documentation.
-- PR #53 — Firefox and Playwright WebKit smoke coverage, made merge-blocking through the existing required `lint` gate.
+- PR #53 — Firefox and Playwright WebKit smoke coverage, required through the existing `lint` gate.
+- PR #55 — automated axe-core accessibility regression coverage, semantic habit-row controls, and keyboard-focusable yearly heatmap scrolling.
+- PR #57 — local plain/encrypted JSON file export, with successful backup timestamp and overdue-warning handling corrected for iPhone PWA usage. Issue #56 is closed.
+- PR #29 — Playwright Add/Edit coverage for Specific Days and Custom (N/week) schedules, including reload persistence.
+- PR #60 — colour-contrast remediation across default light/dark UI states, with contrast failures now merge-blocking in the axe audit.
 
-PRs #44 and #45 were closed as superseded after their documentation work was rebuilt in PR #52. Issues #28 and #30 are closed.
+PRs #44 and #45 were closed as superseded after their documentation work was rebuilt in PR #52. Issues #28, #30, and #56 are closed.
 
-The shared browser smoke suite now runs on Chromium (the required `lint` job), Firefox, and Playwright WebKit. CI uses Playwright 1.66.0. The WebKit update includes the upstream correction for offline service-worker navigation. PR #53 passed the Chromium `lint` job, Firefox and WebKit matrix jobs, CodeQL, and all language analyses before merge. Main-branch validation after merge must still be checked live rather than assumed from the PR result.
+The shared browser smoke suite runs on Chromium (the required `lint` job), Firefox, and Playwright WebKit using Playwright 1.66.0. The strict axe-core 4.14.1 audit runs in the required `lint` job and covers representative empty/filled Today, Add Habit, habit-detail, Stats, and Settings states in both light and dark modes. Contrast failures are blocking, and the current audit passes without automated WCAG A/AA violations. Some axe checks still require human review; passing the automated audit is not a formal WCAG certification or a substitute for native assistive-technology testing.
+
+The app's current `APP_VERSION` is 9 and the service-worker cache is `habit-tracker-v26`. Do not bump either for documentation-only changes. The remaining open issue is #58 for physical-device VoiceOver and TalkBack validation; it is intentionally deferred to the backlog.
 
 ## 9. Recommended next priorities
 
-### Priority 1 — Physical-device compatibility confirmation
+### Priority 1 — Maintain automated browser and accessibility coverage
 
-Automated smoke coverage is now active in Chromium, Firefox, and Playwright WebKit, with cross-browser jobs required by the existing `lint` status check. Maintain that coverage and investigate engine-specific regressions instead of skipping them broadly.
+Keep Chromium, Firefox, and Playwright WebKit smoke tests required through the stable `lint` gate. Retain the axe-core 4.14.1 audit as a merge-blocking check for WCAG A/AA automated violations in the default light and dark themes. Do not suppress contrast results or weaken the audit to make CI pass; inspect foreground/background measurements and fix the component styling.
 
-The remaining compatibility programme requires actual-device testing: iPhone Safari in browser mode and as an installed Home Screen PWA; Android Chrome in browser mode and as an installed PWA; and native macOS Safari. These tests have **not yet been physically performed**. Use [the Browser Compatibility and Real-Device Test Plan](browser-compatibility.md) to record device/OS/browser versions, results, and reproducible issues. Include offline launch and update behavior, safe areas, touch targets, dialogs, keyboard and screen-reader behavior, and backup/import/export workflows. Playwright WebKit is not a substitute for native Safari.
+Use [the Browser Compatibility and Real-Device Test Plan](browser-compatibility.md) for remaining physical-device browser checks. Playwright WebKit is not a substitute for native iOS Safari, Android Chrome, or installed-PWA testing.
+
+### Deferred backlog — VoiceOver and TalkBack on real devices
+
+Issue [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58) tracks the physical-device screen-reader matrix: iPhone Safari and installed Home Screen PWA with VoiceOver; Android Chrome and installed PWA with TalkBack. This work is intentionally deferred for now. No real-device VoiceOver or TalkBack validation has been completed. Do not claim native screen-reader support or WCAG conformance from axe or Playwright results alone. Follow [the Accessibility Test Guide](accessibility-testing.md) when this backlog item is selected.
 
 ### Priority 2 — Data recovery and long-term reliability
 
