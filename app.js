@@ -1658,11 +1658,11 @@ function renderLargeTitle(view,title){
   view.appendChild(sentinel);
   if (_titleObserver){ _titleObserver.disconnect(); _titleObserver = null; }
   if (typeof IntersectionObserver === 'function'){
-    const topbarHeight = Math.ceil(topbar.getBoundingClientRect().height);
+    const scrollRoot = document.getElementById('view');
     _titleObserver = new IntersectionObserver(entries => {
       const entry = entries[entries.length - 1];
       if (entry) topbar.classList.toggle('is-scrolled',!entry.isIntersecting);
-    },{root:null,rootMargin:'-' + topbarHeight + 'px 0px 0px 0px',threshold:0});
+    },{root:scrollRoot,rootMargin:'0px',threshold:0});
     _titleObserver.observe(sentinel);
   }
 }
