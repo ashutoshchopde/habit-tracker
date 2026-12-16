@@ -311,6 +311,11 @@ async function main() {
       'Settings must expose Streak Grace as an accessible native switch');
     assert.equal(await higPage.getByLabel('Week starts on', {exact:true}).count(),1,
       'Week Start must be available as an inline native selection control');
+    const themeDisclosure = higPage.locator('#view .settings-disclosure-row').filter({hasText:'Theme'});
+    assert.equal(await themeDisclosure.getAttribute('aria-label'),null,
+      'Settings disclosure names must be derived from their visible title and value');
+    assert.equal(await higPage.getByRole('button',{name:'Theme Default',exact:true}).count(),1,
+      'The Theme disclosure accessible name must include its visible value');
 
     const largeTitleCollapse = await higPage.evaluate(async () => {
       const spacer = document.createElement('div');
