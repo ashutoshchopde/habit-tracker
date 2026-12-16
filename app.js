@@ -1026,7 +1026,6 @@ function checkMilestone(h, date){
   const s = computeStreaks(h, date);
   if (s.current === 7 || s.current === 30 || s.current === 100){
     fireConfetti();
-    showToast(`🔥 ${s.current} Day Streak for ${h.name}!`);
   }
 }
 
