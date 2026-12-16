@@ -24,7 +24,11 @@ PLAYWRIGHT_BROWSER=webkit node tests/smoke.cjs
 
 The default engine is Chromium when `PLAYWRIGHT_BROWSER` is not set. CI pins Playwright 1.66.0 and uses Firefox and WebKit as separate matrix entries so a failure identifies the affected engine. The version includes the upstream WebKit fix for offline service-worker navigation (see [Playwright fix #42894](https://github.com/microsoft/playwright/commit/ea75b9f32ca4120efdfaf8f5b8cfd292f548f197)). The test harness uses a fresh browser context and synthetic data; it does not access a user's personal browser profile.
 
-## Physical-device validation matrix
+### Automated accessibility audit
+
+The required Chromium CI job also runs [the automated accessibility checks](accessibility-testing.md) with axe-core against Today, Add Habit, habit detail, Stats, and Settings in light and dark themes. This supplements the Playwright keyboard/name/landmark assertions. Colour-contrast findings are reported as warnings while palette remediation is tracked separately.
+
+### Physical-device validation matrix
 
 These checks must be performed on actual devices. Record the device model, OS version, browser version, date, result, and any issue link. Do not mark a test as passed based only on a Playwright device profile or emulation.
 
@@ -85,6 +89,8 @@ Use a fresh test profile or synthetic sample data. Never use personal habit reco
 A first-ever offline visit is not expected to work before the app shell has been cached.
 
 ### 6. Native accessibility and platform behavior
+
+The VoiceOver and TalkBack work is intentionally deferred to the manual validation backlog in [Automated Accessibility Checks and Manual Validation Backlog](accessibility-testing.md). When scheduled:
 
 - iPhone: test VoiceOver, Dynamic Type or larger text, keyboard/switch alternatives where available, safe areas, and share/download behavior.
 - Android: test TalkBack, font/display scaling, back navigation, touch targets, and Chrome install/share/download behavior.

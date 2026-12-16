@@ -8,7 +8,7 @@ const AUTOBACKUP_1 = 'ht:autobackup_1';
 const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
-const APP_VERSION = 8;
+const APP_VERSION = 9;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
@@ -1389,20 +1389,34 @@ function renderHabitRow(h, today, y, m){
   const e = expectedForMonth(h, y, m, today);
   const pct = pctFor(c, e);
 
-  const row = el('div', { class: 'grouped-row', role: 'button', tabindex: '0', 'aria-label': `Open ${h.name}` });
+  const row = el('div', { class: 'grouped-row' });
   row.dataset.habitId = h.id;
-  row.appendChild(makeAvatar(h, false));
-  row.appendChild(el('div', { class: 'habit-main' },
-    el('div', { class: 'habit-name' }, h.name),
-    el('div', { class: 'habit-meta habit-row-meta' },
-      el('span', { class: 'habit-category' }, sanitizeCategory(h.category)),
-      el('span', {}, (pct != null ? `${c}/${e} · ` : '') + TYPE_LABELS[h.type]))
-  ));
-  if (h.paused) row.appendChild(el('span', { class: 'pill amber' }, 'paused'));
+  // The habit opener and completion toggle are sibling buttons, never nested
+  // interactive controls. Its name is derived from the visible row content.
+  const openButton = el('button', { class: 'habit-open', type: 'button' },
+    makeAvatar(h, false),
+    el('div', { class: 'habit-main' },
+      el('div', { class: 'habit-name' }, h.name),
+      el('div', { class: 'habit-meta habit-row-meta' },
+        el('span', { class: 'habit-category' }, sanitizeCategory(h.category)),
+        el('span', {}, (pct != null ? `${c}/${e} · ` : '') + TYPE_LABELS[h.type]))
+    )
+  );
+  openButton.onclick = (event) => {
+    if (swiped) {
+      event.preventDefault();
+      event.stopPropagation();
+      swiped = false;
+      return;
+    }
+    openCalendar(h.id);
+  };
+  if (h.paused) openButton.appendChild(el('span', { class: 'pill amber' }, 'paused'));
 
   if (pct != null && statusFor(c, e) !== 'neutral'){
-    row.appendChild(el('span', { class: 'pill ' + statusFor(c, e) }, pct + '%'));
+    openButton.appendChild(el('span', { class: 'pill ' + statusFor(c, e) }, pct + '%'));
   }
+  row.appendChild(openButton);
 
   const toggle = el('button', {
     class: 'check' + (done ? ' on' : ''), type: 'button',
@@ -1436,16 +1450,6 @@ function renderHabitRow(h, today, y, m){
     curX = 0;
     if (swiped) setTimeout(() => { swiped = false; }, 50);
   });
-  row.onclick = (e) => {
-    if (swiped){ e.stopPropagation(); swiped = false; return; }
-    openCalendar(h.id);
-  };
-  row.onkeydown = (e) => {
-    // The row is keyboard-activatable, but nested controls must keep their own keys.
-    // In particular, Space on the completion button must toggle the habit, not open the calendar.
-    if (e.target !== row) return;
-    onKeyActivate(() => openCalendar(h.id))(e);
-  };
   return row;
 }
 
@@ -1671,7 +1675,7 @@ function renderYearHeatmap(view, active, today){
       el('span', {}, 'Active days')));
   card.appendChild(metrics);
 
-  const layout = el('div', { class: 'year-grid-scroll', role: 'group', 'aria-label': year + ' daily completion heatmap' });
+  const layout = el('div', { class: 'year-grid-scroll', role: 'group', 'aria-label': year + ' daily completion heatmap', tabindex: '0' });
   const gridLayout = el('div', { class: 'year-grid-layout' });
   const labels = el('div', { class: 'year-weekday-labels', 'aria-hidden': 'true' });
   const weekdayNames = state.weekStart === 1 ? ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] : ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -1684,6 +1688,7 @@ function renderYearHeatmap(view, active, today){
     const detail = day.future ? 'Not yet reached' : day.done + ' of ' + day.scheduled + ' scheduled habits completed';
     grid.appendChild(el('span', {
       class: 'year-day' + (day.future ? ' future' : ''),
+      role: 'img',
       'data-level': String(day.level),
       title: dateLabel + ': ' + detail,
       'aria-label': dateLabel + ': ' + detail
@@ -2157,9 +2162,9 @@ function openHabitForm(habit){
   });
   const timeLabels = { morning:'AM', afternoon:'PM', evening:'Eve', anytime:'Any' };
   const timeNames = {
-    morning:'Morning (AM)',
-    afternoon:'Afternoon (PM)',
-    evening:'Evening',
+    morning:'AM (Morning)',
+    afternoon:'PM (Afternoon)',
+    evening:'Eve (Evening)',
     anytime:'Any time'
   };
   const timeBtns = [];

@@ -80,7 +80,7 @@ async function main() {
 
 
     // A starter habit can be added and remains after a reload.
-    await page.getByRole('button', { name: /Read 10 pages/ }).click();
+    await page.getByRole('button').filter({ hasText: 'Read 10 pages' }).click();
     await page.getByText('Read 10 pages', { exact: true }).waitFor();
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByText('Read 10 pages', { exact: true }).waitFor();
@@ -334,13 +334,13 @@ async function main() {
     await managementPage.getByRole('button', { name: 'Add habit' }).click();
     await managementPage.getByPlaceholder('e.g. Read').fill('Evening routine');
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
-    const originalHabitRow = managementPage.getByRole('button', { name: 'Open Evening routine' });
+    const originalHabitRow = managementPage.getByRole('button').filter({ hasText: 'Evening routine' });
     await originalHabitRow.waitFor();
     await originalHabitRow.click();
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
     await managementPage.getByPlaceholder('e.g. Read').fill('Evening routine updated');
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
-    const editedHabitRow = managementPage.getByRole('button', { name: 'Open Evening routine updated' });
+    const editedHabitRow = managementPage.getByRole('button').filter({ hasText: 'Evening routine updated' });
     await editedHabitRow.waitFor();
     await managementPage.reload({ waitUntil: 'networkidle' });
     await editedHabitRow.waitFor();
@@ -380,7 +380,7 @@ async function main() {
     await managementPage.getByRole('button', { name: 'Add habit' }).click();
     await managementPage.getByPlaceholder('e.g. Read').fill('Calendar export check');
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
-    await managementPage.getByRole('button', { name: 'Open Calendar export check' }).click();
+    await managementPage.getByRole('button').filter({ hasText: 'Calendar export check' }).click();
     const reminderDownloadPromise = managementPage.waitForEvent('download');
     await managementPage.getByRole('button', { name: /Reminder/ }).click();
     const reminderDownload = await reminderDownloadPromise;
@@ -498,7 +498,8 @@ async function main() {
     }));
     await seedPage.goto(origin, { waitUntil: 'load' });
     await seedPage.evaluate(async () => {
-      await caches.open('habit-tracker-v23');
+      await caches.open('habit-tracker-v24');
+      await caches.open('habit-tracker-v26');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -528,16 +529,16 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v24')) {
-        throw new Error(`Expected the updated habit-tracker-v24 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v26')) {
+        throw new Error(`Expected the updated habit-tracker-v26 cache, found: ${cacheNames.join(', ')}`);
       }
-      if (cacheNames.includes('habit-tracker-v23')) {
-        throw new Error('The previous v19 cache should be removed when v20 activates');
+      if (cacheNames.includes('habit-tracker-v24') || cacheNames.includes('habit-tracker-v25')) {
+        throw new Error('Previous Habit Tracker caches should be removed when v26 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v24');
+      const cache = await caches.open('habit-tracker-v26');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
@@ -598,11 +599,24 @@ async function main() {
 
     // Add a habit so its completion control can be included in touch-target checks.
     await uxPage.locator('#tabs [data-view="today"]').click();
-    await uxPage.getByRole('button', { name: /Read 10 pages/ }).click();
+    await uxPage.getByRole('button').filter({ hasText: 'Read 10 pages' }).click();
     const uxHabit = uxPage.locator('[data-habit-id]').filter({
       has: uxPage.getByText('Read 10 pages', { exact: true })
     });
     await uxHabit.waitFor();
+
+    // The habit row is a grouping container with separate native controls.
+    // The detail opener and completion toggle must remain keyboard-operable peers.
+    assert.equal(await uxHabit.getAttribute('role'), null, 'habit row must not masquerade as a button');
+    const uxOpen = uxHabit.locator('button.habit-open');
+    await uxOpen.waitFor();
+    await uxOpen.click();
+    await uxPage.getByRole('dialog').waitFor();
+    await uxPage.keyboard.press('Escape');
+    await uxOpen.focus();
+    await uxPage.keyboard.press('Enter');
+    await uxPage.getByRole('dialog').waitFor();
+    await uxPage.keyboard.press('Escape');
 
     // Exercise Today, Stats, and Settings at phone, small-phone, and tablet widths.
     const responsiveViews = [
@@ -688,9 +702,9 @@ async function main() {
 
     const timeGroup = timePage.getByRole('group', { name: 'Time of day' });
     const timeOptions = [
-      ['Morning (AM)', 'morning'],
-      ['Afternoon (PM)', 'afternoon'],
-      ['Evening', 'evening'],
+      ['AM (Morning)', 'morning'],
+      ['PM (Afternoon)', 'afternoon'],
+      ['Eve (Evening)', 'evening'],
       ['Any time', 'anytime']
     ];
     for (const [label, value] of timeOptions) {
@@ -722,7 +736,7 @@ async function main() {
     assert.equal(await storedTime(), 'anytime', 'Add Habit should persist the selected time of day');
 
     // The Anytime habit is visible on Today and can be edited from its detail sheet.
-    await timePage.getByRole('button', { name: 'Open Time control QA' })[activateTimeOption]();
+    await timePage.getByRole('button').filter({ hasText: 'Time control QA' })[activateTimeOption]();
     await timePage.locator('#modal-content').getByRole('button', { name: 'Edit' })[activateTimeOption]();
     const editTimeGroup = timePage.getByRole('group', { name: 'Time of day' });
     assert.equal(
@@ -730,7 +744,7 @@ async function main() {
       'true',
       'Edit Habit should restore the saved selection'
     );
-    await editTimeGroup.getByRole('button', { name: 'Evening' })[activateTimeOption]();
+    await editTimeGroup.getByRole('button', { name: 'Eve (Evening)' })[activateTimeOption]();
     await timePage.locator('#modal-content').getByRole('button', { name: 'Save' })[activateTimeOption]();
     assert.equal(await storedTime(), 'evening', 'Edit Habit should persist a changed time of day');
     await timePage.reload({ waitUntil: 'networkidle' });
@@ -808,7 +822,7 @@ async function main() {
       );
 
       const timeGroup = modal.getByRole('group', { name: 'Time of day', exact: true });
-      for (const name of ['Morning (AM)', 'Afternoon (PM)', 'Evening', 'Any time']) {
+      for (const name of ['AM (Morning)', 'PM (Afternoon)', 'Eve (Evening)', 'Any time']) {
         await expectOne(timeGroup.getByRole('button', { name, exact: true }), `expected a time-of-day choice named "${name}"`);
       }
 
@@ -873,9 +887,9 @@ async function main() {
 
     await formPage.getByLabel('Name', { exact: true }).fill('Labelled habit');
     await formPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
-    await formPage.getByRole('button', { name: 'Open Labelled habit' }).waitFor();
+    await formPage.getByRole('button').filter({ hasText: 'Labelled habit' }).waitFor();
 
-    await formPage.getByRole('button', { name: 'Open Labelled habit' }).click();
+    await formPage.getByRole('button').filter({ hasText: 'Labelled habit' }).click();
     await formPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
     await assertHabitFormLabels('Edit Habit');
 
@@ -904,7 +918,7 @@ async function main() {
     await formPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();
 
     // Edit uses the same form builder, so verify it remains accessible in dark mode too.
-    await formPage.getByRole('button', { name: 'Open Labelled habit' }).click();
+    await formPage.getByRole('button').filter({ hasText: 'Labelled habit' }).click();
     await formPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
     await assertHabitFormLabels('Edit Habit (dark theme)');
     await formPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();

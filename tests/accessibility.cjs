@@ -1,0 +1,165 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const net = require('node:net');
+const { spawn } = require('node:child_process');
+const { chromium } = require('playwright');
+
+const WCAG_TAGS = Object.freeze(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']);
+
+async function reservePort() {
+  const server = net.createServer();
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const { port } = server.address();
+  await new Promise(resolve => server.close(resolve));
+  return port;
+}
+
+async function waitForServer(url, child) {
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) throw new Error('Local HTTP server exited unexpectedly');
+    try {
+      const response = await fetch(url);
+      if (response.ok) return;
+    } catch (_) {
+      // The server may still be starting.
+    }
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  throw new Error('Timed out waiting for the local HTTP server');
+}
+
+async function audit(page, label) {
+  const result = await page.evaluate(async tags => {
+    if (!window.axe || typeof window.axe.run !== 'function') {
+      throw new Error('axe-core did not load in the browser context');
+    }
+    const report = await window.axe.run(document, {
+      runOnly: { type: 'tag', values: tags }
+    });
+    return {
+      version: window.axe.version,
+      violations: report.violations.map(violation => ({
+        id: violation.id,
+        impact: violation.impact,
+        help: violation.help,
+        helpUrl: violation.helpUrl,
+        targets: violation.nodes.map(node => node.target)
+      })),
+      incompleteCount: report.incomplete.length
+    };
+  }, WCAG_TAGS);
+
+  // Contrast findings are surfaced as explicit warnings for a separate palette
+  // remediation. All other automated WCAG A/AA findings block this test.
+  const contrastFindings = result.violations.filter(item => item.id === 'color-contrast');
+  const blockingFindings = result.violations.filter(item => item.id !== 'color-contrast');
+
+  if (contrastFindings.length) {
+    console.warn('[a11y] ' + label + ': ' + contrastFindings.length +
+      ' colour-contrast finding(s) reported but not yet merge-blocking; see docs/accessibility-testing.md.');
+    for (const finding of contrastFindings) {
+      console.warn('  - ' + finding.impact + ': ' + finding.help +
+        ' (' + finding.targets.flat().join(', ') + ')');
+    }
+  }
+
+  assert.deepEqual(
+    blockingFindings,
+    [],
+    '[a11y] ' + label + ': axe-core ' + result.version +
+      ' found WCAG A/AA violations:\n' + JSON.stringify(blockingFindings, null, 2)
+  );
+
+  console.log('[a11y] Passed ' + label + ' with axe-core ' + result.version +
+    '; ' + contrastFindings.length + ' contrast warning(s), ' +
+    result.incompleteCount + ' checks require human review.');
+}
+
+async function main() {
+  const port = await reservePort();
+  const origin = 'http://127.0.0.1:' + port;
+  const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], {
+    cwd: process.cwd(),
+    stdio: 'ignore'
+  });
+  let browser;
+
+  try {
+    await waitForServer(origin, server);
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.on('pageerror', error => {
+      throw new Error('Unexpected browser error during accessibility audit: ' + error.message);
+    });
+
+    await page.goto(origin, { waitUntil: 'networkidle' });
+    await page.getByRole('heading', { name: 'Today' }).waitFor();
+
+    // axe is served from the local, test-only node_modules directory. The app's
+    // Content Security Policy remains enabled; no third-party script is loaded.
+    await page.addScriptTag({ url: origin + '/node_modules/axe-core/axe.min.js' });
+
+    await audit(page, 'empty Today view (light theme)');
+
+    await page.getByRole('button', { name: 'Add habit' }).click();
+    await page.getByRole('dialog').waitFor();
+    await audit(page, 'Add Habit dialog (light theme)');
+
+    await page.getByPlaceholder('e.g. Read').fill('Automated accessibility sample');
+    await page.locator('#habit-form-category').selectOption('Learning');
+    await page.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
+    await page.getByText('Automated accessibility sample', { exact: true }).waitFor();
+    await audit(page, 'Today view with a habit (light theme)');
+
+    const habitRow = page.locator('[data-habit-id]').filter({
+      has: page.getByText('Automated accessibility sample', { exact: true })
+    });
+    await habitRow.getByText('Automated accessibility sample', { exact: true }).click();
+    await page.getByRole('dialog').waitFor();
+    await audit(page, 'Habit detail dialog (light theme)');
+    await page.keyboard.press('Escape');
+
+    await page.locator('#tabs [data-view="stats"]').click();
+    await page.getByRole('heading', { name: 'Stats' }).waitFor();
+    const heatmapScrollRegion = page.locator('.year-grid-scroll');
+    assert.equal(
+      await heatmapScrollRegion.getAttribute('tabindex'),
+      '0',
+      'yearly heatmap scroll region must be keyboard-focusable'
+    );
+    await heatmapScrollRegion.focus();
+    assert.equal(
+      await heatmapScrollRegion.evaluate(element => document.activeElement === element),
+      true,
+      'yearly heatmap scroll region must receive keyboard focus'
+    );
+    await audit(page, 'Stats view (light theme)');
+
+    await page.locator('#tabs [data-view="settings"]').click();
+    await page.getByRole('heading', { name: 'Settings' }).waitFor();
+    await audit(page, 'Settings view (light theme)');
+
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await page.locator('#tabs [data-view="today"]').click();
+    await audit(page, 'Today view (dark theme)');
+    await page.locator('#tabs [data-view="stats"]').click();
+    await audit(page, 'Stats view (dark theme)');
+    await page.locator('#tabs [data-view="settings"]').click();
+    await audit(page, 'Settings view (dark theme)');
+
+    console.log('Automated accessibility audit completed. Native screen-reader operation still requires physical-device testing.');
+  } finally {
+    if (browser) await browser.close();
+    server.kill('SIGTERM');
+  }
+}
+
+main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
