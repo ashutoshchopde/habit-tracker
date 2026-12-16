@@ -1509,8 +1509,8 @@ function getTodayViewDate(){
 
 function isCompletedOnDate(habit,date){
   const record = getActivityRecordForDate(habit,date);
-  return (!!record && record.status === 'completed') ||
-    getBit(loadMonth(habit.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
+  if (record) return record.status === 'completed';
+  return getBit(loadMonth(habit.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
 }
 
 function renderTodayHeader(viewDate){
@@ -1952,8 +1952,7 @@ function renderToday(view){
 }
 
 function renderHabitRow(h,today,y,m,options = {}){
-  const mask = loadMonth(h.id, y, m);
-  const done = getBit(mask, today.getDate() - 1) === 1;
+  const done = isCompletedOnDate(h,today);
   const sched = isScheduledOn(h, today) && !h.archived;
   const c = completedInMonth(h, y, m);
   const e = expectedForMonth(h, y, m, today);
@@ -2063,7 +2062,7 @@ function toggleDay(habitId, date){
   if (!h || h.archived || h.paused || !isScheduledOn(h, date)) return;
   const y = date.getFullYear(), m = date.getMonth(), idx = date.getDate() - 1;
   const mask = loadMonth(h.id, y, m);
-  const wasDone = getBit(mask, idx) === 1;
+  const wasDone = isCompletedOnDate(h,date);
   saveMonth(h.id, y, m, setBit(mask, idx, wasDone ? 0 : 1));
   syncActivityCompletion(h, date, !wasDone);
   haptic(12);
