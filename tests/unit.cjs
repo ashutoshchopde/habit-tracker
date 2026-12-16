@@ -584,7 +584,7 @@ test('automatic and JSON export backups retain validated activity buckets', asyn
     localStorage.clear();
     const api = window.__HT_TEST_API__;
     const state = api.getState();
-    state.habits = [habit({id:'backup-activity'})];
+    state.habits = [{id:'backup-activity',name:'Backup',type:'daily',startDate:'2025-03-01',category:'Personal',color:'#34C759',icon:'',order:0,archived:false,paused:false,customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'}];
     state.activityMigrationVersion = 1;
     api.setState(state);
     const timestamp = new Date().toISOString();
