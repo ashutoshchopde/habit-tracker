@@ -6,7 +6,7 @@
 :root[data-theme="light"] {
   --blue: #0066CC;
   --blue-foreground: #FFFFFF;
-  --green-foreground: #000000;
+  --green-foreground: #FFFFFF;
   --today-progress-count-color: #16833B;
 }
 
