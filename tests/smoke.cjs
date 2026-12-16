@@ -142,7 +142,7 @@ async function main() {
       const background = getComputedStyle(button).backgroundColor;
       const foreground = getComputedStyle(button).color;
       const pair = [luminance(background),luminance(foreground)].sort((a,b) => b-a);
-      return { ratio:(pair[0]+0.05)/(pair[1]+0.05),background,stroke };
+      return { ratio:(pair[0]+0.05)/(pair[1]+0.05),background,foreground };
     });
     assert.ok(fabContrast.ratio >= 3,
       'The primary add icon must meet 3:1 non-text contrast: ' + JSON.stringify(fabContrast));
