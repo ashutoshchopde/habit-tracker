@@ -109,6 +109,7 @@ async function main() {
     await waitForServer(origin, server);
     browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.addInitScript(() => { window.__HT_TEST__ = true; });
     page.on('pageerror', error => {
       throw new Error('Unexpected browser error during accessibility audit: ' + error.message);
     });
@@ -214,6 +215,30 @@ async function main() {
     await audit(page, 'Stats Trends expanded (dark theme)');
     await page.locator('#tabs [data-view="settings"]').click();
     await audit(page, 'Settings view (dark theme)');
+
+    // Built-in palettes are part of the shipped app-wide accessibility
+    // surface, not merely decorative choices. Audit Today and Settings in
+    // both appearances for every preset.
+    const themeIds = await page.evaluate(() => Object.keys(window.HABIT_THEMES || {}));
+    for (const themeId of themeIds){
+      for (const mode of ['light','dark']){
+        await page.evaluate(({themeId,mode}) => {
+          const theme = window.HABIT_THEMES[themeId];
+          let style = document.getElementById('theme-override');
+          if (!style){
+            style = document.createElement('style');
+            style.id = 'theme-override';
+            document.head.appendChild(style);
+          }
+          style.textContent = window.__HT_TEST_API__.buildThemeStyle(theme);
+          document.documentElement.setAttribute('data-theme', mode);
+        }, {themeId,mode});
+        await page.locator('#tabs [data-view="today"]').click();
+        await audit(page, 'Today view (' + themeId + ', ' + mode + ')');
+        await page.locator('#tabs [data-view="settings"]').click();
+        await audit(page, 'Settings view (' + themeId + ', ' + mode + ')');
+      }
+    }
 
     assert.deepEqual(
       auditFailures,
