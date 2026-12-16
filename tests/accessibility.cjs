@@ -33,13 +33,18 @@ async function waitForServer(url, child) {
   throw new Error('Timed out waiting for the local HTTP server');
 }
 
+const auditFailures = [];
+
 async function audit(page, label) {
-  // Run axe against the stable, fully rendered dialog rather than the
-  // transient opacity used by the sheet's slideUp entry animation.
+  // Audit stable, fully rendered UI. Wait for finite CSS transitions as well
+  // as entry animations so axe never measures interpolated colours mid-change.
   await page.evaluate(async () => {
-    const animations = Array.from(document.querySelectorAll('.modal-sheet'))
-      .flatMap(element => element.getAnimations());
+    const animations = document.getAnimations().filter(animation => {
+      const timing = animation.effect && animation.effect.getTiming();
+      return animation.playState === 'running' && timing && timing.iterations !== Infinity;
+    });
     await Promise.all(animations.map(animation => animation.finished.catch(() => {})));
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
   const result = await page.evaluate(async tags => {
     if (!window.axe || typeof window.axe.run !== 'function') {
@@ -67,12 +72,13 @@ async function audit(page, label) {
     };
   }, WCAG_TAGS);
 
-  assert.deepEqual(
-    result.violations,
-    [],
-    '[a11y] ' + label + ': axe-core ' + result.version +
-      ' found WCAG A/AA violations:\n' + JSON.stringify(result.violations, null, 2)
-  );
+  if (result.violations.length) {
+    const failure = '[a11y] ' + label + ': axe-core ' + result.version +
+      ' found WCAG A/AA violations:\\n' + JSON.stringify(result.violations, null, 2);
+    auditFailures.push(failure);
+    console.error(failure);
+    return;
+  }
 
   console.log('[a11y] Passed ' + label + ' with axe-core ' + result.version +
     '; no automated WCAG A/AA violations, ' +
@@ -192,6 +198,11 @@ async function main() {
     await page.locator('#tabs [data-view="settings"]').click();
     await audit(page, 'Settings view (dark theme)');
 
+    assert.deepEqual(
+      auditFailures,
+      [],
+      '[a11y] One or more accessibility states failed. Full collected results:\\n\\n' + auditFailures.join('\\n\\n')
+    );
     console.log('Automated accessibility audit completed. Native screen-reader operation still requires physical-device testing.');
   } finally {
     if (browser) await browser.close();
