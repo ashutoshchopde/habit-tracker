@@ -14,19 +14,12 @@
   --blue-foreground: #000000;
   --green-foreground: #000000;
   --today-progress-count-color: #34C759;
-  --fab-add-background: #16833B;
-  --fab-add-foreground: #FFFFFF;
 }
 
 :root,
 :root[data-theme="light"] {
-  --fab-add-background: #16833B;
-  --fab-add-foreground: #FFFFFF;
 }
 
-.fab-add {
-  background: var(--fab-add-background, var(--green));
-}
 
 .today-progress-count {
   color: var(--today-progress-count-color, var(--green));
