@@ -164,7 +164,7 @@ Run the built-in functional self-test with the local server running:
 http://localhost:4173/?selftest=1
 ```
 
-The CI workflow also performs JavaScript syntax checks, ESLint security linting, critical-function checks, Gitleaks history/secret scanning, Chromium unit/smoke/axe checks, Firefox and WebKit smoke tests, CodeQL, and genuine screenshot/demo generation. `axe-core` and Playwright are test-only tools; the app has no runtime dependency installation or bundling step. The automated axe audit does not emulate VoiceOver or TalkBack speech, gestures, rotor, or installed-PWA screen-reader behavior.
+The CI workflow also performs JavaScript syntax checks, ESLint security linting, critical-function checks, Gitleaks history/secret scanning, Chromium unit/smoke/axe checks and WebKit (Safari-engine) smoke tests, CodeQL, and genuine screenshot/demo generation. `axe-core` and Playwright are test-only tools; the app has no runtime dependency installation or bundling step. The automated axe audit does not emulate VoiceOver or TalkBack speech, gestures, rotor, or installed-PWA screen-reader behavior.
 
 ## 8. Current development checkpoint
 
@@ -190,7 +190,7 @@ At the latest main commit above, the following work is merged into `main`:
 
 PRs #44 and #45 were closed as superseded after their documentation work was rebuilt in PR #52. Issues #28, #30, and #56 are closed.
 
-The shared browser smoke suite runs on Chromium (the required `lint` job), Firefox, and Playwright WebKit using Playwright 1.66.0. The strict axe-core 4.14.1 audit runs in the required `lint` job and covers representative empty/filled Today, Add Habit, habit-detail, Stats, and Settings states in both light and dark modes. Contrast failures are blocking, and the current audit passes without automated WCAG A/AA violations. Some axe checks still require human review; passing the automated audit is not a formal WCAG certification or a substitute for native assistive-technology testing.
+The shared browser smoke suite runs on Chromium and Playwright WebKit using Playwright 1.66.0. Chromium is exercised in the required `lint` job and browser-compatibility matrix; WebKit is exercised in the browser-compatibility matrix as the Safari-engine signal. The strict axe-core 4.14.1 audit runs in the required `lint` job and covers representative empty/filled Today, Add Habit, habit-detail, Stats, and Settings states in both light and dark modes. Contrast failures are blocking, and the current audit passes without automated WCAG A/AA violations. Some axe checks still require human review; passing the automated audit is not a formal WCAG certification or a substitute for native assistive-technology testing.
 
 The app's current `APP_VERSION` is 12 and the service-worker cache is `habit-tracker-v30`. Increment the cache when changing cached application assets; increment the app version when the shipped application behavior changes. The remaining open issue is #58 for physical-device VoiceOver and TalkBack validation; it is intentionally deferred to the backlog.
 
@@ -198,7 +198,7 @@ The app's current `APP_VERSION` is 12 and the service-worker cache is `habit-tra
 
 ### Priority 1 — Maintain automated browser and accessibility coverage
 
-Keep Chromium, Firefox, and Playwright WebKit smoke tests required through the stable `lint` gate. Retain the axe-core 4.14.1 audit as a merge-blocking check for WCAG A/AA automated violations in the default light and dark themes. Do not suppress contrast results or weaken the audit to make CI pass; inspect foreground/background measurements and fix the component styling.
+Keep Chromium and Playwright WebKit smoke tests required through the stable `lint` gate. Retain the axe-core 4.14.1 audit as a merge-blocking check for WCAG A/AA automated violations in the default light and dark themes. Do not suppress contrast results or weaken the audit to make CI pass; inspect foreground/background measurements and fix the component styling.
 
 Use [the Browser Compatibility and Real-Device Test Plan](browser-compatibility.md) for remaining physical-device browser checks. Playwright WebKit is not a substitute for native iOS Safari, Android Chrome, or installed-PWA testing.
 
