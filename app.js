@@ -551,31 +551,31 @@ function computeForgivingRecovery(active,start,end){
         cursor.setDate(cursor.getDate()+1);
       }
     } else {
+      // Recovery is reported only for fully elapsed weekly periods. A current
+      // week is still in progress and must not be labelled as a missed goal.
       let week = getWeekStart(start);
+      if (week < start) week.setDate(week.getDate()+7);
       while (week <= end){
         const weekEnd = new Date(week);
         weekEnd.setDate(weekEnd.getDate()+6);
-        const overlapStart = week > start ? new Date(week) : new Date(start);
-        const overlapEnd = weekEnd < end ? weekEnd : new Date(end);
+        if (weekEnd > end) break;
         const target = expectedForWeek(h,week);
-        let scheduledDays = 0, skippedDays = 0, earnedRecords = 0;
-        const cursor = new Date(overlapStart);
-        while (cursor <= overlapEnd){
+        let skippedDays = 0, earnedRecords = 0;
+        const cursor = new Date(week);
+        while (cursor <= weekEnd){
           if (isScheduledOn(h,cursor)){
-            scheduledDays++;
             const activity = getForgivingActivity(h,cursor,records);
             if (activity.status === 'skipped') skippedDays++;
             else earnedRecords += activity.credit;
           }
           cursor.setDate(cursor.getDate()+1);
         }
-        const expected = target * scheduledDays / 7;
-        const eligible = Math.max(0,expected-target*skippedDays/7);
-        if (expected > 0){
+        const eligible = Math.max(0,target-target*skippedDays/7);
+        if (target > 0){
           const earned = Math.min(eligible,earnedRecords);
           const status = eligible <= 0 ? 'skipped' :
             earned >= eligible - 0.000001 ? 'completed' : earned > 0 ? 'partial' : 'missed';
-          opportunities.push({ date:formatLocalDate(overlapEnd),status });
+          opportunities.push({ date:formatLocalDate(weekEnd),status });
         }
         week.setDate(week.getDate()+7);
       }
