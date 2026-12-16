@@ -475,11 +475,12 @@ function getForgivingActivity(h,date,records){
   return done ? { status:'completed',credit:1 } : { status:'missed',credit:0 };
 }
 function computeForgivingWindow(active,start,end){
-  const totals = { scheduled:0,excused:0,earned:0,restDays:0 };
+  const totals = { scheduled:0,excused:0,tolerated:0,earned:0,restDays:0 };
   for (const h of active){
     if (h.paused) continue;
     const records = getHabitActivityMap(h);
     const perDaySchedule = ['daily','weekdays','weekend','specific_days'].includes(h.type);
+    const missedWeeks = new Set();
     if (perDaySchedule){
       const cursor = new Date(start);
       const habitStart = new Date(h.startDate + 'T00:00:00');
@@ -491,9 +492,18 @@ function computeForgivingWindow(active,start,end){
           if (activity.status === 'skipped'){
             totals.excused++;
             totals.restDays++;
+          } else if (activity.status === 'missed'){
+            missedWeeks.add(formatLocalDate(getWeekStart(cursor)));
           } else totals.earned += activity.credit;
         }
         cursor.setDate(cursor.getDate()+1);
+      }
+      for (const weekKey of missedWeeks){
+        const weekStart = new Date(weekKey + 'T00:00:00');
+        // A single missed opportunity is buffered only for routines with
+        // at least five planned days each week; lower-frequency routines
+        // rely on their weekly goal rather than a daily allowance.
+        if (expectedForWeek(h,weekStart) >= 5) totals.tolerated++;
       }
       continue;
     }
@@ -2310,15 +2320,17 @@ function renderForgivingInsights(view,active,today){
   const card = el('section',{class:'forgiving-card','aria-label':'Forgiving consistency insights'});
   card.appendChild(el('div',{class:'forgiving-heading'},
     el('strong',{},'Consistency, not perfection'),
-    el('p',{},'Small wins count. Planned rest days are left out of these scores.')));
+    el('p',{},'Small wins count. One missed opportunity per week is forgiven for routines scheduled at least five days a week; planned rest days are excluded.')));
   const metrics = el('div',{class:'forgiving-metrics'});
   const metric = (value,label,detail) => el('div',{class:'forgiving-metric'},
     el('strong',{},value),el('span',{},label),el('small',{},detail));
   const last7 = summary.last7Days, last30 = summary.last30Days;
   metrics.appendChild(metric(last7.completionRate == null ? '—' : last7.completionRate + '%',
-    'Last 7 days',formatForgivingUnits(last7.earned) + ' / ' + formatForgivingUnits(last7.eligible) + ' eligible'));
+    'Last 7 days',formatForgivingUnits(last7.earned) + ' / ' + formatForgivingUnits(last7.eligible) +
+      ' eligible · ' + formatForgivingUnits(last7.tolerated) + ' forgiven'));
   metrics.appendChild(metric(last30.completionRate == null ? '—' : last30.completionRate + '%',
-    'Last 30 days',formatForgivingUnits(last30.earned) + ' / ' + formatForgivingUnits(last30.eligible) + ' eligible'));
+    'Last 30 days',formatForgivingUnits(last30.earned) + ' / ' + formatForgivingUnits(last30.eligible) +
+      ' eligible · ' + formatForgivingUnits(last30.tolerated) + ' forgiven'));
   metrics.appendChild(metric(String(last30.restDays),'Rest days','Excluded from progress'));
   card.appendChild(metrics);
 
@@ -2335,7 +2347,7 @@ function renderForgivingInsights(view,active,today){
   }
   card.appendChild(el('p',{class:'forgiving-recovery'},recoveryText));
   card.appendChild(el('p',{class:'forgiving-footnote'},
-    'Weekly-frequency habits are measured against their weekly target. Existing streaks and history are unchanged.'));
+    'Lower-frequency habits use their weekly targets instead of a daily buffer. Existing streaks and history are unchanged.'));
   view.appendChild(card);
 }
 
