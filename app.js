@@ -3573,7 +3573,7 @@ if (window.__HT_TEST__ === true) {
     noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
     isScheduledOn, expectedForMonth, expectedForWeek, completedInMonth,
     countDoneInRange, statusFor, pctFor, computeStreaks,
-    sanitizeHabit, sanitizeImport, applyImport, csvCell, icsEscape,
+    sanitizeHabit, sanitizeImport, applyImport, collectExportSnapshot, csvCell, icsEscape,
     icsFold, rruleFor, validateTheme, buildThemeStyle,
     computeBestDayOfWeek, computeMostConsistent, computeYearActivity, computeWeekReview, filterTodayHabits, autoBackup,
     checkAutoBackup, inspectAutoBackupSlot, getBackupHealth, restoreAutoBackupSlot, restoreAutoBackup
