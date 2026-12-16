@@ -63,7 +63,8 @@ async function audit(page, label) {
 
   console.log('[a11y] Passed ' + label + ' with axe-core ' + result.version +
     '; no automated WCAG A/AA violations, ' +
-    result.incompleteCount + ' checks require human review.');}
+    result.incompleteCount + ' checks require human review.');
+}
 
 async function main() {
   const port = await reservePort();
