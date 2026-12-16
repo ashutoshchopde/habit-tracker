@@ -229,7 +229,7 @@ function sanitizeTrackingConfig(h){
   if (trackingType === 'binary') return { trackingType:'binary', targetValue:null, unit:'' };
   const targetValue = Number.isFinite(h.targetValue) && h.targetValue > 0 && h.targetValue <= 1000000000 ? h.targetValue : null;
   const unit = trackingType === 'timer' ? 'seconds' :
-    (typeof h.unit === 'string' && /^[\p{L}\p{N}µμ%./_-]{1,24}$/u.test(h.unit) ? h.unit : '');
+    (typeof h.unit === 'string' && /^[\p{L}\p{N}µμ%.\/_-]{1,24}$/u.test(h.unit) ? h.unit : '');
   if (targetValue === null || !unit) return { trackingType:'binary', targetValue:null, unit:'' };
   return { trackingType:trackingType, targetValue:targetValue, unit:unit };
 }
