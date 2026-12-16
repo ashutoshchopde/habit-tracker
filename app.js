@@ -3754,9 +3754,13 @@ function openTextSizePicker(){
   const c = document.getElementById('modal-content');
   c.innerHTML = '';
   c.appendChild(el('div', { class:'sheet-header' },
-    el('button', { class:'sheet-btn', type:'button', onclick:hideModal }, 'Cancel'),
     el('div', { class:'sheet-title' }, 'Text size'),
-    el('button', { class:'sheet-btn primary', type:'button', onclick:hideModal }, 'Done')));
+    el('button', { class:'sheet-btn primary', type:'button', onclick:() => {
+      hideModal();
+      render();
+      const row = document.getElementById('setting-text-size');
+      if (row) row.focus();
+    } }, 'Done')));
   c.appendChild(el('p', { class:'text-size-description' },
     'Choose a comfortable reading size. Larger settings also rearrange dense layouts. Browser zoom remains available.'));
   const options = el('div', { class:'text-size-options', role:'group', 'aria-label':'Text size options' });
@@ -3816,9 +3820,11 @@ function renderSettings(view){
   const weekLabel = state.weekStart === 1 ? 'Monday' : 'Sunday';
   gp.appendChild(mkRow('Week starts on', weekLabel, openWeekStartPicker));
 
-  gp.appendChild(mkRow('Text size', textSizeOption(state.textSize).label, openTextSizePicker));
+  const textSizeRow = mkRow('Text size', textSizeOption(state.textSize).label, openTextSizePicker);
+  textSizeRow.id = 'setting-text-size';
+  gp.appendChild(textSizeRow);
   const hapticLabel = supportsHaptics()
-    ? (state.hapticsEnabled === false ? 'Off' : 'On')
+    ? (state.hapticsEnabled === false ? 'Off' : 'On · where supported')
     : 'Not supported in this browser';
   gp.appendChild(mkRow('Haptic feedback', hapticLabel, () => {
     if (!supportsHaptics()){
