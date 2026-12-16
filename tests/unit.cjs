@@ -855,3 +855,16 @@ test('weekly recovery waits for a full week before counting a missed goal', asyn
   assert.equal(elapsed.currentMissRun,1,
     'A fully elapsed week with no completed weekly target is a missed opportunity');
 });
+
+
+test('forgiving summary does not label the current day as missed before it ends', async () => {
+  const h = habit({id:'forgiving-current-day',startDate:'2025-01-01'});
+  await page.evaluate(habitValue => {
+    localStorage.clear();
+    const api = window.__HT_TEST_API__;
+    api.resetMonthCache();
+    api.setState({ ...api.getState(), weekStart:1, habits:[habitValue] });
+  },h);
+  const summary = await call('computeForgivingSummary',[h],{__date:'2025-01-05T00:00:00'});
+  assert.equal(summary.recovery.currentMissRun,4);
+});
