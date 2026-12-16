@@ -326,6 +326,16 @@ async function main() {
     const customHabitId = await customHabit.getAttribute('data-habit-id');
     const completionToggle = customHabit.getByRole('button', { name: 'Mark Evening journaling done' });
     await completionToggle.click();
+    const undoToast = page.locator('.toast');
+    await undoToast.waitFor();
+    await page.waitForTimeout(4300);
+    assert.equal(await undoToast.isVisible(), true,
+      'An actionable Undo notification must remain available without a timeout');
+    assert.equal(await undoToast.getByRole('button', { name:'Undo' }).isVisible(), true,
+      'Undo must remain an explicit, accessible button');
+    await undoToast.getByRole('button', { name:'Dismiss notification' }).click();
+    assert.equal(await page.locator('.toast').count(), 0,
+      'A persistent Undo notification must provide a direct dismiss control');
     const mirroredActivity = await page.evaluate(habitId => {
       const date = new Date();
       const dateKey = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
