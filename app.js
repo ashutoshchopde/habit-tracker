@@ -116,6 +116,8 @@ let todayFiltersOpen = false;
 let todayCarouselIndex = null;
 let todayCarouselSlotKey = null;
 let _titleObserver = null;
+let _titleScrollRoot = null;
+let _titleScrollHandler = null;
 let statsTab = 'overview';
 let statsPreferences = {
   monthlyCollapsed:true, yearlyCollapsed:true, weeklyCollapsed:true,
@@ -1657,12 +1659,23 @@ function renderLargeTitle(view,title){
   view.appendChild(heading);
   view.appendChild(sentinel);
   if (_titleObserver){ _titleObserver.disconnect(); _titleObserver = null; }
+  if (_titleScrollRoot && _titleScrollHandler){
+    _titleScrollRoot.removeEventListener('scroll',_titleScrollHandler);
+  }
+  const scrollRoot = document.getElementById('view');
+  const updateTitleCollapse = () => {
+    const titleBottom = heading.getBoundingClientRect().bottom;
+    const viewTop = scrollRoot.getBoundingClientRect().top;
+    topbar.classList.toggle('is-scrolled',titleBottom <= viewTop);
+  };
+  _titleScrollRoot = scrollRoot;
+  _titleScrollHandler = updateTitleCollapse;
+  scrollRoot.addEventListener('scroll',updateTitleCollapse,{passive:true});
+  requestAnimationFrame(updateTitleCollapse);
   if (typeof IntersectionObserver === 'function'){
-    const scrollRoot = document.getElementById('view');
-    _titleObserver = new IntersectionObserver(entries => {
-      const entry = entries[entries.length - 1];
-      if (entry) topbar.classList.toggle('is-scrolled',!entry.isIntersecting);
-    },{root:scrollRoot,rootMargin:'0px',threshold:0});
+    _titleObserver = new IntersectionObserver(() => updateTitleCollapse(),{
+      root:scrollRoot,rootMargin:'0px',threshold:0
+    });
     _titleObserver.observe(sentinel);
   }
 }
