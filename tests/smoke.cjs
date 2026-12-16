@@ -837,6 +837,7 @@ async function main() {
     });
     const activateTimeOption = supportsTouchEmulation ? 'tap' : 'click';
     const timePage = await timeContext.newPage();
+    await timePage.addInitScript(() => { window.__HT_TEST__ = true; });
     const timeErrors = [];
     timePage.on('pageerror', error => timeErrors.push(error.message));
     await timePage.goto(origin, { waitUntil: 'networkidle' });
