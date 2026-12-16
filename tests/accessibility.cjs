@@ -33,6 +33,17 @@ async function waitForServer(url, child) {
   throw new Error('Timed out waiting for the local HTTP server');
 }
 
+async function waitForActiveTodayWindow(page) {
+  await page.waitForFunction(() => {
+    const carousel = document.querySelector('.today-carousel');
+    const slide = carousel && carousel.querySelector('.today-slide.active');
+    if (!carousel || !slide || slide.inert) return false;
+    const index = Number(slide.dataset.slideIndex);
+    return Number.isInteger(index) &&
+      Math.abs(carousel.scrollLeft - index * carousel.clientWidth) <= 1;
+  });
+}
+
 const auditFailures = [];
 
 async function audit(page, label) {
@@ -127,6 +138,10 @@ async function main() {
     assert.equal(await activeHabitName.count(), 1,
       'the newly created habit should appear exactly once in the active time window');
     await audit(page, 'Today view with a habit (light theme)');
+    // The initial native carousel snap can change the active panel after the
+    // accessibility scan. Wait for the selected slide to be interactive before
+    // opening its details; offscreen slides are intentionally inert.
+    await waitForActiveTodayWindow(page);
 
     const habitRow = page.locator('.today-slide.active [data-habit-id]').filter({
       has: page.getByText('Automated accessibility sample', { exact: true })
@@ -134,6 +149,7 @@ async function main() {
     await habitRow.getByText('Automated accessibility sample', { exact: true }).click();
     await page.getByRole('dialog').waitFor();
     await audit(page, 'Habit detail dialog (light theme)');
+    await waitForActiveTodayWindow(page);
     await page.keyboard.press('Escape');
 
     await page.locator('#tabs [data-view="stats"]').click();
@@ -182,6 +198,7 @@ async function main() {
     await page.getByRole('dialog').waitFor();
     await audit(page, 'Add Habit dialog (dark theme)');
     await page.keyboard.press('Escape');
+    await waitForActiveTodayWindow(page);
 
     await habitRow.getByText('Automated accessibility sample', { exact: true }).click();
     await page.getByRole('dialog').waitFor();
