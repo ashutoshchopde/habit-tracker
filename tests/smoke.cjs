@@ -818,8 +818,7 @@ async function main() {
     const uxToggle = uxHabit.getByRole('button', { name: 'Mark Read 10 pages done' });
     await uxToggle.focus();
     await uxPage.keyboard.press('Space');
-    // Completed habits are collapsed under the "Done today" expander.
-    await uxPage.locator('#done-count-btn').click();
+    // Completed habits remain visible in their time-of-day panel.
     const uxCompletedToggle = uxPage.getByRole('button', { name: 'Mark Read 10 pages not done' });
     await uxCompletedToggle.waitFor();
     assert.equal(await uxCompletedToggle.getAttribute('aria-pressed'), 'true');
@@ -898,6 +897,30 @@ async function main() {
     assert.equal(await storedTime(), 'evening', 'Edit Habit should persist a changed time of day');
     await timePage.reload({ waitUntil: 'networkidle' });
     assert.equal(await storedTime(), 'evening', 'Edited time of day should survive a reload');
+
+    // A pending morning habit carries into later windows, and each row shows
+    // accessible seven-day activity dots without per-row horizontal swiping.
+    await timePage.evaluate(() => {
+      const api = window.__HT_TEST_API__;
+      const nextState = api.getState();
+      const habit = nextState.habits.find(item => item.name === 'Time control QA');
+      habit.timeOfDay = 'morning';
+      api.setState(nextState);
+      api.saveMeta();
+    });
+    await timePage.reload({ waitUntil: 'networkidle' });
+    assert.equal(await storedTime(), 'morning');
+    await timePage.getByRole('button', { name:'View afternoon habits' })[activateTimeOption]();
+    const carriedRow = timePage.locator('.today-slide.active [data-habit-id]').filter({
+      has:timePage.getByText('Time control QA',{exact:true})
+    });
+    await carriedRow.waitFor();
+    await carriedRow.locator('.slot-pill').getByText('Morning',{exact:true}).waitFor();
+    assert.equal(await carriedRow.locator('.habit-dot').count(),7,
+      'Habit rows should show the previous seven calendar days');
+    assert.ok(await carriedRow.locator('.habit-dot').first().getAttribute('aria-label'));
+    assert.equal(await timePage.locator('.today-slide.active').getAttribute('data-slide-index'),'1');
+
     assert.deepEqual(timeErrors, [], `Unexpected time-of-day browser errors: ${timeErrors.join('; ')}`);
     await timeContext.close();
 
