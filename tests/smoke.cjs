@@ -195,8 +195,15 @@ async function main() {
     }, customHabitId);
     assert.equal(mirroredActivity, 'completed', 'One-tap completion should also write an activity record');
     await page.reload({ waitUntil: 'networkidle' });
-    // Completed habits remain visible in their time-of-day panel.
-    const completedToggle = page.getByRole('button', { name: 'Mark Evening journaling not done' });
+    // Completed habits remain visible in their time-of-day panel. A reload
+    // selects the current time window, so explicitly activate Evening before
+    // interacting with an Evening habit; offscreen carousel slides are inert.
+    await page.getByRole('button', { name: 'View evening habits' }).click();
+    const eveningSlide = page.locator('.today-slide.active');
+    await eveningSlide.waitFor();
+    await page.waitForFunction(() =>
+      document.querySelector('.today-slide.active')?.getAttribute('aria-label') === 'Evening habits');
+    const completedToggle = eveningSlide.getByRole('button', { name: 'Mark Evening journaling not done' });
     await completedToggle.waitFor();
     assert.equal(await completedToggle.getAttribute('aria-pressed'), 'true');
 
