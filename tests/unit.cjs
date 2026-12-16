@@ -432,3 +432,87 @@ test('habit categories are validated and legacy records default safely', async (
   const invalid = await call('sanitizeHabit', habit({category:'<img src=x onerror=alert(1)>'}), 0);
   assert.equal(invalid.category, 'Personal');
 });
+
+
+test('auto-backup reports failure without overwriting prior snapshots and success after atomic save', async () => {
+  const constants = await page.evaluate(() => window.__HT_TEST_API__.constants);
+  await page.evaluate(c => {
+    localStorage.clear();
+    localStorage.setItem(c.AUTOBACKUP_1, 'current');
+    localStorage.setItem(c.AUTOBACKUP_2, 'previous');
+    window.__originalStorageSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key === c.AUTOBACKUP_1) throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      return window.__originalStorageSetItem.call(this, key, value);
+    };
+  }, constants);
+  assert.equal(await call('autoBackup'), false);
+  await page.evaluate(() => {
+    Storage.prototype.setItem = window.__originalStorageSetItem;
+    delete window.__originalStorageSetItem;
+  });
+  assert.equal(await call('autoBackup'), true);
+});
+
+test('backup inspection validates both snapshots and reports a safe preview', async () => {
+  const constants = await page.evaluate(() => window.__HT_TEST_API__.constants);
+  const valid = {
+    meta:{habits:[habit(),habit({id:'archived-habit',archived:true})],theme:'system',weekStart:1},
+    data:{'ht:d:test-habit:2025-01':'3'},
+    notes:{'ht:n:test-habit:2025-01-01':'Read for 20 minutes'}
+  };
+  await page.evaluate(({key,raw,previous}) => {
+    localStorage.setItem(key, raw);
+    localStorage.setItem(previous, '{bad json');
+    localStorage.setItem('ht:autobackup_time', String(new Date('2025-01-03T00:00:00Z').getTime()));
+  }, {key:constants.AUTOBACKUP_1,raw:JSON.stringify(valid),previous:constants.AUTOBACKUP_2});
+  const latest = await call('inspectAutoBackupSlot', constants.AUTOBACKUP_1, 'Latest snapshot');
+  const previous = await call('inspectAutoBackupSlot', constants.AUTOBACKUP_2, 'Previous snapshot');
+  assert.equal(latest.valid, true);
+  assert.equal(latest.habitCount, 2);
+  assert.equal(latest.activeHabits, 1);
+  assert.equal(latest.archivedHabits, 1);
+  assert.equal(latest.completionMonths, 1);
+  assert.equal(latest.noteCount, 1);
+  assert.equal(previous.available, true);
+  assert.equal(previous.valid, false);
+
+  const oversized = {
+    ...valid,
+    notes:Object.fromEntries(Array.from({length:1001}, (_,i) => [
+      'ht:n:test-habit:2025-01-' + String(i + 1).padStart(2, '0'),
+      'note'
+    ]))
+  };
+  await page.evaluate(({key,raw}) => localStorage.setItem(key, raw), {
+    key:constants.AUTOBACKUP_1,raw:JSON.stringify(oversized)
+  });
+  const truncated = await call('inspectAutoBackupSlot', constants.AUTOBACKUP_1, 'Latest snapshot');
+  assert.equal(truncated.valid, false,
+    'A snapshot that would lose records during sanitization must not be presented as restorable');
+});
+
+test('backup health reports local habit, history, notes, snapshots and approximate size', async () => {
+  const constants = await page.evaluate(() => window.__HT_TEST_API__.constants);
+  await page.evaluate(c => {
+    localStorage.clear();
+    localStorage.setItem(c.META_KEY, JSON.stringify({
+      habits:[{id:'active',name:'Read',archived:false},{id:'archived',name:'Old',archived:true}]
+    }));
+    localStorage.setItem('ht:d:active:2025-01','1');
+    localStorage.setItem('ht:d:active:2025-02','3');
+    localStorage.setItem('ht:n:active:2025-02-01','note');
+  }, constants);
+  await call('setState', {
+    version:8,habits:[habit({id:'active'}),habit({id:'archived',archived:true})],
+    userName:'',theme:'system',weekStart:1,lastBackupAt:null,accentColor:'',
+    graceEnabled:false,graceUsed:{},themePreset:'default',customTheme:null
+  });
+  const health = await call('getBackupHealth');
+  assert.equal(health.activeHabits, 1);
+  assert.equal(health.archivedHabits, 1);
+  assert.equal(health.completionMonths, 2);
+  assert.equal(health.noteCount, 1);
+  assert.ok(health.appStorageBytes > 0);
+  assert.equal(health.validSnapshots, 0);
+});
