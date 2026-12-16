@@ -115,7 +115,11 @@ async function main() {
 
     await page.getByPlaceholder('e.g. Read').fill('Automated accessibility sample');
     await page.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
-    await page.getByText('Automated accessibility sample', { exact: true }).waitFor();
+    const activeHabitName = page.locator('.today-slide.active')
+      .getByText('Automated accessibility sample', { exact: true });
+    await activeHabitName.waitFor();
+    assert.equal(await activeHabitName.count(), 1,
+      'the newly created habit should appear exactly once in the active time window');
     await audit(page, 'Today view with a habit (light theme)');
 
     const habitRow = page.locator('.today-slide.active [data-habit-id]').filter({
