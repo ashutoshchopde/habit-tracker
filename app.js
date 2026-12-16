@@ -2374,7 +2374,7 @@ function renderSettings(view){
   const mkRow = (title, sub, fn) => {
     const r = el('div', { class: 'grouped-row', role: 'button', tabindex: '0' },
       el('div', { class: 'habit-main' },
-        el('div', { class: 'habit-name', style: 'color:var(--blue)' }, title),
+        el('div', { class: 'habit-name', style: 'color:var(--text)' }, title),
         el('div', { class: 'habit-meta' }, sub)));
     r.onclick = fn; r.onkeydown = onKeyActivate(fn);
     return r;
