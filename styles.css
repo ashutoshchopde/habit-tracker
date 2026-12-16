@@ -32,7 +32,7 @@ html[data-text-size="standard"]{font-size:100%}
 html[data-text-size="large"]{font-size:125%}
 html[data-text-size="larger"]{font-size:150%}
 html[data-text-size="extra-large"]{font-size:200%}
-html[data-text-size="maximum"]{font-size:300%}
+html[data-text-size="maximum"]{font-size:325%}
 body{
   background:var(--bg); color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",system-ui,sans-serif;
@@ -64,7 +64,7 @@ body{
 .backup-banner:active{background:rgba(255,149,0,.25)}
 
 #topbar{
-  position:sticky; top:0; z-index:20;
+  position:sticky; top:0; z-index:5;
   display:flex; align-items:center; justify-content:space-between;
   padding:calc(env(safe-area-inset-top) + 12px) calc(var(--content-inset) + env(safe-area-inset-right)) 10px calc(var(--content-inset) + env(safe-area-inset-left));
   background:var(--bg);
@@ -327,7 +327,7 @@ body{
   border-radius:999px;
   box-shadow:0 8px 28px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.22);
   isolation:isolate;
-  overflow:hidden;
+  overflow:visible;
 }
 #tabs::before{
   content:'';
