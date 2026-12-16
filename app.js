@@ -540,7 +540,7 @@ function computeForgivingWindow(active,start,end){
         const eligible = Math.max(0,target-excluded);
         totals.scheduled += target;
         totals.excused += excluded;
-        totals.earned += Math.min(eligible,earnedRecords);
+        totals.earned += Math.min(weeklyTarget,earnedRecords);
       }
       week.setDate(week.getDate()+7);
     }
