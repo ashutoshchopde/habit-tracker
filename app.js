@@ -2072,10 +2072,7 @@ function statsHabitRow(h,stats){
   const row = el('button', {
     class:'stats-habit-row',
     type:'button',
-    'data-stats-habit':h.id,
-    'aria-label':h.name + ', ' +
-      (stats.completionRate == null ? (stats.paused ? 'Paused' : 'No target this week') :
-        stats.completed + ' of ' + stats.expected + ' this week, ' + stats.completionRate + ' percent. View details.')
+    'data-stats-habit':h.id
   });
   row.appendChild(makeAvatar(h,true));
   const main = el('span', { class:'stats-habit-main' });
