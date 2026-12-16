@@ -1514,7 +1514,7 @@ function renderToday(view){
     return;
   }
 
-  const schedToday = filteredActive.filter(h => isScheduledOn(h, today));
+  const schedToday = filteredActive.filter(h => isScheduledOn(h, today) && !isRestDay(h,today));
   const doneToday = schedToday.filter(h => getBit(loadMonth(h.id, y, m), today.getDate() - 1) === 1);
 
   view.appendChild(renderHero());
@@ -1669,7 +1669,7 @@ function renderHero(){
 
 function renderTodayRing(active, today){
   const y = today.getFullYear(), m = today.getMonth();
-  const sched = active.filter(h => isScheduledOn(h, today));
+  const sched = active.filter(h => isScheduledOn(h, today) && !isRestDay(h,today));
   const done = sched.filter(h => getBit(loadMonth(h.id, y, m), today.getDate() - 1) === 1);
   const total = sched.length;
   const completed = done.length;
@@ -1783,10 +1783,10 @@ function makeBackfillBtn(active, yest){
 
 function syncBackfillBtn(active, today){
   const y = today.getFullYear(), m = today.getMonth();
-  const sched = active.filter(x => isScheduledOn(x, today));
+  const sched = active.filter(x => isScheduledOn(x, today) && !isRestDay(x,today));
   const done = sched.filter(x => getBit(loadMonth(x.id, y, m), today.getDate() - 1) === 1);
   const yest = new Date(today); yest.setDate(yest.getDate() - 1);
-  const schedYest = active.filter(x => isScheduledOn(x, yest));
+  const schedYest = active.filter(x => isScheduledOn(x, yest) && !isRestDay(x,yest));
   const shouldShow = sched.length > 0 && done.length === sched.length && schedYest.length > 0;
 
   const slot = document.getElementById('backfill-slot');
@@ -1815,7 +1815,7 @@ function toggleDay(habitId, date){
 
   if (!wasDone){
     checkMilestone(h, date);
-    const scheduled = state.habits.filter(x => !x.archived && isScheduledOn(x, date));
+    const scheduled = state.habits.filter(x => !x.archived && isScheduledOn(x, date) && !isRestDay(x,date));
     const allDone = scheduled.length > 0 && scheduled.every(x => getBit(loadMonth(x.id, y, m), idx) === 1);
     if (allDone){
       fireConfetti();
@@ -1843,7 +1843,7 @@ function openQuickBackfill(active, yest){
     el('button', { class: 'sheet-btn primary', type: 'button', onclick: () => { hideModal(); render(); } }, 'Done')
   ));
   const g = el('div', { class: 'grouped', style: 'margin:0' });
-  active.filter(h => isScheduledOn(h, yest)).forEach(h => {
+  active.filter(h => isScheduledOn(h, yest) && !isRestDay(h,yest)).forEach(h => {
     const done = getBit(loadMonth(h.id, y, m), idx) === 1;
     const row = el('div', { class: 'grouped-row' }, makeAvatar(h, true),
       el('div', { class: 'habit-main' }, el('div', { class: 'habit-name' }, h.name)));
@@ -2748,6 +2748,7 @@ function openCalendar(habitId){
       const restButton = el('button',{
         class:'btn secondary',type:'button',style:'margin-top:10px;width:100%'
       },isRestDay ? 'Undo rest day' : 'Mark as rest day');
+      restButton.classList.add('rest-day-action');
       restButton.onclick = () => {
         if (isRestDay){
           activityStore.remove(h.id,dateStr);
@@ -2761,7 +2762,11 @@ function openCalendar(habitId){
           });
           showToast('Rest day recorded');
         }
+        render();
+        _focusRestore = document.querySelector('#tabs .tab[aria-current="page"]') ||
+          document.getElementById('btnAdd');
         draw();
+        showModal('.rest-day-action');
       };
       c.appendChild(restButton);
     } else if (restDay){
