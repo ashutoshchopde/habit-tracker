@@ -25,6 +25,8 @@ Thank you for helping improve Habit Tracker! The project is intentionally lightw
 
 ## Run the tests
 
+See the [Build and CI Troubleshooting Guide](docs/BUILD_TROUBLESHOOTING.md) for previously encountered failures, root causes, CI workflow details, and the pre-push checklist.
+
 The unit and browser suites use Playwright. Install the test browser dependency locally:
 
 ```sh
