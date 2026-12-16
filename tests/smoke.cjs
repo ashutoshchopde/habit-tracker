@@ -69,11 +69,11 @@ async function main() {
     const dialogTitleId = await dialog.getAttribute('aria-labelledby');
     assert.ok(dialogTitleId);
     assert.equal(await page.locator('#' + dialogTitleId).getAttribute('role'), 'heading');
-    assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Cancel');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'habit-form-name');
     await page.keyboard.press('Shift+Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Gray');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Save');
     await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Cancel');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'habit-form-name');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#modal').getAttribute('aria-hidden'), 'true');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'btnAdd');
@@ -88,6 +88,7 @@ async function main() {
     // Create a custom habit through the real form and verify completion persists.
     await page.getByRole('button', { name: 'Add habit' }).click();
     await page.getByPlaceholder('e.g. Read').fill('Evening journaling');
+    await page.locator('#habit-summary-category').click();
     await page.locator('#habit-form-category').selectOption('Learning');
     await page.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
     const customHabit = page.locator('[data-habit-id]').filter({
@@ -708,6 +709,7 @@ async function main() {
     await timePage.getByRole('heading', { name: 'Today' }).waitFor();
     await timePage.getByRole('button', { name: 'Add habit' })[activateTimeOption]();
     await timePage.getByPlaceholder('e.g. Read').fill('Time control QA');
+    await timePage.locator('#habit-summary-time')[activateTimeOption]();
 
     const timeGroup = timePage.getByRole('group', { name: 'Time of day' });
     const timeOptions = [
@@ -747,6 +749,7 @@ async function main() {
     // The Anytime habit is visible on Today and can be edited from its detail sheet.
     await timePage.getByRole('button').filter({ hasText: 'Time control QA' })[activateTimeOption]();
     await timePage.locator('#modal-content').getByRole('button', { name: 'Edit' })[activateTimeOption]();
+    await timePage.locator('#habit-summary-time')[activateTimeOption]();
     const editTimeGroup = timePage.getByRole('group', { name: 'Time of day' });
     assert.equal(
       await editTimeGroup.getByRole('button', { name: 'Any time' }).getAttribute('aria-pressed'),
@@ -801,72 +804,100 @@ async function main() {
     const assertHabitFormLabels = async (flow) => {
       const modal = formPage.locator('#modal-content');
       const expectOne = async (locator, description) => {
-        assert.equal(await locator.count(), 1, `${flow}: ${description}`);
+        assert.equal(await locator.count(), 1, flow + ': ' + description);
       };
 
-      for (const [text, role, id] of [
-        ['Name', 'textbox', 'habit-form-name'],
-        ['Start Date', 'textbox', 'habit-form-start'],
-        ['Schedule', 'combobox', 'habit-form-schedule']
-      ]) {
-        await expectOne(modal.getByRole(role, { name: text, exact: true }), `expected a ${role} named "${text}"`);
-        await modal.getByText(text, { exact: true }).click();
-        assert.equal(
-          await formPage.evaluate(() => document.activeElement.id),
-          id,
-          `clicking the "${text}" label should focus #${id}`
-        );
+      await expectOne(modal.getByRole('textbox', { name: 'Name', exact: true }), 'expected the Name field');
+      await expectOne(modal.getByRole('button', { name: 'Save', exact: true }), 'expected Save in the header');
+      assert.equal(await modal.getByRole('button', { name: 'Save', exact: true }).isVisible(), true);
+      assert.equal(await formPage.evaluate(() => document.activeElement.id), 'habit-form-name',
+        flow + ': Name should receive initial focus');
+
+      for (const id of ['habit-summary-schedule','habit-summary-time','habit-summary-category','habit-summary-color','habit-summary-icon']) {
+        assert.equal(await modal.locator('#' + id).isVisible(), true, flow + ': summary chip ' + id + ' should be visible');
+      }
+      if (flow.startsWith('Add Habit')) {
+        assert.equal(await modal.locator('#habit-form-start').count(), 0, 'Add Habit must not render a start-date field');
+        assert.equal(await modal.locator('#habit-summary-start').count(), 0, 'Add Habit must not show a start-date chip');
+        assert.equal(await modal.locator('#habit-summary-schedule').innerText(), 'Daily');
+        assert.equal(await modal.locator('#habit-summary-time').innerText(), 'Any time');
+        assert.equal(await modal.locator('#habit-summary-category').innerText(), 'Personal');
+      } else {
+        await expectOne(modal.locator('#habit-summary-start'), 'Edit should expose a start-date chip');
+        await modal.locator('#habit-summary-start').click();
+        await expectOne(modal.getByRole('textbox', { name: 'Start date', exact: true }), 'Edit start date should be available when expanded');
+        assert.equal(await modal.locator('#habit-form-start').isVisible(), true);
+        await modal.locator('#habit-summary-start').click();
+        assert.equal(await modal.locator('#habit-form-start').isVisible(), false);
       }
 
-      // Controls that only appear for some schedule types keep their names too.
-      await modal.getByRole('combobox', { name: 'Schedule', exact: true }).selectOption('specific_days');
+      const scheduleChip = modal.locator('#habit-summary-schedule');
+      await scheduleChip.click();
+      const schedule = modal.getByRole('combobox', { name: 'Schedule', exact: true });
+      await expectOne(schedule, 'expected the expanded Schedule select');
+      assert.equal(await schedule.isVisible(), true);
+      const originalType = await schedule.inputValue();
+
+      await schedule.selectOption('specific_days');
       const daysGroup = modal.getByRole('group', { name: 'Days', exact: true });
-      for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']) {
-        await expectOne(daysGroup.getByRole('button', { name: day, exact: true }), `expected a day choice named "${day}"`);
+      assert.equal(await daysGroup.isVisible(), true, flow + ': Specific Days should reveal day buttons');
+      for (const day of ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']) {
+        await expectOne(daysGroup.getByRole('button', { name: day, exact: true }), 'expected day choice ' + day);
       }
-      await modal.getByRole('combobox', { name: 'Schedule', exact: true }).selectOption('custom_week');
-      await expectOne(
-        modal.getByRole('spinbutton', { name: 'Custom times per week', exact: true }),
-        'expected the custom weekly target to be named'
-      );
+      assert.equal(await modal.getByRole('spinbutton', { name: 'Custom times per week', exact: true }).isVisible(), false);
 
+      await schedule.selectOption('custom_week');
+      const customTarget = modal.getByRole('spinbutton', { name: 'Custom times per week', exact: true });
+      await expectOne(customTarget, 'expected the custom weekly target');
+      assert.equal(await customTarget.isVisible(), true, flow + ': Custom should reveal its weekly target');
+      assert.equal(await daysGroup.isVisible(), false, flow + ': Custom should hide Specific Days buttons');
+
+      await schedule.selectOption(originalType);
+      assert.equal(await customTarget.isVisible(), false, flow + ': other schedules should hide the weekly target');
+      assert.equal(await daysGroup.isVisible(), false, flow + ': other schedules should hide day buttons');
+      await scheduleChip.click();
+
+      await modal.locator('#habit-summary-time').click();
       const timeGroup = modal.getByRole('group', { name: 'Time of day', exact: true });
-      for (const name of ['AM (Morning)', 'PM (Afternoon)', 'Eve (Evening)', 'Any time']) {
-        await expectOne(timeGroup.getByRole('button', { name, exact: true }), `expected a time-of-day choice named "${name}"`);
+      for (const name of ['AM (Morning)','PM (Afternoon)','Eve (Evening)','Any time']) {
+        await expectOne(timeGroup.getByRole('button', { name, exact: true }), 'expected time-of-day choice ' + name);
       }
+      assert.equal(await timeGroup.isVisible(), true);
+      await modal.locator('#habit-summary-time').click();
 
+      await modal.locator('#habit-summary-category').click();
+      const categorySelect = modal.getByRole('combobox', { name: 'Category', exact: true });
+      await expectOne(categorySelect, 'expected the expanded Category select');
+      for (const category of ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other']) {
+        assert.equal(await categorySelect.locator('option[value="' + category + '"]').count(), 1);
+      }
+      await modal.locator('#habit-summary-category').click();
+
+      await modal.locator('#habit-summary-icon').click();
       const iconGroup = modal.getByRole('group', { name: 'Icon', exact: true });
-      await expectOne(iconGroup.getByRole('button', { name: 'Initials (A)', exact: true }), 'expected the no-icon choice to be named');
-      await expectOne(iconGroup.getByRole('button', { name: '📚', exact: true }), 'expected the emoji icons to keep a name');
-      await expectOne(modal.getByLabel('Or type emoji', { exact: true }), 'expected the custom icon input to be named');
-
-      const colorGroup = modal.getByRole('group', { name: 'Color', exact: true });
-      for (const name of ['Red', 'Orange', 'Yellow', 'Green', 'Teal', 'Blue', 'Indigo', 'Purple', 'Pink', 'Gray']) {
-        await expectOne(colorGroup.getByRole('button', { name, exact: true }), `expected a colour choice named "${name}"`);
-      }
-
+      await expectOne(iconGroup.getByRole('button', { name: /^Initials \(/ }), 'expected the letter-avatar choice');
+      await expectOne(iconGroup.getByRole('button', { name: '📚', exact: true }), 'expected the Book quick icon');
+      assert.equal(await iconGroup.getByRole('button').count(), 9, flow + ': render initials plus eight common icons, not the full emoji grid');
+      await expectOne(modal.getByLabel('Or type emoji', { exact: true }), 'expected the custom icon input');
       const customIconValue = await modal.getByLabel('Or type emoji', { exact: true }).inputValue();
-      await assertButtonSelection(
-        iconGroup,
-        customIconValue.trim() ? 0 : 1,
-        null,
-        `${flow}: icon selection`
-      );
-      await assertButtonSelection(colorGroup, 1, null, `${flow}: colour selection`);
+      await assertButtonSelection(iconGroup, customIconValue.trim() ? 0 : 1, null, flow + ': icon selection');
+      await modal.locator('#habit-summary-icon').click();
 
-      // Inspect Playwright's accessibility tree as a backstop for controls or
-      // groups that were not covered by the explicit accessible-name checks.
+      await modal.locator('#habit-summary-color').click();
+      const colorGroup = modal.getByRole('group', { name: 'Color', exact: true });
+      for (const name of ['Red','Orange','Yellow','Green','Teal','Blue','Indigo','Purple','Pink','Gray']) {
+        await expectOne(colorGroup.getByRole('button', { name, exact: true }), 'expected colour choice ' + name);
+      }
+      await assertButtonSelection(colorGroup, 1, null, flow + ': colour selection');
+      await modal.locator('#habit-summary-color').click();
+
       const accessibilitySnapshot = await modal.ariaSnapshot();
       const interactiveRoleLine = /^\s*-\s+(?:button|textbox|combobox|spinbutton|checkbox|radio|group)\b/;
       const namedInteractiveRoleLine = /^\s*-\s+(?:button|textbox|combobox|spinbutton|checkbox|radio|group)\s+"[^"]+"/;
       const unnamedInteractiveNodes = accessibilitySnapshot
         .split('\n')
         .filter(line => interactiveRoleLine.test(line) && !namedInteractiveRoleLine.test(line));
-      assert.deepEqual(
-        unnamedInteractiveNodes,
-        [],
-        `${flow}: unnamed interactive nodes in the accessibility tree:\n${accessibilitySnapshot}`
-      );
+      assert.deepEqual(unnamedInteractiveNodes, [], flow + ': unnamed interactive nodes in accessibility tree:\n' + accessibilitySnapshot);
     };
 
     assert.equal(await formPage.locator('html').getAttribute('data-theme'), 'light');
@@ -874,8 +905,8 @@ async function main() {
     await assertHabitFormLabels('Add Habit');
 
     const addModal = formPage.locator('#modal-content');
+    await addModal.locator('#habit-summary-icon').click();
     const addIconGroup = addModal.getByRole('group', { name: 'Icon', exact: true });
-    const addColorGroup = addModal.getByRole('group', { name: 'Color', exact: true });
     await assertButtonSelection(addIconGroup, 1, 'Initials (A)', 'Add Habit default icon');
     await assertButtonSelection(addColorGroup, 1, null, 'Add Habit default colour');
 
@@ -891,6 +922,9 @@ async function main() {
     await addIconGroup.getByRole('button', { name: '📚', exact: true }).click();
     await assertButtonSelection(addIconGroup, 1, '📚', 'Add Habit preset after custom icon');
 
+    await addModal.locator('#habit-summary-icon').click();
+    await addModal.locator('#habit-summary-color').click();
+    const addColorGroup = addModal.getByRole('group', { name: 'Color', exact: true });
     await addColorGroup.getByRole('button', { name: 'Blue', exact: true }).click();
     await assertButtonSelection(addColorGroup, 1, 'Blue', 'Add Habit changed colour');
 
@@ -903,8 +937,8 @@ async function main() {
     await assertHabitFormLabels('Edit Habit');
 
     const editModal = formPage.locator('#modal-content');
+    await editModal.locator('#habit-summary-icon').click();
     const editIconGroup = editModal.getByRole('group', { name: 'Icon', exact: true });
-    const editColorGroup = editModal.getByRole('group', { name: 'Color', exact: true });
     await assertButtonSelection(editIconGroup, 1, '📚', 'Edit Habit restored preset icon');
     await assertButtonSelection(editColorGroup, 1, 'Blue', 'Edit Habit restored colour');
 
@@ -914,6 +948,9 @@ async function main() {
     await assertButtonSelection(editIconGroup, 1, 'Initials (A)', 'Edit Habit initials choice');
     await editIconGroup.getByRole('button', { name: '💧', exact: true }).click();
     await assertButtonSelection(editIconGroup, 1, '💧', 'Edit Habit new preset icon');
+    await editModal.locator('#habit-summary-icon').click();
+    await editModal.locator('#habit-summary-color').click();
+    const editColorGroup = editModal.getByRole('group', { name: 'Color', exact: true });
     await editColorGroup.getByRole('button', { name: 'Red', exact: true }).click();
     await assertButtonSelection(editColorGroup, 1, 'Red', 'Edit Habit changed colour');
 
@@ -947,6 +984,7 @@ async function main() {
     await formPage.getByRole('button', { name: 'Add habit' }).click();
     let scheduleModal = formPage.locator('#modal-content');
     await scheduleModal.getByRole('textbox', { name: 'Name', exact: true }).fill('Specific days QA');
+    await scheduleModal.locator('#habit-summary-schedule').click();
     await scheduleModal.getByRole('combobox', { name: 'Schedule', exact: true }).selectOption('specific_days');
     let daysGroup = scheduleModal.getByRole('group', { name: 'Days', exact: true });
     // New habits default to weekdays; clear that preset before selecting the
@@ -975,6 +1013,7 @@ async function main() {
     await habitRow('Specific days QA').locator('button.habit-open').click();
     await formPage.locator('#modal-content').getByRole('button', { name: 'Edit', exact: true }).click();
     scheduleModal = formPage.locator('#modal-content');
+    await scheduleModal.locator('#habit-summary-schedule').click();
     daysGroup = scheduleModal.getByRole('group', { name: 'Days', exact: true });
     for (const day of allDays) {
       assert.equal(
@@ -1001,6 +1040,7 @@ async function main() {
     await formPage.getByRole('button', { name: 'Add habit' }).click();
     scheduleModal = formPage.locator('#modal-content');
     await scheduleModal.getByRole('textbox', { name: 'Name', exact: true }).fill('Custom weekly QA');
+    await scheduleModal.locator('#habit-summary-schedule').click();
     await scheduleModal.getByRole('combobox', { name: 'Schedule', exact: true }).selectOption('custom_week');
     const customTarget = scheduleModal.getByRole('spinbutton', { name: 'Custom times per week', exact: true });
     await customTarget.fill('3');
@@ -1014,6 +1054,7 @@ async function main() {
     await habitRow('Custom weekly QA').locator('button.habit-open').click();
     await formPage.locator('#modal-content').getByRole('button', { name: 'Edit', exact: true }).click();
     scheduleModal = formPage.locator('#modal-content');
+    await scheduleModal.locator('#habit-summary-schedule').click();
     const editCustomTarget = scheduleModal.getByRole('spinbutton', { name: 'Custom times per week', exact: true });
     assert.equal(await editCustomTarget.inputValue(), '3', 'Edit Habit should restore the custom weekly target');
     await editCustomTarget.fill('2');

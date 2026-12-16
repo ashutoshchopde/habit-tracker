@@ -508,7 +508,7 @@ function getModalFocusable(m){
     getComputedStyle(node).visibility !== 'hidden'
   );
 }
-function showModal(){
+function showModal(initialFocusSelector){
   const m = document.getElementById('modal');
   const dialog = m.querySelector('.modal-sheet');
   const title = m.querySelector('.sheet-title');
@@ -524,7 +524,9 @@ function showModal(){
   }
   m.classList.remove('hidden');
   m.setAttribute('aria-hidden', 'false');
-  const first = getModalFocusable(m)[0];
+  const focusable = getModalFocusable(m);
+  const preferred = initialFocusSelector ? m.querySelector(initialFocusSelector) : null;
+  const first = preferred && focusable.includes(preferred) ? preferred : focusable[0];
   if (first) first.focus();
   else {
     dialog.setAttribute('tabindex', '-1');
@@ -2121,112 +2123,198 @@ function openHabitForm(habit){
     customTarget: 4, specificDays: [1,2,3,4,5], timeOfDay: 'anytime', category: 'Personal'
   };
 
-  const c = document.getElementById('modal-content'); c.innerHTML = '';
-  const saveBtn = el('button', { class: 'sheet-btn primary', type: 'button', onclick: () => {
-    if (!nameInput.value.trim()) return;
-    draft.name = sanitizeName(nameInput.value);
-    draft.category = sanitizeCategory(categorySelect.value);
-    draft.type = select.value;
-    const rawDate = startInput.value;
-    draft.startDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : formatLocalDate(new Date());
-    if (draft.type === 'custom_week') draft.customTarget = Math.max(1, Math.min(7, parseInt(targetInput.value, 10) || 1));
-    /* Guard: specific_days with no days selected would be invisible (never
-       scheduled). Reject at save time with a hint. */
-    if (draft.type === 'specific_days' && (!draft.specificDays || draft.specificDays.length === 0)){
-      showToast('Pick at least one day');
-      return;
-    }
-    if (isEdit) state.habits[state.habits.findIndex(x => x.id === draft.id)] = draft;
-    else state.habits.push(draft);
-    saveMeta(); hideModal(); render();
-  }}, 'Save');
+  const QUICK_ICONS = ['📚','💪','💧','🧘','🏃','🍎','📝','🌱'];
+  const c = document.getElementById('modal-content');
+  c.innerHTML = '';
 
-  c.appendChild(el('div', { class: 'sheet-header' },
+  const saveBtn = el('button', { class: 'sheet-btn primary', type: 'button' }, 'Save');
+  const header = el('div', { class: 'sheet-header' },
     el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Cancel'),
     el('div', { class: 'sheet-title' }, isEdit ? 'Edit Habit' : 'New Habit'),
     saveBtn
-  ));
+  );
+  c.appendChild(header);
 
-  c.appendChild(el('label', { for: 'habit-form-name' }, 'Name'));
-  const nameInput = el('input', { id: 'habit-form-name', type: 'text', value: draft.name, placeholder: 'e.g. Read', maxlength: '40' });
+  const nameLabel = el('label', { for: 'habit-form-name' }, 'Name');
+  const nameInput = el('input', {
+    id: 'habit-form-name',
+    type: 'text',
+    value: draft.name,
+    placeholder: 'e.g. Read',
+    maxlength: '40',
+    autocomplete: 'off',
+    enterkeyhint: 'done'
+  });
+  c.appendChild(nameLabel);
   c.appendChild(nameInput);
 
-  c.appendChild(el('label', { for: 'habit-form-category' }, 'Category'));
-  const categorySelect = el('select', { id: 'habit-form-category' });
-  for (const category of HABIT_CATEGORIES){
-    const option = el('option', { value: category }, category);
-    if (sanitizeCategory(draft.category) === category) option.selected = true;
-    categorySelect.appendChild(option);
+  const summary = el('div', {
+    class: 'habit-config-summary',
+    role: 'group',
+    'aria-label': 'Habit settings'
+  });
+  const iconChip = el('button', {
+    id: 'habit-summary-icon',
+    class: 'habit-config-chip habit-icon-chip',
+    type: 'button',
+    'aria-controls': 'habit-panel-icon',
+    'aria-expanded': 'false'
+  });
+  const iconPreview = el('span', { class: 'habit-summary-avatar', 'aria-hidden': 'true' });
+  iconChip.appendChild(iconPreview);
+
+  const scheduleChip = el('button', {
+    id: 'habit-summary-schedule',
+    class: 'habit-config-chip',
+    type: 'button',
+    'aria-controls': 'habit-panel-schedule',
+    'aria-expanded': 'false'
+  });
+  const timeChip = el('button', {
+    id: 'habit-summary-time',
+    class: 'habit-config-chip',
+    type: 'button',
+    'aria-controls': 'habit-panel-time',
+    'aria-expanded': 'false'
+  });
+  const categoryChip = el('button', {
+    id: 'habit-summary-category',
+    class: 'habit-config-chip',
+    type: 'button',
+    'aria-controls': 'habit-panel-category',
+    'aria-expanded': 'false'
+  });
+  const colorChip = el('button', {
+    id: 'habit-summary-color',
+    class: 'habit-config-chip habit-color-chip',
+    type: 'button',
+    'aria-controls': 'habit-panel-color',
+    'aria-expanded': 'false'
+  });
+  const colorDot = el('span', { class: 'habit-color-dot', 'aria-hidden': 'true' });
+  colorChip.appendChild(colorDot);
+
+  function addSummarySeparator(){
+    summary.appendChild(el('span', { class: 'habit-config-separator', 'aria-hidden': 'true' }, '·'));
   }
-  c.appendChild(categorySelect);
+  summary.appendChild(iconChip);
+  summary.appendChild(scheduleChip);
+  addSummarySeparator();
+  summary.appendChild(timeChip);
+  addSummarySeparator();
+  summary.appendChild(categoryChip);
+  addSummarySeparator();
+  summary.appendChild(colorChip);
 
-  c.appendChild(el('label', { for: 'habit-form-start' }, 'Start Date'));
-  const startInput = el('input', { id: 'habit-form-start', type: 'date', value: draft.startDate });
-  c.appendChild(startInput);
+  let startChip = null;
+  if (isEdit){
+    startChip = el('button', {
+      id: 'habit-summary-start',
+      class: 'habit-config-chip',
+      type: 'button',
+      'aria-controls': 'habit-panel-start',
+      'aria-expanded': 'false'
+    }, 'Start date');
+    summary.appendChild(startChip);
+  }
+  c.appendChild(summary);
 
-  c.appendChild(el('label', { for: 'habit-form-schedule' }, 'Schedule'));
+  const schedulePanel = el('section', {
+    id: 'habit-panel-schedule',
+    class: 'habit-config-panel',
+    'aria-label': 'Schedule options'
+  });
+  schedulePanel.hidden = true;
+  const scheduleLabel = el('label', { for: 'habit-form-schedule' }, 'Schedule');
   const select = el('select', { id: 'habit-form-schedule' });
   for (const t of TYPES){
-    const o = el('option', { value: t }, TYPE_LABELS[t]);
-    if (draft.type === t) o.selected = true;
-    select.appendChild(o);
+    const option = el('option', { value: t }, TYPE_LABELS[t]);
+    if (draft.type === t) option.selected = true;
+    select.appendChild(option);
   }
-  c.appendChild(select);
+  schedulePanel.appendChild(scheduleLabel);
+  schedulePanel.appendChild(select);
 
-  const targetLabel = el('label', { class: 'sr-only', for: 'habit-form-target', style: 'display:none' }, 'Custom times per week');
-  c.appendChild(targetLabel);
-  const targetInput = el('input', { id: 'habit-form-target', type: 'number', min: '1', max: '7', value: draft.customTarget, style: 'margin-top:10px;display:none' });
-  c.appendChild(targetInput);
+  const targetLabel = el('label', {
+    class: 'sr-only',
+    for: 'habit-form-target'
+  }, 'Custom times per week');
+  const targetInput = el('input', {
+    id: 'habit-form-target',
+    type: 'number',
+    min: '1',
+    max: '7',
+    value: draft.customTarget
+  });
+  targetLabel.hidden = true;
+  targetInput.hidden = true;
+  schedulePanel.appendChild(targetLabel);
+  schedulePanel.appendChild(targetInput);
 
-  /* specific_days toggle row — appears only when type === 'specific_days' */
-  c.appendChild(el('label', { id: 'habit-form-days-label', style: 'display:none' }, 'Days'));
-  const daysLabel = c.lastChild;
+  const daysLabel = el('label', { id: 'habit-form-days-label' }, 'Days');
   const daysWrap = el('div', {
     class: 'time-seg day-seg',
     role: 'group',
-    'aria-labelledby': 'habit-form-days-label',
-    style: 'display:none'
+    'aria-labelledby': 'habit-form-days-label'
   });
+  daysLabel.hidden = true;
+  daysWrap.hidden = true;
   const dayLabels = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-  const dayValues = [1, 2, 3, 4, 5, 6, 0];
+  const dayValues = [1,2,3,4,5,6,0];
+  const dayNames = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
   const dayBtns = [];
-  for (let i = 0; i < 7; i++){
-    const val = dayValues[i];
-    const selected = (draft.specificDays || []).includes(val);
-    const b = el('button', {
+  for (let i = 0; i < dayValues.length; i++){
+    const value = dayValues[i];
+    const selected = (draft.specificDays || []).includes(value);
+    const button = el('button', {
       type: 'button',
       class: selected ? 'sel' : '',
-      'aria-pressed': selected ? 'true' : 'false',
-      'aria-label': ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][val]
+      'aria-pressed': String(selected),
+      'aria-label': dayNames[value]
     }, dayLabels[i]);
-    b._day = val;
-    b.onclick = () => {
-      let arr = draft.specificDays || [];
-      arr = arr.includes(val) ? arr.filter(d => d !== val) : [...arr, val];
-      draft.specificDays = arr;
-      dayBtns.forEach(btn => {
-        const isSelected = arr.includes(btn._day);
-        btn.classList.toggle('sel', isSelected);
-        btn.setAttribute('aria-pressed', String(isSelected));
+    button._day = value;
+    button.onclick = () => {
+      let selectedDays = draft.specificDays || [];
+      selectedDays = selectedDays.includes(value)
+        ? selectedDays.filter(day => day !== value)
+        : [...selectedDays, value];
+      draft.specificDays = selectedDays;
+      dayBtns.forEach(dayButton => {
+        const isSelected = selectedDays.includes(dayButton._day);
+        dayButton.classList.toggle('sel', isSelected);
+        dayButton.setAttribute('aria-pressed', String(isSelected));
       });
+      updateSummary();
     };
-    dayBtns.push(b);
-    daysWrap.appendChild(b);
+    dayBtns.push(button);
+    daysWrap.appendChild(button);
   }
-  c.appendChild(daysWrap);
+  schedulePanel.appendChild(daysLabel);
+  schedulePanel.appendChild(daysWrap);
 
   function updateScheduleUI(){
+    draft.type = select.value;
     const isCustom = select.value === 'custom_week';
     const isSpecific = select.value === 'specific_days';
-    targetInput.style.display = isCustom ? 'block' : 'none';
-    targetLabel.style.display = isCustom ? 'block' : 'none';
-    daysWrap.style.display = isSpecific ? 'flex' : 'none';
-    daysLabel.style.display = isSpecific ? 'block' : 'none';
+    targetLabel.hidden = !isCustom;
+    targetInput.hidden = !isCustom;
+    daysLabel.hidden = !isSpecific;
+    daysWrap.hidden = !isSpecific;
+    updateSummary();
   }
   select.onchange = updateScheduleUI;
-  updateScheduleUI();
+  targetInput.oninput = () => {
+    draft.customTarget = Math.max(1, Math.min(7, parseInt(targetInput.value, 10) || 1));
+    updateSummary();
+  };
 
-  c.appendChild(el('label', { id: 'habit-form-time-label' }, 'Time of day'));
+  const timePanel = el('section', {
+    id: 'habit-panel-time',
+    class: 'habit-config-panel',
+    'aria-label': 'Time of day options'
+  });
+  timePanel.hidden = true;
+  const timeLabel = el('label', { id: 'habit-form-time-label' }, 'Time of day');
   const timeSeg = el('div', {
     class: 'time-seg',
     id: 'time-of-day-segment',
@@ -2241,120 +2329,335 @@ function openHabitForm(habit){
     anytime:'Any time'
   };
   const timeBtns = [];
-  for (const t of SLOT_ORDER){
-    const selected = (draft.timeOfDay || 'anytime') === t;
-    const b = el('button', {
+  for (const value of SLOT_ORDER){
+    const selected = (draft.timeOfDay || 'anytime') === value;
+    const button = el('button', {
       type: 'button',
       class: selected ? 'sel' : '',
-      'aria-label': timeNames[t],
-      'aria-pressed': selected ? 'true' : 'false',
-      title: timeNames[t]
-    }, timeLabels[t]);
-    b._slot = t;
-    b.onclick = () => {
-      draft.timeOfDay = t;
-      timeBtns.forEach(btn => {
-        const isSelected = btn._slot === t;
-        btn.classList.toggle('sel', isSelected);
-        btn.setAttribute('aria-pressed', String(isSelected));
+      'aria-label': timeNames[value],
+      'aria-pressed': String(selected),
+      title: timeNames[value]
+    }, timeLabels[value]);
+    button._slot = value;
+    button.onclick = () => {
+      draft.timeOfDay = value;
+      timeBtns.forEach(timeButton => {
+        const isSelected = timeButton._slot === value;
+        timeButton.classList.toggle('sel', isSelected);
+        timeButton.setAttribute('aria-pressed', String(isSelected));
       });
+      updateSummary();
     };
-    timeBtns.push(b);
-    timeSeg.appendChild(b);
+    timeBtns.push(button);
+    timeSeg.appendChild(button);
   }
-  c.appendChild(timeSeg);
+  timePanel.appendChild(timeLabel);
+  timePanel.appendChild(timeSeg);
 
-  c.appendChild(el('label', { id: 'habit-form-icon-label' }, 'Icon'));
-  const iconWrap = el('div', { class: 'icon-grid', role: 'group', 'aria-labelledby': 'habit-form-icon-label' });
+  const categoryPanel = el('section', {
+    id: 'habit-panel-category',
+    class: 'habit-config-panel',
+    'aria-label': 'Category options'
+  });
+  categoryPanel.hidden = true;
+  const categoryLabel = el('label', { for: 'habit-form-category' }, 'Category');
+  const categorySelect = el('select', { id: 'habit-form-category' });
+  for (const category of HABIT_CATEGORIES){
+    const option = el('option', { value: category }, category);
+    if (sanitizeCategory(draft.category) === category) option.selected = true;
+    categorySelect.appendChild(option);
+  }
+  categorySelect.onchange = () => {
+    draft.category = sanitizeCategory(categorySelect.value);
+    updateSummary();
+  };
+  categoryPanel.appendChild(categoryLabel);
+  categoryPanel.appendChild(categorySelect);
+
+  const iconPanel = el('section', {
+    id: 'habit-panel-icon',
+    class: 'habit-config-panel',
+    'aria-label': 'Icon options'
+  });
+  iconPanel.hidden = true;
+  const iconLabel = el('label', { id: 'habit-form-icon-label' }, 'Icon');
+  const iconWrap = el('div', {
+    class: 'icon-grid habit-quick-icons',
+    role: 'group',
+    'aria-labelledby': 'habit-form-icon-label'
+  });
   const iconOpts = [];
-  const setIcon = (v) => {
-    draft.icon = v;
-    iconOpts.forEach(o => {
-      const selected = o.val === v;
-      o.el.classList.toggle('sel', selected);
-      o.el.setAttribute('aria-pressed', String(selected));
-    });
-    if (!HABIT_EMOJIS.includes(v)) customInput.value = v;
-    else customInput.value = '';
-  };
-  const mkIcon = (val, disp) => {
-    /* The letter button renders "A" for a habit with no icon; name the choice
-       rather than the glyph. Emoji buttons keep the emoji as their name. */
-    const attrs = {
-      type: 'button',
-      class: 'icon-option' + (draft.icon === val ? ' sel' : '') + (val === '' ? ' letter-opt' : ''),
-      'aria-pressed': String(draft.icon === val)
-    };
-    if (val === '') attrs['aria-label'] = 'Initials (A)';
-    const b = el('button', attrs, disp);
-    b.onclick = () => setIcon(val);
-    iconOpts.push({ el: b, val });
-    return b;
-  };
-  iconWrap.appendChild(mkIcon('', 'A'));
-  HABIT_EMOJIS.forEach(e => iconWrap.appendChild(mkIcon(e, e)));
-  c.appendChild(iconWrap);
-  c.appendChild(el('label', { class: 'sr-only', for: 'habit-form-icon-custom' }, 'Or type emoji'));
   const customInput = el('input', {
     id: 'habit-form-icon-custom',
-    type: 'text', placeholder: 'Or type emoji', value: HABIT_EMOJIS.includes(draft.icon) ? '' : draft.icon,
-    style: 'margin-top:10px'
+    type: 'text',
+    placeholder: 'Or type emoji',
+    value: ''
   });
-  customInput.oninput = () => setIcon(customInput.value.trim());
-  c.appendChild(customInput);
 
-  c.appendChild(el('label', { id: 'habit-form-color-label' }, 'Color'));
-  const swWrap = el('div', { class: 'swatches', role: 'group', 'aria-labelledby': 'habit-form-color-label' });
-  COLORS.forEach((col, i) => {
-    const selected = draft.color === col;
-    const s = el('button', {
+  function currentInitial(){
+    return (draft.name.trim().charAt(0) || 'A').toLocaleUpperCase();
+  }
+  function setIcon(value){
+    draft.icon = value;
+    iconOpts.forEach(option => {
+      const selected = option.val === value;
+      option.el.classList.toggle('sel', selected);
+      option.el.setAttribute('aria-pressed', String(selected));
+    });
+    customInput.value = value && !QUICK_ICONS.includes(value) ? value : '';
+    updateSummary();
+  }
+  function makeIconButton(value, display){
+    const button = el('button', {
+      type: 'button',
+      class: 'icon-option' + (draft.icon === value ? ' sel' : '') + (value === '' ? ' letter-opt' : ''),
+      'aria-label': value === '' ? 'Initials (' + currentInitial() + ')' : value,
+      'aria-pressed': String(draft.icon === value)
+    }, display);
+    button.onclick = () => setIcon(value);
+    iconOpts.push({ el: button, val: value });
+    return button;
+  }
+  iconWrap.appendChild(makeIconButton('', currentInitial()));
+  QUICK_ICONS.forEach(value => iconWrap.appendChild(makeIconButton(value, value)));
+  const customIconLabel = el('label', {
+    class: 'sr-only',
+    for: 'habit-form-icon-custom'
+  }, 'Or type emoji');
+  customInput.oninput = () => setIcon(customInput.value.trim());
+  iconPanel.appendChild(iconLabel);
+  iconPanel.appendChild(iconWrap);
+  iconPanel.appendChild(customIconLabel);
+  iconPanel.appendChild(customInput);
+
+  const colorPanel = el('section', {
+    id: 'habit-panel-color',
+    class: 'habit-config-panel',
+    'aria-label': 'Color options'
+  });
+  colorPanel.hidden = true;
+  const colorLabel = el('label', { id: 'habit-form-color-label' }, 'Color');
+  const swWrap = el('div', {
+    class: 'swatches habit-color-swatches',
+    role: 'group',
+    'aria-labelledby': 'habit-form-color-label'
+  });
+  COLORS.forEach((color, index) => {
+    const selected = draft.color === color;
+    const button = el('button', {
       type: 'button',
       class: 'swatch' + (selected ? ' sel' : ''),
-      style: `background:${col}`,
-      'aria-label': COLOR_NAMES[i],
+      style: 'background:' + color,
+      'aria-label': COLOR_NAMES[index],
       'aria-pressed': String(selected)
     });
-    s.onclick = () => {
-      draft.color = col;
-      swWrap.querySelectorAll('.swatch').forEach(x => {
-        const isSelected = x === s;
-        x.classList.toggle('sel', isSelected);
-        x.setAttribute('aria-pressed', String(isSelected));
+    button.onclick = () => {
+      draft.color = color;
+      swWrap.querySelectorAll('.swatch').forEach(swatch => {
+        const isSelected = swatch === button;
+        swatch.classList.toggle('sel', isSelected);
+        swatch.setAttribute('aria-pressed', String(isSelected));
       });
+      updateSummary();
     };
-    swWrap.appendChild(s);
+    swWrap.appendChild(button);
   });
-  c.appendChild(swWrap);
+  colorPanel.appendChild(colorLabel);
+  colorPanel.appendChild(swWrap);
+
+  let startPanel = null;
+  let startInput = null;
+  if (isEdit){
+    startPanel = el('section', {
+      id: 'habit-panel-start',
+      class: 'habit-config-panel',
+      'aria-label': 'Start date options'
+    });
+    startPanel.hidden = true;
+    const label = el('label', { for: 'habit-form-start' }, 'Start date');
+    startInput = el('input', {
+      id: 'habit-form-start',
+      type: 'date',
+      value: draft.startDate
+    });
+    startInput.onchange = () => {
+      draft.startDate = startInput.value;
+      updateSummary();
+    };
+    startPanel.appendChild(label);
+    startPanel.appendChild(startInput);
+  }
+
+  const panels = {
+    schedule: schedulePanel,
+    time: timePanel,
+    category: categoryPanel,
+    icon: iconPanel,
+    color: colorPanel
+  };
+  const chips = {
+    schedule: scheduleChip,
+    time: timeChip,
+    category: categoryChip,
+    icon: iconChip,
+    color: colorChip
+  };
+  if (isEdit){
+    panels.start = startPanel;
+    chips.start = startChip;
+  }
+  let activePanel = null;
+  function togglePanel(key){
+    activePanel = activePanel === key ? null : key;
+    Object.keys(panels).forEach(panelKey => {
+      const isOpen = panelKey === activePanel;
+      panels[panelKey].hidden = !isOpen;
+      chips[panelKey].setAttribute('aria-expanded', String(isOpen));
+    });
+  }
+  Object.keys(chips).forEach(key => {
+    chips[key].onclick = () => togglePanel(key);
+  });
+
+  function scheduleSummary(){
+    if (draft.type === 'specific_days'){
+      const names = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+      const selected = (draft.specificDays || []).map(day => day === 0 ? 6 : day - 1).sort((a,b) => a - b);
+      if (selected.join(',') === '0,1,2,3,4') return 'Mon–Fri';
+      if (selected.join(',') === '5,6') return 'Sat–Sun';
+      return selected.map(index => names[index]).join(', ') || 'Choose days';
+    }
+    if (draft.type === 'custom_week') return (draft.customTarget || 4) + '×/week';
+    if (draft.type === 'weekend') return 'Sat–Sun';
+    return TYPE_LABELS[draft.type] || 'Daily';
+  }
+  function summaryTime(){
+    return {
+      morning:'Morning',
+      afternoon:'Afternoon',
+      evening:'Evening',
+      anytime:'Any time'
+    }[draft.timeOfDay || 'anytime'] || 'Any time';
+  }
+  function summaryDate(){
+    if (!draft.startDate) return 'Start date';
+    const parts = draft.startDate.split('-').map(Number);
+    if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return 'Start date';
+    return new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString(undefined, {
+      month:'short',
+      day:'numeric'
+    });
+  }
+  function updateSummary(){
+    const letter = currentInitial();
+    iconPreview.textContent = draft.icon || letter;
+    iconChip.setAttribute('aria-label', draft.icon ? 'Icon: ' + draft.icon : 'Icon: Initials (' + letter + ')');
+    iconOpts.forEach(option => {
+      if (option.val === '') {
+        option.el.textContent = letter;
+        option.el.setAttribute('aria-label', 'Initials (' + letter + ')');
+      }
+    });
+    const scheduleText = scheduleSummary();
+    const timeText = summaryTime();
+    const categoryText = draft.category || 'Personal';
+    const colorIndex = COLORS.indexOf(draft.color);
+    const colorText = colorIndex >= 0 ? COLOR_NAMES[colorIndex] : 'Custom';
+    scheduleChip.textContent = scheduleText;
+    scheduleChip.setAttribute('aria-label', 'Schedule: ' + scheduleText);
+    timeChip.textContent = timeText;
+    timeChip.setAttribute('aria-label', 'Time of day: ' + timeText);
+    categoryChip.textContent = categoryText;
+    categoryChip.setAttribute('aria-label', 'Category: ' + categoryText);
+    colorChip.setAttribute('aria-label', 'Color: ' + colorText);
+    colorDot.style.backgroundColor = draft.color;
+    if (startChip) {
+      startChip.textContent = 'Start: ' + summaryDate();
+      startChip.setAttribute('aria-label', 'Start date: ' + summaryDate());
+    }
+  }
+
+  c.appendChild(schedulePanel);
+  c.appendChild(timePanel);
+  c.appendChild(categoryPanel);
+  c.appendChild(iconPanel);
+  c.appendChild(colorPanel);
+  if (startPanel) c.appendChild(startPanel);
+
+  function saveHabit(){
+    if (!nameInput.value.trim()) return;
+    draft.name = sanitizeName(nameInput.value);
+    draft.category = sanitizeCategory(categorySelect.value);
+    draft.type = select.value;
+    if (isEdit){
+      const rawDate = startInput.value;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) draft.startDate = rawDate;
+    } else {
+      draft.startDate = formatLocalDate(new Date());
+    }
+    if (draft.type === 'custom_week') {
+      draft.customTarget = Math.max(1, Math.min(7, parseInt(targetInput.value, 10) || 1));
+    }
+    if (draft.type === 'specific_days' && (!draft.specificDays || draft.specificDays.length === 0)){
+      showToast('Pick at least one day');
+      return;
+    }
+    if (isEdit) state.habits[state.habits.findIndex(x => x.id === draft.id)] = draft;
+    else state.habits.push(draft);
+    saveMeta();
+    hideModal();
+    render();
+  }
+  saveBtn.onclick = saveHabit;
+  nameInput.oninput = updateSummary;
 
   if (isEdit){
-    const actions = el('div', { class: 'row-actions' });
+    const actions = el('div', { class: 'habit-edit-actions' });
+    const reorder = el('div', { class: 'row-actions' });
     const up = el('button', { class: 'btn secondary', type: 'button' }, '↑ Move up');
     up.onclick = () => { moveHabit(draft.id, -1); hideModal(); render(); };
     const down = el('button', { class: 'btn secondary', type: 'button' }, '↓ Move down');
     down.onclick = () => { moveHabit(draft.id, 1); hideModal(); render(); };
-    actions.appendChild(up); actions.appendChild(down);
-    c.appendChild(actions);
+    reorder.appendChild(up);
+    reorder.appendChild(down);
+    actions.appendChild(reorder);
 
     const pause = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:10px' }, draft.paused ? 'Resume' : 'Pause');
-    pause.onclick = () => { state.habits[state.habits.findIndex(x => x.id === draft.id)].paused = !draft.paused; saveMeta(); hideModal(); render(); };
-    c.appendChild(pause);
+    pause.onclick = () => {
+      const saved = state.habits.find(x => x.id === draft.id);
+      if (!saved) return;
+      saved.paused = !saved.paused;
+      saveMeta(); hideModal(); render();
+    };
+    actions.appendChild(pause);
 
-    const archBtn = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:10px' }, draft.archived ? 'Unarchive' : 'Archive');
-    archBtn.onclick = () => { state.habits[state.habits.findIndex(x => x.id === draft.id)].archived = !draft.archived; saveMeta(); hideModal(); render(); };
-    c.appendChild(archBtn);
+    const archive = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:10px' }, draft.archived ? 'Unarchive' : 'Archive');
+    archive.onclick = () => {
+      const saved = state.habits.find(x => x.id === draft.id);
+      if (!saved) return;
+      saved.archived = !saved.archived;
+      saveMeta(); hideModal(); render();
+    };
+    actions.appendChild(archive);
 
     const del = el('button', { class: 'btn danger', type: 'button' }, 'Delete');
     del.onclick = () => {
       if (!confirm('Delete all history?')) return;
       state.habits = state.habits.filter(x => x.id !== draft.id);
-      for (const k of Object.keys(localStorage)){
-        if (k.startsWith(`${DATA_PREFIX}${draft.id}:`) || k.startsWith(`${NOTE_PREFIX}${draft.id}:`)) localStorage.removeItem(k);
+      for (const key of Object.keys(localStorage)){
+        if (key.startsWith(DATA_PREFIX + draft.id + ':') || key.startsWith(NOTE_PREFIX + draft.id + ':')) {
+          localStorage.removeItem(key);
+        }
       }
       saveMeta(); hideModal(); render();
     };
-    c.appendChild(del);
+    actions.appendChild(del);
+    c.appendChild(actions);
   }
-  showModal();
+
+  updateScheduleUI();
+  updateSummary();
+  showModal('#habit-form-name');
 }
 function moveHabit(id, dir){
   const sorted = state.habits.slice().sort((a, b) => a.order - b.order);

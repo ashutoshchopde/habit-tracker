@@ -107,10 +107,13 @@ async function main() {
 
     await page.getByRole('button', { name: 'Add habit' }).click();
     await page.getByRole('dialog').waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'habit-form-name',
+      'Add Habit should focus Name immediately');
+    assert.equal(await page.locator('#habit-form-start').count(), 0,
+      'Add Habit should not render a start-date field');
     await audit(page, 'Add Habit dialog (light theme)');
 
     await page.getByPlaceholder('e.g. Read').fill('Automated accessibility sample');
-    await page.locator('#habit-form-category').selectOption('Learning');
     await page.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
     await page.getByText('Automated accessibility sample', { exact: true }).waitFor();
     await audit(page, 'Today view with a habit (light theme)');
