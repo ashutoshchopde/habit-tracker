@@ -6,6 +6,7 @@ const ASSETS = [
   './themes.js',
   './packs.js',
   './styles.css',
+  './activity-store.js',
   './app.js',
   './manifest.json',
   './icon.svg',
