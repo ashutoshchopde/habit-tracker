@@ -498,7 +498,8 @@ async function main() {
     }));
     await seedPage.goto(origin, { waitUntil: 'load' });
     await seedPage.evaluate(async () => {
-      await caches.open('habit-tracker-v23');
+      await caches.open('habit-tracker-v24');
+      await caches.open('habit-tracker-v26');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -528,8 +529,8 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v25')) {
-        throw new Error(`Expected the updated habit-tracker-v25 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v26')) {
+        throw new Error(`Expected the updated habit-tracker-v26 cache, found: ${cacheNames.join(', ')}`);
       }
       if (cacheNames.includes('habit-tracker-v23')) {
         throw new Error('The previous v23 cache should be removed when v25 activates');
@@ -537,7 +538,7 @@ async function main() {
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v25');
+      const cache = await caches.open('habit-tracker-v26');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
@@ -603,6 +604,18 @@ async function main() {
       has: uxPage.getByText('Read 10 pages', { exact: true })
     });
     await uxHabit.waitFor();
+
+    // The habit row is a grouping container with separate native controls.
+    // The detail opener and completion toggle must remain keyboard-operable peers.
+    assert.equal(await uxHabit.getAttribute('role'), null, 'habit row must not masquerade as a button');
+    await uxPage.getByRole('dialog').waitFor();
+    await uxPage.keyboard.press('Escape');
+    const uxOpen = uxHabit.getByRole('button').filter({ hasText: 'Read 10 pages' });
+    await expectOne(uxOpen, 'expected a dedicated native button to open the habit calendar');
+    await uxOpen.focus();
+    await uxPage.keyboard.press('Enter');
+    await uxPage.getByRole('dialog').waitFor();
+    await uxPage.keyboard.press('Escape');
 
     // Exercise Today, Stats, and Settings at phone, small-phone, and tablet widths.
     const responsiveViews = [

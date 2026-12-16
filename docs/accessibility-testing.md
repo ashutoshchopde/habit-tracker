@@ -46,7 +46,7 @@ Also verify native screen-reader navigation patterns: VoiceOver swipe navigation
 
 ## Separate follow-up: colour contrast
 
-The axe audit reports colour-contrast findings but does not currently fail CI on them. Remediate the light/dark theme tokens and component-specific foreground/background pairs in a focused change. Re-enable merge-blocking colour-contrast failures only after the full theme and UI-state matrix has been reviewed and the resulting palette is usable.
+The axe audit reports colour-contrast findings but does not currently fail CI on them. The current light-theme run has flagged the Any time schedule option, backup-banner text, and status pills. Remediate the light/dark theme tokens and component-specific foreground/background pairs in a focused change. Re-enable merge-blocking colour-contrast failures only after the full theme and UI-state matrix has been reviewed and the resulting palette is usable.
 
 ## Result record template
 

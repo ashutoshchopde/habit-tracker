@@ -1399,10 +1399,18 @@ function renderHabitRow(h, today, y, m){
       el('div', { class: 'habit-name' }, h.name),
       el('div', { class: 'habit-meta habit-row-meta' },
         el('span', { class: 'habit-category' }, sanitizeCategory(h.category)),
-        el('span', {}, (pct != null ? \`\${c}/\${e} · \` : '') + TYPE_LABELS[h.type]))
+        el('span', {}, (pct != null ? `${c}/${e} · ` : '') + TYPE_LABELS[h.type]))
     )
   );
-  openButton.onclick = () => openCalendar(h.id);
+  openButton.onclick = (event) => {
+    if (swiped) {
+      event.preventDefault();
+      event.stopPropagation();
+      swiped = false;
+      return;
+    }
+    openCalendar(h.id);
+  };
   if (h.paused) openButton.appendChild(el('span', { class: 'pill amber' }, 'paused'));
 
   if (pct != null && statusFor(c, e) !== 'neutral'){
