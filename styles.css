@@ -810,7 +810,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 .forgiving-footnote{font-size:11px}
 .day.rest-day{
   outline:2px dashed var(--orange);outline-offset:-3px;
-  background:color-mix(in srgb,var(--orange) 10%,var(--card));
+  background:rgba(255,149,0,.10);
 }
 @media(max-width:360px){
   .forgiving-card{padding:12px}
