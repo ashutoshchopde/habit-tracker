@@ -175,9 +175,9 @@ async function main() {
     await habitToExport.getByRole('button', { name: 'Mark Evening journaling done' }).click();
 
     await page.locator('#tabs [data-view="settings"]').click();
-    page.once('dialog', dialog => dialog.dismiss()); // Choose an unencrypted backup.
     const downloadPromise = page.waitForEvent('download');
     await page.getByText('Export JSON', { exact: true }).click();
+    await page.getByRole('button', { name: 'Save JSON' }).click();
     const backupDownload = await downloadPromise;
     const backupPath = '/tmp/habit-tracker-e2e-backup.json';
     await backupDownload.saveAs(backupPath);
@@ -222,9 +222,9 @@ async function main() {
 
     // Create an automatic snapshot, remove active app data, and restore the snapshot.
     await page.locator('#tabs [data-view="settings"]').click();
-    page.once('dialog', dialog => dialog.dismiss());
     const autoBackupDownloadPromise = page.waitForEvent('download');
     await page.getByText('Export JSON', { exact: true }).click();
+    await page.getByRole('button', { name: 'Save JSON' }).click();
     await autoBackupDownloadPromise;
     await page.evaluate(() => {
       for (const key of Object.keys(localStorage)) {
@@ -253,29 +253,38 @@ async function main() {
     await autoRestoredHabit.waitFor();
     assert.equal(await autoRestoredHabit.getAttribute('aria-pressed'), 'true');
 
-    // Encrypted JSON export must contain ciphertext, then import with the password restores data.
+    // Encrypted export must clear the overdue warning and persist that backup status.
+    await page.evaluate(() => {
+      const metadata = JSON.parse(localStorage.getItem('ht:meta:v1'));
+      metadata.lastBackupAt = null;
+      localStorage.setItem('ht:meta:v1', JSON.stringify(metadata));
+    });
+    await page.reload({ waitUntil: 'networkidle' });
     await page.locator('#tabs [data-view="settings"]').click();
-    const exportDialogMessages = [];
-    const handleExportDialog = async dialog => {
-      exportDialogMessages.push(dialog.message());
-      if (exportDialogMessages.length === 1) await dialog.accept(); // Confirm encryption.
-      else if (exportDialogMessages.length === 2) await dialog.accept('habit-test-password');
-      else await dialog.dismiss();
-    };
-    page.on('dialog', handleExportDialog);
-    const encryptedDownloadPromise = page.waitForEvent('download');
+
+    // Encrypted JSON export must contain ciphertext, then import with the password restores data.
     await page.getByText('Export JSON', { exact: true }).click();
+    await page.locator('#export-password').fill('habit-test-password');
+    await page.locator('#export-password-confirm').fill('habit-test-password');
+    const encryptedDownloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Save encrypted JSON' }).click();
     const encryptedDownload = await encryptedDownloadPromise;
-    page.off('dialog', handleExportDialog);
-    assert.equal(exportDialogMessages.length, 2, 'Expected encryption confirmation and password prompt');
-    assert.match(exportDialogMessages[0], /Encrypt this backup/);
-    assert.match(exportDialogMessages[1], /Enter a password/);
     const encryptedPath = '/tmp/habit-tracker-e2e-encrypted.json';
     await encryptedDownload.saveAs(encryptedPath);
     const encryptedPayload = JSON.parse(require('node:fs').readFileSync(encryptedPath, 'utf8'));
     assert.equal(encryptedPayload.encrypted, true);
     assert.ok(encryptedPayload.salt && encryptedPayload.iv && encryptedPayload.data);
     assert.equal(JSON.stringify(encryptedPayload).includes('Evening journaling'), false);
+
+    const lastBackupAt = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('ht:meta:v1')).lastBackupAt
+    );
+    assert.ok(Number.isFinite(lastBackupAt) && lastBackupAt > 0, 'encrypted export must persist lastBackupAt');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.locator('#tabs [data-view="today"]').click();
+    assert.equal(await page.locator('.backup-banner').count(), 0, 'successful encrypted export must clear the overdue banner');
+    await page.reload({ waitUntil: 'networkidle' });
+    assert.equal(await page.locator('.backup-banner').count(), 0, 'backup status must persist after reload');
 
     // Remove current data and restore the encrypted backup through the real import flow.
     await page.evaluate(() => localStorage.clear());
