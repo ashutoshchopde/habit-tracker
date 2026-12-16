@@ -1633,7 +1633,8 @@ function computeWeekReview(active, weekStart, today){
         cursor.setDate(cursor.getDate() + 1);
       }
     } else {
-      expected = expectedForWeek(h, start);
+      const habitStart = new Date(h.startDate + 'T00:00:00');
+      expected = !h.paused && habitStart <= cutoff ? expectedForWeek(h, start) : 0;
     }
     const rawCompleted = countDoneInRange(h, start, cutoff);
     const completed = expected > 0 ? Math.min(expected, rawCompleted) : 0;
