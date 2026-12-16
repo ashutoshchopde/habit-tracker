@@ -190,7 +190,8 @@
         const habitId = match[1];
         const monthKey = match[2] + '-' + match[3];
         const lastDay = new Date(year, month, 0).getDate();
-        let bucketKeyForMonth = prefix + habitId + ':' + monthKey;
+        if (mask === 0) continue;
+        const bucketKeyForMonth = prefix + habitId + ':' + monthKey;
         let bucket = updates.get(bucketKeyForMonth);
         if (!bucket) {
           bucket = readBucket(bucketKeyForMonth);
