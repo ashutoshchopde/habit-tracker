@@ -80,7 +80,7 @@ window.HABIT_THEMES = {
       bg:'#282828', card:'#3C3836', text:'#EBDBB2', muted:'#ADA296',
       sep:'rgba(235,219,178,.16)', fill:'rgba(235,219,178,.12)',
       'tabbar-bg':'rgba(40,40,40,.85)',
-      blue:'#8BAA9E', green:'#B8BB26', orange:'#FABD2F', red:'#FC7E6F'
+      blue:'#8BAA9E', green:'#B8BB26', orange:'#FABD2F', red:'#FC7E6F',
       gradColors:['#458588','#B16286']
     }
   },
