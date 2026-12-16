@@ -173,13 +173,13 @@ At the baseline commit above, the following work is merged into `main`:
 - PR #55 — automated axe-core accessibility regression coverage, semantic habit-row controls, and keyboard-focusable yearly heatmap scrolling.
 - PR #57 — local plain/encrypted JSON file export, with successful backup timestamp and overdue-warning handling corrected for iPhone PWA usage. Issue #56 is closed.
 - PR #29 — Playwright Add/Edit coverage for Specific Days and Custom (N/week) schedules, including reload persistence.
-- PR #60 — colour-contrast remediation across default light/dark UI states, with contrast failures now merge-blocking in the axe audit.
+- PR #60 — colour-contrast remediation across default light/dark UI states, with contrast failures now merge-blocking in the axe audit.\n- PR #61 — project continuity and accessibility documentation refresh.\n- PR #62 — streamlined Add/Edit Habit sheet with a name-first, compact configuration flow.
 
 PRs #44 and #45 were closed as superseded after their documentation work was rebuilt in PR #52. Issues #28, #30, and #56 are closed.
 
 The shared browser smoke suite runs on Chromium (the required `lint` job), Firefox, and Playwright WebKit using Playwright 1.66.0. The strict axe-core 4.14.1 audit runs in the required `lint` job and covers representative empty/filled Today, Add Habit, habit-detail, Stats, and Settings states in both light and dark modes. Contrast failures are blocking, and the current audit passes without automated WCAG A/AA violations. Some axe checks still require human review; passing the automated audit is not a formal WCAG certification or a substitute for native assistive-technology testing.
 
-The app's current `APP_VERSION` is 9 and the service-worker cache is `habit-tracker-v26`. Do not bump either for documentation-only changes. The remaining open issue is #58 for physical-device VoiceOver and TalkBack validation; it is intentionally deferred to the backlog.
+The app's current `APP_VERSION` is 10 and the service-worker cache is `habit-tracker-v27` (the Stats dashboard redesign). Do not bump either for documentation-only changes. The remaining open issue is #58 for physical-device VoiceOver and TalkBack validation; it is intentionally deferred to the backlog.
 
 ## 9. Recommended next priorities
 
