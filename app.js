@@ -3966,7 +3966,7 @@ function renderSettings(view){
     state.themePreset === 'default' ? 'Default' :
     (window.HABIT_THEMES && window.HABIT_THEMES[state.themePreset] && window.HABIT_THEMES[state.themePreset].name) || 'Default';
   gp.appendChild(mkRow('Theme',presetName,openThemePresetPicker));
-  gp.appendChild(mkSelectRow('Week Start',[
+  gp.appendChild(mkSelectRow('Week starts on',[
     {value:'0',label:'Sunday'},
     {value:'1',label:'Monday'}
   ],state.weekStart === 1 ? '1' : '0',value => {
