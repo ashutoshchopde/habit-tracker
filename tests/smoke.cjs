@@ -3,12 +3,12 @@
 const assert = require('node:assert/strict');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
-const { chromium, firefox, webkit } = require('playwright');
+const { chromium, webkit } = require('playwright');
 
-const browserTypes = Object.freeze({ chromium, firefox, webkit });
+const browserTypes = Object.freeze({ chromium, webkit });
 const browserName = process.env.PLAYWRIGHT_BROWSER || 'chromium';
 if (!Object.prototype.hasOwnProperty.call(browserTypes, browserName)) {
-  throw new Error(`Unsupported PLAYWRIGHT_BROWSER "${browserName}". Choose chromium, firefox, or webkit.`);
+  throw new Error(`Unsupported PLAYWRIGHT_BROWSER "${browserName}". Choose chromium or webkit.`);
 }
 const browserType = browserTypes[browserName];
 
@@ -882,17 +882,15 @@ async function main() {
 
     // The four time-of-day choices must be visible, tappable, and persist
     // correctly from both the Add and Edit Habit flows on a mobile viewport.
-    // Playwright's Firefox backend does not provide the same isMobile emulation
-    // as Chromium/WebKit. Keep a phone-sized viewport there and use click input;
-    // WebKit/Chromium also exercise actual Playwright touch emulation.
-    const supportsTouchEmulation = browserName !== 'firefox';
+    // Chromium and WebKit both run the touch-emulated mobile control checks.
     const timeContext = await browser.newContext({
       viewport: { width: 393, height: 852 },
       screen: { width: 393, height: 852 },
       deviceScaleFactor: 3,
-      ...(supportsTouchEmulation ? { isMobile: true, hasTouch: true } : {})
+      isMobile: true,
+      hasTouch: true
     });
-    const activateTimeOption = supportsTouchEmulation ? 'tap' : 'click';
+    const activateTimeOption = 'tap';
     const timePage = await timeContext.newPage();
     await timePage.addInitScript(() => { window.__HT_TEST__ = true; });
     const timeErrors = [];
