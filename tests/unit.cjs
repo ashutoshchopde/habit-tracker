@@ -742,3 +742,97 @@ test('Today habit filters match names and categories case-insensitively', async 
   const all = await call('filterTodayHabits', habits, '', 'all');
   assert.equal(all.length, 3);
 });
+
+
+test('forgiving progress credits partial activity, preserves legacy completions and excludes rest days', async () => {
+  await page.evaluate(h => {
+    localStorage.clear();
+    const api = window.__HT_TEST_API__;
+    api.resetMonthCache();
+    api.setState({ ...api.getState(), weekStart:1, habits:[h] });
+    api.saveMonth(h.id,2025,0,1);
+    const timestamp = '2025-01-02T12:00:00.000Z';
+    const record = (date,status,value,reason) => api.activityStore.set({
+      habitId:h.id,date,schemaVersion:1,status,source:'app',value,
+      durationSeconds:null,completedAt:status === 'completed' ? timestamp : null,
+      createdAt:timestamp,updatedAt:timestamp,reason:reason || null
+    });
+    record('2025-01-02','completed',null);
+    record('2025-01-03','partial',5);
+    record('2025-01-04','skipped',null,'Rest day');
+  }, habit({
+    id:'forgiving-daily',startDate:'2025-01-01',trackingType:'quantitative',
+    targetValue:10,unit:'pages'
+  }));
+  const h = habit({
+    id:'forgiving-daily',startDate:'2025-01-01',trackingType:'quantitative',
+    targetValue:10,unit:'pages'
+  });
+  const result = await call('computeForgivingWindow',[h],
+    {__date:'2025-01-01T00:00:00'},{__date:'2025-01-05T00:00:00'});
+  assert.equal(result.scheduled,5);
+  assert.equal(result.excused,1);
+  assert.equal(result.eligible,4);
+  assert.equal(result.earned,2.5);
+  assert.equal(result.restDays,1);
+  assert.equal(result.completionRate,63);
+});
+
+test('forgiving progress evaluates weekly habits against weekly targets, not daily streaks', async () => {
+  const h = habit({id:'forgiving-weekly',type:'weekly',startDate:'2025-01-01'});
+  await page.evaluate(habitValue => {
+    localStorage.clear();
+    const api = window.__HT_TEST_API__;
+    api.resetMonthCache();
+    api.setState({ ...api.getState(), weekStart:1, habits:[habitValue] });
+    api.saveMonth(habitValue.id,2025,0,1 << 2);
+  },h);
+  const result = await call('computeForgivingWindow',[h],
+    {__date:'2025-01-01T00:00:00'},{__date:'2025-01-07T00:00:00'});
+  assert.equal(result.scheduled,1);
+  assert.equal(result.eligible,1);
+  assert.equal(result.earned,1);
+  assert.equal(result.completionRate,100);
+});
+
+test('recovery insight ignores planned rest days and reports return after a missed run', async () => {
+  const h = habit({id:'forgiving-recovery',startDate:'2025-01-01'});
+  await page.evaluate(habitValue => {
+    localStorage.clear();
+    const api = window.__HT_TEST_API__;
+    api.resetMonthCache();
+    api.setState({ ...api.getState(), weekStart:1, habits:[habitValue] });
+    const timestamp = '2025-01-04T12:00:00.000Z';
+    api.activityStore.set({
+      habitId:habitValue.id,date:'2025-01-03',schemaVersion:1,status:'skipped',
+      source:'app',value:null,durationSeconds:null,completedAt:null,
+      createdAt:timestamp,updatedAt:timestamp,reason:'Rest day'
+    });
+    api.activityStore.set({
+      habitId:habitValue.id,date:'2025-01-04',schemaVersion:1,status:'completed',
+      source:'app',value:null,durationSeconds:null,completedAt:timestamp,
+      createdAt:timestamp,updatedAt:timestamp,reason:null
+    });
+  },h);
+  const result = await call('computeForgivingRecovery',[h],
+    {__date:'2025-01-01T00:00:00'},{__date:'2025-01-05T00:00:00'});
+  assert.equal(result.lastRecovery.missedOpportunities,2);
+  assert.equal(result.lastRecovery.daysBetween,3);
+  assert.equal(result.lastRecovery.recoveredOn,'2025-01-04');
+  assert.equal(result.currentMissRun,1);
+});
+
+test('partial timer and quantitative entries receive bounded proportional credit', async () => {
+  const quantitative = await call('activityCreditForRecord',
+    habit({trackingType:'quantitative',targetValue:20}),
+    {status:'partial',value:5,durationSeconds:null});
+  const timer = await call('activityCreditForRecord',
+    habit({trackingType:'timer',targetValue:600}),
+    {status:'partial',value:null,durationSeconds:900});
+  const unknown = await call('activityCreditForRecord',
+    habit({trackingType:'binary'}),
+    {status:'partial',value:null,durationSeconds:null});
+  assert.equal(quantitative,0.25);
+  assert.equal(timer,1);
+  assert.equal(unknown,0.5);
+});
