@@ -11,6 +11,7 @@ const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const APP_VERSION = 8;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
+const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
 /* Accessible names for the habit colour swatches, in COLORS order. */
 const COLOR_NAMES = ['Red','Orange','Yellow','Green','Teal','Blue','Indigo','Purple','Pink','Gray'];
 const ACCENT_COLORS = ['#007AFF','#34C759','#FF9500','#FF3B30','#AF52DE','#FF2D55','#00C7BE','#5856D6'];
@@ -219,12 +220,14 @@ function sanitizeGraceUsed(obj) {
   }
   return out;
 }
+function sanitizeCategory(value){ return HABIT_CATEGORIES.includes(value) ? value : 'Personal'; }
 function migrateHabit(h, i){
   if (!h || typeof h !== 'object') return null;
   if (!h.id || !/^[A-Za-z0-9_-]{1,64}$/.test(h.id)) h.id = 'h' + i + Date.now().toString(36);
   if (typeof h.order !== 'number') h.order = i;
   if (typeof h.archived !== 'boolean') h.archived = false;
   h.color = sanitizeColor(h.color);
+  h.category = sanitizeCategory(h.category);
   if (!TYPE_LABELS[h.type]) h.type = 'daily';
   if (typeof h.icon !== 'string') h.icon = '';
   if (typeof h.paused !== 'boolean') h.paused = false;
@@ -257,7 +260,10 @@ function migrateHabit(h, i){
   if (!/^\d{4}-\d{2}-\d{2}$/.test(h.startDate)) h.startDate = formatLocalDate(new Date());
   return h;
 }
-function saveMeta(){ localStorage.setItem(META_KEY, JSON.stringify(state)); }
+function saveMeta(){
+  for (const h of state.habits){ if (h && typeof h === 'object') h.category = sanitizeCategory(h.category); }
+  localStorage.setItem(META_KEY, JSON.stringify(state));
+}
 function monthKey(id,y,m){ return `${DATA_PREFIX}${id}:${y}-${String(m+1).padStart(2,'0')}`; }
 function noteKey(id,dateStr){ return `${NOTE_PREFIX}${id}:${dateStr}`; }
 function loadMonth(id,y,m){
@@ -620,6 +626,7 @@ function sanitizeHabit(h, i){
     : [];
   return {
     id, name,
+    category: sanitizeCategory(h.category),
     type: TYPE_LABELS[h.type] ? h.type : 'daily',
     color: sanitizeColor(h.color),
     icon: (typeof h.icon === 'string') ? h.icon.slice(0, 12) : '',
@@ -1233,7 +1240,9 @@ function renderHabitRow(h, today, y, m){
   row.appendChild(makeAvatar(h, false));
   row.appendChild(el('div', { class: 'habit-main' },
     el('div', { class: 'habit-name' }, h.name),
-    el('div', { class: 'habit-meta' }, pct != null ? `${c}/${e} · ${TYPE_LABELS[h.type]}` : TYPE_LABELS[h.type])
+    el('div', { class: 'habit-meta habit-row-meta' },
+      el('span', { class: 'habit-category' }, sanitizeCategory(h.category)),
+      el('span', {}, (pct != null ? `${c}/${e} · ` : '') + TYPE_LABELS[h.type]))
   ));
   if (h.paused) row.appendChild(el('span', { class: 'pill amber' }, 'paused'));
 
@@ -1583,6 +1592,28 @@ function renderStats(view){
 
   renderYearHeatmap(view, active, today);
 
+  const categoryTotals = new Map();
+  for (const h of active){
+    const category = sanitizeCategory(h.category);
+    const current = categoryTotals.get(category) || { done: 0, expected: 0 };
+    current.done += completedInMonth(h, y, m);
+    current.expected += expectedForMonth(h, y, m, today);
+    categoryTotals.set(category, current);
+  }
+  view.appendChild(el('div', { class: 'section-header' }, 'By category'));
+  const categoryGroup = el('div', { class: 'grouped' });
+  for (const [category, totals] of [...categoryTotals.entries()].sort((a,b) => a[0].localeCompare(b[0]))){
+    const row = el('div', { class: 'grouped-row no-press' },
+      el('div', { class: 'category-mark', 'aria-hidden': 'true' }, category.slice(0,1)),
+      el('div', { class: 'habit-main' },
+        el('div', { class: 'habit-name' }, category),
+        el('div', { class: 'habit-meta' }, totals.done + '/' + (totals.expected || '—') + ' scheduled completions')));
+    const pct = pctFor(totals.done, totals.expected);
+    if (pct != null) row.appendChild(el('span', { class: 'pill ' + statusFor(totals.done, totals.expected) }, pct + '%'));
+    categoryGroup.appendChild(row);
+  }
+  view.appendChild(categoryGroup);
+
   view.appendChild(el('div', { class: 'section-header' }, 'By habit'));
   const grouped = el('div', { class: 'grouped' });
   active.forEach(h => {
@@ -1707,13 +1738,14 @@ function openHabitForm(habit){
     name: '', color: COLORS[state.habits.length % COLORS.length], type: 'daily',
     order: state.habits.reduce((mx, h) => Math.max(mx, h.order), -1) + 1,
     archived: false, icon: '', startDate: formatLocalDate(new Date()), paused: false,
-    customTarget: 4, specificDays: [1,2,3,4,5], timeOfDay: 'anytime'
+    customTarget: 4, specificDays: [1,2,3,4,5], timeOfDay: 'anytime', category: 'Personal'
   };
 
   const c = document.getElementById('modal-content'); c.innerHTML = '';
   const saveBtn = el('button', { class: 'sheet-btn primary', type: 'button', onclick: () => {
     if (!nameInput.value.trim()) return;
     draft.name = sanitizeName(nameInput.value);
+    draft.category = sanitizeCategory(categorySelect.value);
     draft.type = select.value;
     const rawDate = startInput.value;
     draft.startDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : formatLocalDate(new Date());
@@ -1738,6 +1770,15 @@ function openHabitForm(habit){
   c.appendChild(el('label', { for: 'habit-form-name' }, 'Name'));
   const nameInput = el('input', { id: 'habit-form-name', type: 'text', value: draft.name, placeholder: 'e.g. Read', maxlength: '40' });
   c.appendChild(nameInput);
+
+  c.appendChild(el('label', { for: 'habit-form-category' }, 'Category'));
+  const categorySelect = el('select', { id: 'habit-form-category' });
+  for (const category of HABIT_CATEGORIES){
+    const option = el('option', { value: category }, category);
+    if (sanitizeCategory(draft.category) === category) option.selected = true;
+    categorySelect.appendChild(option);
+  }
+  c.appendChild(categorySelect);
 
   c.appendChild(el('label', { for: 'habit-form-start' }, 'Start Date'));
   const startInput = el('input', { id: 'habit-form-start', type: 'date', value: draft.startDate });
@@ -2639,10 +2680,10 @@ if (window.__HT_TEST__ === true) {
     constants: {
       APP_VERSION, META_KEY, DATA_PREFIX, NOTE_PREFIX, AUTOBACKUP_1,
       AUTOBACKUP_2, AUTOBACKUP_TIME, BACKUP_FAILED_FLAG,
-      COLORS, TYPES, SLOT_ORDER, STARTER_TEMPLATES
+      COLORS, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
     },
     u8ToB64, b64ToU8, deriveKey, encryptData, decryptData,
-    sanitizeColor, migrateAccent, sanitizeName, newId, formatLocalDate,
+    sanitizeColor, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
     noteKey, loadMonth, saveMonth, resolveTheme, applyTheme, applyAccent,

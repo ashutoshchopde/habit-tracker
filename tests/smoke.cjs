@@ -62,11 +62,13 @@ async function main() {
     // Create a custom habit through the real form and verify completion persists.
     await page.getByRole('button', { name: 'Add habit' }).click();
     await page.getByPlaceholder('e.g. Read').fill('Evening journaling');
+    await page.locator('#habit-form-category').selectOption('Learning');
     await page.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
     const customHabit = page.locator('[data-habit-id]').filter({
       has: page.getByText('Evening journaling', { exact: true })
     });
     await customHabit.waitFor();
+    await customHabit.getByText('Learning', { exact: true }).waitFor();
     const completionToggle = customHabit.getByRole('button', { name: 'Mark Evening journaling done' });
     await completionToggle.click();
     await page.reload({ waitUntil: 'networkidle' });
@@ -88,6 +90,8 @@ async function main() {
     await page.getByRole('heading', { name: 'Stats' }).waitFor();
     await page.getByText('By habit', { exact: true }).waitFor();
     await page.getByText('Year in review', { exact: true }).waitFor();
+    await page.getByText('By category', { exact: true }).waitFor();
+    await page.locator('.category-mark').filter({ hasText: 'L' }).waitFor();
     await page.getByRole('group', { name: /daily completion heatmap/ }).waitFor();
 
     await page.locator('#tabs [data-view="settings"]').click();
@@ -422,7 +426,7 @@ async function main() {
     }));
     await seedPage.goto(origin, { waitUntil: 'load' });
     await seedPage.evaluate(async () => {
-      await caches.open('habit-tracker-v18');
+      await caches.open('habit-tracker-v19');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -452,16 +456,16 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v19')) {
-        throw new Error(`Expected the updated habit-tracker-v19 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v20')) {
+        throw new Error(`Expected the updated habit-tracker-v20 cache, found: ${cacheNames.join(', ')}`);
       }
-      if (cacheNames.includes('habit-tracker-v18')) {
-        throw new Error('The previous v18 cache should be removed when v19 activates');
+      if (cacheNames.includes('habit-tracker-v19')) {
+        throw new Error('The previous v19 cache should be removed when v20 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v19');
+      const cache = await caches.open('habit-tracker-v20');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
