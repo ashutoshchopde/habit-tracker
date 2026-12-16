@@ -10,7 +10,7 @@ const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
-const APP_VERSION = 12;
+const APP_VERSION = 13;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
@@ -816,15 +816,36 @@ function onKeyActivate(handler){
 function showToast(message, actionLabel, actionCb){
   const existing = document.querySelector('.toast');
   if (existing) existing.remove();
-  const t = el('div', { class: 'toast', role: 'status', 'aria-live': 'polite' }, message);
-  if (actionLabel && actionCb){
+
+  // Keep actionable notifications available until the user acts or dismisses
+  // them. A time-limited Undo can disappear before a user has time to respond.
+  const hasAction = Boolean(actionLabel && actionCb);
+  const t = el('div', { class: 'toast' + (hasAction ? ' toast-persistent' : '') },
+    el('span', { role: 'status', 'aria-live': 'polite' }, message));
+
+  if (hasAction){
     const btn = el('button', { class: 'toast-action', type: 'button' }, actionLabel);
     btn.addEventListener('click', () => { actionCb(); t.remove(); });
+    const dismiss = el('button', {
+      class: 'toast-dismiss', type: 'button',
+      'aria-label': 'Dismiss notification'
+    }, '×');
+    dismiss.addEventListener('click', () => t.remove());
     t.appendChild(btn);
+    t.appendChild(dismiss);
   }
+
   document.body.appendChild(t);
   requestAnimationFrame(() => { requestAnimationFrame(() => t.classList.add('show')); });
-  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 320); }, 4000);
+
+  // Plain status feedback remains transient; controls and recovery actions
+  // never disappear without an explicit user action.
+  if (!hasAction){
+    setTimeout(() => {
+      t.classList.remove('show');
+      setTimeout(() => t.remove(), 320);
+    }, 4000);
+  }
 }
 function haptic(ms = 10){ if (navigator.vibrate) navigator.vibrate(ms); }
 function avatarInitial(name){
