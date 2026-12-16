@@ -2343,7 +2343,7 @@ function renderStatsOverview(view,active,today){
     return;
   }
   const review = statsWeekReview(active,today);
-  const scheduledToday = active.filter(h => isScheduledOn(h,today));
+  const scheduledToday = active.filter(h => isScheduledOn(h,today) && !isRestDay(h,today));
   const completedToday = scheduledToday.filter(h =>
     getBit(loadMonth(h.id,today.getFullYear(),today.getMonth()),today.getDate()-1) === 1
   ).length;
