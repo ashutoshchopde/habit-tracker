@@ -1468,7 +1468,7 @@ function render(){
     if (active) t.setAttribute('aria-current', 'page');
     else t.removeAttribute('aria-current');
   });
-  document.getElementById('btnAdd').style.display = currentView === 'today' ? '' : 'none';
+  document.getElementById('btnAdd').hidden = currentView !== 'today';
   if (localStorage.getItem(BACKUP_FAILED_FLAG)){
     localStorage.removeItem(BACKUP_FAILED_FLAG);
     setTimeout(() => showToast('⚠️ Auto-backup storage full — export to file', 'Export', openExportSheet), 600);
