@@ -26,15 +26,19 @@ The shared Playwright smoke suite also checks the app's responsive and interacti
 
 | Test viewport | Purpose | Automated checks |
 |---|---|---|
-| 390 × 844, mobile/touch | Compact iPhone layout | Floating capsule navigation, safe-area spacing, 16pt content margin, scalable text, 44pt primary/navigation/form targets, no clipped long habit names, reduced motion |
+| 390 × 844, mobile/touch | Compact iPhone layout | Floating glass-style navigation/control hierarchy, safe-area spacing, 16pt content margin, all five in-app text sizes up to 325%, 44pt primary/navigation/form targets, long-name reflow, reduced motion |
 | 320 × 700, mobile/touch | Narrow iPhone layout | Calendar date targets remain at least 44 × 44 CSS px |
 | 834 × 1112, desktop/tablet context | Regular-width layout | 20pt content margin and centered navigation geometry |
 
 Additional tests cover 44pt carousel-pagination hit areas, persistent/dismissible notifications for both status-only and actionable messages, and non-text contrast for the Add action. Unit tests check that every built-in habit accent colour receives a black or white foreground with at least 4.5:1 contrast for avatar initials and completion marks. They also check all shipped theme palettes and the default light/dark design tokens. Shape and outline changes distinguish completed, partial, rest, missed, and pending activity states so status is not conveyed by colour alone.
 
-The text-scaling test increases the document root font size and verifies that body typography follows it; CSS typography uses relative rem sizing. This is a browser-level scaling regression check, **not proof of full native iOS Dynamic Type integration**. Confirm text sizing and reflow on an actual iPhone, in Safari and in the installed Home Screen PWA, including the largest accessibility text settings.
+The app now provides explicit in-app text-size presets in Settings: Standard (100%), Large (125%), Larger (150%), Extra large (200%), and Maximum (325%). The choice is saved in local metadata and carried through validated backup/import data; older metadata defaults to Standard. Text is based on relative `rem` sizes, and the Extra large/Maximum modes reflow dense metric grids and inline layouts. Browser zoom remains available.
 
-The navigation and blur treatment are progressive web styling. They do not use native SwiftUI/UIKit Liquid Glass APIs. Playwright WebKit is a Safari-engine compatibility signal, not a substitute for native iOS Safari or standalone-PWA validation.
+The Playwright smoke suite selects every preset through the real Settings UI, checks that the root font size changes as expected, verifies the page does not gain horizontal overflow at 325%, creates a long habit name at maximum size, and confirms the preference survives a reload without changing habit data. This is an app-managed web text-size setting and a browser regression test, **not native iOS Dynamic Type integration**: a standard PWA cannot read the user's system Dynamic Type category. Validate the largest iOS Accessibility Text setting separately on a physical iPhone in both Safari and the installed Home Screen PWA.
+
+The floating navigation and top-bar material use progressive CSS translucency, blur, a specular edge and explicit z-index layering. Material is limited to the functional control layer; regular content cards retain their standard surfaces. A solid fallback and `prefers-reduced-transparency` treatment are provided. This is a web approximation, not native SwiftUI/UIKit Liquid Glass.
+
+Haptic feedback is feature-detected through `navigator.vibrate()`, has an on/off preference, and is always optional. The Vibration API is not implemented by Safari/WebKit, so iPhone PWA users receive the visual pressed/selected feedback without a device haptic. Do not use synthetic hidden-switch clicks or other undocumented WebKit workarounds; they are not a reliable substitute for native Taptic Engine APIs.
 
 Run locally from the repository root after installing the test dependencies and Chromium:
 
