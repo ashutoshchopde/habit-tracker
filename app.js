@@ -2014,12 +2014,6 @@ function saveStatsPreferences(){
   try { localStorage.setItem(STATS_PREFERENCES_KEY, JSON.stringify(statsPreferences)); }
   catch (e) { console.warn('Stats preferences could not be saved', e); }
 }
-function updateStatsExpandAllLabel(){
-  const button = document.querySelector('.stats-expand-all');
-  if (!button) return;
-  const anyCollapsed = STATS_DISCLOSURE_KEYS.some(key => statsPreferences[key + 'Collapsed']);
-  button.textContent = anyCollapsed ? 'Expand all' : 'Collapse all';
-}
 function setStatsSectionsExpanded(expanded){
   for (const key of STATS_DISCLOSURE_KEYS){
     statsPreferences[key + 'Collapsed'] = !expanded;
@@ -2033,7 +2027,7 @@ function setStatsSectionsExpanded(expanded){
     }
   }
   saveStatsPreferences();
-  updateStatsExpandAllLabel();
+
 }
 function appendStatsDisclosure(view,key,title,summary,renderContent){
   const preferenceKey = key + 'Collapsed';
@@ -2064,7 +2058,7 @@ function appendStatsDisclosure(view,key,title,summary,renderContent){
     toggle.querySelector('.stats-collapsible-chevron').textContent = nextExpanded ? '⌃' : '⌄';
     statsPreferences[preferenceKey] = !nextExpanded;
     saveStatsPreferences();
-    updateStatsExpandAllLabel();
+
   };
   section.appendChild(toggle);
   section.appendChild(content);
@@ -2340,14 +2334,20 @@ function renderStatsTrends(view,active,today){
     return;
   }
   renderInsights(view,active,today);
+  const expandAll = el('button',{
+    class:'btn secondary stats-bulk-action',
+    type:'button'
+  },'Expand all');
+  expandAll.onclick = () => setStatsSectionsExpanded(true);
+  const collapseAll = el('button',{
+    class:'btn secondary stats-bulk-action',
+    type:'button'
+  },'Collapse all');
+  collapseAll.onclick = () => setStatsSectionsExpanded(false);
   const toolbar = el('div',{class:'stats-trends-toolbar'},
     el('span',{},'Explore your activity over time'),
-    el('button',{class:'btn secondary stats-expand-all',type:'button'},'Expand all')
+    el('div',{class:'stats-bulk-actions'},expandAll,collapseAll)
   );
-  toolbar.querySelector('button').onclick = () => {
-    const anyCollapsed = STATS_DISCLOSURE_KEYS.some(key => statsPreferences[key + 'Collapsed']);
-    setStatsSectionsExpanded(anyCollapsed);
-  };
   view.appendChild(toolbar);
 
   const monthSummary = new Date(heatmapState.y || today.getFullYear(),heatmapState.y ? heatmapState.m : today.getMonth(),1)
@@ -2364,7 +2364,7 @@ function renderStatsTrends(view,active,today){
       content.appendChild(el('div',{class:'section-header'},'By category'));
       renderStatsCategoryBreakdown(content,active,today);
     });
-  updateStatsExpandAllLabel();
+
 }
 function renderStats(view){
   const today = todayDate();
