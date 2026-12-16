@@ -334,13 +334,13 @@ async function main() {
     await managementPage.getByRole('button', { name: 'Add habit' }).click();
     await managementPage.getByPlaceholder('e.g. Read').fill('Evening routine');
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
-    const originalHabitRow = managementPage.getByRole('button', { name: 'Open Evening routine' });
+    const originalHabitRow = managementPage.getByRole('button', { name: /Evening routine/ });
     await originalHabitRow.waitFor();
     await originalHabitRow.click();
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
     await managementPage.getByPlaceholder('e.g. Read').fill('Evening routine updated');
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
-    const editedHabitRow = managementPage.getByRole('button', { name: 'Open Evening routine updated' });
+    const editedHabitRow = managementPage.getByRole('button', { name: /Evening routine updated/ });
     await editedHabitRow.waitFor();
     await managementPage.reload({ waitUntil: 'networkidle' });
     await editedHabitRow.waitFor();
@@ -380,7 +380,7 @@ async function main() {
     await managementPage.getByRole('button', { name: 'Add habit' }).click();
     await managementPage.getByPlaceholder('e.g. Read').fill('Calendar export check');
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
-    await managementPage.getByRole('button', { name: 'Open Calendar export check' }).click();
+    await managementPage.getByRole('button', { name: /Calendar export check/ }).click();
     const reminderDownloadPromise = managementPage.waitForEvent('download');
     await managementPage.getByRole('button', { name: /Reminder/ }).click();
     const reminderDownload = await reminderDownloadPromise;
@@ -735,7 +735,7 @@ async function main() {
     assert.equal(await storedTime(), 'anytime', 'Add Habit should persist the selected time of day');
 
     // The Anytime habit is visible on Today and can be edited from its detail sheet.
-    await timePage.getByRole('button', { name: 'Open Time control QA' })[activateTimeOption]();
+    await timePage.getByRole('button', { name: /Time control QA/ })[activateTimeOption]();
     await timePage.locator('#modal-content').getByRole('button', { name: 'Edit' })[activateTimeOption]();
     const editTimeGroup = timePage.getByRole('group', { name: 'Time of day' });
     assert.equal(
