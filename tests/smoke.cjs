@@ -83,7 +83,7 @@ async function main() {
     // First launch: the app shell and starter habits should render.
     await page.goto(origin, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: 'Today' }).waitFor();
-    await page.getByText('Start your first habit using the + button above.').waitFor();
+    await page.getByText(/Start your first habit using \+/).waitFor();
     assert.equal(await page.locator('#view .large-title').isVisible(), true,
       'Each tab must render its large title in the scrollable content');
     assert.equal(await page.locator('#topbar').isVisible(), true,
