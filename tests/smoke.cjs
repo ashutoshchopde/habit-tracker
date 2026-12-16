@@ -1193,7 +1193,7 @@ async function main() {
         return {width:rect.width,height:rect.height};
       })
     );
-    assert.equal(carouselDots.length,1, 'An Anytime-only schedule should expose one carousel page');
+    assert.equal(carouselDots.length,0, 'A single-page carousel should not show redundant pagination');
     for (const dot of carouselDots){
       assert.ok(dot.width >= 24 && dot.height >= 24,
         `Carousel pagination target is smaller than 24px: ${JSON.stringify(dot)}`);
@@ -1283,8 +1283,11 @@ async function main() {
       assert.equal(await slide.locator('.today-slide-heading-description').innerText(), timeOption.description);
       assert.equal(await slide.locator('.today-slide-heading-icon').innerText(), timeOption.icon);
       assert.equal(await slide.getAttribute('aria-label'), timeOption.label + ' habits');
-      assert.equal(await timePage.getByRole('button', { name:'View ' + timeOption.label + ' habits', exact:true }).count(),1);
     }
+    assert.equal(await timePage.locator('.today-slide').count(),1,
+      'An Anytime-only schedule should render exactly one page');
+    assert.equal(await timePage.locator('.carousel-dot').count(),0,
+      'A single page should not display redundant pagination controls');
 
     // Wait for the first Today render to settle. An Anytime-only schedule
     // has exactly one page, so there are no hidden duplicate actionable rows.
@@ -1349,7 +1352,11 @@ async function main() {
       'Morning and Evening habits with no Afternoon habits should produce two pages');
     assert.equal(await timePage.getByRole('button', { name:'View Afternoon habits' }).count(),0,
       'An empty Afternoon slot must not produce a carousel page');
+    assert.equal(await timePage.locator('.carousel-dot').count(),2,
+      'Two populated time slots should show two pagination controls');
     await activateTodayWindow(timePage,'Evening',1);
+    await timePage.setViewportSize({width:360,height:800});
+    await waitForActiveTodayWindow(timePage,1);
     const carriedRow = timePage.locator('.today-slide.active [data-habit-id]').filter({
       has:timePage.getByText('Time control QA',{exact:true})
     });
