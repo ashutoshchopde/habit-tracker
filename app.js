@@ -3929,7 +3929,7 @@ function renderSettings(view){
   const mkRow = (title, sub, fn, id) => {
     const row = el('button', {
       class:'grouped-row settings-disclosure-row', type:'button',
-      'aria-label':String(title) + (sub ? ', ' + String(sub) : '')
+      'aria-label':String(title) + (sub ? ' ' + String(sub) : '')
     });
     if (id) row.id = id;
     row.appendChild(el('span',{class:'settings-row-copy'},
