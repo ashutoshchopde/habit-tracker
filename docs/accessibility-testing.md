@@ -15,7 +15,7 @@ The audit visits representative rendered states:
 - Stats and Settings views.
 - Today, Stats, and Settings in the dark theme as well as the light theme.
 
-Axe runs its WCAG 2.0, 2.1, and 2.2 Level A/AA rule tags. Findings other than colour contrast fail the CI audit. Colour-contrast findings are currently reported as visible CI warnings rather than merge-blocking failures; they need a separate design-token and theme remediation so fixes can be assessed across all palettes and components. Do not read a passing audit as proof that colour contrast is fully compliant.
+Axe runs its WCAG 2.0 and 2.1 Level A/AA rule tags, plus WCAG 2.2 Level AA rules. Findings other than colour contrast fail the CI audit. Colour-contrast findings are currently reported as visible CI warnings rather than merge-blocking failures; they need a separate design-token and theme remediation so fixes can be assessed across all palettes and components. Do not read a passing audit as proof that colour contrast is fully compliant.
 
 The audit complements—not replaces—the Playwright checks for accessible names, landmarks, keyboard focus, modal behavior, and selected states in tests/smoke.cjs.
 
