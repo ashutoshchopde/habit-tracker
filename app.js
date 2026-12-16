@@ -9,7 +9,7 @@ const AUTOBACKUP_1 = 'ht:autobackup_1';
 const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
-const APP_VERSION = 9;
+const APP_VERSION = 10;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
