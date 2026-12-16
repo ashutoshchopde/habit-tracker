@@ -68,6 +68,13 @@ test('Application scripts avoid dynamic code execution and HTML-string injection
   assert.doesNotMatch(app, /\.outerHTML\s*=/, 'outerHTML string replacement is prohibited');
 });
 
+test('Activity storage is loaded before the app and precached for offline use', () => {
+  const activityScript = html.indexOf('<script src="./activity-store.js"></script>');
+  const appScript = html.indexOf('<script src="./app.js"></script>');
+  assert.ok(activityScript >= 0, 'The activity store must be loaded by the app shell');
+  assert.ok(appScript > activityScript, 'The activity store must load before app.js');
+  assert.match(sw, /'\\.\\/activity-store\\.js'/, 'The service worker must precache the activity store');
+});
 test('Service worker only handles same-origin GET requests and reads its own cache', () => {
   assert.match(sw, /if\s*\(e\.request\.method\s*!==\s*'GET'\)\s*return;/);
   assert.match(sw, /if\s*\(url\.origin\s*!==\s*self\.location\.origin\)\s*return;/);
