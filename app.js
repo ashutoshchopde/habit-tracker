@@ -2490,8 +2490,17 @@ function inspectAutoBackupSlot(key, label){
   const raw = localStorage.getItem(key);
   if (!raw) return { key, label, available:false, valid:false, habitCount:0, activeHabits:0, archivedHabits:0, completionMonths:0, noteCount:0, sizeBytes:0, clean:null };
   try {
-    const clean = sanitizeImport(JSON.parse(raw));
+    const parsed = JSON.parse(raw);
+    const clean = sanitizeImport(parsed);
     if (!clean) throw new Error('Invalid snapshot structure');
+    const sourceHabitCount = parsed.meta.habits.length;
+    const sourceDataCount = parsed.data && typeof parsed.data === 'object' ? Object.keys(parsed.data).length : 0;
+    const sourceNoteCount = parsed.notes && typeof parsed.notes === 'object' ? Object.keys(parsed.notes).length : 0;
+    if (clean.meta.habits.length !== sourceHabitCount ||
+        Object.keys(clean.data).length !== sourceDataCount ||
+        Object.keys(clean.notes).length !== sourceNoteCount) {
+      throw new Error('Snapshot contains records that cannot be restored completely');
+    }
     const activeHabits = clean.meta.habits.filter(h => !h.archived).length;
     const archivedHabits = clean.meta.habits.length - activeHabits;
     return {
@@ -2548,7 +2557,7 @@ function restoreAutoBackupSlot(key, label){
     return false;
   }
   const description = snapshot.habitCount + ' habits, ' + snapshot.completionMonths + ' completion months and ' + snapshot.noteCount + ' notes';
-  if (!confirm('Overwrite current data with ' + label.toLowerCase() + '?\\nSnapshot contains ' + description + '. A safety snapshot of your current data will be created first.')) return false;
+  if (!confirm('Overwrite current data with ' + label.toLowerCase() + '?\nSnapshot contains ' + description + '. A safety snapshot of your current data will be created first.')) return false;
   if (!autoBackup()){
     alert('A safety backup could not be created. Restore was cancelled to protect your current data.');
     return false;
