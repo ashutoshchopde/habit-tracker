@@ -227,7 +227,7 @@ Your data is stored in your browser, not in a cloud account.
 
 Use **Settings → Export JSON** to create a backup. You can optionally encrypt the export with a passphrase. CSV is available for spreadsheet use, and `.ics` exports can be imported into compatible calendar applications.
 
-Keep your export somewhere safe. The app cannot recover data after browser storage is cleared unless you have a backup.
+Keep your export somewhere safe. The app cannot recover data after browser storage is cleared unless you have a backup. See the [backup and restore guide](docs/backup-and-restore.md) for a synthetic practice run and encrypted backups.
 
 ## Contributing
 
