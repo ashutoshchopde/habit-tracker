@@ -66,6 +66,11 @@ async function main() {
     await page.goto(origin, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: 'Today' }).waitFor();
     await page.getByText('Start your first habit:').waitFor();
+    assert.equal(await page.locator('#topbar').isVisible(), true,
+      'Today page title must remain visible for visual and assistive navigation');
+    assert.equal(await page.locator('#btnAdd').isVisible(), true,
+      'Floating New Habit action must be visible on Today');
+    assert.match(await page.locator('#btnAdd').getAttribute('class'), /\bfab-add\b/);
 
     assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), 'page');
     assert.equal(await page.locator('#tabs [data-view="stats"]').getAttribute('aria-current'), null);
@@ -634,16 +639,16 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v28')) {
-        throw new Error(`Expected the updated habit-tracker-v28 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v29')) {
+        throw new Error(`Expected the updated habit-tracker-v29 cache, found: ${cacheNames.join(', ')}`);
       }
       if (cacheNames.includes('habit-tracker-v24') || cacheNames.includes('habit-tracker-v25')) {
-        throw new Error('Previous Habit Tracker caches should be removed when v26 activates');
+        throw new Error('Previous Habit Tracker caches should be removed when v29 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v28');
+      const cache = await caches.open('habit-tracker-v29');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
@@ -701,6 +706,16 @@ async function main() {
     );
     await uxPage.keyboard.press('Enter');
     await uxPage.getByRole('heading', { name: 'Stats' }).waitFor();
+    assert.equal(await uxPage.locator('#btnAdd').isVisible(), false,
+      'Floating New Habit action must be hidden outside Today');
+    await uxPage.locator('#tabs [data-view="settings"]').click();
+    await uxPage.getByRole('heading', { name: 'Settings' }).waitFor();
+    assert.equal(await uxPage.locator('#btnAdd').isVisible(), false,
+      'Floating New Habit action must remain hidden in Settings');
+    await uxPage.locator('#tabs [data-view="today"]').click();
+    await uxPage.getByRole('heading', { name: 'Today' }).waitFor();
+    assert.equal(await uxPage.locator('#btnAdd').isVisible(), true,
+      'Floating New Habit action must reappear when returning to Today');
 
     // Add a habit so its completion control can be included in touch-target checks.
     await uxPage.locator('#tabs [data-view="today"]').click();
