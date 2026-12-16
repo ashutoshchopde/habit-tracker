@@ -5,6 +5,7 @@ All notable project changes are documented here.
 ## [Unreleased]
 
 ### Added
+- Friendly time-of-day choices with expressive icons, clear labels, short descriptions, and matching Today carousel headings.
 - Forgiving 7-day and 30-day progress insights with proportional partial-activity credit.
 - Date-aware Today navigation with a daily progress card and collapsible search/category controls.
 - Swipeable Morning, Afternoon, and Evening habit panels with native scroll snapping, Anytime availability, and pending-task carryover.

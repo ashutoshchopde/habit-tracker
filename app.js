@@ -10,7 +10,7 @@ const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
-const APP_VERSION = 15;
+const APP_VERSION = 16;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
@@ -23,8 +23,16 @@ const TYPE_LABELS = {
   custom_week:'Custom (N/week)', specific_days:'Specific Days'
 };
 const TYPES = Object.keys(TYPE_LABELS);
-const SLOT_LABELS = { morning:'Morning', afternoon:'Afternoon', evening:'Evening', anytime:'Anytime' };
-const SLOT_ORDER = ['morning','afternoon','evening','anytime'];
+const TIME_OF_DAY_OPTIONS = Object.freeze([
+  { value:'morning', label:'Morning', icon:'🌅', description:'Start your day' },
+  { value:'afternoon', label:'Afternoon', icon:'☀️', description:'Midday focus' },
+  { value:'evening', label:'Evening', icon:'🌆', description:'Wind down' },
+  { value:'anytime', label:'Anytime', icon:'✨', description:'No fixed schedule' }
+]);
+const TIME_OF_DAY_BY_VALUE = Object.freeze(Object.fromEntries(
+  TIME_OF_DAY_OPTIONS.map(option => [option.value, option])
+));
+const SLOT_ORDER = TIME_OF_DAY_OPTIONS.map(option => option.value);
 const TRACKING_TYPES = ['binary','quantitative','timer'];
 const TEXT_SIZE_OPTIONS = Object.freeze([
   { value:'standard', label:'Standard (100%)', percent:100 },
@@ -2019,13 +2027,22 @@ function renderToday(view){
   };
 
   slideDefs.forEach((definition,index) => {
+    const timeOption = TIME_OF_DAY_BY_VALUE[definition.key];
     const slide = el('section',{
       class:'today-slide','data-slide-index':String(index),
-      'aria-label':definition.key.charAt(0).toUpperCase() + definition.key.slice(1) + ' habits'
+      'data-time-of-day':definition.key,
+      'aria-label':timeOption.label + ' habits'
     });
+    slide.appendChild(el('div',{class:'today-slide-heading'},
+      el('span',{class:'today-slide-heading-icon','aria-hidden':'true'},timeOption.icon),
+      el('div',{class:'today-slide-heading-copy'},
+        el('div',{class:'today-slide-heading-title',role:'heading','aria-level':'2'},timeOption.label),
+        el('div',{class:'today-slide-heading-description'},timeOption.description)
+      )
+    ));
     if (!definition.list.length && !definition.carryover.length){
       slide.appendChild(el('div',{class:'today-slide-empty'},
-        'No ' + definition.key + ' habits scheduled.'));
+        'No ' + timeOption.label + ' habits scheduled.'));
     } else {
       const group = el('div',{class:'grouped'});
       for (const habit of definition.list){
@@ -2045,8 +2062,8 @@ function renderToday(view){
 
     const dot = el('button',{
       class:'carousel-dot' + (index === defaultSlide ? ' active' : ''),
-      type:'button','aria-label':'View ' + definition.key + ' habits',
-      title:'View ' + definition.key + ' habits'
+      type:'button','aria-label':'View ' + timeOption.label + ' habits',
+      title:'View ' + timeOption.label + ' habits'
     });
     dot.dataset.slideIndex = String(index);
     dot.onclick = () => scrollToSlide(index);
@@ -3389,28 +3406,26 @@ function openHabitForm(habit){
     role: 'group',
     'aria-labelledby': 'habit-form-time-label'
   });
-  const timeLabels = { morning:'AM', afternoon:'PM', evening:'Eve', anytime:'Any' };
-  const timeNames = {
-    morning:'AM (Morning)',
-    afternoon:'PM (Afternoon)',
-    evening:'Eve (Evening)',
-    anytime:'Any time'
-  };
   const timeBtns = [];
-  for (const value of SLOT_ORDER){
-    const selected = (draft.timeOfDay || 'anytime') === value;
+  for (const option of TIME_OF_DAY_OPTIONS){
+    const selected = (draft.timeOfDay || 'anytime') === option.value;
     const button = el('button', {
       type: 'button',
       class: selected ? 'sel' : '',
-      'aria-label': timeNames[value],
+      'data-time-of-day': option.value,
+      'aria-label': option.label + ', ' + option.description,
       'aria-pressed': String(selected),
-      title: timeNames[value]
-    }, timeLabels[value]);
-    button._slot = value;
+      title: option.label + ': ' + option.description
+    },
+      el('span', { class:'time-option-icon', 'aria-hidden':'true' }, option.icon),
+      el('span', { class:'time-option-label' }, option.label),
+      el('span', { class:'time-option-description' }, option.description)
+    );
+    button._slot = option.value;
     button.onclick = () => {
-      draft.timeOfDay = value;
+      draft.timeOfDay = option.value;
       timeBtns.forEach(timeButton => {
-        const isSelected = timeButton._slot === value;
+        const isSelected = timeButton._slot === option.value;
         timeButton.classList.toggle('sel', isSelected);
         timeButton.setAttribute('aria-pressed', String(isSelected));
       });
@@ -3600,12 +3615,7 @@ function openHabitForm(habit){
     return TYPE_LABELS[draft.type] || 'Daily';
   }
   function summaryTime(){
-    return {
-      morning:'Morning',
-      afternoon:'Afternoon',
-      evening:'Evening',
-      anytime:'Any time'
-    }[draft.timeOfDay || 'anytime'] || 'Any time';
+    return TIME_OF_DAY_BY_VALUE[draft.timeOfDay || 'anytime']?.label || 'Anytime';
   }
   function summaryDate(){
     if (!draft.startDate) return 'Start date';

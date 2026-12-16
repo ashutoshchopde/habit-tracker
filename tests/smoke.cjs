@@ -177,7 +177,7 @@ async function main() {
     const carouselDotTarget = await higPage.evaluate(() => {
       const dot = document.createElement('button');
       dot.className = 'carousel-dot';
-      dot.setAttribute('aria-label', 'View morning habits');
+      dot.setAttribute('aria-label', 'View Morning habits');
       document.body.appendChild(dot);
       const rect = dot.getBoundingClientRect();
       const target = { width: rect.width, height: rect.height };
@@ -439,9 +439,9 @@ async function main() {
 
     // Time-of-day panels expose native horizontal scrolling and working pagination dots.
     assert.equal(await page.locator('.carousel-dot').count(), 3);
-    await page.getByRole('button', { name:'View evening habits' }).click();
+    await page.getByRole('button', { name:'View Evening habits' }).click();
     await page.waitForFunction(() =>
-      document.querySelector('.carousel-dot[aria-current="true"]')?.getAttribute('aria-label') === 'View evening habits');
+      document.querySelector('.carousel-dot[aria-current="true"]')?.getAttribute('aria-label') === 'View Evening habits');
     const carouselStyle = await page.locator('.today-carousel').evaluate(node => ({
       overflowX:getComputedStyle(node).overflowX,
       snap:getComputedStyle(node).scrollSnapType
@@ -1003,6 +1003,7 @@ async function main() {
       await caches.open('habit-tracker-v30');
       await caches.open('habit-tracker-v31');
       await caches.open('habit-tracker-v32');
+      await caches.open('habit-tracker-v34');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -1032,19 +1033,19 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v33')) {
-        throw new Error(`Expected the updated habit-tracker-v33 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v34')) {
+        throw new Error(`Expected the updated habit-tracker-v34 cache, found: ${cacheNames.join(', ')}`);
       }
       if (cacheNames.some(name => name === 'habit-tracker-v24' ||
           name === 'habit-tracker-v25' || name === 'habit-tracker-v27' ||
           name === 'habit-tracker-v29' || name === 'habit-tracker-v30' ||
-          name === 'habit-tracker-v31' || name === 'habit-tracker-v32')) {
+          name === 'habit-tracker-v31' || name === 'habit-tracker-v32' || name === 'habit-tracker-v33')) {
         throw new Error('Previous Habit Tracker caches should be removed when v33 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v33');
+      const cache = await caches.open('habit-tracker-v34');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
@@ -1231,28 +1232,35 @@ async function main() {
 
     const timeGroup = timePage.getByRole('group', { name: 'Time of day' });
     const timeOptions = [
-      ['AM (Morning)', 'morning'],
-      ['PM (Afternoon)', 'afternoon'],
-      ['Eve (Evening)', 'evening'],
-      ['Any time', 'anytime']
+      { label:'Morning', description:'Start your day', icon:'🌅', accessibleName:'Morning, Start your day', value:'morning' },
+      { label:'Afternoon', description:'Midday focus', icon:'☀️', accessibleName:'Afternoon, Midday focus', value:'afternoon' },
+      { label:'Evening', description:'Wind down', icon:'🌆', accessibleName:'Evening, Wind down', value:'evening' },
+      { label:'Anytime', description:'No fixed schedule', icon:'✨', accessibleName:'Anytime, No fixed schedule', value:'anytime' }
     ];
-    for (const [label, value] of timeOptions) {
-      const option = timeGroup.getByRole('button', { name: label });
+    for (const timeOption of timeOptions) {
+      const option = timeGroup.getByRole('button', { name: timeOption.accessibleName, exact:true });
       const size = await option.evaluate(button => {
         const rect = button.getBoundingClientRect();
         return { width: rect.width, height: rect.height };
       });
       assert.ok(
         size.width >= 44 && size.height >= 44,
-        `Time-of-day option ${label} is too small to tap: ${JSON.stringify(size)}`
+        `Time-of-day option ${timeOption.label} is too small to tap: ${JSON.stringify(size)}`
       );
+      assert.equal(await option.getAttribute('data-time-of-day'), timeOption.value,
+        `${timeOption.label} must keep its existing stored value`);
+      assert.equal(await option.locator('.time-option-icon').innerText(), timeOption.icon);
+      assert.equal(await option.locator('.time-option-icon').getAttribute('aria-hidden'), 'true',
+        'Decorative time-of-day icons must not be announced by screen readers');
+      assert.equal(await option.locator('.time-option-label').innerText(), timeOption.label);
+      assert.equal(await option.locator('.time-option-description').innerText(), timeOption.description);
       await option[activateTimeOption]();
-      assert.equal(await option.getAttribute('aria-pressed'), 'true', `${label} should become selected`);
-      for (const [otherLabel] of timeOptions.filter(([otherLabel]) => otherLabel !== label)) {
+      assert.equal(await option.getAttribute('aria-pressed'), 'true', `${timeOption.label} should become selected`);
+      for (const otherOption of timeOptions.filter(item => item.value !== timeOption.value)) {
         assert.equal(
-          await timeGroup.getByRole('button', { name: otherLabel }).getAttribute('aria-pressed'),
+          await timeGroup.getByRole('button', { name: otherOption.accessibleName, exact:true }).getAttribute('aria-pressed'),
           'false',
-          `Selecting ${label} should deselect ${otherLabel}`
+          `Selecting ${timeOption.label} should deselect ${otherOption.label}`
         );
       }
     }
@@ -1264,17 +1272,34 @@ async function main() {
     });
     assert.equal(await storedTime(), 'anytime', 'Add Habit should persist the selected time of day');
 
+    assert.equal(await storedTime(), 'anytime', 'Add Habit should persist the selected time of day');
+
+    // The Today carousel uses the same friendly names and descriptions as Add/Edit.
+    const todayTimeOptions = [
+      { index:0, label:'Morning', description:'Start your day', icon:'🌅' },
+      { index:1, label:'Afternoon', description:'Midday focus', icon:'☀️' },
+      { index:2, label:'Evening', description:'Wind down', icon:'🌆' }
+    ];
+    for (const timeOption of todayTimeOptions) {
+      const slide = timePage.locator('.today-slide[data-slide-index="' + timeOption.index + '"]');
+      assert.equal(await slide.locator('.today-slide-heading-title').innerText(), timeOption.label);
+      assert.equal(await slide.locator('.today-slide-heading-description').innerText(), timeOption.description);
+      assert.equal(await slide.locator('.today-slide-heading-icon').innerText(), timeOption.icon);
+      assert.equal(await slide.getAttribute('aria-label'), timeOption.label + ' habits');
+      assert.equal(await timePage.getByRole('button', { name:'View ' + timeOption.label + ' habits', exact:true }).count(),1);
+    }
+
     // The Anytime habit is visible on Today and can be edited from its detail sheet.
     await timePage.getByRole('button').filter({ hasText: 'Time control QA' })[activateTimeOption]();
     await timePage.locator('#modal-content').getByRole('button', { name: 'Edit' })[activateTimeOption]();
     await timePage.locator('#habit-summary-time')[activateTimeOption]();
     const editTimeGroup = timePage.getByRole('group', { name: 'Time of day' });
     assert.equal(
-      await editTimeGroup.getByRole('button', { name: 'Any time' }).getAttribute('aria-pressed'),
+      await editTimeGroup.getByRole('button', { name: 'Anytime, No fixed schedule' }).getAttribute('aria-pressed'),
       'true',
       'Edit Habit should restore the saved selection'
     );
-    await editTimeGroup.getByRole('button', { name: 'Eve (Evening)' })[activateTimeOption]();
+    await editTimeGroup.getByRole('button', { name: 'Evening, Wind down' })[activateTimeOption]();
     await timePage.locator('#modal-content').getByRole('button', { name: 'Save' })[activateTimeOption]();
     assert.equal(await storedTime(), 'evening', 'Edit Habit should persist a changed time of day');
     await timePage.reload({ waitUntil: 'networkidle' });
@@ -1292,7 +1317,7 @@ async function main() {
     });
     await timePage.reload({ waitUntil: 'networkidle' });
     assert.equal(await storedTime(), 'morning');
-    await timePage.getByRole('button', { name:'View afternoon habits' })[activateTimeOption]();
+    await timePage.getByRole('button', { name:'View Afternoon habits' })[activateTimeOption]();
     await timePage.waitForFunction(() =>
       document.querySelector('.today-slide.active')?.getAttribute('data-slide-index') === '1',
       { timeout:5000 }
@@ -1366,7 +1391,7 @@ async function main() {
         assert.equal(await modal.locator('#habit-form-start').count(), 0, 'Add Habit must not render a start-date field');
         assert.equal(await modal.locator('#habit-summary-start').count(), 0, 'Add Habit must not show a start-date chip');
         assert.equal(await modal.locator('#habit-summary-schedule').innerText(), 'Daily');
-        assert.equal(await modal.locator('#habit-summary-time').innerText(), 'Any time');
+        assert.equal(await modal.locator('#habit-summary-time').innerText(), 'Anytime');
         assert.equal(await modal.locator('#habit-summary-category').innerText(), 'Personal');
       } else {
         await expectOne(modal.locator('#habit-summary-start'), 'Edit should expose a start-date chip');
@@ -1405,7 +1430,7 @@ async function main() {
 
       await modal.locator('#habit-summary-time').click();
       const timeGroup = modal.getByRole('group', { name: 'Time of day', exact: true });
-      for (const name of ['AM (Morning)','PM (Afternoon)','Eve (Evening)','Any time']) {
+      for (const name of ['Morning, Start your day','Afternoon, Midday focus','Evening, Wind down','Anytime, No fixed schedule']) {
         await expectOne(timeGroup.getByRole('button', { name, exact: true }), 'expected time-of-day choice ' + name);
       }
       assert.equal(await timeGroup.isVisible(), true);
