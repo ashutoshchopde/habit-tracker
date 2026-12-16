@@ -55,7 +55,13 @@ async function audit(page, label) {
         impact: violation.impact,
         help: violation.help,
         helpUrl: violation.helpUrl,
-        targets: violation.nodes.map(node => node.target)
+        nodes: violation.nodes.map(node => ({
+          target: node.target,
+          failureSummary: node.failureSummary,
+          contrastChecks: node.any
+            .filter(check => check.id === 'color-contrast')
+            .map(check => check.data)
+        }))
       })),
       incompleteCount: report.incomplete.length
     };
