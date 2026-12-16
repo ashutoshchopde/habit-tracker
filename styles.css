@@ -552,7 +552,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 }
 .backup-health-status.valid,.backup-snapshot-state.valid{background:rgba(52,199,89,.14);color:var(--text)}
 .backup-health-status.empty,.backup-snapshot-state.empty{background:var(--fill);color:var(--text)}
-.backup-snapshot-state.invalid{background:rgba(255,149,0,.16);color:var(--orange)}
+.backup-snapshot-state.invalid{background:rgba(255,149,0,.16);color:var(--text)}
 .backup-health-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}
 .backup-health-stats>div{display:flex;flex-direction:column;gap:3px;min-width:0}
 .backup-health-stats strong{font-size:21px;font-weight:750;font-variant-numeric:tabular-nums}
