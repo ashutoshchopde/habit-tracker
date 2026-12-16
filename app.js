@@ -598,12 +598,15 @@ function computeForgivingSummary(active,today){
     start.setDate(start.getDate()-(days-1));
     windows[days] = computeForgivingWindow(active,start,today);
   }
-  const recoveryStart = new Date(today);
+  // A scheduled day is not a missed opportunity until it has elapsed.
+  const recoveryEnd = new Date(today);
+  recoveryEnd.setDate(recoveryEnd.getDate()-1);
+  const recoveryStart = new Date(recoveryEnd);
   recoveryStart.setDate(recoveryStart.getDate()-29);
   return {
     last7Days:windows[7],
     last30Days:windows[30],
-    recovery:computeForgivingRecovery(active,recoveryStart,today)
+    recovery:computeForgivingRecovery(active,recoveryStart,recoveryEnd)
   };
 }
 function formatForgivingUnits(value){
