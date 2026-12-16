@@ -176,7 +176,7 @@ async function main() {
       assert.equal(await page.locator('[data-stats-toggle="' + section + '"]').getAttribute('aria-expanded'), 'false');
     }
     await page.getByRole('button', { name:'Expand all' }).click();
-    await page.getByRole('group', { name:/daily completion heatmap/ }).waitFor();
+    await page.locator('.heatmap-grid[role="group"]').waitFor();
     await page.getByRole('group', { name:/yearly consistency overview/ }).waitFor();
     await page.getByText('Weekly review', { exact:true }).waitFor();
     await page.getByText('Week to date', { exact:true }).waitFor();
