@@ -17,9 +17,17 @@ concurrency:
 jobs:
   lint:
     # Keep this job name stable: the main-branch ruleset requires the "lint" check.
+    # The required lint gate also waits for the Firefox and WebKit matrix below.
+    needs: browser-compatibility
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - name: Require Firefox and WebKit compatibility
+        if: ${{ needs.browser-compatibility.result != 'success' }}
+        run: |
+          echo "Firefox/WebKit compatibility matrix did not pass: ${{ needs.browser-compatibility.result }}"
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
