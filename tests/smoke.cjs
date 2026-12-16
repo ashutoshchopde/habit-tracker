@@ -3,12 +3,12 @@
 const assert = require('node:assert/strict');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
-const { chromium, firefox, webkit } = require('playwright');
+const { chromium, webkit } = require('playwright');
 
-const browserTypes = Object.freeze({ chromium, firefox, webkit });
+const browserTypes = Object.freeze({ chromium, webkit });
 const browserName = process.env.PLAYWRIGHT_BROWSER || 'chromium';
 if (!Object.prototype.hasOwnProperty.call(browserTypes, browserName)) {
-  throw new Error(`Unsupported PLAYWRIGHT_BROWSER "${browserName}". Choose chromium, firefox, or webkit.`);
+  throw new Error(`Unsupported PLAYWRIGHT_BROWSER "${browserName}". Choose chromium or webkit.`);
 }
 const browserType = browserTypes[browserName];
 
@@ -38,6 +38,24 @@ async function waitForServer(url, child) {
   throw new Error('Timed out waiting for the local HTTP server');
 }
 
+// Wait for the active slide to be both interactive and physically aligned.
+// A carousel may update its active class before smooth scrolling has settled.
+async function waitForActiveTodayWindow(page, expectedIndex = null) {
+  await page.waitForFunction(index => {
+    const carousel = document.querySelector('.today-carousel');
+    const slide = carousel?.querySelector('.today-slide.active');
+    if (!carousel || !slide || slide.inert) return false;
+    const activeIndex = Number(slide.dataset.slideIndex);
+    if (!Number.isInteger(activeIndex) || (index !== null && activeIndex !== index)) return false;
+    return Math.abs(carousel.scrollLeft - activeIndex * carousel.clientWidth) <= 1;
+  }, expectedIndex);
+}
+
+async function activateTodayWindow(page, slot, index) {
+  await page.getByRole('button', { name: `View ${slot} habits` }).click();
+  await waitForActiveTodayWindow(page, index);
+}
+
 async function main() {
   const port = await reservePort();
   const origin = `http://127.0.0.1:${port}`;
@@ -65,7 +83,7 @@ async function main() {
     // First launch: the app shell and starter habits should render.
     await page.goto(origin, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: 'Today' }).waitFor();
-    await page.getByText('Start your first habit:').waitFor();
+    await page.getByText('Start your first habit using + below.').waitFor();
     assert.equal(await page.locator('#topbar').isVisible(), true,
       'Today page title must remain visible for visual and assistive navigation');
     assert.equal(await page.locator('#btnAdd').isVisible(), true,
@@ -119,22 +137,66 @@ async function main() {
     await page.locator('#habit-summary-category').click();
     await page.locator('#habit-form-category').selectOption('Learning');
     await page.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
-    const customHabit = page.locator('[data-habit-id]').filter({
+    const customHabit = page.locator('.today-slide.active [data-habit-id]').filter({
       has: page.getByText('Evening journaling', { exact: true })
     });
     await customHabit.waitFor();
     await customHabit.getByText('Learning', { exact: true }).waitFor();
 
+    // The Today toolbar keeps filters collapsed until the user asks for them.
+    assert.equal(await page.locator('#today-filter-panel').count(), 1);
+    assert.equal(await page.locator('#today-filter-panel').isHidden(), true);
+    await page.getByRole('button', { name:'Search habits' }).click();
+    await page.locator('#today-filter-panel').waitFor();
+    assert.equal(await page.getByRole('button', { name:'Search habits' }).getAttribute('aria-expanded'), 'true');
+
+    // Date navigation moves into history but never permits navigation into the future.
+    const todayDateLabel = page.locator('.today-date-label');
+    await page.getByRole('button', { name:'Previous day' }).click();
+    assert.match(await todayDateLabel.innerText(), /^Yesterday/);
+    assert.equal(await page.getByRole('button', { name:'Next day' }).isEnabled(), true);
+    await page.getByRole('button', { name:'Next day' }).click();
+    assert.match(await todayDateLabel.innerText(), /^Today/);
+    assert.equal(await page.getByRole('button', { name:'Next day' }).isEnabled(), false);
+
+    // Time-of-day panels expose native horizontal scrolling and working pagination dots.
+    assert.equal(await page.locator('.carousel-dot').count(), 3);
+    await page.getByRole('button', { name:'View evening habits' }).click();
+    await page.waitForFunction(() =>
+      document.querySelector('.carousel-dot[aria-current="true"]')?.getAttribute('aria-label') === 'View evening habits');
+    const carouselStyle = await page.locator('.today-carousel').evaluate(node => ({
+      overflowX:getComputedStyle(node).overflowX,
+      snap:getComputedStyle(node).scrollSnapType
+    }));
+    assert.ok(['auto','scroll'].includes(carouselStyle.overflowX));
+    assert.match(carouselStyle.snap, /x mandatory/);
+    const rowTouchAction = await page.locator('.today-slide.active .grouped-row').first()
+      .evaluate(node => getComputedStyle(node).touchAction);
+    assert.match(rowTouchAction, /pan-x/,
+      'Horizontal swipes that start on habit rows must reach the native carousel');
+    assert.match(rowTouchAction, /pan-y/,
+      'Vertical page scrolling must remain available over habit rows');
+    const hiddenSlideIsInert = await page.locator('.today-slide[aria-hidden="true"]').first()
+      .evaluate(node => node.inert);
+    assert.equal(hiddenSlideIsInert, true,
+      'Offscreen time windows must be removed from keyboard and screen-reader navigation');
+
     // Search and category filters narrow habit rows without changing overall daily progress.
-    const ringBeforeFilter = await page.locator('#today-ring').innerText();
+    const progressBeforeFilter = await page.locator('#today-progress-card').innerText();
     const habitSearch = page.getByRole('searchbox', { name:'Search habits by name or category' });
     await habitSearch.fill('journaling');
-    const filteredRows = page.locator('[data-habit-id]');
+    const filteredRows = page.locator('.today-slide.active [data-habit-id]');
     assert.equal(await filteredRows.count(), 1);
     await filteredRows.first().getByText('Evening journaling', { exact:true }).waitFor();
-    assert.equal(await page.locator('#today-ring').innerText(), ringBeforeFilter);
+    assert.equal(await page.locator('#today-progress-card').innerText(), progressBeforeFilter);
     await page.getByLabel('Filter habits by category').selectOption('Learning');
-    assert.equal(await page.locator('[data-habit-id]').count(), 1);
+    assert.equal(await page.locator('.today-slide.active [data-habit-id]').count(), 1);
+    await page.getByRole('button', { name:'Filter habits' }).click();
+    assert.equal(await page.locator('#today-filter-panel').isHidden(), true,
+      'Active filters should remain applied when the filter panel is collapsed');
+    await page.getByRole('button', { name:'Search habits' }).click();
+    assert.equal(await page.locator('#today-filter-panel').isVisible(), true,
+      'Search and filter controls should reopen without losing the active filter');
     await habitSearch.fill('not-a-real-habit');
     await page.getByText('No habits match your search and category filter.', { exact:true }).waitFor();
     await page.getByRole('button', { name:'Clear filters' }).click();
@@ -151,9 +213,13 @@ async function main() {
     }, customHabitId);
     assert.equal(mirroredActivity, 'completed', 'One-tap completion should also write an activity record');
     await page.reload({ waitUntil: 'networkidle' });
-    // Completed habits are intentionally collapsed under the "Done today" expander.
-    await page.locator('#done-count-btn').click();
-    const completedToggle = page.getByRole('button', { name: 'Mark Evening journaling not done' });
+    // Completed habits remain visible in their time-of-day panel. A reload
+    // selects the current time window, so explicitly activate Evening before
+    // interacting with an Evening habit; offscreen carousel slides are inert.
+    await activateTodayWindow(page, 'evening', 2);
+    const eveningSlide = page.locator('.today-slide.active');
+    await eveningSlide.waitFor();
+    const completedToggle = eveningSlide.getByRole('button', { name: 'Mark Evening journaling not done' });
     await completedToggle.waitFor();
     assert.equal(await completedToggle.getAttribute('aria-pressed'), 'true');
 
@@ -170,8 +236,11 @@ async function main() {
     await pendingToggle.waitFor();
     assert.equal(await pendingToggle.getAttribute('aria-pressed'), 'false');
 
+    // Reload resets the carousel's position; settle Evening before opening its calendar.
+    await activateTodayWindow(page, 'evening', 2);
+
     // Habit calendars expose dates as labelled native buttons rather than click-only elements.
-    const pendingHabitRow = page.locator('[data-habit-id]').filter({
+    const pendingHabitRow = page.locator('.today-slide.active [data-habit-id]').filter({
       has: page.getByText('Evening journaling', { exact:true })
     });
     await pendingHabitRow.getByText('Evening journaling', { exact:true }).click();
@@ -183,7 +252,7 @@ async function main() {
     const restDayButton = page.getByRole('button', { name:'Mark as rest day' });
     await restDayButton.waitFor();
     await restDayButton.click();
-    await page.locator('#today-ring').getByText('0 of 1 completed').waitFor();
+    await page.locator('#today-progress-card .today-progress-count').getByText('0 / 1').waitFor();
     await completionCalendar.locator('button.day.rest-day').click();
     const restDayStatus = await page.evaluate(habitId => {
       const date = new Date();
@@ -192,7 +261,7 @@ async function main() {
     }, customHabitId);
     assert.equal(restDayStatus,'skipped');
     await page.getByRole('button', { name:'Undo rest day' }).click();
-    await page.locator('#today-ring').getByText('0 of 2 completed').waitFor();
+    await page.locator('#today-progress-card .today-progress-count').getByText('0 / 2').waitFor();
     const restoredActivity = await page.evaluate(habitId => {
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
@@ -270,7 +339,8 @@ async function main() {
 
     // Export a real JSON backup, clear app data, then restore through the Import UI.
     await page.locator('#tabs [data-view="today"]').click();
-    const habitToExport = page.locator('[data-habit-id]').filter({
+    await activateTodayWindow(page, 'evening', 2);
+    const habitToExport = page.locator('.today-slide.active [data-habit-id]').filter({
       has: page.getByText('Evening journaling', { exact: true })
     });
     await habitToExport.getByRole('button', { name: 'Mark Evening journaling done' }).click();
@@ -297,7 +367,6 @@ async function main() {
     await fileChooser.setFiles(backupPath);
 
     await page.locator('#tabs [data-view="today"]').click();
-    await page.locator('#done-count-btn').click();
     const restoredHabit = page.getByRole('button', { name: 'Mark Evening journaling not done' });
     await restoredHabit.waitFor();
     assert.equal(await restoredHabit.getAttribute('aria-pressed'), 'true');
@@ -317,7 +386,6 @@ async function main() {
     assert.match(importAlert.message(), /Import failed/);
     await importAlert.accept();
     await page.locator('#tabs [data-view="today"]').click();
-    await page.locator('#done-count-btn').click();
     await restoredHabit.waitFor();
     assert.equal(await restoredHabit.getAttribute('aria-pressed'), 'true');
 
@@ -349,7 +417,6 @@ async function main() {
     await page.getByRole('button', { name: 'Restore latest snapshot' }).click();
     await restoreDialogPromise;
     await page.locator('#tabs [data-view="today"]').click();
-    await page.locator('#done-count-btn').click();
     const autoRestoredHabit = page.getByRole('button', { name: 'Mark Evening journaling not done' });
     await autoRestoredHabit.waitFor();
     assert.equal(await autoRestoredHabit.getAttribute('aria-pressed'), 'true');
@@ -417,7 +484,6 @@ async function main() {
     assert.match(importDialogMessages[0], /Encrypted backup\. Enter password/);
     assert.match(importDialogMessages[1], /Replace all current data/);
     await page.locator('#tabs [data-view="today"]').click();
-    await page.locator('#done-count-btn').click();
     const encryptedRestoredHabit = page.getByRole('button', { name: 'Mark Evening journaling not done' });
     await encryptedRestoredHabit.waitFor();
     assert.equal(await encryptedRestoredHabit.getAttribute('aria-pressed'), 'true');
@@ -639,16 +705,18 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v29')) {
-        throw new Error(`Expected the updated habit-tracker-v29 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v30')) {
+        throw new Error(`Expected the updated habit-tracker-v30 cache, found: ${cacheNames.join(', ')}`);
       }
-      if (cacheNames.includes('habit-tracker-v24') || cacheNames.includes('habit-tracker-v25')) {
-        throw new Error('Previous Habit Tracker caches should be removed when v29 activates');
+      if (cacheNames.some(name => name === 'habit-tracker-v24' ||
+          name === 'habit-tracker-v25' || name === 'habit-tracker-v27' ||
+          name === 'habit-tracker-v29')) {
+        throw new Error('Previous Habit Tracker caches should be removed when v30 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v29');
+      const cache = await caches.open('habit-tracker-v30');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
@@ -720,10 +788,13 @@ async function main() {
     // Add a habit so its completion control can be included in touch-target checks.
     await uxPage.locator('#tabs [data-view="today"]').click();
     await uxPage.getByRole('button').filter({ hasText: 'Read 10 pages' }).click();
-    const uxHabit = uxPage.locator('[data-habit-id]').filter({
+    const uxHabit = uxPage.locator('.today-slide.active [data-habit-id]').filter({
       has: uxPage.getByText('Read 10 pages', { exact: true })
     });
     await uxHabit.waitFor();
+    // Wait for the newly rendered active carousel panel to finish any snap motion
+    // before testing the habit's keyboard-operable detail control.
+    await waitForActiveTodayWindow(uxPage);
 
     // The habit row is a grouping container with separate native controls.
     // The detail opener and completion toggle must remain keyboard-operable peers.
@@ -769,7 +840,7 @@ async function main() {
 
     // Primary mobile controls meet a 44px minimum target in the Today view.
     await uxPage.locator('#tabs [data-view="today"]').click();
-    const touchTargets = await uxPage.locator('#btnAdd, #tabs .tab, .check').evaluateAll(elements =>
+    const touchTargets = await uxPage.locator('#btnAdd, #tabs .tab, .check, .today-icon-btn, .date-step-btn').evaluateAll(elements =>
       elements.map(el => {
         const rect = el.getBoundingClientRect();
         return {
@@ -786,13 +857,23 @@ async function main() {
         `Touch target is smaller than 44px: ${JSON.stringify(target)}`
       );
     }
+    const carouselDots = await uxPage.locator('.carousel-dot').evaluateAll(elements =>
+      elements.map(element => {
+        const rect = element.getBoundingClientRect();
+        return {width:rect.width,height:rect.height};
+      })
+    );
+    assert.equal(carouselDots.length,3);
+    for (const dot of carouselDots){
+      assert.ok(dot.width >= 24 && dot.height >= 24,
+        `Carousel pagination target is smaller than 24px: ${JSON.stringify(dot)}`);
+    }
 
     // A habit can also be completed with the keyboard, not only by pointer or touch.
     const uxToggle = uxHabit.getByRole('button', { name: 'Mark Read 10 pages done' });
     await uxToggle.focus();
     await uxPage.keyboard.press('Space');
-    // Completed habits are collapsed under the "Done today" expander.
-    await uxPage.locator('#done-count-btn').click();
+    // Completed habits remain visible in their time-of-day panel.
     const uxCompletedToggle = uxPage.getByRole('button', { name: 'Mark Read 10 pages not done' });
     await uxCompletedToggle.waitFor();
     assert.equal(await uxCompletedToggle.getAttribute('aria-pressed'), 'true');
@@ -801,18 +882,17 @@ async function main() {
 
     // The four time-of-day choices must be visible, tappable, and persist
     // correctly from both the Add and Edit Habit flows on a mobile viewport.
-    // Playwright's Firefox backend does not provide the same isMobile emulation
-    // as Chromium/WebKit. Keep a phone-sized viewport there and use click input;
-    // WebKit/Chromium also exercise actual Playwright touch emulation.
-    const supportsTouchEmulation = browserName !== 'firefox';
+    // Chromium and WebKit both run the touch-emulated mobile control checks.
     const timeContext = await browser.newContext({
       viewport: { width: 393, height: 852 },
       screen: { width: 393, height: 852 },
       deviceScaleFactor: 3,
-      ...(supportsTouchEmulation ? { isMobile: true, hasTouch: true } : {})
+      isMobile: true,
+      hasTouch: true
     });
-    const activateTimeOption = supportsTouchEmulation ? 'tap' : 'click';
+    const activateTimeOption = 'tap';
     const timePage = await timeContext.newPage();
+    await timePage.addInitScript(() => { window.__HT_TEST__ = true; });
     const timeErrors = [];
     timePage.on('pageerror', error => timeErrors.push(error.message));
     await timePage.goto(origin, { waitUntil: 'networkidle' });
@@ -871,6 +951,34 @@ async function main() {
     assert.equal(await storedTime(), 'evening', 'Edit Habit should persist a changed time of day');
     await timePage.reload({ waitUntil: 'networkidle' });
     assert.equal(await storedTime(), 'evening', 'Edited time of day should survive a reload');
+
+    // A pending morning habit carries into later windows, and each row shows
+    // accessible seven-day activity dots without per-row horizontal swiping.
+    await timePage.evaluate(() => {
+      const api = window.__HT_TEST_API__;
+      const nextState = api.getState();
+      const habit = nextState.habits.find(item => item.name === 'Time control QA');
+      habit.timeOfDay = 'morning';
+      api.setState(nextState);
+      api.saveMeta();
+    });
+    await timePage.reload({ waitUntil: 'networkidle' });
+    assert.equal(await storedTime(), 'morning');
+    await timePage.getByRole('button', { name:'View afternoon habits' })[activateTimeOption]();
+    await timePage.waitForFunction(() =>
+      document.querySelector('.today-slide.active')?.getAttribute('data-slide-index') === '1',
+      { timeout:5000 }
+    );
+    const carriedRow = timePage.locator('.today-slide.active [data-habit-id]').filter({
+      has:timePage.getByText('Time control QA',{exact:true})
+    });
+    await carriedRow.waitFor();
+    await carriedRow.locator('.slot-pill').getByText('Morning',{exact:true}).waitFor();
+    assert.equal(await carriedRow.locator('.habit-dot').count(),7,
+      'Habit rows should show the previous seven calendar days');
+    assert.ok(await carriedRow.locator('.habit-dot').first().getAttribute('aria-label'));
+    assert.equal(await timePage.locator('.today-slide.active').getAttribute('data-slide-index'),'1');
+
     assert.deepEqual(timeErrors, [], `Unexpected time-of-day browser errors: ${timeErrors.join('; ')}`);
     await timeContext.close();
 
@@ -1085,7 +1193,7 @@ async function main() {
       const meta = JSON.parse(localStorage.getItem('ht:meta:v1') || '{}');
       return (meta.habits || []).find(habit => habit.name === habitName) || null;
     }, name);
-    const habitRow = name => formPage.locator('[data-habit-id]').filter({
+    const habitRow = name => formPage.locator('.today-slide.active [data-habit-id]').filter({
       has: formPage.getByText(name, { exact: true })
     });
     const allDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];

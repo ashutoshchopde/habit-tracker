@@ -6,6 +6,9 @@ All notable project changes are documented here.
 
 ### Added
 - Forgiving 7-day and 30-day progress insights with proportional partial-activity credit.
+- Date-aware Today navigation with a daily progress card and collapsible search/category controls.
+- Swipeable Morning, Afternoon, and Evening habit panels with native scroll snapping, Anytime availability, and pending-task carryover.
+- Seven-day activity dots with partial/rest/missed/pending states and recent-streak context.
 - Planned rest-day markers and recovery insights, without rewriting history or changing existing streak calculations.
 
 ## [6.0.0] — first tagged release

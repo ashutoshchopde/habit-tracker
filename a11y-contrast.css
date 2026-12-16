@@ -1,0 +1,17 @@
+/* WCAG AA contrast corrections for the default theme.
+ * Keep text/accent tokens separate from decorative status fills so small text
+ * meets 4.5:1 on both light and dark surfaces.
+ */
+:root,
+:root[data-theme="light"] {
+  --blue: #0066CC;
+  --today-progress-count-color: #16833B;
+}
+
+:root[data-theme="dark"] {
+  --today-progress-count-color: #34C759;
+}
+
+.today-progress-count {
+  color: var(--today-progress-count-color, var(--green));
+}

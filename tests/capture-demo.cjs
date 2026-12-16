@@ -74,15 +74,16 @@ async function main() {
     const outputDir = path.join(process.cwd(), 'docs', 'screenshots');
     fs.mkdirSync(outputDir, { recursive: true });
 
-    // Sample data is added from Settings but rendered on the Today view.
-    // Expand hidden time groups and completed habits so every sample item is visible.
+    // Sample data is added from Settings and rendered in the swipeable Today
+    // time windows. Keep the current window for the product screenshot.
     await page.locator('#tabs [data-view="today"]').click();
     const moreToday = page.locator('#view .expander').filter({ hasText: 'more today' });
     if (await moreToday.count()) await moreToday.click();
-    const doneToday = page.locator('#done-count-btn');
-    if (await doneToday.count()) await doneToday.click();
+    // Anytime habits are intentionally repeated in multiple time windows.
+    // Check that each sample habit exists in the carousel without assuming a
+    // page-wide locator is unique.
     for (const name of ['Drink water', 'Read', 'Exercise']) {
-      await page.locator('#view .habit-name').filter({ hasText: name }).waitFor();
+      await page.locator('#view .today-slide .habit-name').filter({ hasText: name }).first().waitFor();
     }
     await page.screenshot({
       path: path.join(outputDir, 'today-desktop.png'),
@@ -113,8 +114,6 @@ async function main() {
     await page.getByRole('heading', { name: 'Today' }).waitFor();
     const mobileMoreToday = page.locator('#view .expander').filter({ hasText: 'more today' });
     if (await mobileMoreToday.count()) await mobileMoreToday.click();
-    const mobileDoneToday = page.locator('#done-count-btn');
-    if (await mobileDoneToday.count()) await mobileDoneToday.click();
     await page.screenshot({
       path: path.join(outputDir, 'today-mobile.png'),
       fullPage: true,
@@ -192,10 +191,8 @@ async function main() {
     await iphonePage.locator('#tabs [data-view="today"]').click();
     const iphoneMoreToday = iphonePage.locator('#view .expander').filter({ hasText: 'more today' });
     if (await iphoneMoreToday.count()) await iphoneMoreToday.click();
-    const iphoneDoneToday = iphonePage.locator('#done-count-btn');
-    if (await iphoneDoneToday.count()) await iphoneDoneToday.click();
     for (const name of ['Drink water', 'Read', 'Exercise']) {
-      await iphonePage.locator('#view .habit-name').filter({ hasText: name }).waitFor();
+      await iphonePage.locator('#view .today-slide .habit-name').filter({ hasText: name }).first().waitFor();
     }
     await iphonePage.screenshot({
       path: path.join(outputDir, 'today-iphone-pwa.png'),

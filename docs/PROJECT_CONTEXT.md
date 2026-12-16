@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 16 December 2026  
-> **Baseline main commit at this checkpoint:** `cc895ac285118ce7beff19fd591283d668f6ceb8`
+> **Baseline main commit at this checkpoint:** `5825cfe6587e834a2c2ade4a4b7f25ae5ad145b7`
 
 ## 1. What we are creating
 
@@ -28,7 +28,7 @@ The following capabilities are present in the current product and should be pres
 - Time-of-day groups: Morning, Afternoon, Evening, and Any time.
 - Categories: Health, Fitness, Learning, Work, Mindfulness, Personal, and Other.
 - Starter habit packs, custom icons, colours, and themes.
-- Today view with pending/completed habits, search, category filters, and a daily progress ring.
+- Today view with date navigation, a daily progress bar, collapsible search/category filters, swipeable Morning/Afternoon/Evening panels, Anytime availability, pending-task carryover, and seven-day activity dots.
 - Streak tracking, milestones, optional grace, and daily notes.
 
 ### Progress and reflection
@@ -164,11 +164,11 @@ Run the built-in functional self-test with the local server running:
 http://localhost:4173/?selftest=1
 ```
 
-The CI workflow also performs JavaScript syntax checks, ESLint security linting, critical-function checks, Gitleaks history/secret scanning, Chromium unit/smoke/axe checks, Firefox and WebKit smoke tests, CodeQL, and genuine screenshot/demo generation. `axe-core` and Playwright are test-only tools; the app has no runtime dependency installation or bundling step. The automated axe audit does not emulate VoiceOver or TalkBack speech, gestures, rotor, or installed-PWA screen-reader behavior.
+The CI workflow also performs JavaScript syntax checks, ESLint security linting, critical-function checks, Gitleaks history/secret scanning, Chromium unit/smoke/axe checks and WebKit (Safari-engine) smoke tests, CodeQL, and genuine screenshot/demo generation. `axe-core` and Playwright are test-only tools; the app has no runtime dependency installation or bundling step. The automated axe audit does not emulate VoiceOver or TalkBack speech, gestures, rotor, or installed-PWA screen-reader behavior.
 
 ## 8. Current development checkpoint
 
-At the baseline commit above, the following work is merged into `main`:
+At the latest main commit above, the following work is merged into `main`: 
 
 - PR #42 — GitHub Actions `setup-node` dependency update.
 - PR #46 — yearly consistency analytics.
@@ -185,18 +185,20 @@ At the baseline commit above, the following work is merged into `main`:
 - PR #60 — colour-contrast remediation across default light/dark UI states, with contrast failures now merge-blocking in the axe audit.
 - PR #63 — versioned activity-record foundation, legacy completion migration, and backup/import compatibility.
 - PR #64 — compact Stats dashboard with Overview, Habits, and Trends views.
+- PR #65 — forgiving progress analytics, partial-activity credit, planned rest days, and recovery insights.
+- PR #66 — persistent New Habit floating action button with keyboard-accessible placement.
 
 PRs #44 and #45 were closed as superseded after their documentation work was rebuilt in PR #52. Issues #28, #30, and #56 are closed.
 
-The shared browser smoke suite runs on Chromium (the required `lint` job), Firefox, and Playwright WebKit using Playwright 1.66.0. The strict axe-core 4.14.1 audit runs in the required `lint` job and covers representative empty/filled Today, Add Habit, habit-detail, Stats, and Settings states in both light and dark modes. Contrast failures are blocking, and the current audit passes without automated WCAG A/AA violations. Some axe checks still require human review; passing the automated audit is not a formal WCAG certification or a substitute for native assistive-technology testing.
+The shared browser smoke suite runs on Chromium and Playwright WebKit using Playwright 1.66.0. Chromium is exercised in the required `lint` job and browser-compatibility matrix; WebKit is exercised in the browser-compatibility matrix as the Safari-engine signal. The strict axe-core 4.14.1 audit runs in the required `lint` job and covers representative empty/filled Today, Add Habit, habit-detail, Stats, and Settings states in both light and dark modes. Contrast failures are blocking, and the current audit passes without automated WCAG A/AA violations. Some axe checks still require human review; passing the automated audit is not a formal WCAG certification or a substitute for native assistive-technology testing.
 
-The app's current `APP_VERSION` is 11 and the service-worker cache is `habit-tracker-v28`. Increment the cache when changing cached application assets; increment the app version when the shipped application behavior changes. The remaining open issue is #58 for physical-device VoiceOver and TalkBack validation; it is intentionally deferred to the backlog.
+The app's current `APP_VERSION` is 12 and the service-worker cache is `habit-tracker-v30`. Increment the cache when changing cached application assets; increment the app version when the shipped application behavior changes. The remaining open issue is #58 for physical-device VoiceOver and TalkBack validation; it is intentionally deferred to the backlog.
 
 ## 9. Recommended next priorities
 
 ### Priority 1 — Maintain automated browser and accessibility coverage
 
-Keep Chromium, Firefox, and Playwright WebKit smoke tests required through the stable `lint` gate. Retain the axe-core 4.14.1 audit as a merge-blocking check for WCAG A/AA automated violations in the default light and dark themes. Do not suppress contrast results or weaken the audit to make CI pass; inspect foreground/background measurements and fix the component styling.
+Keep Chromium and Playwright WebKit smoke tests required through the stable `lint` gate. Retain the axe-core 4.14.1 audit as a merge-blocking check for WCAG A/AA automated violations in the default light and dark themes. Do not suppress contrast results or weaken the audit to make CI pass; inspect foreground/background measurements and fix the component styling.
 
 Use [the Browser Compatibility and Real-Device Test Plan](browser-compatibility.md) for remaining physical-device browser checks. Playwright WebKit is not a substitute for native iOS Safari, Android Chrome, or installed-PWA testing.
 
@@ -204,9 +206,9 @@ Use [the Browser Compatibility and Real-Device Test Plan](browser-compatibility.
 
 Issue [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58) tracks the physical-device screen-reader matrix: iPhone Safari and installed Home Screen PWA with VoiceOver; Android Chrome and installed PWA with TalkBack. This work is intentionally deferred for now. No real-device VoiceOver or TalkBack validation has been completed. Do not claim native screen-reader support or WCAG conformance from axe or Playwright results alone. Follow [the Accessibility Test Guide](accessibility-testing.md) when this backlog item is selected.
 
-### Active feature branch — Forgiving Analytics
+### Active feature branch — Today time-window carousel
 
-Branch `feat/forgiving-analytics` is being built from `main` commit `cc895ac285118ce7beff19fd591283d668f6ceb8`. It adds local rolling progress windows, weekly-target-aware scoring, proportional partial credit, calendar rest-day markers, and recovery insights. It must remain isolated from `main` until its tests and CI pass and the PR is reviewed.
+Branch `feat/today-swipeable-time-windows` is built from latest `main` commit `5825cfe6587e834a2c2ade4a4b7f25ae5ad145b7`. It adds a date-aware Today header, collapsible search/category controls, a progress card, swipeable Morning/Afternoon/Evening panels, Anytime availability, pending-task carryover, and seven-day activity dots. It reuses the existing activity records, completion handlers, planned-rest handling, search/category rules, and current-day backfill. Carousel rows do not attach the legacy horizontal row-swipe listener, so native scroll snapping owns horizontal gestures. Keep the branch isolated until CI passes and the PR is reviewed.
 
 ### Priority 2 — Data recovery and long-term reliability
 

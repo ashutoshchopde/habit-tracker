@@ -33,13 +33,29 @@ async function waitForServer(url, child) {
   throw new Error('Timed out waiting for the local HTTP server');
 }
 
+async function waitForActiveTodayWindow(page) {
+  await page.waitForFunction(() => {
+    const carousel = document.querySelector('.today-carousel');
+    const slide = carousel && carousel.querySelector('.today-slide.active');
+    if (!carousel || !slide || slide.inert) return false;
+    const index = Number(slide.dataset.slideIndex);
+    return Number.isInteger(index) &&
+      Math.abs(carousel.scrollLeft - index * carousel.clientWidth) <= 1;
+  });
+}
+
+const auditFailures = [];
+
 async function audit(page, label) {
-  // Run axe against the stable, fully rendered dialog rather than the
-  // transient opacity used by the sheet's slideUp entry animation.
+  // Audit stable, fully rendered UI. Wait for finite CSS transitions as well
+  // as entry animations so axe never measures interpolated colours mid-change.
   await page.evaluate(async () => {
-    const animations = Array.from(document.querySelectorAll('.modal-sheet'))
-      .flatMap(element => element.getAnimations());
+    const animations = document.getAnimations().filter(animation => {
+      const timing = animation.effect && animation.effect.getTiming();
+      return animation.playState === 'running' && timing && timing.iterations !== Infinity;
+    });
     await Promise.all(animations.map(animation => animation.finished.catch(() => {})));
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
   const result = await page.evaluate(async tags => {
     if (!window.axe || typeof window.axe.run !== 'function') {
@@ -67,12 +83,13 @@ async function audit(page, label) {
     };
   }, WCAG_TAGS);
 
-  assert.deepEqual(
-    result.violations,
-    [],
-    '[a11y] ' + label + ': axe-core ' + result.version +
-      ' found WCAG A/AA violations:\n' + JSON.stringify(result.violations, null, 2)
-  );
+  if (result.violations.length) {
+    const failure = '[a11y] ' + label + ': axe-core ' + result.version +
+      ' found WCAG A/AA violations:\n' + JSON.stringify(result.violations, null, 2);
+    auditFailures.push(failure);
+    console.error(failure);
+    return;
+  }
 
   console.log('[a11y] Passed ' + label + ' with axe-core ' + result.version +
     '; no automated WCAG A/AA violations, ' +
@@ -115,15 +132,24 @@ async function main() {
 
     await page.getByPlaceholder('e.g. Read').fill('Automated accessibility sample');
     await page.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
-    await page.getByText('Automated accessibility sample', { exact: true }).waitFor();
+    const activeHabitName = page.locator('.today-slide.active')
+      .getByText('Automated accessibility sample', { exact: true });
+    await activeHabitName.waitFor();
+    assert.equal(await activeHabitName.count(), 1,
+      'the newly created habit should appear exactly once in the active time window');
     await audit(page, 'Today view with a habit (light theme)');
+    // The initial native carousel snap can change the active panel after the
+    // accessibility scan. Wait for the selected slide to be interactive before
+    // opening its details; offscreen slides are intentionally inert.
+    await waitForActiveTodayWindow(page);
 
-    const habitRow = page.locator('[data-habit-id]').filter({
+    const habitRow = page.locator('.today-slide.active [data-habit-id]').filter({
       has: page.getByText('Automated accessibility sample', { exact: true })
     });
     await habitRow.getByText('Automated accessibility sample', { exact: true }).click();
     await page.getByRole('dialog').waitFor();
     await audit(page, 'Habit detail dialog (light theme)');
+    await waitForActiveTodayWindow(page);
     await page.keyboard.press('Escape');
 
     await page.locator('#tabs [data-view="stats"]').click();
@@ -172,6 +198,7 @@ async function main() {
     await page.getByRole('dialog').waitFor();
     await audit(page, 'Add Habit dialog (dark theme)');
     await page.keyboard.press('Escape');
+    await waitForActiveTodayWindow(page);
 
     await habitRow.getByText('Automated accessibility sample', { exact: true }).click();
     await page.getByRole('dialog').waitFor();
@@ -188,6 +215,11 @@ async function main() {
     await page.locator('#tabs [data-view="settings"]').click();
     await audit(page, 'Settings view (dark theme)');
 
+    assert.deepEqual(
+      auditFailures,
+      [],
+      '[a11y] One or more accessibility states failed. Full collected results:\n\n' + auditFailures.join('\n\n')
+    );
     console.log('Automated accessibility audit completed. Native screen-reader operation still requires physical-device testing.');
   } finally {
     if (browser) await browser.close();

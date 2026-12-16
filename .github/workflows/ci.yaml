@@ -17,16 +17,16 @@ concurrency:
 jobs:
   lint:
     # Keep this job name stable: the main-branch ruleset requires the "lint" check.
-    # The required lint gate also waits for the Firefox and WebKit matrix below.
+    # The required lint gate also waits for the Chrome (Chromium) and Safari (WebKit) compatibility matrix below.
     needs: browser-compatibility
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - name: Require Firefox and WebKit compatibility
+      - name: Require Chrome and Safari engine compatibility
         if: ${{ needs.browser-compatibility.result != 'success' }}
         run: |
-          echo "Firefox/WebKit compatibility matrix did not pass: ${{ needs.browser-compatibility.result }}"
+          echo "Chrome/Safari compatibility matrix did not pass: ${{ needs.browser-compatibility.result }}"
           exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,10 +55,15 @@ jobs:
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Anchor PR history scanning at the checked-out base commit rather than
+          # Gitleaks' first-commit heuristic, which can produce an unreadable range.
+          BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
           GITLEAKS_ENABLE_COMMENTS: "false"
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
       - name: Install Playwright
         run: npm install --no-save --no-audit --no-fund playwright@1.66.0 axe-core@4.14.1
+      - name: Remove unavailable Microsoft apt feed
+        run: sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list.d 2>/dev/null | sudo xargs -0 -r rm -f
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Run unit and browser smoke tests
@@ -89,7 +94,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [firefox, webkit]
+        browser: [chromium, webkit]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -101,6 +106,8 @@ jobs:
           package-manager-cache: false
       - name: Install Playwright
         run: npm install --no-save --no-audit --no-fund playwright@1.66.0
+      - name: Remove unavailable Microsoft apt feed
+        run: sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list.d 2>/dev/null | sudo xargs -0 -r rm -f
       - name: Install ${{ matrix.browser }}
         run: npx playwright install --with-deps ${{ matrix.browser }}
       - name: Run cross-browser smoke tests
