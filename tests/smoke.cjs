@@ -241,7 +241,7 @@ async function main() {
       ['Large (125%)','20px'],
       ['Larger (150%)','24px'],
       ['Extra large (200%)','32px'],
-      ['Maximum (300%)','48px']
+      ['Maximum (325%)','52px']
     ];
     for (const [label, expectedSize] of textOptions) {
       await higPage.getByRole('button', { name:label, exact:true }).click();
@@ -278,6 +278,7 @@ async function main() {
       'Navigation must remain inside the viewport at maximum text size: ' + JSON.stringify(maximumLayout));
     assert.ok(maximumLayout.title.right <= maximumLayout.viewportWidth + 1,
       'The primary page title must not be clipped at maximum text size: ' + JSON.stringify(maximumLayout));
+    await higPage.locator('#tabs [data-view="today"]').click();
     await higPage.getByRole('button', { name:'Add habit' }).click();
     const longName = 'A deliberately long accessibility stress-test habit name that must wrap instead of clipping';
     await higPage.locator('#modal-content').getByRole('textbox', { name:'Name', exact:true }).fill(longName);
