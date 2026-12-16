@@ -355,8 +355,13 @@ function applyAccent(color){
   state.accentColor = cleaned;
   saveMeta();
   const presetIsDefault = (state.themePreset || 'default') === 'default';
-  if (cleaned && presetIsDefault) document.documentElement.style.setProperty('--blue', cleaned);
-  else document.documentElement.style.removeProperty('--blue');
+  if (cleaned && presetIsDefault){
+    document.documentElement.style.setProperty('--blue', cleaned);
+    document.documentElement.style.setProperty('--blue-foreground', contrastTextColor(cleaned));
+  } else {
+    document.documentElement.style.removeProperty('--blue');
+    document.documentElement.style.removeProperty('--blue-foreground');
+  }
 }
 
 /* ---------- schedule logic ---------- */
@@ -3845,6 +3850,10 @@ function buildThemeStyle(theme){
     for (const k of THEME_COLOR_KEYS.concat(THEME_ALPHA_KEYS)){
       if (p[k]) rules.push(`--${k}:${p[k]};`);
     }
+    // Accent tokens are used as foreground text and solid control fills.
+    // Derive their foregrounds so custom themes remain legible as well.
+    if (p.blue) rules.push(`--blue-foreground:${contrastTextColor(p.blue)};`);
+    if (p.green) rules.push(`--green-foreground:${contrastTextColor(p.green)};`);
     if (p.gradColors && p.gradColors.length >= 2){
       const stops = p.gradColors.map((c, i) =>
         c + ' ' + Math.round(i * 100 / (p.gradColors.length - 1)) + '%').join(',');
