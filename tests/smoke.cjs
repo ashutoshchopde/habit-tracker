@@ -38,17 +38,22 @@ async function waitForServer(url, child) {
   throw new Error('Timed out waiting for the local HTTP server');
 }
 
-// Wait for both the semantic active state and the physical scroll position.
-// During smooth scrolling, the carousel can briefly mark a slide active before
-// it is fully in place; interacting at that moment may target an inert slide.
+// Wait for the active slide to be both interactive and physically aligned.
+// A carousel may update its active class before smooth scrolling has settled.
+async function waitForActiveTodayWindow(page, expectedIndex = null) {
+  await page.waitForFunction(index => {
+    const carousel = document.querySelector('.today-carousel');
+    const slide = carousel?.querySelector('.today-slide.active');
+    if (!carousel || !slide || slide.inert) return false;
+    const activeIndex = Number(slide.dataset.slideIndex);
+    if (!Number.isInteger(activeIndex) || (index !== null && activeIndex !== index)) return false;
+    return Math.abs(carousel.scrollLeft - activeIndex * carousel.clientWidth) <= 1;
+  }, expectedIndex);
+}
+
 async function activateTodayWindow(page, slot, index) {
   await page.getByRole('button', { name: `View ${slot} habits` }).click();
-  await page.waitForFunction(slideIndex => {
-    const carousel = document.querySelector('.today-carousel');
-    const slide = document.querySelector(`.today-slide[data-slide-index="${slideIndex}"]`);
-    if (!carousel || !slide || !slide.classList.contains('active') || slide.inert) return false;
-    return Math.abs(carousel.scrollLeft - slideIndex * carousel.clientWidth) <= 1;
-  }, index);
+  await waitForActiveTodayWindow(page, index);
 }
 
 async function main() {
@@ -787,6 +792,9 @@ async function main() {
       has: uxPage.getByText('Read 10 pages', { exact: true })
     });
     await uxHabit.waitFor();
+    // Wait for the newly rendered active carousel panel to finish any snap motion
+    // before testing the habit's keyboard-operable detail control.
+    await waitForActiveTodayWindow(uxPage);
 
     // The habit row is a grouping container with separate native controls.
     // The detail opener and completion toggle must remain keyboard-operable peers.
