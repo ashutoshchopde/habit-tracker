@@ -98,6 +98,7 @@ test('haptic feedback is guarded, user-controllable and safe when unsupported', 
         configurable:true,
         value:duration => { calls.push(duration); return true; }
       });
+      const supported = api.supportsHaptics();
       api.setState({ ...api.getState(), hapticsEnabled:true });
       const enabledResult = api.haptic(12);
       api.setState({ ...api.getState(), hapticsEnabled:false });
@@ -106,7 +107,7 @@ test('haptic feedback is guarded, user-controllable and safe when unsupported', 
       api.setState({ ...api.getState(), hapticsEnabled:true });
       const unsupportedResult = api.haptic(8);
       return {
-        supported:api.supportsHaptics(),
+        supported,
         enabledResult, disabledResult, unsupportedResult,
         calls
       };
