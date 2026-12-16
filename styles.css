@@ -28,6 +28,11 @@ html{
   text-size-adjust:100%;
 }
 html,body{margin:0;height:100%}
+html[data-text-size="standard"]{font-size:100%}
+html[data-text-size="large"]{font-size:125%}
+html[data-text-size="larger"]{font-size:150%}
+html[data-text-size="extra-large"]{font-size:200%}
+html[data-text-size="maximum"]{font-size:300%}
 body{
   background:var(--bg); color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",system-ui,sans-serif;
@@ -59,7 +64,7 @@ body{
 .backup-banner:active{background:rgba(255,149,0,.25)}
 
 #topbar{
-  position:sticky; top:0; z-index:5;
+  position:sticky; top:0; z-index:20;
   display:flex; align-items:center; justify-content:space-between;
   padding:calc(env(safe-area-inset-top) + 12px) calc(var(--content-inset) + env(safe-area-inset-right)) 10px calc(var(--content-inset) + env(safe-area-inset-left));
   background:var(--bg);
@@ -313,26 +318,56 @@ body{
   left:calc(var(--content-inset) + env(safe-area-inset-left));
   right:calc(var(--content-inset) + env(safe-area-inset-right));
   bottom:calc(10px + env(safe-area-inset-bottom));
-  z-index:6;
+  z-index:30;
   display:flex;
   gap:4px;
   padding:6px 8px;
   background:var(--tabbar-bg);
   border:1px solid var(--sep);
   border-radius:999px;
-  box-shadow:0 8px 28px rgba(0,0,0,.14);
-  backdrop-filter:saturate(180%) blur(20px);
-  -webkit-backdrop-filter:saturate(180%) blur(20px);
+  box-shadow:0 8px 28px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.22);
+  isolation:isolate;
+  overflow:hidden;
+}
+#tabs::before{
+  content:'';
+  position:absolute;
+  inset:0;
+  z-index:0;
+  border-radius:inherit;
+  pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,.04) 38%,transparent 72%);
+}
+#tabs::after{
+  content:'';
+  position:absolute;
+  inset:1px;
+  z-index:2;
+  border:1px solid rgba(255,255,255,.18);
+  border-radius:inherit;
+  pointer-events:none;
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  #tabs{
+    background:color-mix(in srgb,var(--tabbar-bg) 86%,transparent);
+    backdrop-filter:saturate(185%) blur(24px);
+    -webkit-backdrop-filter:saturate(185%) blur(24px);
+  }
 }
 .tab{
+  position:relative;
+  z-index:1;
   flex:1;display:flex;flex-direction:column; align-items:center;gap:3px;
   padding:6px 0;border:0;background:transparent; color:var(--muted);font-family:inherit;
-  font-size:0.625rem;font-weight:500;cursor:pointer; transition:color .12s; min-height:44px;
+  font-size:clamp(10px,0.625rem,16px);font-weight:600;cursor:pointer;
+  transition:color .16s,background-color .16s,transform .12s; min-height:44px;
+  border-radius:999px;
 }
-.tab svg{width:26px;height:26px}
-.tab.active{color:var(--blue)}
+.tab svg{width:26px;height:26px;flex-shrink:0}
+.tab.active{color:var(--blue);background:color-mix(in srgb,var(--blue) 12%,transparent)}
+.tab:active{transform:scale(.96)}
 
-.modal{ position:fixed;inset:0;z-index:20; display:flex;align-items:flex-end;justify-content:center; }
+.modal{ position:fixed;inset:0;z-index:50; display:flex;align-items:flex-end;justify-content:center; }
 .modal.hidden{display:none}
 .modal-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.4)}
 .modal-sheet{
@@ -894,7 +929,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
   position:fixed;
   right:calc(18px + env(safe-area-inset-right));
   bottom:calc(92px + env(safe-area-inset-bottom));
-  z-index:7;
+  z-index:31;
   display:grid;
   place-items:center;
   width:56px;
@@ -1190,7 +1225,14 @@ button[aria-label],button[title],.carousel-dot,[role="button"][aria-label]{
   .today-progress-card{padding:12px}
   .slot-pill{font-size:0.5625rem;padding:3px 6px}
 }
+@media (prefers-reduced-transparency:reduce){
+  #topbar{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}
+  #tabs{background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none}
+  #tabs::before{display:none}
+}
 @media(prefers-reduced-motion:reduce){
+  #tabs .tab{transition:none}
+  #tabs .tab:active{transform:none}
   html:focus-within{scroll-behavior:auto!important}
   *,*::before,*::after{
     scroll-behavior:auto!important;
@@ -1232,4 +1274,94 @@ button[aria-label],button[title],.carousel-dot,[role="button"][aria-label]{
   .forgiving-metric strong{font-size:1.125rem}
   .forgiving-metric span{font-size:0.6875rem}
   .forgiving-metric small{font-size:0.5625rem}
+}
+
+
+/* ---------- accessible text-size presets and adaptive reflow ---------- */
+.text-size-description{
+  margin:0 0 14px;
+  color:var(--muted);
+  line-height:1.5;
+}
+.text-size-options{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.text-size-option{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  width:100%;min-height:48px;padding:10px 14px;
+  border:1px solid var(--sep);border-radius:12px;
+  background:var(--bg);color:var(--text);font:inherit;text-align:left;
+}
+.text-size-option[aria-pressed="true"]{
+  border:2px solid var(--blue);
+  background:color-mix(in srgb,var(--blue) 10%,var(--card));
+  font-weight:700;
+}
+.text-size-preview{
+  display:flex;flex-direction:column;gap:6px;
+  margin-top:14px;padding:14px;border:1px solid var(--sep);
+  border-radius:12px;background:var(--card);line-height:1.45;
+}
+.text-size-preview strong{font-size:1rem}
+.text-size-preview span{font-size:1rem;overflow-wrap:anywhere}
+
+/* The tab bar is a compact control layer; keep its labels legible without
+   letting the largest content text sizes make navigation excessively tall. */
+#tabs .tab span{font-size:clamp(10px,0.625rem,16px);line-height:1.2}
+@media(min-width:768px){
+  #tabs .tab span{font-size:clamp(10px,0.625rem,16px)}
+}
+
+/* At accessibility sizes, prioritise readable content over side-by-side
+   metrics and inline metadata. Scrollable calendars and heatmaps remain
+   scrollable rather than shrinking dates below their touch target. */
+html[data-text-size="extra-large"] .year-metrics,
+html[data-text-size="maximum"] .year-metrics,
+html[data-text-size="extra-large"] .backup-health-stats,
+html[data-text-size="maximum"] .backup-health-stats,
+html[data-text-size="extra-large"] .week-review-metrics,
+html[data-text-size="maximum"] .week-review-metrics,
+html[data-text-size="extra-large"] .stats-metrics,
+html[data-text-size="maximum"] .stats-metrics,
+html[data-text-size="extra-large"] .forgiving-metrics,
+html[data-text-size="maximum"] .forgiving-metrics,
+html[data-text-size="extra-large"] .stats-filters,
+html[data-text-size="maximum"] .stats-filters,
+html[data-text-size="extra-large"] .habit-filter-panel,
+html[data-text-size="maximum"] .habit-filter-panel{
+  grid-template-columns:minmax(0,1fr);
+}
+html[data-text-size="extra-large"] .today-header,
+html[data-text-size="maximum"] .today-header,
+html[data-text-size="extra-large"] .grouped-row,
+html[data-text-size="maximum"] .grouped-row,
+html[data-text-size="extra-large"] .backup-health-top,
+html[data-text-size="maximum"] .backup-health-top,
+html[data-text-size="extra-large"] .backup-health-footer,
+html[data-text-size="maximum"] .backup-health-footer,
+html[data-text-size="extra-large"] .today-actions,
+html[data-text-size="maximum"] .today-actions{
+  flex-wrap:wrap;
+}
+html[data-text-size="extra-large"] .today-header,
+html[data-text-size="maximum"] .today-header{
+  align-items:flex-start;
+}
+html[data-text-size="extra-large"] .today-date-nav,
+html[data-text-size="maximum"] .today-date-nav{
+  flex-wrap:wrap;
+}
+html[data-text-size="extra-large"] .habit-name,
+html[data-text-size="maximum"] .habit-name,
+html[data-text-size="extra-large"] .habit-meta,
+html[data-text-size="maximum"] .habit-meta,
+html[data-text-size="extra-large"] .section-header,
+html[data-text-size="maximum"] .section-header{
+  overflow-wrap:anywhere;
+  word-break:normal;
+}
+html[data-text-size="maximum"] .cal .day{
+  font-size:clamp(24px,0.75rem,36px);
+}
+html[data-text-size="extra-large"] .habit-quick-icons,
+html[data-text-size="maximum"] .habit-quick-icons{
+  grid-template-columns:repeat(3,minmax(0,1fr));
 }
