@@ -85,6 +85,7 @@ let state = {
 let currentView = 'today';
 let showArchived = false;
 let heatmapState = { y: 0, m: 0 };
+let yearHeatmapOffset = 0;
 let _monthCache = new Map();
 let _lastDayKey = '';
 let _focusRestore = null;
@@ -1450,6 +1451,90 @@ function renderInsights(view, active, today){
   view.appendChild(wrap);
 }
 
+/* ---------- yearly consistency analytics ---------- */
+function computeYearActivity(active, year, today){
+  const days = [];
+  const total = daysInMonth(year, 0) + Array.from({ length: 11 }, (_, i) => daysInMonth(year, i + 1)).reduce((sum, n) => sum + n, 0);
+  let totalScheduled = 0, totalDone = 0, activeDays = 0;
+  for (let index = 0; index < total; index++){
+    const date = new Date(year, 0, index + 1);
+    const future = date > today;
+    let scheduled = 0, done = 0;
+    if (!future){
+      for (const h of active){
+        if (!isScheduledOn(h, date)) continue;
+        scheduled++;
+        if (getBit(loadMonth(h.id, year, date.getMonth()), date.getDate() - 1) === 1) done++;
+      }
+    }
+    const rate = scheduled ? done / scheduled : 0;
+    const level = rate >= 1 && scheduled ? 4 : rate >= 0.75 ? 3 : rate >= 0.5 ? 2 : rate > 0 ? 1 : 0;
+    if (scheduled){ totalScheduled += scheduled; totalDone += done; }
+    if (done > 0) activeDays++;
+    days.push({ date, scheduled, done, rate, level, future });
+  }
+  return {
+    year, days, totalScheduled, totalDone, activeDays,
+    completionRate: totalScheduled ? Math.round(totalDone / totalScheduled * 100) : 0
+  };
+}
+
+function renderYearHeatmap(view, active, today){
+  const year = today.getFullYear() + yearHeatmapOffset;
+  const activity = computeYearActivity(active, year, today);
+  const card = el('section', { class: 'year-card', 'aria-label': 'Yearly consistency overview' });
+  const header = el('div', { class: 'year-card-header' });
+  const title = el('div', { class: 'year-card-title' },
+    el('strong', {}, String(year)),
+    el('span', {}, 'Year in review'));
+  const controls = el('div', { class: 'year-nav' });
+  const prev = el('button', { type: 'button', class: 'heatmap-nav', 'aria-label': 'Previous year' }, '‹');
+  prev.onclick = () => { yearHeatmapOffset--; render(); };
+  const next = el('button', { type: 'button', class: 'heatmap-nav', 'aria-label': 'Next year' }, '›');
+  next.disabled = year >= today.getFullYear();
+  next.onclick = () => { if (year < today.getFullYear()){ yearHeatmapOffset++; render(); } };
+  controls.appendChild(prev); controls.appendChild(next);
+  header.appendChild(title); header.appendChild(controls); card.appendChild(header);
+
+  const metrics = el('div', { class: 'year-metrics' },
+    el('div', { class: 'year-metric' },
+      el('strong', {}, String(activity.completionRate) + '%'),
+      el('span', {}, 'Completion rate')),
+    el('div', { class: 'year-metric' },
+      el('strong', {}, activity.totalDone + '/' + activity.totalScheduled),
+      el('span', {}, 'Habits completed')),
+    el('div', { class: 'year-metric' },
+      el('strong', {}, String(activity.activeDays)),
+      el('span', {}, 'Active days')));
+  card.appendChild(metrics);
+
+  const layout = el('div', { class: 'year-grid-scroll', role: 'group', 'aria-label': year + ' daily completion heatmap' });
+  const gridLayout = el('div', { class: 'year-grid-layout' });
+  const labels = el('div', { class: 'year-weekday-labels', 'aria-hidden': 'true' });
+  const weekdayNames = state.weekStart === 1 ? ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] : ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  [1,3,5].forEach(i => labels.appendChild(el('span', {}, weekdayNames[i])));
+  const grid = el('div', { class: 'year-grid' });
+  const firstOffset = (new Date(year, 0, 1).getDay() - state.weekStart + 7) % 7;
+  for (let i = 0; i < firstOffset; i++) grid.appendChild(el('span', { class: 'year-day empty', 'aria-hidden': 'true' }));
+  for (const day of activity.days){
+    const dateLabel = day.date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    const detail = day.future ? 'Not yet reached' : day.done + ' of ' + day.scheduled + ' scheduled habits completed';
+    grid.appendChild(el('span', {
+      class: 'year-day' + (day.future ? ' future' : ''),
+      'data-level': String(day.level),
+      title: dateLabel + ': ' + detail,
+      'aria-label': dateLabel + ': ' + detail
+    }));
+  }
+  gridLayout.appendChild(labels); gridLayout.appendChild(grid); layout.appendChild(gridLayout); card.appendChild(layout);
+  const legend = el('div', { class: 'year-legend', 'aria-label': 'Completion legend' },
+    el('span', {}, 'Less'),
+    ...[0,1,2,3,4].map(level => el('span', { class: 'year-day-legend', 'data-level': String(level), 'aria-hidden': 'true' })),
+    el('span', {}, 'More'));
+  card.appendChild(legend);
+  view.appendChild(card);
+}
+
 /* ---------- stats ---------- */
 function renderStats(view){
   const today = todayDate();
@@ -1495,6 +1580,8 @@ function renderStats(view){
   }
   card.appendChild(grid);
   view.appendChild(card);
+
+  renderYearHeatmap(view, active, today);
 
   view.appendChild(el('div', { class: 'section-header' }, 'By habit'));
   const grouped = el('div', { class: 'grouped' });
@@ -2563,7 +2650,7 @@ if (window.__HT_TEST__ === true) {
     countDoneInRange, statusFor, pctFor, computeStreaks,
     sanitizeHabit, sanitizeImport, applyImport, csvCell, icsEscape,
     icsFold, rruleFor, validateTheme, buildThemeStyle,
-    computeBestDayOfWeek, computeMostConsistent, autoBackup,
+    computeBestDayOfWeek, computeMostConsistent, computeYearActivity, autoBackup,
     checkAutoBackup, restoreAutoBackup
   };
 }

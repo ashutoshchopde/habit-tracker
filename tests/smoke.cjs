@@ -87,6 +87,8 @@ async function main() {
     await page.locator('#tabs [data-view="stats"]').click();
     await page.getByRole('heading', { name: 'Stats' }).waitFor();
     await page.getByText('By habit', { exact: true }).waitFor();
+    await page.getByText('Year in review', { exact: true }).waitFor();
+    await page.getByRole('group', { name: /daily completion heatmap/ }).waitFor();
 
     await page.locator('#tabs [data-view="settings"]').click();
     await page.getByRole('heading', { name: 'Settings' }).waitFor();
