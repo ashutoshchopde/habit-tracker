@@ -1688,6 +1688,7 @@ function renderYearHeatmap(view, active, today){
     const detail = day.future ? 'Not yet reached' : day.done + ' of ' + day.scheduled + ' scheduled habits completed';
     grid.appendChild(el('span', {
       class: 'year-day' + (day.future ? ' future' : ''),
+      role: 'img',
       'data-level': String(day.level),
       title: dateLabel + ': ' + detail,
       'aria-label': dateLabel + ': ' + detail
