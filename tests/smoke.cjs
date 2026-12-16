@@ -431,8 +431,8 @@ async function main() {
       'Today should expose one combined search/filter action, not two adjacent buttons');
     const searchAndFilterButton = page.getByRole('button', { name:'Search and filter habits' });
     assert.equal(await searchAndFilterButton.count(), 1);
-    assert.equal(await page.getByRole('button', { name:'Search habits' }).count(), 0);
-    assert.equal(await page.getByRole('button', { name:'Filter habits' }).count(), 0);
+    assert.equal(await page.getByRole('button', { name:'Search habits', exact:true }).count(), 0);
+    assert.equal(await page.getByRole('button', { name:'Filter habits', exact:true }).count(), 0);
     await searchAndFilterButton.click();
     await page.locator('#today-filter-panel').waitFor();
     assert.equal(await page.getByRole('button', { name:'Search and filter habits' })
