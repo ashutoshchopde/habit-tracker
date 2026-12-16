@@ -391,3 +391,30 @@ test('rotating auto-backups retain previous snapshot', async () => {
   assert.notEqual(slot1, null);
   assert.equal(slot2, 'newer-snapshot');
 });
+
+
+test('yearly activity analytics count scheduled completions and exclude future dates', async () => {
+  await page.evaluate(() => localStorage.clear());
+  await call('resetMonthCache');
+  await call('saveMonth', 'test-habit', 2025, 0, (1 << 0) | (1 << 2));
+  const result = await call('computeYearActivity', [habit()], 2025, {__date:'2025-01-03T00:00:00'});
+  assert.equal(result.days.length, 365);
+  assert.equal(result.totalScheduled, 3);
+  assert.equal(result.totalDone, 2);
+  assert.equal(result.activeDays, 2);
+  assert.equal(result.completionRate, 67);
+  assert.equal(result.days[0].level, 4);
+  assert.equal(result.days[1].level, 0);
+  assert.equal(result.days[3].future, true);
+  assert.equal(result.days[3].scheduled, 0);
+});
+
+test('yearly activity analytics handle leap years and empty schedules', async () => {
+  const paused = habit({paused:true});
+  const result = await call('computeYearActivity', [paused], 2024, {__date:'2024-12-31T00:00:00'});
+  assert.equal(result.days.length, 366);
+  assert.equal(result.totalScheduled, 0);
+  assert.equal(result.totalDone, 0);
+  assert.equal(result.activeDays, 0);
+  assert.equal(result.completionRate, 0);
+});
