@@ -83,9 +83,12 @@ async function main() {
     // First launch: the app shell and starter habits should render.
     await page.goto(origin, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: 'Today' }).waitFor();
-    await page.getByText(/Start your first habit using \+/).waitFor();
     assert.equal(await page.locator('#view .large-title').isVisible(), true,
       'Each tab must render its large title in the scrollable content');
+    const emptyState = page.locator('#view .empty');
+    await emptyState.waitFor();
+    assert.match(await emptyState.innerText(), /Start your first habit/,
+      'Fresh profiles should continue to receive the first-habit guidance');
     assert.equal(await page.locator('#topbar').isVisible(), true,
       'The compact navigation bar must remain visible');
     assert.equal(await page.locator('#btnAdd').isVisible(), true,
