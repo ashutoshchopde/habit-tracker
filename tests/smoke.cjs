@@ -65,7 +65,7 @@ async function main() {
     // First launch: the app shell and starter habits should render.
     await page.goto(origin, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: 'Today' }).waitFor();
-    await page.getByText('Start your first habit:').waitFor();
+    await page.getByText('Start your first habit using + below.').waitFor();
     assert.equal(await page.locator('#topbar').isVisible(), true,
       'Today page title must remain visible for visual and assistive navigation');
     assert.equal(await page.locator('#btnAdd').isVisible(), true,
