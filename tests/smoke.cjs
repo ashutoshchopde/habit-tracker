@@ -216,6 +216,28 @@ async function main() {
       'Reduced Motion must disable non-essential animation and transitions: ' +
       JSON.stringify(reducedMotion)
     );
+    // Narrow iPhone month-calendar dates must remain full 44pt touch targets.
+    const narrowPage = await browser.newPage({
+      viewport: { width: 320, height: 700 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true
+    });
+    await narrowPage.addInitScript(() => { window.__HT_TEST__ = true; });
+    await narrowPage.goto(origin, { waitUntil: 'networkidle' });
+    await narrowPage.getByRole('button').filter({ hasText: 'Read 10 pages' }).click();
+    await narrowPage.locator('.today-slide.active .habit-open').first().click();
+    const narrowCalendarDay = narrowPage.locator('.modal-sheet .cal button.day:not([disabled])').first();
+    await narrowCalendarDay.waitFor();
+    const narrowDayTarget = await narrowCalendarDay.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      return { width: rect.width, height: rect.height };
+    });
+    assert.ok(narrowDayTarget.width >= 44 && narrowDayTarget.height >= 44,
+      'Calendar date buttons on a 320pt iPhone must meet 44x44pt: ' +
+      JSON.stringify(narrowDayTarget));
+    await narrowPage.close();
+
     await higPage.close();
 
     // Dialogs expose a name, receive initial focus, trap Tab, and restore focus on Escape.
