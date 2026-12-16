@@ -78,6 +78,96 @@ function contrastRatio(first,second){
   return (values[0]+0.05)/(values[1]+0.05);
 }
 
+test('text-size preferences are allowlisted and reject invalid values', async () => {
+  assert.equal(await call('sanitizeTextSize','standard'),'standard');
+  assert.equal(await call('sanitizeTextSize','large'),'large');
+  assert.equal(await call('sanitizeTextSize','larger'),'larger');
+  assert.equal(await call('sanitizeTextSize','extra-large'),'extra-large');
+  assert.equal(await call('sanitizeTextSize','maximum'),'maximum');
+  assert.equal(await call('sanitizeTextSize','300%'),'standard');
+  assert.equal(await call('sanitizeTextSize',null),'standard');
+});
+
+test('haptic feedback is guarded, user-controllable and safe when unsupported', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const original = Object.getOwnPropertyDescriptor(navigator, 'vibrate');
+    const calls = [];
+    try {
+      Object.defineProperty(navigator, 'vibrate', {
+        configurable:true,
+        value:duration => { calls.push(duration); return true; }
+      });
+      const supported = api.supportsHaptics();
+      api.setState({ ...api.getState(), hapticsEnabled:true });
+      const enabledResult = api.haptic(12);
+      api.setState({ ...api.getState(), hapticsEnabled:false });
+      const disabledResult = api.haptic(8);
+      Object.defineProperty(navigator, 'vibrate', { configurable:true, value:undefined });
+      api.setState({ ...api.getState(), hapticsEnabled:true });
+      const unsupportedResult = api.haptic(8);
+      return {
+        supported,
+        enabledResult, disabledResult, unsupportedResult,
+        calls
+      };
+    } finally {
+      if (original) Object.defineProperty(navigator, 'vibrate', original);
+      else delete navigator.vibrate;
+    }
+  });
+  assert.equal(result.supported, true, 'the test stub should be detected as supported');
+  assert.equal(result.enabledResult, true);
+  assert.equal(result.disabledResult, false);
+  assert.equal(result.unsupportedResult, false);
+  assert.deepEqual(result.calls,[12],
+    'haptic output should only run once while feedback is enabled and supported');
+});
+
+test('text-size and haptics preferences persist and survive validated backup import', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalMeta = localStorage.getItem(api.constants.META_KEY);
+    const existing = {
+      id:'preference-preservation', name:'Preserve this habit', type:'daily',
+      color:'#34C759', icon:'', order:0, archived:false, paused:false,
+      startDate:'2025-01-01', customTarget:4, specificDays:[1,2,3,4,5],
+      timeOfDay:'anytime'
+    };
+    api.setState({ ...api.getState(), habits:[existing], textSize:'maximum', hapticsEnabled:false });
+    api.saveMeta();
+    const saved = JSON.parse(localStorage.getItem(api.constants.META_KEY));
+    api.setState({ ...api.getState(), textSize:'standard', hapticsEnabled:true, habits:[] });
+    api.loadMeta();
+    const restored = api.getState();
+    const imported = api.sanitizeImport({ meta:saved, data:{}, notes:{}, activities:{} });
+    const result = {
+      savedTextSize:saved.textSize,
+      savedHapticsEnabled:saved.hapticsEnabled,
+      restoredTextSize:restored.textSize,
+      restoredHapticsEnabled:restored.hapticsEnabled,
+      importedTextSize:imported.meta.textSize,
+      importedHapticsEnabled:imported.meta.hapticsEnabled,
+      habitId:restored.habits[0] && restored.habits[0].id,
+      habitName:restored.habits[0] && restored.habits[0].name
+    };
+    if (originalMeta === null) localStorage.removeItem(api.constants.META_KEY);
+    else localStorage.setItem(api.constants.META_KEY, originalMeta);
+    api.setState(originalState);
+    return result;
+  });
+  assert.equal(result.savedTextSize,'maximum');
+  assert.equal(result.savedHapticsEnabled,false);
+  assert.equal(result.restoredTextSize,'maximum');
+  assert.equal(result.restoredHapticsEnabled,false);
+  assert.equal(result.importedTextSize,'maximum');
+  assert.equal(result.importedHapticsEnabled,false);
+  assert.equal(result.habitId,'preference-preservation');
+  assert.equal(result.habitName,'Preserve this habit');
+});
+
+
 test('habit accent palette selects readable foregrounds for initials and checkmarks', async () => {
   for (const background of api.constants.COLORS){
     const foreground = await call('contrastTextColor', background);

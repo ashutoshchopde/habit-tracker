@@ -10,7 +10,7 @@ const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
-const APP_VERSION = 13;
+const APP_VERSION = 14;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
@@ -26,6 +26,13 @@ const TYPES = Object.keys(TYPE_LABELS);
 const SLOT_LABELS = { morning:'Morning', afternoon:'Afternoon', evening:'Evening', anytime:'Anytime' };
 const SLOT_ORDER = ['morning','afternoon','evening','anytime'];
 const TRACKING_TYPES = ['binary','quantitative','timer'];
+const TEXT_SIZE_OPTIONS = Object.freeze([
+  { value:'standard', label:'Standard (100%)', percent:100 },
+  { value:'large', label:'Large (125%)', percent:125 },
+  { value:'larger', label:'Larger (150%)', percent:150 },
+  { value:'extra-large', label:'Extra large (200%)', percent:200 },
+  { value:'maximum', label:'Maximum (325%)', percent:325 }
+]);
 const STARTER_TEMPLATES = [
   { name:'Drink water', icon:'💧', color:'#00C7BE', type:'daily' },
   { name:'Read 10 pages', icon:'📚', color:'#FF9500', type:'daily' },
@@ -78,6 +85,7 @@ const QUOTES = [
 let state = {
   version: APP_VERSION, habits: [], userName: '', theme: 'system',
   weekStart: 1, lastBackupAt: null, accentColor: '',
+  textSize:'standard', hapticsEnabled:true,
   graceEnabled: false, graceUsed: {},
   activityMigrationVersion: 0,
   themePreset: 'default', customTheme: null
@@ -157,6 +165,12 @@ function migrateAccent(raw) {
   if (typeof raw === 'string' && /^#[0-9A-Fa-f]{6}$/.test(raw) && raw.toLowerCase() !== '#007aff') return raw;
   return '';
 }
+function sanitizeTextSize(value){
+  return TEXT_SIZE_OPTIONS.some(option => option.value === value) ? value : 'standard';
+}
+function textSizeOption(value){
+  return TEXT_SIZE_OPTIONS.find(option => option.value === sanitizeTextSize(value)) || TEXT_SIZE_OPTIONS[0];
+}
 function sanitizeName(s) {
   if (typeof s !== 'string') return '';
   return s.replace(/[\x00-\x1F\x7F-\x9F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
@@ -212,7 +226,9 @@ function loadMeta(){
       graceUsed: sanitizeGraceUsed(parsed.graceUsed),
       activityMigrationVersion: Number.isInteger(parsed.activityMigrationVersion) && parsed.activityMigrationVersion >= 1 ? 1 : 0,
       themePreset: themeSettings.themePreset,
-      customTheme: themeSettings.customTheme
+      customTheme: themeSettings.customTheme,
+      textSize: sanitizeTextSize(parsed.textSize),
+      hapticsEnabled: parsed.hapticsEnabled !== false
     };
     // Persist the sanitized representation so unsafe or obsolete theme values
     // are not repeatedly loaded from localStorage on subsequent launches.
@@ -341,6 +357,12 @@ function syncActivityCompletion(habit, date, completed){
 function resolveTheme(pref){
   if (pref === 'light' || pref === 'dark') return pref;
   return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+function applyTextSize(value){
+  const selected = sanitizeTextSize(value);
+  state.textSize = selected;
+  document.documentElement.setAttribute('data-text-size', selected);
+  return selected;
 }
 function refreshAccessibleAccent(){
   const root = document.documentElement;
@@ -932,7 +954,15 @@ function showToast(message, actionLabel, actionCb){
   stack.scrollTop = stack.scrollHeight;
   requestAnimationFrame(() => { requestAnimationFrame(() => t.classList.add('show')); });
 }
-function haptic(ms = 10){ if (navigator.vibrate) navigator.vibrate(ms); }
+function supportsHaptics(){
+  return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+}
+function haptic(ms = 10){
+  if (state.hapticsEnabled === false || !supportsHaptics()) return false;
+  const duration = Math.max(1, Math.min(100, Math.round(Number(ms) || 10)));
+  try { return navigator.vibrate(duration) !== false; }
+  catch (_) { return false; }
+}
 function avatarInitial(name){
   const t = (name || '').trim(); if (!t) return '?';
   const f = t.match(/[\p{L}\p{N}]/u); return f ? f[0].toUpperCase() : t[0];
@@ -1128,7 +1158,9 @@ function sanitizeImport(parsed){
       graceUsed: sanitizeGraceUsed(parsed.meta.graceUsed),
       activityMigrationVersion: Number.isInteger(parsed.meta.activityMigrationVersion) && parsed.meta.activityMigrationVersion >= 1 ? 1 : 0,
       themePreset: themeSettings.themePreset,
-      customTheme: themeSettings.customTheme
+      customTheme: themeSettings.customTheme,
+      textSize: sanitizeTextSize(parsed.meta.textSize),
+      hapticsEnabled: parsed.meta.hapticsEnabled !== false
     },
     data, notes, activities
   };
@@ -1150,6 +1182,7 @@ function applyImport(clean){
     for (const [k, v] of Object.entries(clean.notes)) localStorage.setItem(k, v);
     for (const [k, v] of Object.entries(clean.activities || {})) localStorage.setItem(k, v);
     migrateActivityHistory();
+    applyTextSize(state.textSize || 'standard');
     applyTheme(state.theme);
     applyAccent(state.accentColor);
     injectThemeStyle(state.themePreset || 'default');
@@ -3716,6 +3749,50 @@ function moveHabit(id, dir){
 }
 
 /* ---------- settings ---------- */
+function openTextSizePicker(){
+  _focusRestore = document.activeElement;
+  const c = document.getElementById('modal-content');
+  c.innerHTML = '';
+  c.appendChild(el('div', { class:'sheet-header' },
+    el('div', { class:'sheet-title' }, 'Text size'),
+    el('button', { class:'sheet-btn primary', type:'button', onclick:() => {
+      hideModal();
+      render();
+      const row = document.getElementById('setting-text-size');
+      if (row) row.focus();
+    } }, 'Done')));
+  c.appendChild(el('p', { class:'text-size-description' },
+    'Choose a comfortable reading size. Larger settings also rearrange dense layouts. Browser zoom remains available.'));
+  const options = el('div', { class:'text-size-options', role:'group', 'aria-label':'Text size options' });
+  const preview = el('div', { class:'text-size-preview', 'aria-live':'polite' },
+    el('strong', {}, 'Preview'),
+    el('span', {}, 'Your habits and progress stay easy to read.'));
+  const updateSelection = () => {
+    options.querySelectorAll('button[data-text-size-option]').forEach(button => {
+      const selected = button.dataset.textSizeOption === state.textSize;
+      button.setAttribute('aria-pressed', String(selected));
+    });
+    const option = textSizeOption(state.textSize);
+    preview.querySelector('strong').textContent = option.label;
+  };
+  for (const option of TEXT_SIZE_OPTIONS){
+    const button = el('button', {
+      class:'text-size-option',
+      type:'button',
+      'data-text-size-option':option.value,
+      'aria-pressed':String(sanitizeTextSize(state.textSize) === option.value)
+    }, option.label);
+    button.onclick = () => {
+      applyTextSize(option.value);
+      saveMeta();
+      updateSelection();
+    };
+    options.appendChild(button);
+  }
+  c.appendChild(options);
+  c.appendChild(preview);
+  showModal();
+}
 function renderSettings(view){
   view.appendChild(el('div', { class: 'section-header', style: 'margin-top:8px' }, 'Personalize'));
   const gp = el('div', { class: 'grouped' });
@@ -3742,6 +3819,22 @@ function renderSettings(view){
 
   const weekLabel = state.weekStart === 1 ? 'Monday' : 'Sunday';
   gp.appendChild(mkRow('Week starts on', weekLabel, openWeekStartPicker));
+
+  const textSizeRow = mkRow('Text size', textSizeOption(state.textSize).label, openTextSizePicker);
+  textSizeRow.id = 'setting-text-size';
+  gp.appendChild(textSizeRow);
+  const hapticLabel = supportsHaptics()
+    ? (state.hapticsEnabled === false ? 'Off' : 'On · where supported')
+    : 'Not supported in this browser';
+  gp.appendChild(mkRow('Haptic feedback', hapticLabel, () => {
+    if (!supportsHaptics()){
+      showToast('Haptic feedback is not available in this browser. Visual feedback remains enabled.');
+      return;
+    }
+    state.hapticsEnabled = state.hapticsEnabled === false;
+    saveMeta();
+    render();
+  }));
 
   gp.appendChild(mkRow('Accent color',
     state.themePreset !== 'default' ? 'Using theme default' : (state.accentColor || 'Default'),
@@ -4471,6 +4564,7 @@ function init(){
   loadMeta();
   migrateActivityHistory();
   loadStatsPreferences();
+  applyTextSize(state.textSize || 'standard');
   applyTheme(state.theme || 'system');
   applyAccent(state.accentColor);
   injectThemeStyle(state.themePreset || 'default');
@@ -4561,13 +4655,14 @@ if (window.__HT_TEST__ === true) {
     setState: next => { state = next; _monthCache = new Map(); },
     resetMonthCache: () => { _monthCache = new Map(); },
     constants: {
-      APP_VERSION, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, TRACKING_TYPES, AUTOBACKUP_1,
+      APP_VERSION, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
       AUTOBACKUP_2, AUTOBACKUP_TIME, BACKUP_FAILED_FLAG,
       COLORS, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
     },
     u8ToB64, b64ToU8, deriveKey, encryptData, decryptData,
     sanitizeColor, contrastTextColor, contrastSafeColor, colorContrastRatio, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate,
-    applyTheme, applyAccent, refreshAccessibleAccent,
+    applyTheme, applyAccent, applyTextSize, sanitizeTextSize, refreshAccessibleAccent,
+    supportsHaptics, haptic,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
     noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,

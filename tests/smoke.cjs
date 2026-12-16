@@ -189,14 +189,125 @@ async function main() {
 
     const textScale = await higPage.evaluate(() => {
       document.documentElement.style.fontSize = '20px';
-      return {
+      const result = {
         root: getComputedStyle(document.documentElement).fontSize,
         body: getComputedStyle(document.body).fontSize
       };
+      document.documentElement.style.removeProperty('font-size');
+      return result;
     });
     assert.ok(parseFloat(textScale.body) >= 20,
       'Body typography must scale with the root text size rather than remain fixed in pixels: ' +
       JSON.stringify(textScale));
+
+    // Liquid Glass is reserved for the top functional layer. It must float
+    // above content, remain legible, and never be covered by the modal layer.
+    const controlLayers = await higPage.evaluate(() => {
+      const style = selector => getComputedStyle(document.querySelector(selector));
+      const tabs = document.querySelector('#tabs');
+      const tabGlass = style('#tabs');
+      const contentSurface = style('#view');
+      return {
+        topbarZ:Number(style('#topbar').zIndex),
+        tabsZ:Number(tabGlass.zIndex),
+        addZ:Number(style('#btnAdd').zIndex),
+        modalZ:Number(style('.modal').zIndex),
+        tabsBackdrop:tabGlass.backdropFilter || tabGlass.webkitBackdropFilter,
+        tabsOverflow:tabGlass.overflow,
+        tabsRadius:parseFloat(tabGlass.borderTopLeftRadius),
+        topEdge:getComputedStyle(tabs,'::before').content,
+        contentBackdrop:contentSurface.backdropFilter || contentSurface.webkitBackdropFilter
+      };
+    });
+    assert.ok(controlLayers.topbarZ < controlLayers.tabsZ &&
+      controlLayers.tabsZ < controlLayers.addZ &&
+      controlLayers.addZ < controlLayers.modalZ,
+      'Top bar, glass navigation, primary action and modal must have a predictable control-layer order: ' +
+      JSON.stringify(controlLayers));
+    assert.ok(controlLayers.tabsRadius >= 20,
+      'Liquid Glass navigation should retain its floating capsule silhouette');
+    assert.equal(controlLayers.tabsOverflow,'visible',
+      'Glass navigation must not clip keyboard focus outlines');
+    assert.notEqual(controlLayers.topEdge, 'none',
+      'The glass navigation needs a subtle top-edge highlight for separation from content');
+    assert.notEqual(controlLayers.tabsBackdrop,'none',
+      'Navigation should use progressive translucent material in supported browser engines');
+    assert.equal(controlLayers.contentBackdrop, 'none',
+      'Liquid Glass material should stay on functional controls, not ordinary content cards');
+
+    // Exercise all accessible text presets, including a 300% maximum stress
+    // level, through the real Settings UI rather than changing CSS by hand.
+    await higPage.locator('#tabs [data-view="settings"]').click();
+    await higPage.getByRole('button', { name:/Text size/ }).click();
+    const textOptions = [
+      ['Standard (100%)','16px'],
+      ['Large (125%)','20px'],
+      ['Larger (150%)','24px'],
+      ['Extra large (200%)','32px'],
+      ['Maximum (325%)','52px']
+    ];
+    for (const [label, expectedSize] of textOptions) {
+      await higPage.getByRole('button', { name:label, exact:true }).click();
+      const scale = await higPage.evaluate(() => ({
+        name:document.documentElement.dataset.textSize,
+        fontSize:getComputedStyle(document.documentElement).fontSize
+      }));
+      assert.equal(scale.fontSize, expectedSize,
+        label + ' must apply the expected root text size');
+      assert.equal(await higPage.getByRole('button', { name:label, exact:true }).getAttribute('aria-pressed'),'true',
+        label + ' must expose its selected state');
+    }
+    await higPage.getByRole('button', { name:'Done', exact:true }).click();
+    assert.equal(await higPage.getByRole('button', { name:/Haptic feedback/ }).count(),1,
+      'Settings must expose the haptic feedback preference with an accessible name');
+
+    const maximumLayout = await higPage.evaluate(() => {
+      const rect = selector => {
+        const node = document.querySelector(selector);
+        const box = node.getBoundingClientRect();
+        return { left:box.left, right:box.right, top:box.top, bottom:box.bottom,
+          width:box.width, height:box.height };
+      };
+      return {
+        viewportWidth:window.innerWidth,
+        documentWidth:document.documentElement.scrollWidth,
+        title:rect('#topbar h1'),
+        tabs:rect('#tabs'),
+        add:rect('#btnAdd')
+      };
+    });
+    assert.ok(maximumLayout.documentWidth <= maximumLayout.viewportWidth + 1,
+      'Maximum text size must not create horizontal page overflow: ' + JSON.stringify(maximumLayout));
+    assert.ok(maximumLayout.tabs.left >= 0 &&
+      maximumLayout.tabs.right <= maximumLayout.viewportWidth + 1,
+      'Navigation must remain inside the viewport at maximum text size: ' + JSON.stringify(maximumLayout));
+    assert.ok(maximumLayout.title.right <= maximumLayout.viewportWidth + 1,
+      'The primary page title must not be clipped at maximum text size: ' + JSON.stringify(maximumLayout));
+    await higPage.locator('#tabs [data-view="today"]').click();
+    await higPage.getByRole('button', { name:'Add habit' }).click();
+    const longName = 'Long accessibility stress test habit';
+    await higPage.locator('#modal-content').getByRole('textbox', { name:'Name', exact:true }).fill(longName);
+    await higPage.locator('#modal-content').getByRole('button', { name:'Save', exact:true }).click();
+    await waitForActiveTodayWindow(higPage);
+    const longNameLayout = await higPage.locator('.today-slide.active .habit-name').filter({ hasText:longName }).evaluate(node => {
+      const box = node.getBoundingClientRect();
+      return { left:box.left, right:box.right, width:box.width,
+        scrollWidth:node.scrollWidth, clientWidth:node.clientWidth,
+        whiteSpace:getComputedStyle(node).whiteSpace,
+        overflow:getComputedStyle(node).overflow,
+        height:box.height };
+    });
+    assert.ok(longNameLayout.right <= maximumLayout.viewportWidth + 1 &&
+      longNameLayout.scrollWidth <= longNameLayout.clientWidth + 2 &&
+      longNameLayout.whiteSpace !== 'nowrap' &&
+      longNameLayout.overflow !== 'hidden',
+      'Long habit names must remain readable at 325% text size: ' + JSON.stringify(longNameLayout));
+    await higPage.reload({ waitUntil:'networkidle' });
+    await waitForActiveTodayWindow(higPage);
+    assert.equal(await higPage.evaluate(() => document.documentElement.dataset.textSize),'maximum',
+      'Selected maximum text size must persist after reload');
+    assert.equal(await higPage.locator('.today-slide.active .habit-name').filter({ hasText:longName }).count(),1,
+      'Text-size preference must not affect saved habit data');
 
     const noTruncation = await higPage.evaluate(() => {
       const sample = document.createElement('div');
@@ -896,6 +1007,7 @@ async function main() {
       await caches.open('habit-tracker-v24');
       await caches.open('habit-tracker-v27');
       await caches.open('habit-tracker-v30');
+      await caches.open('habit-tracker-v31');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -925,18 +1037,19 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v31')) {
-        throw new Error(`Expected the updated habit-tracker-v31 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v32')) {
+        throw new Error(`Expected the updated habit-tracker-v32 cache, found: ${cacheNames.join(', ')}`);
       }
       if (cacheNames.some(name => name === 'habit-tracker-v24' ||
           name === 'habit-tracker-v25' || name === 'habit-tracker-v27' ||
-          name === 'habit-tracker-v29' || name === 'habit-tracker-v30')) {
-        throw new Error('Previous Habit Tracker caches should be removed when v31 activates');
+          name === 'habit-tracker-v29' || name === 'habit-tracker-v30' ||
+          name === 'habit-tracker-v31')) {
+        throw new Error('Previous Habit Tracker caches should be removed when v32 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v31');
+      const cache = await caches.open('habit-tracker-v32');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
