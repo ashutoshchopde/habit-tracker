@@ -692,7 +692,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 }
 .stats-tab{
   min-width:0;min-height:44px;padding:10px 6px;border:0;border-radius:10px;
-  background:transparent;color:var(--muted);font:inherit;font-size:14px;font-weight:650;
+  background:transparent;color:var(--text);font:inherit;font-size:14px;font-weight:650;
   cursor:pointer;
 }
 .stats-tab[aria-selected="true"]{
@@ -719,7 +719,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 .stats-section-heading span{font-size:11px;color:var(--muted)}
 .stats-text-action{
   flex-shrink:0;min-height:40px;padding:6px 8px;border:0;background:transparent;
-  color:var(--blue);font:inherit;font-size:12px;font-weight:700;cursor:pointer;
+  color:var(--text);font:inherit;font-size:12px;font-weight:700;cursor:pointer;
 }
 .stats-habit-list{display:flex;flex-direction:column;gap:8px;min-width:0}
 .stats-habit-row{
