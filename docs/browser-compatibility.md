@@ -4,25 +4,23 @@ This programme separates **automated browser-engine coverage** from **physical-d
 
 ## Automated coverage
 
-The GitHub Actions CI workflow runs the shared browser smoke suite in three engines:
+The GitHub Actions CI workflow runs the shared browser smoke suite in two engines:
 
 | Engine | Automation | Coverage |
 |---|---|---|
-| Chromium | Required `lint` job | Full smoke suite, including service worker, offline cache, data import/export, accessibility and responsive checks |
-| Firefox | `browser-compatibility` matrix job | Same smoke suite using Firefox; phone-sized layout checks use viewport emulation rather than Firefox mobile-device emulation |
-| WebKit | `browser-compatibility` matrix job | Same smoke suite using Playwright WebKit |
+| Chromium | Required `lint` job and `browser-compatibility` matrix job | Full smoke suite, including service worker, offline cache, data import/export, accessibility and responsive checks |
+| WebKit | `browser-compatibility` matrix job | Same smoke suite using Playwright WebKit as the Safari-engine compatibility signal |
 
 Run the compatibility suite locally after installing Playwright and the selected browser:
 
 ```sh
 npm install --no-save --no-audit --no-fund playwright@1.66.0
-npx playwright install chromium firefox webkit
+npx playwright install chromium webkit
 PLAYWRIGHT_BROWSER=chromium node tests/smoke.cjs
-PLAYWRIGHT_BROWSER=firefox node tests/smoke.cjs
 PLAYWRIGHT_BROWSER=webkit node tests/smoke.cjs
 ```
 
-The default engine is Chromium when `PLAYWRIGHT_BROWSER` is not set. CI pins Playwright 1.66.0 and uses Firefox and WebKit as separate matrix entries so a failure identifies the affected engine. The version includes the upstream WebKit fix for offline service-worker navigation (see [Playwright fix #42894](https://github.com/microsoft/playwright/commit/ea75b9f32ca4120efdfaf8f5b8cfd292f548f197)). The test harness uses a fresh browser context and synthetic data; it does not access a user's personal browser profile.
+The default engine is Chromium when `PLAYWRIGHT_BROWSER` is not set. CI pins Playwright 1.66.0 and uses Chromium and WebKit as separate matrix entries so a failure identifies the affected engine. The version includes the upstream WebKit fix for offline service-worker navigation (see [Playwright fix #42894](https://github.com/microsoft/playwright/commit/ea75b9f32ca4120efdfaf8f5b8cfd292f548f197)). The test harness uses a fresh browser context and synthetic data; it does not access a user's personal browser profile.
 
 ### Automated accessibility audit
 
@@ -38,7 +36,6 @@ These checks must be performed on actual devices. Record the device model, OS ve
 | iPhone | Installed Home Screen PWA launched standalone | Not yet physically tested |
 | Android | Chrome browser tab | Not yet physically tested |
 | Android | Installed Chrome PWA launched standalone | Not yet physically tested |
-| Desktop | Firefox current stable | Automated in CI; physical/user-machine confirmation pending |
 | Desktop | Safari current stable on macOS | Automated WebKit proxy in CI; native Safari confirmation pending |
 
 ## Test procedure
@@ -121,5 +118,4 @@ GitHub issue:
 
 - Playwright WebKit is a useful WebKit engine signal but is not the same as shipping Safari on macOS or iOS.
 - Playwright's iPhone device profile is emulation, not a physical iPhone and not proof of iOS standalone-PWA behavior.
-- Firefox does not use the same mobile-device emulation path as Chromium/WebKit in this suite; mobile layout is tested at phone-sized viewport widths.
 - Installed PWA lifecycle, platform permission prompts, native share sheets, and screen-reader behavior require manual checks on the target operating systems.
