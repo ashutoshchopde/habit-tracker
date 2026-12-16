@@ -220,7 +220,7 @@ function sanitizeGraceUsed(obj) {
   if (!obj || typeof obj !== 'object') return {};
   const out = {};
   let count = 0;
-  for (const [k,v] of Object.entries(obj)) {
+  for (const [k] of Object.entries(obj)) {
     if (count >= 300) break;
     if (typeof k === 'string' && /^\d{4}-\d{1,2}-\d{1,2}$/.test(k)) {
       out[k] = true;
@@ -2789,7 +2789,7 @@ function openCalendar(habitId){
         showModal('.rest-day-action');
       };
       c.appendChild(restButton);
-    } else if (restDay){
+    } else if (isRestDay){
       c.appendChild(el('div',{class:'habit-meta','aria-live':'polite'},'This date is marked as a rest day.'));
     }
   }
