@@ -315,19 +315,27 @@ async function main() {
     const largeTitleCollapse = await higPage.evaluate(async () => {
       const spacer = document.createElement('div');
       spacer.style.height = '1200px';
-      document.querySelector('#view').appendChild(spacer);
       const view = document.querySelector('#view');
+      view.appendChild(spacer);
+      const scrollHeight = view.scrollHeight;
+      const clientHeight = view.clientHeight;
       view.scrollTop = 220;
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await new Promise(resolve => setTimeout(resolve, 150));
+      const scrollTop = view.scrollTop;
       const collapsed = document.querySelector('#topbar').classList.contains('is-scrolled');
       view.scrollTop = 0;
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await new Promise(resolve => setTimeout(resolve, 150));
       const expanded = !document.querySelector('#topbar').classList.contains('is-scrolled');
       spacer.remove();
-      return {collapsed,expanded};
+      return {collapsed,expanded,scrollTop,scrollHeight,clientHeight};
     });
-    assert.deepEqual(largeTitleCollapse,{collapsed:true,expanded:true},
-      'Inline navigation title must appear as the large title scrolls away and hide when it returns');
+    assert.ok(largeTitleCollapse.scrollHeight > largeTitleCollapse.clientHeight &&
+      largeTitleCollapse.scrollTop > 0,
+      'The tab content must be a bounded vertical scroll container: ' + JSON.stringify(largeTitleCollapse));
+    assert.equal(largeTitleCollapse.collapsed,true,
+      'Inline navigation title must appear after the large title scrolls out of view: ' + JSON.stringify(largeTitleCollapse));
+    assert.equal(largeTitleCollapse.expanded,true,
+      'Inline navigation title must hide when the large title returns: ' + JSON.stringify(largeTitleCollapse));
 
     const maximumLayout = await higPage.evaluate(() => {
       const rect = selector => {
