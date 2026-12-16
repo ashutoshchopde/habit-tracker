@@ -119,6 +119,63 @@ test('built-in theme foreground tokens meet WCAG contrast in light and dark mode
   }
 });
 
+test('user accent colors and imported custom theme tokens are contrast-adjusted at render time', async () => {
+  const surfaces = await page.evaluate(() => {
+    const root = document.documentElement;
+    const result = {};
+    for (const mode of ['light','dark']){
+      root.setAttribute('data-theme',mode);
+      const style = getComputedStyle(root);
+      result[mode] = ['--bg','--card'].map(key => style.getPropertyValue(key).trim());
+    }
+    root.removeAttribute('data-theme');
+    return result;
+  });
+  for (const mode of ['light','dark']){
+    for (const color of api.constants.COLORS){
+      const safe = await call('contrastSafeColor',color,surfaces[mode],4.6);
+      assert.ok(contrastRatio(safe,surfaces[mode][0]) >= 4.6,
+        mode + ' accent ' + color + ' must be readable on the background');
+      assert.ok(contrastRatio(safe,surfaces[mode][1]) >= 4.6,
+        mode + ' accent ' + color + ' must be readable on cards');
+    }
+  }
+
+  const customTheme = {
+    name:'Low contrast import',
+    light:{
+      bg:'#FFFFFF',card:'#FFFFFF',text:'#AAAAAA',muted:'#B0B0B0',
+      blue:'#FFCC00',green:'#A0E8A8',orange:'#FFD6A0',red:'#FF8888'
+    },
+    dark:{
+      bg:'#000000',card:'#1C1C1E',text:'#777777',muted:'#444444',
+      blue:'#0066CC',green:'#16833B',orange:'#FF9500',red:'#FF453A'
+    }
+  };
+  const generated = await call('buildThemeStyle',customTheme);
+  for (const mode of ['light','dark']){
+    const rule = generated.match(new RegExp(':root\\[data-theme="' + mode + '"\\]\\{([^}]*)\\}'));
+    assert.ok(rule,mode + ' custom theme CSS rule should be generated');
+    const extract = token => {
+      const value = rule[1].match(new RegExp('--' + token + ':(#[0-9A-F]{6});','i'));
+      assert.ok(value,mode + ' custom theme should generate --' + token);
+      return value[1];
+    };
+    const surfaces = [customTheme[mode].bg,customTheme[mode].card];
+    for (const [token,minimum] of [['text',4.5],['muted',4.5],['blue',4.6],['green',4.6],['red',4.5],['orange',3.2]]){
+      const value = extract(token);
+      assert.ok(contrastRatio(value,surfaces[0]) >= minimum,
+        mode + ' custom --' + token + ' must meet contrast on bg');
+      assert.ok(contrastRatio(value,surfaces[1]) >= minimum,
+        mode + ' custom --' + token + ' must meet contrast on card');
+    }
+    for(const token of ['blue','green']){
+      assert.ok(contrastRatio(extract(token+'-foreground'),extract(token))>=4.5,
+        mode + ' custom --' + token + ' fill must receive a readable foreground');
+    }
+  }
+});
+
 test('default light and dark theme tokens meet WCAG contrast requirements', async () => {
   const result = await page.evaluate(() => {
     const root = document.documentElement;
