@@ -115,6 +115,8 @@ test('built-in theme foreground tokens meet WCAG contrast in light and dark mode
         assert.ok(generatedCss.includes('--' + token + '-foreground:' + foreground + ';'),
           themeName + ' ' + mode + ' theme CSS must emit the contrast-safe --' + token + '-foreground token');
       }
+      assert.ok(generatedCss.includes('--today-progress-count-color:' + palette.green + ';'),
+        themeName + ' ' + mode + ' progress counter must use the contrast-safe success shade');
     }
   }
 });
@@ -204,6 +206,8 @@ test('user accent colors and imported custom theme tokens are contrast-adjusted 
       assert.ok(contrastRatio(extract(token+'-foreground'),extract(token))>=4.5,
         mode + ' custom --' + token + ' fill must receive a readable foreground');
     }
+    assert.ok(contrastRatio(extract('today-progress-count-color'),surfaces[0])>=4.6,
+      mode + ' custom progress counter must use the adjusted success shade');
   }
 });
 
