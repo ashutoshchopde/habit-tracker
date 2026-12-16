@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 16 December 2026  
-> **Baseline main commit at this checkpoint:** `0657287ab0b63259ea69898d5579466c6b3ece1f`
+> **Baseline main commit at this checkpoint:** `cc895ac285118ce7beff19fd591283d668f6ceb8`
 
 ## 1. What we are creating
 
@@ -36,6 +36,7 @@ The following capabilities are present in the current product and should be pres
 - Stats dashboard with Overview, Habits, and Trends views; searchable and sortable habit performance; collapsible historical analytics.
 - Category-level progress and per-habit insights.
 - Weekly habit review and annual consistency metrics.
+- Rolling 7-day/30-day forgiving progress, proportional partial credit, planned-rest exclusions, and recovery insights.
 - Shareable progress cards.
 
 ### Personalization and data portability
@@ -54,6 +55,7 @@ The app is intentionally a static, client-side PWA. There is no application serv
 | UI and application logic | HTML, CSS, vanilla JavaScript |
 | Main application | `app.js` |
 | Activity persistence and legacy migration | `activity-store.js` (schema v1) |
+| Forgiving calculations | `forgiving-analytics.js` (pure local calculation engine) |
 | Themes | `theme.js`, `themes.js`, `styles.css` |
 | Starter habit collections | `packs.js` |
 | Persistent habit data | Browser `localStorage`: metadata, legacy bitmasks, notes, and versioned activity buckets |
@@ -77,7 +79,7 @@ When changing stored data:
 6. Keep import/restore atomic: make a safety copy before replacing current data and cancel if that safety copy fails.
 7. Add regression tests for old-format migration, invalid imports, backup validation, and recovery paths.
 
-Current binary logging continues to dual-write legacy bitmasks and activity records. Quantitative/timer/skip UI and forgiving analytics are not yet exposed; those changes must be delivered in later reviewed PRs.
+Current binary logging continues to dual-write legacy bitmasks and activity records. The per-habit calendar can mark and undo a planned rest day using the existing `skipped` activity status. Forgiving analytics are derived locally from activity records and schedules; they award proportional credit for measured partial activity, exclude planned rest days, and report recovery without rewriting history or changing existing streak calculations. Quantitative/timer entry controls remain future work.
 
 Do not introduce an account, backend database, cloud sync, analytics, or third-party tracking without an explicit product decision that revisits the privacy promise.
 
@@ -98,6 +100,7 @@ Do not introduce an account, backend database, cloud sync, analytics, or third-p
 |---|---|
 | `index.html` | Application shell and security policy |
 | `app.js` | Habit, stats, settings, storage, backup, and export logic |
+| `forgiving-analytics.js` | Pure progress-window and recovery calculations |
 | `styles.css` | Layout, responsive UI, and styling |
 | `theme.js`, `themes.js` | Early theme setup and theme palettes |
 | `packs.js` | Starter habit packs |
@@ -179,12 +182,14 @@ At the baseline commit above, the following work is merged into `main`:
 - PR #57 — local plain/encrypted JSON file export, with successful backup timestamp and overdue-warning handling corrected for iPhone PWA usage. Issue #56 is closed.
 - PR #29 — Playwright Add/Edit coverage for Specific Days and Custom (N/week) schedules, including reload persistence.
 - PR #60 — colour-contrast remediation across default light/dark UI states, with contrast failures now merge-blocking in the axe audit.
+- PR #63 — versioned activity-record foundation, legacy completion migration, and backup/import compatibility.
+- PR #64 — compact Stats dashboard with Overview, Habits, and Trends views.
 
 PRs #44 and #45 were closed as superseded after their documentation work was rebuilt in PR #52. Issues #28, #30, and #56 are closed.
 
 The shared browser smoke suite runs on Chromium (the required `lint` job), Firefox, and Playwright WebKit using Playwright 1.66.0. The strict axe-core 4.14.1 audit runs in the required `lint` job and covers representative empty/filled Today, Add Habit, habit-detail, Stats, and Settings states in both light and dark modes. Contrast failures are blocking, and the current audit passes without automated WCAG A/AA violations. Some axe checks still require human review; passing the automated audit is not a formal WCAG certification or a substitute for native assistive-technology testing.
 
-The app's current `APP_VERSION` is 9 and the service-worker cache is `habit-tracker-v26`. Do not bump either for documentation-only changes. The remaining open issue is #58 for physical-device VoiceOver and TalkBack validation; it is intentionally deferred to the backlog.
+The app's current `APP_VERSION` is 11 and the service-worker cache is `habit-tracker-v28`. Increment the cache when changing cached application assets; increment the app version when the shipped application behavior changes. The remaining open issue is #58 for physical-device VoiceOver and TalkBack validation; it is intentionally deferred to the backlog.
 
 ## 9. Recommended next priorities
 
@@ -197,6 +202,10 @@ Use [the Browser Compatibility and Real-Device Test Plan](browser-compatibility.
 ### Deferred backlog — VoiceOver and TalkBack on real devices
 
 Issue [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58) tracks the physical-device screen-reader matrix: iPhone Safari and installed Home Screen PWA with VoiceOver; Android Chrome and installed PWA with TalkBack. This work is intentionally deferred for now. No real-device VoiceOver or TalkBack validation has been completed. Do not claim native screen-reader support or WCAG conformance from axe or Playwright results alone. Follow [the Accessibility Test Guide](accessibility-testing.md) when this backlog item is selected.
+
+### Active feature branch — Forgiving Analytics
+
+Branch `feat/forgiving-analytics` is being built from `main` commit `cc895ac285118ce7beff19fd591283d668f6ceb8`. It adds local rolling progress windows, weekly-target-aware scoring, proportional partial credit, calendar rest-day markers, and recovery insights. It must remain isolated from `main` until its tests and CI pass and the PR is reviewed.
 
 ### Priority 2 — Data recovery and long-term reliability
 
