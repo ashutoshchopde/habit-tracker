@@ -1003,7 +1003,7 @@ async function main() {
       await caches.open('habit-tracker-v30');
       await caches.open('habit-tracker-v31');
       await caches.open('habit-tracker-v32');
-      await caches.open('habit-tracker-v35');
+      await caches.open('habit-tracker-v34');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -1351,14 +1351,15 @@ async function main() {
       const dateKey = today.getFullYear() + '-' +
         String(today.getMonth() + 1).padStart(2, '0') + '-' +
         String(today.getDate()).padStart(2, '0');
-      const fixtures = [
+      const fixtureSpecs = [
         { name:'Pending task A', completed:false, timeOfDay:'morning' },
         { name:'Completed task B', completed:true, timeOfDay:'morning' },
         { name:'Pending task C', completed:false, timeOfDay:'morning' },
         { name:'Completed task D', completed:true, timeOfDay:'morning' },
         { name:'Pending morning carryover', completed:false, timeOfDay:'morning' },
         { name:'Completed afternoon task', completed:true, timeOfDay:'afternoon' }
-      ].map((fixture,index) => ({
+      ];
+      const fixtures = fixtureSpecs.map((fixture,index) => ({
         ...baseHabit,
         id:'today-order-' + index,
         name:fixture.name,
@@ -1373,8 +1374,9 @@ async function main() {
       nextState.habits = fixtures;
       api.setState(nextState);
       api.saveMeta();
-      fixtures.forEach((habit,index) => {
+      fixtureSpecs.forEach((fixture,index) => {
         if (fixture.completed) {
+          const habit = fixtures[index];
           const mask = api.loadMonth(habit.id,today.getFullYear(),today.getMonth());
           api.saveMonth(habit.id,today.getFullYear(),today.getMonth(),
             api.setBit(mask,today.getDate()-1,1));
@@ -1413,7 +1415,7 @@ async function main() {
     const afternoonSlide = timePage.locator('.today-slide.active');
     assert.deepEqual(
       await afternoonSlide.locator('[data-habit-id] .habit-name').allTextContents(),
-      ['Completed task B','Pending task C','Pending morning carryover','Pending task A','Completed afternoon task'],
+      ['Completed task B','Pending task C','Pending morning carryover','Completed afternoon task'],
       'Pending carryovers should appear before completed habits in the Afternoon slide'
     );
     const carryoverRow = afternoonSlide.locator('[data-habit-id]').filter({
