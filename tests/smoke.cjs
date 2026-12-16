@@ -1193,7 +1193,7 @@ async function main() {
         return {width:rect.width,height:rect.height};
       })
     );
-    assert.equal(carouselDots.length,3);
+    assert.equal(carouselDots.length,1, 'An Anytime-only schedule should expose one carousel page');
     for (const dot of carouselDots){
       assert.ok(dot.width >= 24 && dot.height >= 24,
         `Carousel pagination target is smaller than 24px: ${JSON.stringify(dot)}`);
@@ -1275,9 +1275,7 @@ async function main() {
 
     // The Today carousel uses the same friendly names and descriptions as Add/Edit.
     const todayTimeOptions = [
-      { index:0, label:'Morning', description:'Start your day', icon:'🌅' },
-      { index:1, label:'Afternoon', description:'Midday focus', icon:'☀️' },
-      { index:2, label:'Evening', description:'Wind down', icon:'🌆' }
+      { index:0, label:'Anytime', description:'No fixed schedule', icon:'✨' }
     ];
     for (const timeOption of todayTimeOptions) {
       const slide = timePage.locator('.today-slide[data-slide-index="' + timeOption.index + '"]');
@@ -1288,9 +1286,8 @@ async function main() {
       assert.equal(await timePage.getByRole('button', { name:'View ' + timeOption.label + ' habits', exact:true }).count(),1);
     }
 
-    // Wait for the first Today render to settle, then interact with the active
-    // carousel panel. Anytime habits are intentionally repeated in all three
-    // panels, so an unscoped locator can resolve an inert offscreen duplicate.
+    // Wait for the first Today render to settle. An Anytime-only schedule
+    // has exactly one page, so there are no hidden duplicate actionable rows.
     await waitForActiveTodayWindow(timePage);
     const activeTimeSlide = timePage.locator('.today-slide.active');
     const anytimeHabitRow = activeTimeSlide.locator('[data-habit-id]').filter({
@@ -1314,23 +1311,45 @@ async function main() {
     await timePage.reload({ waitUntil: 'networkidle' });
     assert.equal(await storedTime(), 'evening', 'Edited time of day should survive a reload');
 
-    // A pending morning habit carries into later windows, and each row shows
-    // accessible seven-day activity dots without per-row horizontal swiping.
+    // A pending Morning habit carries into the next populated time window.
+    // With no Afternoon habits, only Morning and Evening pages should exist.
     await timePage.evaluate(() => {
       const api = window.__HT_TEST_API__;
       const nextState = api.getState();
       const habit = nextState.habits.find(item => item.name === 'Time control QA');
       habit.timeOfDay = 'morning';
+      const today = new Date();
+      const dateKey = today.getFullYear() + '-' +
+        String(today.getMonth() + 1).padStart(2, '0') + '-' +
+        String(today.getDate()).padStart(2, '0');
+      nextState.habits.push(
+        {
+          ...habit,
+          id:'time-evening-qa',
+          name:'Evening control QA',
+          order:1,
+          timeOfDay:'evening',
+          startDate:dateKey
+        },
+        {
+          ...habit,
+          id:'time-anytime-qa',
+          name:'Anytime completion QA',
+          order:2,
+          timeOfDay:'anytime',
+          startDate:dateKey
+        }
+      );
       api.setState(nextState);
       api.saveMeta();
     });
     await timePage.reload({ waitUntil: 'networkidle' });
     assert.equal(await storedTime(), 'morning');
-    await timePage.getByRole('button', { name:'View Afternoon habits' })[activateTimeOption]();
-    await timePage.waitForFunction(() =>
-      document.querySelector('.today-slide.active')?.getAttribute('data-slide-index') === '1',
-      { timeout:5000 }
-    );
+    assert.equal(await timePage.locator('.today-slide').count(),2,
+      'Morning and Evening habits with no Afternoon habits should produce two pages');
+    assert.equal(await timePage.getByRole('button', { name:'View Afternoon habits' }).count(),0,
+      'An empty Afternoon slot must not produce a carousel page');
+    await activateTodayWindow(timePage,'Evening',1);
     const carriedRow = timePage.locator('.today-slide.active [data-habit-id]').filter({
       has:timePage.getByText('Time control QA',{exact:true})
     });
@@ -1340,6 +1359,26 @@ async function main() {
       'Habit rows should show the previous seven calendar days');
     assert.ok(await carriedRow.locator('.habit-dot').first().getAttribute('aria-label'));
     assert.equal(await timePage.locator('.today-slide.active').getAttribute('data-slide-index'),'1');
+
+    // Completing an Anytime habit in Morning keeps it checked on that page,
+    // then removes it from the later Evening page.
+    await activateTodayWindow(timePage,'Morning',0);
+    const anytimeCompletionRow = timePage.locator('.today-slide.active [data-habit-id]').filter({
+      has:timePage.getByText('Anytime completion QA',{exact:true})
+    });
+    await anytimeCompletionRow.getByRole('button',{name:'Mark Anytime completion QA done'})[activateTimeOption]();
+    await waitForActiveTodayWindow(timePage,0);
+    assert.equal(
+      await timePage.locator('.today-slide.active [data-habit-id]').filter({
+        has:timePage.getByText('Anytime completion QA',{exact:true})
+      }).getByRole('button',{name:'Mark Anytime completion QA not done'}).getAttribute('aria-pressed'),
+      'true',
+      'The Anytime completion must remain checked in the slot where it was completed'
+    );
+    await activateTodayWindow(timePage,'Evening',1);
+    assert.equal(await timePage.locator('.today-slide.active [data-habit-id]').filter({
+      has:timePage.getByText('Anytime completion QA',{exact:true})
+    }).count(),0,'A completed Anytime habit must not appear in later time slots');
 
     // Today keeps unfinished tasks ahead of completed tasks while preserving
     // manual order within each group. Toggling completion must reorder in place.
@@ -1410,8 +1449,9 @@ async function main() {
 
     // Carryover habits are part of the same visible Today list, so pending
     // carryovers must not be pushed below completed habits from this time slot.
-    await timePage.getByRole('button', { name:'View Afternoon habits' })[activateTimeOption]();
-    await waitForActiveTodayWindow(timePage,1);
+    assert.equal(await timePage.getByRole('button', { name:'View Evening habits' }).count(),0,
+      'No Evening page should be created when the current fixture has no Evening habits');
+    await activateTodayWindow(timePage,'Afternoon',1);
     const afternoonSlide = timePage.locator('.today-slide.active');
     assert.deepEqual(
       await afternoonSlide.locator('[data-habit-id] .habit-name').allTextContents(),
