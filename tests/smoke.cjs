@@ -1002,7 +1002,7 @@ async function main() {
       await caches.open('habit-tracker-v27');
       await caches.open('habit-tracker-v30');
       await caches.open('habit-tracker-v31');
-      await caches.open('habit-tracker-v33');
+      await caches.open('habit-tracker-v32');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -1039,7 +1039,7 @@ async function main() {
           name === 'habit-tracker-v25' || name === 'habit-tracker-v27' ||
           name === 'habit-tracker-v29' || name === 'habit-tracker-v30' ||
           name === 'habit-tracker-v31' || name === 'habit-tracker-v32')) {
-        throw new Error('Previous Habit Tracker caches should be removed when v32 activates');
+        throw new Error('Previous Habit Tracker caches should be removed when v33 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
