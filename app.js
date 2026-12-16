@@ -480,7 +480,7 @@ function computeForgivingWindow(active,start,end){
     if (h.paused) continue;
     const records = getHabitActivityMap(h);
     const perDaySchedule = ['daily','weekdays','weekend','specific_days'].includes(h.type);
-    const missedWeeks = new Set();
+    const weekStats = new Map();
     if (perDaySchedule){
       const cursor = new Date(start);
       const habitStart = new Date(h.startDate + 'T00:00:00');
@@ -488,22 +488,24 @@ function computeForgivingWindow(active,start,end){
       while (cursor <= end){
         if (isScheduledOn(h,cursor)){
           const activity = getForgivingActivity(h,cursor,records);
+          const weekKey = formatLocalDate(getWeekStart(cursor));
+          const week = weekStats.get(weekKey) || { scheduled:0,missed:0 };
+          week.scheduled++;
           totals.scheduled++;
           if (activity.status === 'skipped'){
             totals.excused++;
             totals.restDays++;
           } else if (activity.status === 'missed'){
-            missedWeeks.add(formatLocalDate(getWeekStart(cursor)));
+            week.missed++;
           } else totals.earned += activity.credit;
+          weekStats.set(weekKey,week);
         }
         cursor.setDate(cursor.getDate()+1);
       }
-      for (const weekKey of missedWeeks){
-        const weekStart = new Date(weekKey + 'T00:00:00');
-        // A single missed opportunity is buffered only for routines with
-        // at least five planned days each week; lower-frequency routines
-        // rely on their weekly goal rather than a daily allowance.
-        if (expectedForWeek(h,weekStart) >= 5) totals.tolerated++;
+      for (const week of weekStats.values()){
+        // A single missed opportunity is buffered only for routines that
+        // actually had at least five scheduled days in that calendar week.
+        if (week.scheduled >= 5 && week.missed > 0) totals.tolerated++;
       }
       continue;
     }
