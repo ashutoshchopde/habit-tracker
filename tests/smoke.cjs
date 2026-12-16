@@ -152,6 +152,16 @@ async function main() {
     }));
     assert.ok(['auto','scroll'].includes(carouselStyle.overflowX));
     assert.match(carouselStyle.snap, /x mandatory/);
+    const rowTouchAction = await page.locator('.today-slide.active .grouped-row').first()
+      .evaluate(node => getComputedStyle(node).touchAction);
+    assert.match(rowTouchAction, /pan-x/,
+      'Horizontal swipes that start on habit rows must reach the native carousel');
+    assert.match(rowTouchAction, /pan-y/,
+      'Vertical page scrolling must remain available over habit rows');
+    const hiddenSlideIsInert = await page.locator('.today-slide[aria-hidden="true"]').first()
+      .evaluate(node => node.inert);
+    assert.equal(hiddenSlideIsInert, true,
+      'Offscreen time windows must be removed from keyboard and screen-reader navigation');
 
     // Search and category filters narrow habit rows without changing overall daily progress.
     const progressBeforeFilter = await page.locator('#today-progress-card').innerText();
