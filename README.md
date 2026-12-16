@@ -219,7 +219,7 @@ node --test tests/security.cjs tests/unit.cjs tests/smoke.cjs
 node tests/accessibility.cjs
 ```
 
-On Linux CI runners, install Chromium's system dependencies with `npx playwright install --with-deps chromium`. The axe-core audit is test-only and runs locally against representative light/dark UI states; it does not emulate VoiceOver or TalkBack. CI also runs the browser smoke suite in Firefox and WebKit. See [the browser compatibility plan](docs/browser-compatibility.md) and [accessibility test guide](docs/accessibility-testing.md) for details.
+On Linux CI runners, install Chromium's system dependencies with `npx playwright install --with-deps chromium`. The axe-core audit is test-only and runs locally against representative light/dark UI states; it does not emulate VoiceOver or TalkBack. CI also runs the browser smoke suite in Chromium and WebKit (Safari's browser engine). See [the browser compatibility plan](docs/browser-compatibility.md) and [accessibility test guide](docs/accessibility-testing.md) for details.
 
 ## Project structure
 
