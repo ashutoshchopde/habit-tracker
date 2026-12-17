@@ -1130,6 +1130,14 @@ async function main() {
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
     await managementPage.getByPlaceholder('e.g. Read').fill('Evening routine updated');
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
+    await managementPage.evaluate(() => window.HabitStorage.flush());
+    const editedHabitState = await managementPage.evaluate(() => ({
+      habits:JSON.parse(window.HabitStorage.getItem('ht:meta:v1') || '{}').habits?.map(habit => habit.name) || [],
+      viewText:document.getElementById('view')?.innerText || null,
+      modalText:document.getElementById('modal-content')?.innerText || null,
+      toastText:document.getElementById('toast-stack')?.innerText || null
+    }));
+    console.log('[edited habit state]',JSON.stringify({editedHabitState,managementErrors,managementConsole,managementRequests}));
     const editedHabitRow = managementPage.getByRole('button').filter({ hasText: 'Evening routine updated' });
     await editedHabitRow.waitFor();
     await managementPage.reload({ waitUntil: 'networkidle' });
