@@ -4,7 +4,8 @@
   const DAY_MS = 86400000;
 
   function cloneLocalDate(value,label){
-    const date = value instanceof Date ? new Date(value.getTime()) : new Date(value);
+    const date = value && typeof value.getTime === 'function'
+      ? new Date(value.getTime()) : new Date(value);
     if (!Number.isFinite(date.getTime())){
       throw new TypeError((label || 'Date') + ' must be valid');
     }
@@ -182,16 +183,19 @@
       .map(item=>[item.id,item]));
     const habits = (Array.isArray(active) ? active : []).slice();
     habits.sort((a,b)=>{
-      const statsA=statsById.get(a.id), statsB=statsById.get(b.id);
+      const statsA=statsById.get(a.id);
+      const statsB=statsById.get(b.id);
+      const rateA=statsA ? statsA.completionRate : null;
+      const rateB=statsB ? statsB.completionRate : null;
       if(sort==='name') return a.name.localeCompare(b.name);
-      if(statsA.completionRate==null && statsB.completionRate!=null) return 1;
-      if(statsB.completionRate==null && statsA.completionRate!=null) return -1;
-      if(statsA.completionRate==null && statsB.completionRate==null){
+      if(rateA==null && rateB!=null) return 1;
+      if(rateB==null && rateA!=null) return -1;
+      if(rateA==null && rateB==null){
         return a.name.localeCompare(b.name);
       }
       const difference=sort==='highest'
-        ? statsB.completionRate-statsA.completionRate
-        : statsA.completionRate-statsB.completionRate;
+        ? rateB-rateA
+        : rateA-rateB;
       return difference || a.name.localeCompare(b.name);
     });
     return {habits,statsById};
@@ -208,11 +212,10 @@
   }
 
   function summarizeReduceUsage(habit,date,events,weekStart){
-    if(!habit || !Number.isFinite(date instanceof Date ? date.getTime() : new Date(date).getTime())){
-      throw new TypeError('Reduce usage requires a habit and valid date');
-    }
-    const start=getReducePeriodStart(date,habit.limitPeriod,weekStart);
-    const end=formatLocalDate(date);
+    if(!habit) throw new TypeError('Reduce usage requires a habit and valid date');
+    const usageDate=cloneLocalDate(date,'Usage date');
+    const start=getReducePeriodStart(usageDate,habit.limitPeriod,weekStart);
+    const end=formatLocalDate(usageDate);
     const matched=(Array.isArray(events) ? events : []).filter(event=>
       event && event.kind==='measurement' && event.date>=start && event.date<=end
     );
