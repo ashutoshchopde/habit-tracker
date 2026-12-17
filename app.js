@@ -364,6 +364,25 @@ function saveThemeBootstrapSettings(){
   const settings = {theme:state.theme || 'system',accentColor:state.accentColor || '',themePreset:state.themePreset || 'default',customTheme:state.customTheme || null};
   try { window.localStorage.setItem(THEME_CACHE_KEY,JSON.stringify(settings)); } catch (error) {}
 }
+function loadThemeBootstrapSettings(){
+  try {
+    const raw = window.localStorage.getItem(THEME_CACHE_KEY);
+    if (!raw) return false;
+    const preferences = JSON.parse(raw);
+    if (!preferences || typeof preferences !== 'object' || Array.isArray(preferences)) return false;
+    state.theme = ['system','light','dark'].includes(preferences.theme) ? preferences.theme : 'system';
+    state.accentColor = migrateAccent(preferences.accentColor);
+    const themeSettings = sanitizeThemeSettings(preferences.themePreset,preferences.customTheme);
+    state.themePreset = themeSettings.themePreset;
+    state.customTheme = themeSettings.customTheme;
+    // Rewrite invalid bootstrap values immediately; this cache is read before
+    // IndexedDB-backed metadata on every fresh document load.
+    saveThemeBootstrapSettings();
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
 function saveMeta(){
   for (const h of state.habits){
     if (h && typeof h === 'object') {
@@ -5871,6 +5890,7 @@ function checkDayRollover(){
 function init(){
   console.log(`Habit Tracker v${APP_VERSION} loaded`);
   loadMeta();
+  loadThemeBootstrapSettings();
   loadStatsPreferences();
   applyTextSize(state.textSize || 'standard');
   applyTheme(state.theme || 'system');
@@ -5973,7 +5993,7 @@ if (window.__HT_TEST__ === true) {
     applyTheme, applyThemePreset, syncThemeColor, applyAccent, applyTextSize, sanitizeTextSize, sanitizeTextSizeMode, supportsSystemTextSize, formatDate, formatDateTime, getWeekdayLabels, refreshAccessibleAccent,
     supportsHaptics, haptic,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
-    loadMeta, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
+    loadMeta, loadThemeBootstrapSettings, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
     noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, goalStore, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
     showToast, showAppAlert, showAppConfirm, showAppPrompt,
     isScheduledOn, expectedForMonth, expectedForWeek, completedInMonth,
