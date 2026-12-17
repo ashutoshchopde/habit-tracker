@@ -42,16 +42,11 @@ test('grace-day history is bounded and accepts only legacy-compatible date keys'
     'bad-date':true,
     '2026-01-01-extra':true
   };
-  let generated=0;
-  for(let year=2020;year<=2035 && generated<305;year++){
-    for(let month=1;month<=12 && generated<305;month++){
-      for(let day=1;day<=31 && generated<305;day++){
-        const key=year+'-'+month+'-'+day;
-        if(Object.prototype.hasOwnProperty.call(values,key)) continue;
-        values[key]=true;
-        generated++;
-      }
-    }
+  for(let index=0;index<305;index++){
+    const month=Math.floor(index/31)+1;
+    const day=(index%31)+1;
+    const key='2026-'+month+'-'+day;
+    values[key]=true;
   }
   const clean=model.sanitizeGraceUsed(values);
   assert.equal(Object.keys(clean).length,300);
@@ -59,6 +54,8 @@ test('grace-day history is bounded and accepts only legacy-compatible date keys'
   assert.equal(clean['2026-12-31'],true);
   assert.equal(clean['2026-99-99'],true,'preserve the current shape validation contract');
   assert.equal(Object.prototype.hasOwnProperty.call(clean,'bad-date'),false);
+  assert.equal(Object.prototype.hasOwnProperty.call(clean,'2026-10-26'),false,
+    'stop accepting additional entries after the 300-key safety cap');
 });
 
 test('custom theme validation sanitizes palettes and rejects unsafe color syntax',()=>{
