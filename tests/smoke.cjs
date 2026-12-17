@@ -741,7 +741,22 @@ async function main() {
     assert.ok(await selectableDays.first().getAttribute('aria-label'));
     const restDayButton = page.getByRole('button', { name:'Mark as rest day' });
     await restDayButton.waitFor();
+    await page.evaluate(() => {
+      const original = Object.getOwnPropertyDescriptor(navigator,'vibrate');
+      window.__restoreTestVibrate = () => {
+        if (original) Object.defineProperty(navigator,'vibrate',original);
+        else delete navigator.vibrate;
+      };
+      window.__testHapticCalls = [];
+      Object.defineProperty(navigator,'vibrate',{
+        configurable:true,
+        value:duration => { window.__testHapticCalls.push(duration); return true; }
+      });
+      window.__HT_TEST_API__.getState().hapticsEnabled = true;
+    });
     await restDayButton.click();
+    assert.deepEqual(await page.evaluate(() => window.__testHapticCalls),[8],
+      'Marking a planned rest day must produce one subtle haptic pulse when supported and enabled');
     await page.locator('#today-progress-card .today-progress-count').getByText('0 / 1').waitFor();
     await completionCalendar.locator('button.day.rest-day').click();
     const restDayStatus = await page.evaluate(habitId => {
@@ -751,6 +766,9 @@ async function main() {
     }, customHabitId);
     assert.equal(restDayStatus,'skipped');
     await page.getByRole('button', { name:'Undo rest day' }).click();
+    assert.deepEqual(await page.evaluate(() => window.__testHapticCalls),[8,8],
+      'Undoing a planned rest day must produce the same subtle haptic pulse');
+    await page.evaluate(() => window.__restoreTestVibrate());
     await page.locator('#today-progress-card .today-progress-count').getByText('0 / 2').waitFor();
     const restoredActivity = await page.evaluate(habitId => {
       const date = new Date();
@@ -1297,7 +1315,7 @@ async function main() {
       await caches.open('habit-tracker-v31');
       await caches.open('habit-tracker-v32');
       await caches.open('habit-tracker-v34');
-      await caches.open('habit-tracker-v41');
+      await caches.open('habit-tracker-v42');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -1327,20 +1345,20 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v41')) {
-        throw new Error(`Expected the updated habit-tracker-v41 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v42')) {
+        throw new Error(`Expected the updated habit-tracker-v42 cache, found: ${cacheNames.join(', ')}`);
       }
       if (cacheNames.some(name => name === 'habit-tracker-v24' ||
           name === 'habit-tracker-v25' || name === 'habit-tracker-v27' ||
           name === 'habit-tracker-v29' || name === 'habit-tracker-v30' ||
           name === 'habit-tracker-v31' || name === 'habit-tracker-v32' || name === 'habit-tracker-v33' ||
-          name === 'habit-tracker-v34' || name === 'habit-tracker-v35' || name === 'habit-tracker-v36' || name === 'habit-tracker-v37' || name === 'habit-tracker-v38' || name === 'habit-tracker-v39' || name === 'habit-tracker-v40')) {
-        throw new Error('Previous Habit Tracker caches should be removed when v41 activates');
+          name === 'habit-tracker-v34' || name === 'habit-tracker-v35' || name === 'habit-tracker-v36' || name === 'habit-tracker-v37' || name === 'habit-tracker-v38' || name === 'habit-tracker-v39' || name === 'habit-tracker-v40' || name === 'habit-tracker-v41')) {
+        throw new Error('Previous Habit Tracker caches should be removed when v42 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v41');
+      const cache = await caches.open('habit-tracker-v42');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
