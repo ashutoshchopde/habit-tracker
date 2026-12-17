@@ -391,6 +391,49 @@ test('test hooks are opt-in and app constants are present', async () => {
   assert.equal(api.constants.SLOT_ORDER.length, 4);
 });
 
+test('locale-aware date formatting follows the requested locale without changing the local calendar day', async () => {
+  const result = await page.evaluate(() => {
+    const date = new Date(2025,0,5,13,4,0);
+    const options = {weekday:'long',day:'numeric',month:'long',year:'numeric'};
+    return {
+      english:window.__HT_TEST_API__.formatDate(date,options,'en-US'),
+      german:window.__HT_TEST_API__.formatDate(date,options,'de-DE'),
+      expectedEnglish:new Intl.DateTimeFormat('en-US',options).format(date),
+      expectedGerman:new Intl.DateTimeFormat('de-DE',options).format(date),
+      dateOnly:window.__HT_TEST_API__.formatDate(date,{month:'short',day:'numeric'},'en-US'),
+      expectedDateOnly:new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric'}).format(date),
+      invalid:window.__HT_TEST_API__.formatDate(new Date('invalid'),options,'en-US'),
+      defaultLocale:window.__HT_TEST_API__.formatDate(date,options),
+      expectedDefault:new Intl.DateTimeFormat(navigator.language || undefined,options).format(date)
+    };
+  });
+  assert.equal(result.english,result.expectedEnglish);
+  assert.equal(result.german,result.expectedGerman);
+  assert.notEqual(result.english,result.german,
+    'Different locales should produce locale-specific date order and names');
+  assert.equal(result.dateOnly,result.expectedDateOnly);
+  assert.equal(result.invalid,'','Invalid dates should not leak browser-specific Invalid Date text');
+  assert.equal(result.defaultLocale,result.expectedDefault,
+    'Date formatting without an explicit locale must follow the browser language');
+});
+
+test('weekday labels respect the selected week start and browser locale', async () => {
+  const result = await page.evaluate(() => ({
+    mondayEnglish:window.__HT_TEST_API__.getWeekdayLabels(1,'short','en-US'),
+    sundayEnglish:window.__HT_TEST_API__.getWeekdayLabels(0,'short','en-US'),
+    mondayGerman:window.__HT_TEST_API__.getWeekdayLabels(1,'short','de-DE'),
+    narrowHindi:window.__HT_TEST_API__.getWeekdayLabels(1,'narrow','hi-IN')
+  }));
+  assert.deepEqual(result.mondayEnglish,['Mon','Tue','Wed','Thu','Fri','Sat','Sun']);
+  assert.deepEqual(result.sundayEnglish,['Sun','Mon','Tue','Wed','Thu','Fri','Sat']);
+  assert.deepEqual(result.mondayGerman,
+    Array.from({length:7},(_,index) => new Intl.DateTimeFormat('de-DE',{weekday:'short'})
+      .format(new Date(2024,0,8+index))));
+  assert.deepEqual(result.narrowHindi,
+    Array.from({length:7},(_,index) => new Intl.DateTimeFormat('hi-IN',{weekday:'narrow'})
+      .format(new Date(2024,0,8+index))));
+});
+
 test('date, bitmask and identifier helpers', async () => {
   assert.equal(await call('formatLocalDate', {__date:'2025-01-15T00:00:00'}), '2025-01-15');
   assert.equal(await call('daysInMonth', 2024, 1), 29);
