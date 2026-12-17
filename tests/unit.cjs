@@ -39,6 +39,12 @@ before(async () => {
   page = await browser.newPage();
   await page.addInitScript(() => { window.__HT_TEST__ = true; });
   await page.goto(origin, { waitUntil: 'networkidle' });
+  await page.evaluate(() => {
+    window.__htQuotaHabit = (id,name) => ({
+      id,name,type:'daily',color:'#B7CDE3',icon:'📚',order:0,archived:false,paused:false,
+      startDate:'2025-01-01',customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+    });
+  });
   api = await page.evaluate(() => ({ constants: window.__HT_TEST_API__.constants }));
 });
 
@@ -119,7 +125,7 @@ async function restoreQuotaTestFixture(fixture) {
   await page.reload({waitUntil:'networkidle'});
 }
 
-function habitForQuota(id,name){
+function window.__htQuotaHabit(id,name){
   return {
     id,name,type:'daily',color:'#B7CDE3',icon:'📚',order:0,archived:false,paused:false,
     startDate:'2025-01-01',customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
@@ -1582,7 +1588,7 @@ test('byte-quota pressure preserves both backups and retries rotation after spac
     const originalState = JSON.parse(JSON.stringify(api.getState()));
     const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]));
     localStorage.clear();
-    const currentHabit = habitForQuota('quota-backup-current','Current routine');
+    const currentHabit = window.__htQuotaHabit('quota-backup-current','Current routine');
     api.setState({...api.getState(),habits:[currentHabit],userName:'Current profile',activityMigrationVersion:1});
     api.saveMeta();
     localStorage.setItem('ht:d:quota-backup-current:2025-01','5');
@@ -1675,7 +1681,7 @@ test('quota pressure during previous-slot rotation preserves the new latest and 
     const originalState = JSON.parse(JSON.stringify(api.getState()));
     const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]));
     localStorage.clear();
-    const currentHabit = habitForQuota('quota-rotation-current','Current routine');
+    const currentHabit = window.__htQuotaHabit('quota-rotation-current','Current routine');
     api.setState({...api.getState(),habits:[currentHabit],userName:'Current profile',activityMigrationVersion:1});
     api.saveMeta();
     localStorage.setItem('ht:d:quota-rotation-current:2025-01','3');
@@ -1762,7 +1768,7 @@ test('verified restore can be retried successfully after quota pressure is relea
     const originalState = JSON.parse(JSON.stringify(api.getState()));
     const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]));
     localStorage.clear();
-    const currentHabit = habitForQuota('quota-restore-current','Current routine');
+    const currentHabit = window.__htQuotaHabit('quota-restore-current','Current routine');
     api.setState({...api.getState(),habits:[currentHabit],userName:'Current profile',activityMigrationVersion:1});
     api.saveMeta();
     localStorage.setItem('ht:d:quota-restore-current:2025-01','3');
@@ -1773,7 +1779,7 @@ test('verified restore can be retried successfully after quota pressure is relea
       value:null,durationSeconds:null,completedAt:currentTimestamp,createdAt:currentTimestamp,
       updatedAt:currentTimestamp,reason:null
     });
-    const restoredHabit = habitForQuota('quota-restore-target','Restored routine');
+    const restoredHabit = window.__htQuotaHabit('quota-restore-target','Restored routine');
     const restoredTimestamp = '2025-05-02T08:00:00.000Z';
     const activityBucket = JSON.stringify({schemaVersion:1,days:{'2':{
       schemaVersion:1,status:'completed',source:'import',value:null,durationSeconds:null,
