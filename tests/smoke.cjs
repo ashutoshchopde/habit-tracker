@@ -741,7 +741,22 @@ async function main() {
     assert.ok(await selectableDays.first().getAttribute('aria-label'));
     const restDayButton = page.getByRole('button', { name:'Mark as rest day' });
     await restDayButton.waitFor();
+    await page.evaluate(() => {
+      const original = Object.getOwnPropertyDescriptor(navigator,'vibrate');
+      window.__restoreTestVibrate = () => {
+        if (original) Object.defineProperty(navigator,'vibrate',original);
+        else delete navigator.vibrate;
+      };
+      window.__testHapticCalls = [];
+      Object.defineProperty(navigator,'vibrate',{
+        configurable:true,
+        value:duration => { window.__testHapticCalls.push(duration); return true; }
+      });
+      window.__HT_TEST_API__.getState().hapticsEnabled = true;
+    });
     await restDayButton.click();
+    assert.deepEqual(await page.evaluate(() => window.__testHapticCalls),[8],
+      'Marking a planned rest day must produce one subtle haptic pulse when supported and enabled');
     await page.locator('#today-progress-card .today-progress-count').getByText('0 / 1').waitFor();
     await completionCalendar.locator('button.day.rest-day').click();
     const restDayStatus = await page.evaluate(habitId => {
@@ -751,6 +766,9 @@ async function main() {
     }, customHabitId);
     assert.equal(restDayStatus,'skipped');
     await page.getByRole('button', { name:'Undo rest day' }).click();
+    assert.deepEqual(await page.evaluate(() => window.__testHapticCalls),[8,8],
+      'Undoing a planned rest day must produce the same subtle haptic pulse');
+    await page.evaluate(() => window.__restoreTestVibrate());
     await page.locator('#today-progress-card .today-progress-count').getByText('0 / 2').waitFor();
     const restoredActivity = await page.evaluate(habitId => {
       const date = new Date();
