@@ -2979,8 +2979,10 @@ test('habit form exposes Build, Break and Reduce independently of measurement ty
   await page.locator('#habit-summary-tracking').click();
   const direction = page.locator('#habit-form-goal-direction');
   assert.equal(await direction.inputValue(),'build');
+  assert.equal(await page.locator('#habit-form-slo-target').isVisible(),true);
   assert.deepEqual(await direction.locator('option').evaluateAll(options=>options.map(option=>option.value)),['build','break','reduce']);
   await direction.selectOption('break');
+  assert.equal(await page.locator('#habit-form-slo-target').isVisible(),false);
   assert.match(await page.locator('.habit-tracking-form-help').first().textContent(),/occurrence/i);
   await direction.selectOption('reduce');
   assert.equal(await page.locator('#habit-form-limit-period').isVisible(),true);
@@ -3040,4 +3042,30 @@ test('Reduce adherence is calculated against the configured period limit', async
   assert.equal(result.remaining,10);
   assert.equal(result.withinLimit,true);
   assert.equal(result.percent,67);
+});
+
+test('Build SLO attainment and error budget use completed scheduled opportunities', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const habit = {
+      id:'slo-metrics',goalDirection:'build',sloTarget:80,type:'weekdays',
+      startDate:'2026-01-01',specificDays:[1,2,3,4,5],trackingType:'binary'
+    };
+    const dates = ['2026-12-10','2026-12-11','2026-12-14','2026-12-15'];
+    dates.forEach(date=>api.activityStore.set({
+      habitId:habit.id,date,schemaVersion:1,status:'completed',source:'app',
+      value:null,durationSeconds:null,completedAt:null,createdAt:null,
+      updatedAt:'2026-12-17T08:00:00.000Z',reason:null
+    }));
+    const metrics = api.getSreReliabilityMetrics(habit,new Date(2026,11,17));
+    dates.forEach(date=>api.activityStore.remove(habit.id,date));
+    return metrics;
+  });
+  assert.equal(result.eligible,5);
+  assert.equal(result.completed,4);
+  assert.equal(result.attainment,80);
+  assert.equal(result.sloTarget,80);
+  assert.equal(result.allowedFailures,1);
+  assert.equal(result.errorBudgetRemaining,1);
+  assert.equal(result.errorBudgetUsedPercent,0);
 });
