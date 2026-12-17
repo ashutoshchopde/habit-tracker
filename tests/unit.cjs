@@ -1201,6 +1201,7 @@ test('Backup Center guides users to the previous verified snapshot when latest i
       const previous = cards.find(card => card.querySelector('.backup-snapshot-title')?.textContent === 'Previous snapshot');
       return {
         notice:document.querySelector('#modal-content .backup-recovery-notice')?.textContent.trim() || null,
+        noticeRole:document.querySelector('#modal-content .backup-recovery-notice')?.getAttribute('role') || null,
         latestState:latest?.querySelector('.backup-snapshot-state')?.textContent.trim() || null,
         latestRestoreButtons:latest?.querySelectorAll('.backup-restore-btn').length ?? -1,
         previousState:previous?.querySelector('.backup-snapshot-state')?.textContent.trim() || null,
@@ -1220,6 +1221,7 @@ test('Backup Center guides users to the previous verified snapshot when latest i
   assert.equal(result.latestRestoreButtons,0,'a corrupt latest snapshot must not be offered for restore');
   assert.equal(result.previousState,'Verified','the previous snapshot should remain available as a recovery point');
   assert.equal(result.previousRestoreButton,'Restore previous snapshot');
+  assert.equal(result.noticeRole,'status','the recovery guidance should be announced as a status update');
   assert.match(result.notice || '',/latest snapshot could not be verified/i,
     'Backup Center should explain why the previous verified snapshot is the recovery option');
 });
