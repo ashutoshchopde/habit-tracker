@@ -713,6 +713,7 @@ test('failed import rolls back metadata, completions, notes and activity records
       api.setState(originalState);
     }
   });
+  await page.reload({waitUntil:'networkidle'});
   assert.equal(result.injectedFailure,true,'the test must fail after metadata and completion writes have started');
   assert.equal(result.applied,false,'failed imports must return false rather than an undefined/success-like result');
   assert.deepEqual(result.after,result.before,'all pre-import app storage entries must be restored exactly');
