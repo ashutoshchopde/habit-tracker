@@ -86,7 +86,22 @@ async function main() {
     });
 
     // First launch: the app shell and starter habits should render.
+    const failedRequests = [];
+    page.on('requestfailed',request => {
+      failedRequests.push(request.url() + ': ' + (request.failure()?.errorText || 'request failed'));
+    });
     await page.goto(origin, { waitUntil: 'networkidle' });
+    const startupState = await page.evaluate(() => ({
+      settingsModel:typeof window.SettingsModel,
+      appReady:window.HabitAppReady instanceof Promise,
+      scripts:Array.from(document.scripts).map(script=>script.src).filter(Boolean)
+    }));
+    assert.equal(startupState.settingsModel,'object',
+      'The settings preferences model must load before app.js. Page errors: ' +
+      pageErrors.join(' | ') + '. Failed requests: ' + failedRequests.join(' | '));
+    assert.equal(startupState.appReady,true,
+      'The app bootstrap must start after the model scripts load. State: ' +
+      JSON.stringify(startupState) + '. Page errors: ' + pageErrors.join(' | '));
     await page.evaluate(() => window.HabitAppReady);
     // This browser suite deliberately enables the localStorage test adapter for
     // deterministic UI and quota-failure scenarios. tests/storage.cjs separately
