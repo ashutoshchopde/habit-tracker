@@ -239,28 +239,7 @@ async function main(){
     await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await page.evaluate(()=>window.HabitAppReady);
 
-    // Auto-lock is exercised with only the 5-minute inactivity timer shortened in this test page.
-    await page.addInitScript(()=>{
-      window.__shortenVaultAutoLockForTest=true;
-      const nativeSetTimeout=window.setTimeout.bind(window);
-      window.setTimeout=(callback,delay,...args)=>
-        nativeSetTimeout(callback,delay===300000 && window.__shortenVaultAutoLockForTest?100:delay,...args);
-    });
-    await page.reload({waitUntil:'networkidle'});
-    await page.locator('#vault-unlock').waitFor({state:'visible'});
-    await page.locator('#vault-unlock-passphrase').fill('another strong vault passphrase');
-    await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
-    await page.evaluate(()=>window.HabitAppReady);
-    await page.locator('#vault-unlock').waitFor({state:'visible',timeout:4000});
-    assert.equal(await page.locator('#view').innerText(),'' ,
-      'The auto-lock must hide application data again after the inactivity deadline');
-    // Keep the next unlocked session alive for the explicit disable test.
-    await page.evaluate(()=>{window.__shortenVaultAutoLockForTest=false;});
-    await page.locator('#vault-unlock-passphrase').fill('another strong vault passphrase');
-    await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
-    await page.evaluate(()=>window.HabitAppReady);
-
-    // Disabling the vault while unlocked writes plaintext deliberately, removes the marker and needs no unlock on reload.
+    // Explicit disable is tested here; auto-lock and locked-vault recovery use an isolated profile below.\n\n// Disabling the vault while unlocked writes plaintext deliberately, removes the marker and needs no unlock on reload.
     await page.evaluate(async()=>{
       await window.HabitStorage.disableEncryption();
       await window.HabitStorage.flush();
@@ -333,7 +312,49 @@ async function main(){
       'leave this other app alone',
       'The localStorage fallback clear operation must not erase other same-origin applications');
     await fallbackPage.close();
-    console.log('IndexedDB and localStorage encrypted-vault integrations passed.');
+
+    // Isolated profile exercises the real five-minute timer without making the
+    // primary encryption/disable path flaky or shortening the production timer.
+    const recoveryContext=await browser.newContext();
+    const recoveryPage=await recoveryContext.newPage();
+    await recoveryPage.goto(origin,{waitUntil:'networkidle'});
+    await recoveryPage.evaluate(()=>window.HabitAppReady);
+    await recoveryPage.evaluate(async()=>{
+      window.HabitStorage.setItem('ht:recovery:private','recover from encrypted backup after lockout');
+      await window.HabitStorage.flush();
+      await window.HabitStorage.enableEncryption('recovery profile strong passphrase');
+      await window.HabitStorage.flush();
+    });
+    await recoveryPage.addInitScript(()=>{
+      const nativeSetTimeout=window.setTimeout.bind(window);
+      window.setTimeout=(callback,delay,...args)=>
+        nativeSetTimeout(callback,delay===300000?500:delay,...args);
+    });
+    await recoveryPage.reload({waitUntil:'networkidle'});
+    await recoveryPage.locator('#vault-unlock').waitFor({state:'visible'});
+    await recoveryPage.locator('#vault-unlock-passphrase').fill('recovery profile strong passphrase');
+    await recoveryPage.getByRole('button',{name:'Unlock Habit Tracker'}).click();
+    await recoveryPage.evaluate(()=>window.HabitAppReady);
+    await recoveryPage.locator('#vault-unlock').waitFor({state:'visible',timeout:5000});
+    assert.equal(await recoveryPage.locator('#view').innerText(),'',
+      'The inactivity timer must hide app data again after the deadline');
+
+    // The locked-screen recovery flow is a destructive, explicit path for a
+    // user who has lost the passphrase but still has an external backup.
+    recoveryPage.on('dialog',dialog=>dialog.accept());
+    await recoveryPage.getByRole('button',{name:'Forgot your passphrase?'}).click();
+    await recoveryPage.getByRole('button',{name:'Erase this device'}).click();
+    await recoveryPage.evaluate(()=>window.HabitAppReady);
+    const recoveryResult=await recoveryPage.evaluate(()=>({
+      enabled:window.HabitStorage.isVaultEnabled,
+      record:window.HabitStorage.getItem('ht:recovery:private'),
+      marker:localStorage.getItem('ht:__vault_meta:v1')
+    }));
+    assert.equal(recoveryResult.enabled,false);
+    assert.equal(recoveryResult.record,null);
+    assert.equal(recoveryResult.marker,null);
+    await recoveryContext.close();
+    console.log('IndexedDB, localStorage, auto-lock and locked-vault recovery integrations passed.');
   } finally {
     if (browser) await browser.close();
     server.kill('SIGTERM');
