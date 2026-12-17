@@ -5989,9 +5989,15 @@ if (window.__HT_TEST__ === true) {
 }
 
 function bootApplication(){
+  window.addEventListener('habitstorageerror',() => {
+    showToast('Could not save changes. Check available device storage and retry.');
+  });
   const start = async () => {
     await window.HabitStorage.initialize();
     init();
+    if (window.HabitStorage.backend !== 'indexeddb'){
+      showToast('Using limited browser storage. Your device may have less room for habit history.');
+    }
   };
   window.HabitAppReady = start().catch(error => {
     console.error('Habit Tracker could not initialize persistent storage.',error);
