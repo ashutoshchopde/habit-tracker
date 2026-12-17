@@ -2,8 +2,8 @@
 
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
-> **Last reviewed:** 16 December 2026  
-> **Baseline main commit at this checkpoint:** `d613759ae106d854dfff5d60a4b840d455d2d4b4`
+> **Last reviewed:** 17 December 2026  
+> **Baseline main commit at this checkpoint:** `539017bf850f49bc77006de5aceff54f20445652`
 
 ## 1. What we are creating
 
@@ -192,12 +192,17 @@ At the latest main commit above, the following work is merged into `main`:
 - PR #65 — forgiving progress analytics, partial-activity credit, planned rest days, and recovery insights.
 - PR #66 — persistent New Habit floating action button with keyboard-accessible placement.
 - PR #67 — date-aware Today time-window carousel, progress card, Anytime availability, pending-task carryover, and seven-day activity context.
+- PR #77 — iOS HIG visual foundation: collapsing large titles, toolbar Add action, semantic typography, unified SVG icons, and inset-grouped Settings.
+- PR #78 — app-owned native HTML dialog sheets for alerts, confirmations, password prompts, focus containment, and restoration.
+- PR #79 — semantic Theme, Accent, Appearance, Week Start, and Habit Pack picker controls with explicit selected state.
+- PR #80 — native keyboard-operable overdue-backup action button that opens the existing export sheet.
+- PR #81 — preference- and capability-guarded 8ms haptic feedback for planned rest-day mark and undo actions.
 
 PRs #44 and #45 were closed as superseded after their documentation work was rebuilt in PR #52. Issues #28, #30, and #56 are closed.
 
 The shared browser smoke suite runs on Chromium and Playwright WebKit using Playwright 1.66.0. Chromium is exercised in the required `lint` job and browser-compatibility matrix; WebKit is exercised in the browser-compatibility matrix as the Safari-engine signal. The strict axe-core 4.14.1 audit runs in the required `lint` job and covers representative empty/filled Today, Add Habit, habit-detail, Stats, and Settings states in the default light/dark modes, plus Today and Settings across each built-in preset in both appearances. Unit tests enforce contrast thresholds for built-in theme tokens and accent foregrounds. Contrast failures are blocking. User-imported custom theme text/accent tokens are adjusted at render time without rewriting saved theme data, but impossible combinations of background/card surfaces still require manual review. Passing automated checks is not a formal WCAG certification or a substitute for native assistive-technology testing.
 
-At the `main` baseline commit above, `APP_VERSION` is 12 and the service-worker cache is `habit-tracker-v30`. The active PR #68 branch advances the app to `APP_VERSION` 13 and `habit-tracker-v31` for the HIG UI and cache changes. No storage schema, habit schedule, completion, backup, import, or export format migration is part of PR #68. Increment the cache when changing cached application assets; increment the app version when shipped application behavior changes. The remaining open issue is #58 for physical-device VoiceOver and TalkBack validation; it is intentionally deferred to the backlog.
+At the `main` baseline commit above, `APP_VERSION` is 24 and the service-worker cache is `habit-tracker-v42`. The iPhone HIG rollout Phases 1–5 are merged in PRs #77–#81. Those changes preserve the existing local storage schema, habit schedule/completion semantics, backup/import/export formats, and privacy/offline architecture. Increment the cache when changing cached application assets; increment the app version when shipped application behavior changes. The remaining Phase 6 is physical-device VoiceOver and TalkBack validation tracked in issue #58; automated axe and Playwright checks are not substitutes for those sessions.
 
 ## 9. Recommended next priorities
 
@@ -207,13 +212,11 @@ Keep Chromium and Playwright WebKit smoke tests required through the stable `lin
 
 Use [the Browser Compatibility and Real-Device Test Plan](browser-compatibility.md) for remaining physical-device browser checks. Playwright WebKit is not a substitute for native iOS Safari, Android Chrome, or installed-PWA testing.
 
-### Deferred backlog — VoiceOver and TalkBack on real devices
+### Phase 6 — Real-device VoiceOver and TalkBack validation
 
-Issue [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58) tracks the physical-device screen-reader matrix: iPhone Safari and installed Home Screen PWA with VoiceOver; Android Chrome and installed PWA with TalkBack. This work is intentionally deferred for now. No real-device VoiceOver or TalkBack validation has been completed. Do not claim native screen-reader support or WCAG conformance from axe or Playwright results alone. Follow [the Accessibility Test Guide](accessibility-testing.md) when this backlog item is selected.
+Issue [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58) tracks the required physical-device matrix: iPhone Safari and installed Home Screen PWA with VoiceOver; Android Chrome and installed PWA with TalkBack. This phase cannot be completed from GitHub or browser automation alone and requires a tester to operate actual devices with each screen reader enabled. No real-device VoiceOver or TalkBack validation has been completed. Do not claim native screen-reader support or WCAG conformance from axe or Playwright results alone. Follow [the Accessibility Test Guide](accessibility-testing.md), record device/browser/screen-reader versions and outcomes, and file reproducible defects before marking this phase complete.
 
-### Active feature branch — iPhone HIG and accessibility foundation
-
-PR [#68](https://github.com/ashutoshchopde/habit-tracker/pull/68), branch `feat/iphone-hig-accessibility-foundation`, is based on `main` commit `d613759ae106d854dfff5d60a4b840d455d2d4b4`. It adds a floating translucent capsule tab bar and progressive topbar material, safe-area insets, 16pt compact and 20pt regular content margins, scalable rem typography, long-content wrapping, 44pt touch-target coverage (including narrow-phone calendar dates), reduced-motion support, higher-contrast habit initials/completion marks and Add icon, non-colour status cues, and persistent/dismissible Undo notifications. It advances `APP_VERSION` 12→13 and the service-worker cache `v30`→`v31`. It does not change the local storage schema or habit/schedule/completion/backup/import/export semantics. Notification behavior changes intentionally: all status and recovery notifications remain available until the user dismisses them; actionable Undo notifications also retain their original recovery button. No toast disappears on a timer. Playwright checks are automated browser-engine coverage only. Native iOS Safari, installed Home Screen PWA, physical-device VoiceOver, and Android TalkBack validation remain outstanding manual checks. Keep the branch isolated until all CI checks pass and the PR is reviewed; do not merge without approval.
+The iPhone HIG rollout Phases 1–5 are complete and merged in PRs #77–#81. Phase 6 remains blocked until the four device/app-mode combinations in issue #58 have been tested and recorded.
 
 ### Priority 2 — Data recovery and long-term reliability
 
