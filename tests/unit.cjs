@@ -775,6 +775,7 @@ test('quantitative and timer progress accumulates safely and completes only at t
       api.saveMeta();
 
       const quantityFirst = api.recordTrackedProgress(quantity.id,date,250);
+      const quantityCsv = api.buildCSVContent();
       const quantitySecond = api.recordTrackedProgress(quantity.id,date,750);
       const quantityExtra = api.recordTrackedProgress(quantity.id,date,500);
       const quantityRecord = api.activityStore.get(quantity.id,date);
@@ -782,6 +783,7 @@ test('quantitative and timer progress accumulates safely and completes only at t
         new Date().getFullYear(),new Date().getMonth()),new Date().getDate()-1);
 
       const timerFirst = api.recordTrackedProgress(timer.id,date,300);
+      const timerCsv = api.buildCSVContent();
       const timerSecond = api.recordTrackedProgress(timer.id,date,600);
       const timerRecord = api.activityStore.get(timer.id,date);
       const timerMask = api.getBit(api.loadMonth(timer.id,
@@ -799,7 +801,9 @@ test('quantitative and timer progress accumulates safely and completes only at t
       });
       const rejectedSkipped = api.recordTrackedProgress(quantity.id,date,10);
       const skippedProgress = api.getTrackingProgress(quantity,new Date());
+      const restCsv = api.buildCSVContent();
       return {
+        quantityCsv,timerCsv,restCsv,
         quantityFirst,quantitySecond,quantityExtra,quantityRecord,quantityMask,
         timerFirst,timerSecond,timerRecord,timerMask,rejectedZero,rejectedOverflow,
         rejectedTiny,invalidDate,rejectedSkipped,skippedProgress
@@ -831,6 +835,12 @@ test('quantitative and timer progress accumulates safely and completes only at t
   assert.equal(result.rejectedSkipped,null,'planned rest days must reject measured progress');
   assert.equal(result.skippedProgress.current,0);
   assert.equal(result.skippedProgress.complete,false,'a rest day must override a legacy completion bit');
+  assert.match(result.quantityCsv,/"Water","Partial","250","1000","ml"/,
+    'CSV export must preserve partial quantity values, targets, and units');
+  assert.match(result.timerCsv,/"Meditate","Partial","300","900","seconds"/,
+    'CSV export must preserve timer duration in seconds with its unit');
+  assert.match(result.restCsv,/"Water","Rest day"/,
+    'CSV export must include explicit rest-day records');
 });
 
 test('JSON import sanitizes and preserves activity buckets and tracking configuration', async () => {
