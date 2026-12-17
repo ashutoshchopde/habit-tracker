@@ -250,3 +250,20 @@ test('missing selectors and invalid reliability inputs fail with descriptive err
     goalDirection:'build'
   },new Date(),{}),/Build reliability metrics require/);
 });
+
+
+test('SLO objective summary converts percentages into whole scheduled opportunities',()=>{
+  assert.deepEqual(plain(model.summarizeSloObjective(5,80)),{
+    eligible:5,sloTarget:80,allowedFailures:1,requiredCompletions:4
+  });
+  assert.deepEqual(plain(model.summarizeSloObjective(7,80)),{
+    eligible:7,sloTarget:80,allowedFailures:1,requiredCompletions:6
+  });
+  assert.deepEqual(plain(model.summarizeSloObjective(10,80)),{
+    eligible:10,sloTarget:80,allowedFailures:2,requiredCompletions:8
+  });
+  assert.deepEqual(plain(model.summarizeSloObjective(7,100)),{
+    eligible:7,sloTarget:100,allowedFailures:0,requiredCompletions:7
+  });
+});
+

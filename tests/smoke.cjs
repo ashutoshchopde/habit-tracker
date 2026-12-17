@@ -538,6 +538,80 @@ async function main() {
 
     await higPage.close();
 
+
+    // Parked habit UI regressions: SLO guidance, compact goal actions and Trends ordering.
+    const uiRegressionPage = await browser.newPage({
+      viewport:{width:390,height:844},
+      deviceScaleFactor:2,
+      isMobile:true,
+      hasTouch:true
+    });
+    await uiRegressionPage.addInitScript(() => { window.__HT_TEST__ = true; });
+    await uiRegressionPage.goto(origin,{waitUntil:'networkidle'});
+    await uiRegressionPage.getByRole('heading',{name:'Today'}).waitFor();
+
+    await uiRegressionPage.getByRole('button',{name:'Add habit'}).click();
+    await uiRegressionPage.locator('#habit-summary-tracking').click();
+    await uiRegressionPage.locator('#habit-form-slo-help').waitFor();
+    assert.match(await uiRegressionPage.locator('#habit-form-slo-help').innerText(),/minimum completion rate/i,
+      'The SLO field must explain that the percentage is a minimum scheduled-completion rate');
+    assert.match(await uiRegressionPage.locator('#habit-form-slo-example').innerText(),/6 of 7/i,
+      'A daily 80% SLO must explain the whole-opportunity threshold (6 of 7)');
+    await uiRegressionPage.locator('#habit-summary-schedule').click();
+    await uiRegressionPage.locator('#habit-form-schedule').selectOption('weekdays');
+    assert.match(await uiRegressionPage.locator('#habit-form-slo-example').innerText(),/4 of 5/i,
+      'The SLO example must update when the schedule changes');
+    await uiRegressionPage.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
+
+    async function createGoalHabit(name,direction){
+      await uiRegressionPage.getByRole('button',{name:'Add habit'}).click();
+      await uiRegressionPage.locator('#habit-form-name').fill(name);
+      await uiRegressionPage.locator('#habit-summary-tracking').click();
+      await uiRegressionPage.locator('#habit-form-goal-direction').selectOption(direction);
+      if(direction==='reduce') await uiRegressionPage.locator('#habit-form-limit-value').fill('3');
+      await uiRegressionPage.locator('.habit-form-header').getByRole('button',{name:'Save'}).click();
+      await waitForActiveTodayWindow(uiRegressionPage);
+      return uiRegressionPage.locator('.today-slide.active [data-habit-id]').filter({hasText:name});
+    }
+    for(const [name,direction] of [['Break row regression','break'],['Reduce row regression','reduce']]){
+      const row=await createGoalHabit(name,direction);
+      await row.waitFor();
+      const layout=await row.evaluate(node=>{
+        const action=node.querySelector('.habit-log-action');
+        const actionRect=action?.getBoundingClientRect();
+        const rowRect=node.getBoundingClientRect();
+        const nameRect=node.querySelector('.habit-name')?.getBoundingClientRect();
+        return {
+          actionPresent:Boolean(action),
+          actionDisplay:action ? getComputedStyle(action).display : null,
+          actionWidth:actionRect?.width || 0,
+          rowWidth:rowRect.width,
+          rowHeight:rowRect.height,
+          nameWidth:nameRect?.width || 0
+        };
+      });
+      assert.equal(layout.actionPresent,true,direction+' rows must expose the compact goal action');
+      assert.equal(layout.actionDisplay,'inline-flex',direction+' action must not inherit full-width block button styling');
+      assert.ok(layout.actionWidth < layout.rowWidth*.45,
+        direction+' action must not consume most of the horizontal habit row: '+JSON.stringify(layout));
+      assert.ok(layout.nameWidth > 120 && layout.rowHeight < 104,
+        direction+' habit content must remain readable without making the carousel excessively tall: '+JSON.stringify(layout));
+    }
+    const buildRow=uiRegressionPage.locator('.today-slide.active [data-habit-id]').filter({hasText:'Read 10 pages'});
+    if(await buildRow.count()){
+      const buildHeight=await buildRow.first().evaluate(node=>node.getBoundingClientRect().height);
+      assert.ok(buildHeight<104,'The existing Build row layout must remain compact');
+    }
+
+    await uiRegressionPage.locator('#tabs [data-view="stats"]').click();
+    await uiRegressionPage.locator('#stats-tab-trends').click();
+    const trendsOrder=await uiRegressionPage.locator('.stats-collapsible').evaluateAll(nodes=>
+      nodes.map(node=>node.dataset.statsSection)
+    );
+    assert.deepEqual(trendsOrder,['categories','weekly','monthly','yearly'],
+      'Trends disclosures must appear in the requested Category, Weekly, Monthly, Yearly order');
+    await uiRegressionPage.close();
+
     // Dialogs expose a name, receive initial focus, trap Tab, and restore focus on Escape.
     await page.getByRole('button', { name:'Add habit' }).click();
     const dialog = page.locator('.modal-sheet');
