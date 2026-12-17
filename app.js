@@ -2680,7 +2680,7 @@ function computeBestDayOfWeek(active, today){
     if (rate > bestRate){ bestRate = rate; best = i; }
   }
   if (best === -1) return null;
-  const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const days = getWeekdayLabels(0,'long');
   return { day: days[best], rate: Math.round(bestRate * 100) };
 }
 
