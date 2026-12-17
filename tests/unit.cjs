@@ -2976,6 +2976,7 @@ test('habit form exposes Build, Break and Reduce independently of measurement ty
     api.setState({...api.getState(),habits:[]});
   });
   await page.locator('#btnAdd').click();
+  await page.locator('#habit-summary-tracking').click();
   const direction = page.locator('#habit-form-goal-direction');
   assert.equal(await direction.inputValue(),'build');
   assert.deepEqual(await direction.locator('option').evaluateAll(options=>options.map(option=>option.value)),['build','break','reduce']);
