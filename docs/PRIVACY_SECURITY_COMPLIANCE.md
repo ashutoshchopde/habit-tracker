@@ -48,7 +48,28 @@ Canada does not have a single privacy statute that applies identically to every 
 
 A local-first app is not automatically outside privacy legislation. Consider what the operator decides, what the website host processes, whether any personal information is collected in connection with commercial activity, and whether data is accessed by maintainers or service providers.
 
-## 4. Regression tests in this repository
+## 4. Security audit findings and residual risks
+
+The source review used the current main-branch architecture and the changes in this hardening PR. The severity labels below are engineering prioritisation, not a formal penetration-test rating.
+
+| Finding | Priority | Resolution / current status |
+|---|---|---|
+| New encrypted exports used PBKDF2-HMAC-SHA-256 at 100,000 iterations | High | **Fixed:** new format uses the OWASP-recommended 600,000 iterations, AES-GCM-256, fresh salt/IV, versioned fixed KDF parameters and legacy read compatibility |
+| Users could not reliably erase the complete app data set, including hidden records in restore points or legacy localStorage | High | **Fixed:** explicit confirmed erasure removes only app-namespaced active and legacy records; single-habit deletion removes all record classes and old snapshots before creating a best-effort clean snapshot |
+| JSON export omitted user-created Trends preferences and quick-log favourites | Medium | **Fixed:** both manual and automatic snapshots include these preferences; import sanitizes and restores them |
+| Import/deletion paths could leave old app-namespaced localStorage copies when IndexedDB was the active store | Medium | **Fixed:** cleanup is limited to the app namespace; unrelated same-origin application keys are preserved and tested |
+| Privacy copy described the old localStorage-only design and overstated the absence of hosting-side processing | Medium | **Fixed:** disclosures now identify IndexedDB/fallback, GitHub Pages request metadata, same-origin service-worker traffic, off-device file limits and absence of app-side at-rest encryption |
+| Referrer policy was not explicit | Low | **Fixed:** no-referrer meta policy and regression test added |
+
+### Residual risks (not represented as fixed)
+
+- **Browser records are not encrypted at rest by this application.** A person or malicious extension/script with access to the browser profile may read them. Use device access controls and full-disk encryption. Encrypted exports protect only the downloaded backup file; they do not encrypt the live IndexedDB database.
+- The current CSP permits inline styles because the application uses validated dynamic theme and presentation styles. Script execution remains same-origin-only without unsafe-inline or unsafe-eval; continue reviewing every dynamic style source and DOM sink.
+- A user can still download, share, copy or sync a plaintext JSON/CSV export outside the app. The app cannot remotely find or erase those copies.
+- The app cannot inspect or delete hosting-provider request logs, browser backups, OS snapshots, extensions, or other copies outside its own ht: browser-storage namespace.
+- A static-source audit and CI suite are not a penetration test, legal assessment, or proof against unknown vulnerabilities. A production security review should include deployed-host response headers, dependency provenance, browser/device threat modelling and, where risk warrants, an independent penetration test.
+
+## 5. Regression tests in this repository
 
 The required CI gate runs:
 
@@ -58,7 +79,7 @@ The required CI gate runs:
 
 These tests verify the application code's expected safeguards. They do **not** verify legal basis/consent, contract terms, actual GitHub Pages log retention or data residency, controller/processor status, subject identity, external copies, organisational access controls, staff training, breach reporting, statutory recordkeeping, data-subject request SLAs or a jurisdiction-specific privacy impact assessment.
 
-## 5. Operator actions required before making a legal-compliance claim
+## 6. Operator actions required before making a legal-compliance claim
 
 1. Identify the legal entity/operator and determine controller/organisation responsibilities. Decide whether the GDPR, PIPEDA, Alberta PIPA, BC PIPA, Quebec Law 25 or other laws apply to the real service and user base.
 2. Publish an accessible privacy notice with the operator's legal identity and contact details, data purposes, lawful authority/consent approach where required, categories of data, retention, rights/request process, complaint route, hosting metadata, recipients/service providers and relevant international transfers.
@@ -71,7 +92,7 @@ These tests verify the application code's expected safeguards. They do **not** v
 
 **Do not describe the product as “GDPR compliant”, “PIPEDA certified” or “legally risk-free” based solely on passing these tests.** Have the actual operator's privacy notice, contracts, data flows and operational controls reviewed by qualified privacy counsel for each relevant jurisdiction.
 
-## 6. Primary legal and security references
+## 7. Primary legal and security references
 
 - [GDPR — Regulation (EU) 2016/679, official EUR-Lex text](https://eur-lex.europa.eu/eli/reg/2016/679/oj)
 - [Office of the Privacy Commissioner of Canada — PIPEDA fair information principles](https://www.priv.gc.ca/en/privacy-topics/privacy-laws-in-canada/the-personal-information-protection-and-electronic-documents-act-pipeda/p_principle/)
