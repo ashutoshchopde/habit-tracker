@@ -1349,7 +1349,7 @@ async function main() {
         throw new Error(`Expected the updated habit-tracker-v43 cache, found: ${cacheNames.join(', ')}`);
       }
       const previousHabitCaches = cacheNames.filter(name =>
-        /^habit-tracker-v\\d+$/.test(name) && name !== 'habit-tracker-v43'
+        /^habit-tracker-v\d+$/.test(name) && name !== 'habit-tracker-v43'
       );
       if (previousHabitCaches.length) {
         throw new Error('Previous Habit Tracker caches should be removed when v43 activates: ' + previousHabitCaches.join(', '));
