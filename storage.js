@@ -423,11 +423,15 @@
         try {
           for (const operation of operations){
             if (operation.type === 'clear'){
+              // localStorage is shared by all applications on this origin.
+              // A clear operation may only clear Habit Tracker's namespace.
               for (let index=0;index<fallback.length;index++){
                 const key = fallback.key(index);
-                if (key !== null) previous.set(key,fallback.getItem(key));
+                if(key && key.startsWith('ht:') && key!==VAULT_META_KEY){
+                  previous.set(key,fallback.getItem(key));
+                }
               }
-              fallback.clear();
+              for(const key of previous.keys()) fallback.removeItem(key);
             } else {
               if (!previous.has(operation.key)) previous.set(operation.key,fallback.getItem(operation.key));
               if (operation.type === 'delete') fallback.removeItem(operation.key);
