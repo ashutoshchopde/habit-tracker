@@ -94,16 +94,6 @@ async function main() {
     const testStorageBackend = await page.evaluate(() => window.HabitStorage.backend);
     assert.equal(testStorageBackend,'localstorage-test',
       'the UI regression harness must use its deterministic test storage adapter');
-    const initialRender = await page.evaluate(() => ({
-      readyState:document.readyState,
-      appReadyType:typeof window.HabitAppReady,
-      viewText:document.getElementById('view')?.innerText || null,
-      viewHTML:document.getElementById('view')?.innerHTML.slice(0,1200) || null,
-      title:document.title,
-      topbarTitle:document.getElementById('viewTitle')?.textContent || null,
-      toastText:document.getElementById('toast-stack')?.innerText || null
-    }));
-    console.log('[initial render]',JSON.stringify({initialRender,pageErrors,browserMessages}));
     await page.getByRole('heading', { name: 'Today' }).waitFor();
     assert.equal(await page.locator('#view .large-title').isVisible(), true,
       'Each tab must render its large title in the scrollable content');
@@ -1124,7 +1114,7 @@ async function main() {
         resources:performance.getEntriesByType('resource').map(entry => entry.name).filter(url => /app\.js|storage\.js|index\.html/.test(url))
       };
     });
-    console.log('[production management boot]',JSON.stringify({boot:managementBoot,pageErrors:managementErrors,console:managementConsole,requestFailures:managementRequests}));
+    console.log('[production management boot]',JSON.stringify(managementBoot));
     assert.equal(managementBoot.result,'ready',
       'a fresh production context must finish IndexedDB initialization: ' + JSON.stringify(managementBoot));
     assert.equal(managementBoot.backend,'indexeddb',
