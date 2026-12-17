@@ -4353,7 +4353,7 @@ function openHabitForm(habit){
   trackingPanel.hidden = true;
   const goalHistoryLocked = isEdit ? (() => {
     try { return goalStore.listForHabit(draft.id).length > 0; }
-    catch (error) { return true; }
+    catch (_) { return true; }
   })() : false;
   const trackingHistoryLocked = isEdit ? (() => {
     try {
