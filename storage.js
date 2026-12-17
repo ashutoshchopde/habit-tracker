@@ -24,6 +24,8 @@
     let database = null;
     let backend = 'uninitialized';
     let initialized = false;
+    let initializationPromise = null;
+    let broadcastChannel = null;
     let lastWriteError = null;
     let initializationError = null;
     let quotaLimit = null;
@@ -100,6 +102,44 @@
         request.onerror = () => reject(request.error || new Error('Could not read saved habit data'));
         transaction.onabort = () => reject(transaction.error || new Error('Could not read saved habit data'));
       });
+    }
+
+    function startCrossTabSync(){
+      if (backend !== 'indexeddb' || broadcastChannel) return;
+      const Channel = Object.prototype.hasOwnProperty.call(config,'BroadcastChannel')
+        ? config.BroadcastChannel : global.BroadcastChannel;
+      if (typeof Channel !== 'function') return;
+      try {
+        broadcastChannel = new Channel('habit-tracker-storage:' + (config.databaseName || DATABASE_NAME));
+        broadcastChannel.onmessage = event => {
+          const message = event && event.data;
+          if (!message || message.type !== 'mutations' || !Array.isArray(message.operations)) return;
+          for (const operation of message.operations){
+            if (!operation || typeof operation.key !== 'string'){
+              if (operation && operation.type === 'clear'){
+                for (const key of cache.keys()) nextVersion(key);
+                cache.clear();
+              }
+              continue;
+            }
+            if (operation.type === 'delete') cache.delete(operation.key);
+            else if (operation.type === 'put' && typeof operation.value === 'string') cache.set(operation.key,operation.value);
+            nextVersion(operation.key);
+          }
+          if (typeof global.CustomEvent === 'function'){
+            global.dispatchEvent(new CustomEvent('habitstoragechange',{detail:{source:'remote',operations:message.operations}}));
+          }
+        };
+      } catch (_) {
+        broadcastChannel = null;
+      }
+    }
+
+    async function persistAndBroadcast(operations){
+      await persistOperations(operations);
+      if (broadcastChannel){
+        try { broadcastChannel.postMessage({type:'mutations',operations}); } catch (_) {}
+      }
     }
 
     function calculateBytes(entries){
@@ -187,8 +227,10 @@
       return tracked;
     }
 
-    async function initialize(){
-      if (initialized) return api;
+    function initialize(){
+      if (initialized) return Promise.resolve(api);
+      if (initializationPromise) return initializationPromise;
+      initializationPromise = (async () => {
       if (indexedDBApi && typeof indexedDBApi.open === 'function'){
         try {
           database = await openDatabase();
@@ -239,7 +281,10 @@
         }
       }
       initialized = true;
+      startCrossTabSync();
       return api;
+      })();
+      return initializationPromise;
     }
 
     function getItem(key){
@@ -261,7 +306,7 @@
         else cache.delete(name);
         nextVersion(name);
       };
-      trackWrite(persistOperations([{type:'put',key:name,value:next}]),rollback);
+      trackWrite(persistAndBroadcast([{type:'put',key:name,value:next}]),rollback);
     }
 
     function removeItem(key){
@@ -276,7 +321,7 @@
         cache.set(name,previous);
         nextVersion(name);
       };
-      trackWrite(persistOperations([{type:'delete',key:name}]),rollback);
+      trackWrite(persistAndBroadcast([{type:'delete',key:name}]),rollback);
     }
 
     function clear(){
@@ -284,7 +329,7 @@
       const previous = new Map(cache);
       for (const key of cache.keys()) nextVersion(key);
       cache.clear();
-      trackWrite(persistOperations([{type:'clear'}]),() => {
+      trackWrite(persistAndBroadcast([{type:'clear'}]),() => {
         for (const [key,value] of previous){
           if (!cache.has(key)) cache.set(key,value);
           nextVersion(key);
@@ -326,7 +371,7 @@
         if (!setMap.has(key)) operations.push({type:'delete',key});
       }
       for (const [key,value] of setMap) operations.push({type:'put',key,value});
-      await persistOperations(operations);
+      await persistAndBroadcast(operations);
       for (const key of removeSet){
         if (!setMap.has(key)){
           cache.delete(key);
@@ -354,6 +399,17 @@
       return {usedBytes:usedBytes(),limitBytes:quotaLimit};
     }
 
+    function close(){
+      if (broadcastChannel){
+        try { broadcastChannel.close(); } catch (_) {}
+        broadcastChannel = null;
+      }
+      if (database){
+        try { database.close(); } catch (_) {}
+        database = null;
+      }
+    }
+
     const api = Object.freeze({
       // Domain stores validate the Storage interface while app.js is loading,
       // before IndexedDB hydration begins. The cache size is safe to inspect early.
@@ -365,7 +421,7 @@
         const all = keys();
         return Number.isInteger(index) && index >= 0 ? (all[index] === undefined ? null : all[index]) : null;
       },
-      keys,getItem,setItem,removeItem,clear,initialize,flush,applyBatch,usedBytes,
+      keys,getItem,setItem,removeItem,clear,initialize,flush,applyBatch,usedBytes,close,
       setQuotaForTests: testMode ? setQuotaForTests : undefined
     });
     return api;

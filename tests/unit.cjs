@@ -3083,6 +3083,64 @@ test('backup store commits the latest snapshot before best-effort rotation and p
   assert.equal(result.failedState.lastSavedAt,1700000000123);
 });
 
+test('IndexedDB initialization is shared and committed mutations synchronize across tabs', async () => {
+  const result = await page.evaluate(async () => {
+    const factory = window.HabitStorageFactory;
+    const databaseName = 'habit-tracker-multitab-coordination-test';
+    let openCount = 0;
+    const indexedDB = {
+      open(name,version){
+        openCount++;
+        return window.indexedDB.open(name,version);
+      }
+    };
+    const initializing = factory.createIndexedDBStorage({
+      databaseName,indexedDB,fallback:null,testMode:true
+    });
+    const firstInitialization = initializing.initialize();
+    const secondInitialization = initializing.initialize();
+    await Promise.all([firstInitialization,secondInitialization]);
+    const sharedOpenCount = openCount;
+
+    const first = factory.createIndexedDBStorage({
+      databaseName,fallback:null,testMode:true
+    });
+    const second = factory.createIndexedDBStorage({
+      databaseName,fallback:null,testMode:true
+    });
+    await Promise.all([first.initialize(),second.initialize()]);
+    await first.clear();
+    await first.flush();
+    let remoteChange = false;
+    const onChange = event => {
+      if (event.detail && event.detail.source === 'remote') remoteChange = true;
+    };
+    window.addEventListener('habitstoragechange',onChange);
+    first.setItem('coordination:shared','written-in-first-tab');
+    await first.flush();
+    const deadline = Date.now() + 1500;
+    while (Date.now() < deadline && second.getItem('coordination:shared') === null){
+      await new Promise(resolve => setTimeout(resolve,10));
+    }
+    const synchronizedValue = second.getItem('coordination:shared');
+    const synchronizedEvent = remoteChange;
+    window.removeEventListener('habitstoragechange',onChange);
+    await first.clear();
+    await first.flush();
+    first.close();
+    second.close();
+    initializing.close();
+    return {sharedOpenCount,synchronizedValue,synchronizedEvent};
+  });
+
+  assert.equal(result.sharedOpenCount,1,
+    'concurrent initialize calls on one storage instance must issue only one IndexedDB open');
+  assert.equal(result.synchronizedValue,'written-in-first-tab',
+    'a second tab must refresh its in-memory cache after another tab commits a write');
+  assert.equal(result.synchronizedEvent,true,
+    'remote cache changes must emit a storage-change event for UI/store consumers');
+});
+
 test('blocked IndexedDB opens close a connection that succeeds after fallback', async () => {
   const result = await page.evaluate(async () => {
     let request = null;
