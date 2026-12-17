@@ -532,6 +532,33 @@ button.picker-choice-row > .habit-main{display:flex;flex-direction:column;gap:2p
 .tab.active{color:var(--blue);background:transparent;}
 .tab:active{transform:scale(.96);}
 
+.vault-unlock{
+  position:fixed;inset:0;z-index:200;
+  display:grid;place-items:center;
+  padding:calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+  background:var(--bg);
+  color:var(--text);
+}
+.vault-unlock[hidden]{display:none!important}
+.vault-unlock-card{
+  width:min(100%,440px);padding:28px 22px;
+  border:1px solid var(--sep);border-radius:24px;
+  background:var(--card);box-shadow:0 18px 52px rgba(0,0,0,.14);
+}
+.vault-unlock-icon{font-size:30px;margin-bottom:14px}
+.vault-unlock-card h2{margin:0;font-size:var(--type-title-1);line-height:1.2}
+.vault-unlock-card p{font-size:var(--type-body);line-height:1.5;color:var(--muted)}
+.vault-unlock-card form{display:grid;gap:10px;margin-top:22px}
+.vault-unlock-card label{font-size:var(--type-footnote);font-weight:650;color:var(--text)}
+.vault-unlock-card input{
+  width:100%;min-height:50px;padding:12px 14px;
+  border:1px solid var(--sep);border-radius:12px;
+  background:var(--fill);color:var(--text);font:inherit;
+}
+.vault-unlock-card input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.vault-unlock-card button{width:100%;min-height:48px}
+.vault-unlock-error{min-height:1.4em;margin:0;color:var(--danger)!important}
+.vault-unlock-footnote{margin:18px 0 0;font-size:var(--type-caption-1)!important}
 .modal{ position:fixed;top:var(--vv-offset-top,0px);inset-inline-start:0;inset-inline-end:0;height:var(--vv-height,100dvh);z-index:50; display:flex;align-items:flex-end;justify-content:center; }
 .modal.hidden{display:none}
 
