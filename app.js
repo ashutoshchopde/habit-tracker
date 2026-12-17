@@ -588,9 +588,7 @@ function isRestDay(h,date){
   return !!record && record.status === 'skipped';
 }
 function activityCreditForRecord(h,record){
-  if (!record) return 0;
-  if (record.status === 'completed') return 1;
-  if (record.status !== 'partial') return 0;
+  if (!record || record.status === 'skipped') return 0;
   if (h.trackingType === 'quantitative' && Number.isFinite(record.value) &&
       Number.isFinite(h.targetValue) && h.targetValue > 0) {
     return Math.max(0,Math.min(1,record.value / h.targetValue));
@@ -599,6 +597,8 @@ function activityCreditForRecord(h,record){
       Number.isFinite(h.targetValue) && h.targetValue > 0) {
     return Math.max(0,Math.min(1,record.durationSeconds / h.targetValue));
   }
+  if (record.status === 'completed') return 1;
+  if (record.status !== 'partial') return 0;
   return 0.5;
 }
 
@@ -624,7 +624,7 @@ function getTrackingProgress(habit,date){
     current:current,
     target:target,
     ratio:target > 0 ? Math.max(0,Math.min(1,current / target)) : 0,
-    complete:!!(record && record.status === 'completed') || legacyDone,
+    complete:target > 0 ? current >= target : false,
     record:record
   };
 }
@@ -661,7 +661,7 @@ function recordTrackedProgress(habitId,date,increment){
     durationSeconds = current + delta;
   } else {
     value = Math.round((current + increment + Number.EPSILON) * 100) / 100;
-    if (!Number.isFinite(value) || value > 1000000000) return null;
+    if (!Number.isFinite(value) || value <= current || value > 1000000000) return null;
   }
   const measured = habit.trackingType === 'timer' ? durationSeconds : value;
   const completed = measured >= target;
@@ -2087,6 +2087,10 @@ function getTodayViewDate(){
 }
 
 function isCompletedOnDate(habit,date){
+  if (habit && ['quantitative','timer'].includes(habit.trackingType)){
+    const progress = getTrackingProgress(habit,date);
+    return !!progress && progress.complete;
+  }
   const record = getActivityRecordForDate(habit,date);
   if (record) return record.status === 'completed';
   return getBit(loadMonth(habit.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
@@ -3689,7 +3693,8 @@ function openCalendar(habitId){
 
     const selectedRecord = getActivityRecordForDate(h,selectedDate);
     const selectedProgress = getTrackingProgress(h,selectedDate);
-    if (selectedProgress && isScheduledOn(h,selectedDate) && selectedDate <= today){
+    if (selectedProgress && (!selectedRecord || selectedRecord.status !== 'skipped') &&
+        isScheduledOn(h,selectedDate) && selectedDate <= today){
       const progressText = h.trackingType === 'timer'
         ? formatTrackingAmount(selectedProgress.current,'timer') + ' / ' +
           formatTrackingAmount(selectedProgress.target,'timer') + ' minutes'
