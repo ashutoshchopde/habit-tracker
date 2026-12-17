@@ -106,10 +106,40 @@
     };
   }
 
+
+  function planCompletionToggle(habit,date,selectors){
+    if (!habit || habit.archived || habit.paused) return null;
+    if (!selectors || typeof selectors.isScheduledOn !== 'function' ||
+        typeof selectors.isCompletedOnDate !== 'function' ||
+        typeof selectors.readMonthMask !== 'function' ||
+        typeof selectors.setBit !== 'function'){
+      throw new TypeError('Completion toggle requires scheduling, completion, storage, and bit selectors');
+    }
+    if (!selectors.isScheduledOn(habit,date) ||
+        ['quantitative','timer'].includes(habit.trackingType)) return null;
+
+    const year = date.getFullYear();
+    const month = date.getMonth();
+    const dayIndex = date.getDate() - 1;
+    const wasDone = !!selectors.isCompletedOnDate(habit,date);
+    const completed = !wasDone;
+    const currentMask = selectors.readMonthMask(habit,date,year,month);
+    const nextMask = selectors.setBit(currentMask,dayIndex,completed ? 1 : 0);
+    return {
+      year,
+      month,
+      dayIndex,
+      wasDone,
+      completed,
+      nextMask
+    };
+  }
+
   global.TodayModel = Object.freeze({
     filterHabits,
     getViewDate,
     buildCarouselSlides,
-    summarizeProgress
+    summarizeProgress,
+    planCompletionToggle
   });
 })(typeof window !== 'undefined' ? window : globalThis);
