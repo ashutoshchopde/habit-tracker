@@ -151,7 +151,18 @@
       return metadata;
     }
 
-    function vaultCrypto(){
+    function isCurrentVaultMetadata(metadata){
+      return Boolean(vaultEnabled && vaultMetadata && metadata &&
+        metadata.version===vaultMetadata.version &&
+        metadata.kdf===vaultMetadata.kdf &&
+        metadata.iterations===vaultMetadata.iterations &&
+        metadata.salt===vaultMetadata.salt &&
+        metadata.check && vaultMetadata.check &&
+        metadata.check.iv===vaultMetadata.check.iv &&
+        metadata.check.data===vaultMetadata.check.data);
+    }
+
+        function vaultCrypto(){
       const cryptoApi=global.HabitBackupCrypto;
       if(!global.crypto?.subtle || !cryptoApi ||
           typeof cryptoApi.deriveKey!=='function' ||
@@ -388,6 +399,12 @@
       checkTestQuota(operations);
 
       if (backend === 'localstorage'){
+        if(vaultEnabled){
+          const stored=parseVaultMetadata(fallback.getItem(VAULT_META_KEY));
+          if(!isCurrentVaultMetadata(stored)){
+            throw vaultError('VAULT_SESSION_STALE','This vault session is no longer current. Reload and unlock the device vault again before saving changes.');
+          }
+        }
         const previous = new Map();
         try {
           for (const operation of operations){
@@ -435,10 +452,33 @@
         transaction.onabort = () => fail(transaction.error);
         try {
           const store = transaction.objectStore(RECORDS_STORE);
-          for (const operation of operations){
-            if (operation.type === 'clear') store.clear();
-            else if (operation.type === 'delete') store.delete(operation.key);
-            else store.put({key:operation.key,value:operation.value});
+          const applyOperations=()=>{
+            for (const operation of operations){
+              if (operation.type === 'clear') store.clear();
+              else if (operation.type === 'delete') store.delete(operation.key);
+              else store.put({key:operation.key,value:operation.value});
+            }
+          };
+          if(vaultEnabled){
+            const metadataRequest=store.get(VAULT_META_KEY);
+            metadataRequest.onsuccess=()=>{
+              const current=parseVaultMetadata(metadataRequest.result && metadataRequest.result.value);
+              if(!isCurrentVaultMetadata(current)){
+                const error=vaultError('VAULT_SESSION_STALE',
+                  'This vault session is no longer current. Reload and unlock the device vault again before saving changes.');
+                try { transaction.abort(); } catch (_) {}
+                fail(error);
+                return;
+              }
+              try { applyOperations(); }
+              catch(error){
+                try { transaction.abort(); } catch (_) {}
+                fail(error);
+              }
+            };
+            metadataRequest.onerror=()=>fail(metadataRequest.error || new Error('Could not verify the active device-vault session'));
+          }else{
+            applyOperations();
           }
         } catch (error) {
           try { transaction.abort(); } catch (_) {}
