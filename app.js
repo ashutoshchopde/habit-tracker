@@ -1446,37 +1446,44 @@ function checkMilestone(h, date){
 }
 
 /* ---------- backup ---------- */
-function autoBackup(){
+async function autoBackup(){
   try {
-    const data = { meta: state, data: {}, notes: {}, activities: {}, goalEvents: {} };
-    for (const k of window.HabitStorage.keys()){
-      if (k.startsWith(DATA_PREFIX)) data.data[k] = window.HabitStorage.getItem(k);
-      if (k.startsWith(NOTE_PREFIX)) data.notes[k] = window.HabitStorage.getItem(k);
-      if (k.startsWith(ACTIVITY_PREFIX)) data.activities[k] = window.HabitStorage.getItem(k);
-      if (k.startsWith(GOAL_PREFIX)) data.goalEvents[k] = window.HabitStorage.getItem(k);
+    await window.HabitStorage.flush();
+    const data = {meta:state,data:{},notes:{},activities:{},goalEvents:{}};
+    for (const key of window.HabitStorage.keys()){
+      if (key.startsWith(DATA_PREFIX)) data.data[key] = window.HabitStorage.getItem(key);
+      if (key.startsWith(NOTE_PREFIX)) data.notes[key] = window.HabitStorage.getItem(key);
+      if (key.startsWith(ACTIVITY_PREFIX)) data.activities[key] = window.HabitStorage.getItem(key);
+      if (key.startsWith(GOAL_PREFIX)) data.goalEvents[key] = window.HabitStorage.getItem(key);
     }
     const json = JSON.stringify(data);
-    const slot1 = window.HabitStorage.getItem(AUTOBACKUP_1);
-    // A successful slot-1 write is the safety boundary. Rotation is best-effort.
-    // Never delete either existing snapshot to force a new write.
-    window.HabitStorage.setItem(AUTOBACKUP_1, json);
-    if (slot1) {
-      try { window.HabitStorage.setItem(AUTOBACKUP_2, slot1); } catch (e) {}
+    const previousLatest = window.HabitStorage.getItem(AUTOBACKUP_1);
+    // The latest snapshot is the safety boundary; rotation of the older slot is best-effort.
+    await window.HabitStorage.applyBatch({
+      setEntries:[[AUTOBACKUP_1,json],[AUTOBACKUP_TIME,Date.now().toString()]],
+      removeKeys:[BACKUP_FAILED_FLAG]
+    });
+    if (previousLatest){
+      try {
+        await window.HabitStorage.applyBatch({setEntries:[[AUTOBACKUP_2,previousLatest]],removeKeys:[]});
+      } catch (rotationError) {
+        console.warn('Previous backup rotation deferred; latest snapshot is safe.',rotationError);
+      }
     }
-    try { window.HabitStorage.setItem(AUTOBACKUP_TIME, Date.now().toString()); } catch (e) {}
-    // A successful latest snapshot resolves any previously recorded storage warning.
-    try { window.HabitStorage.removeItem(BACKUP_FAILED_FLAG); } catch (e) {}
     return true;
-  } catch (e) {
-    console.warn('auto-backup failed', e);
-    try { window.HabitStorage.setItem(BACKUP_FAILED_FLAG, '1'); } catch (e2) {}
+  } catch (error) {
+    console.warn('auto-backup failed',error);
+    try {
+      await window.HabitStorage.applyBatch({setEntries:[[BACKUP_FAILED_FLAG,'1']],removeKeys:[]});
+    } catch (flagError) {}
     return false;
   }
 }
-function checkAutoBackup(){
-  const last = parseInt(window.HabitStorage.getItem(AUTOBACKUP_TIME) || '0', 10);
-  if (Date.now() - last > 86400000) autoBackup();
+async function checkAutoBackup(){
+  const last = parseInt(window.HabitStorage.getItem(AUTOBACKUP_TIME) || '0',10);
+  if (Date.now() - last > 86400000) await autoBackup();
 }
+
 
 /* ---------- import sanitization ---------- */
 function sanitizeHabit(h, i){
