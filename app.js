@@ -1605,9 +1605,7 @@ function sanitizeImport(parsed){
   };
 }
 async function applyImport(clean){
-  const isAppDataKey = key => key === META_KEY || key === STATS_PREFERENCES_KEY ||
-    key === QUICK_LOG_FAVORITES_KEY || key.startsWith(DATA_PREFIX) ||
-    key.startsWith(NOTE_PREFIX) || key.startsWith(ACTIVITY_PREFIX) || key.startsWith(GOAL_PREFIX);
+  const isAppDataKey = key => key.startsWith('ht:');
   const removeKeys = window.HabitStorage.keys().filter(isAppDataKey);
   const setEntries = [
     [META_KEY,JSON.stringify(clean.meta)],
@@ -1622,6 +1620,8 @@ async function applyImport(clean){
     // A single IndexedDB transaction keeps current data intact when an import
     // cannot be committed because of quota, validation or transaction errors.
     await window.HabitStorage.applyBatch({setEntries,removeKeys});
+    const legacyCleanupComplete = window.HabitStorage.backend !== 'indexeddb' ||
+      removeLegacyLocalAppKeys(() => true);
     state = clean.meta;
     statsPreferences = clean.preferences.stats;
     saveThemeBootstrapSettings();
@@ -1631,7 +1631,9 @@ async function applyImport(clean){
     injectThemeStyle(state.themePreset || 'default');
     _monthCache = new Map();
     render();
-    showToast('Restore complete');
+    showToast(legacyCleanupComplete
+      ? 'Restore complete'
+      : 'Restore complete, but older browser-stored copies could not be cleared; review this site’s browser storage');
     return true;
   } catch (error) {
     loadMeta();
