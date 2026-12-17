@@ -707,6 +707,13 @@ async function main() {
     await yearlyCell.click();
     await phasePage.locator('#year-heatmap-day-details').waitFor();
 
+    // Selecting cells can scroll down and minimize the tab bar. Scroll back up before navigation.
+    await phasePage.locator('#view').evaluate(node=>{
+      node.scrollTop=0;
+      node.dispatchEvent(new Event('scroll'));
+    });
+    await phasePage.waitForFunction(()=>!document.querySelector('#tabs')?.classList.contains('is-minimized'));
+
     // The habit detail sheet presents current and longest streaks as a primary metric.
     await phasePage.locator('#tabs [data-view="today"]').click();
     await waitForActiveTodayWindow(phasePage);
