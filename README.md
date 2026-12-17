@@ -24,7 +24,7 @@ Your habits are personal. Your habit data should stay that way.
 
 Habit Tracker is designed to make daily consistency easier while keeping your data on your device. Install it on your phone or desktop, build routines, and review your progress — including when you are offline after the app has been loaded and cached.
 
-- **Private by design:** habit data is stored in your browser's local storage.
+- **Private by design:** habit data is stored in browser IndexedDB (with a localStorage compatibility fallback if IndexedDB is unavailable). The app does not send habit content to an application backend.
 - **Offline-capable:** a service worker caches the app shell and assets.
 - **No account required:** no registration, subscription, or cloud account.
 - **Lightweight:** built with HTML, CSS, and vanilla JavaScript, with no runtime package dependencies.
@@ -73,7 +73,7 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 - Scroll-responsive floating navigation, semantic category accents, and expandable Add/Edit habit sheets.
 
 ### Keep control of your data
-- JSON export and import.
+- JSON export/import, including saved Trends disclosure preferences and quick-log favourites, with app-local erasure controls.
 - Optional AES-GCM encrypted JSON exports.
 - CSV export for spreadsheets, including partial/completed measured values, targets, units, and rest-day records.
 - Calendar export using `.ics`.
@@ -144,7 +144,7 @@ For a fresh capture set, open the [latest CI workflow runs](https://github.com/a
 
 ## Privacy and offline architecture
 
-Habit Tracker does not require an account or remote data service. Habit and activity records are stored in browser `localStorage`. The versioned activity store migrates existing binary completion history without deleting the legacy history. Forgiving analytics are calculated locally from those records and schedules; they do not rewrite history or change the existing streak calculations.
+Habit Tracker does not require an account or application data service. Habit, activity, note and goal records are stored in the browser's IndexedDB database. If IndexedDB cannot be opened, a localStorage fallback is used. The app does not send habit content to an application backend and does not include analytics or third-party tracking. Its static site is hosted on GitHub Pages, which may process ordinary page and asset request metadata; the service worker makes same-origin requests to refresh the app shell and resources. Forgiving analytics are calculated locally from those records and schedules; they do not rewrite history or change the existing streak calculations.
 
 The service worker:
 - Handles same-origin GET requests only.
@@ -153,14 +153,14 @@ The service worker:
 
 The Content Security Policy restricts connections to the app's own origin. The application does not include analytics or third-party tracking.
 
-**Back up your data:** browser storage is not permanent. Clearing browser or site data can erase your habits. Export your data regularly and keep encrypted export passwords safe.
+**Back up and erase your data:** browser storage is not permanent. Export JSON includes habits, notes, activity and goal history plus saved app preferences. Use Settings → Erase all data on this device to remove the app's local records and automatic restore points. That action cannot delete backup files already downloaded, shared or copied outside the app; remove those separately.
 
 ## Technology
 
 - HTML5
 - CSS3
 - Vanilla JavaScript
-- Browser `localStorage`
+- Browser IndexedDB (with a localStorage fallback if IndexedDB is unavailable)
 - Versioned local activity records (`activity-store.js`)
 - Service Workers
 - Web App Manifest
@@ -200,7 +200,7 @@ http://localhost:4173/?selftest=1
 ```mermaid
 flowchart TD
     User[User in browser] --> UI[Habit Tracker interface]
-    UI --> Store[(Browser localStorage)]
+    UI --> Store[(Browser IndexedDB / localStorage fallback)]
     UI --> Crypto[Web Crypto API for encrypted backups]
     UI --> Export[JSON, CSV and calendar exports]
     Worker[Service worker] --> Cache[(Cached app shell and assets)]

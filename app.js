@@ -14,7 +14,7 @@ const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
 const QUICK_LOG_FAVORITES_KEY = 'ht:quick_log_favorites:v1';
 const MAX_QUICK_LOG_FAVORITES = 4;
 const THEME_CACHE_KEY = 'ht:theme:v1';
-const APP_VERSION = 28;
+const APP_VERSION = 29;
 const TOAST_DURATION_MS = 3000;
 const MAX_IMPORT_ENTRIES = 5000;
 
@@ -91,14 +91,17 @@ const QUOTES = [
   "Do something today that your future self will thank you for."
 ];
 
-let state = {
-  version: APP_VERSION, habits: [], userName: '', theme: 'system',
-  weekStart: 1, lastBackupAt: null, accentColor: '',
-  textSize:'standard', textSizeMode:'manual', hapticsEnabled:true,
-  graceEnabled: false, graceUsed: {},
-  activityMigrationVersion: 0,
-  themePreset: 'default', customTheme: null
-};
+function createEmptyAppState(){
+  return {
+    version:APP_VERSION, habits:[], userName:'', theme:'system',
+    weekStart:1, lastBackupAt:null, accentColor:'',
+    textSize:'standard', textSizeMode:'manual', hapticsEnabled:true,
+    graceEnabled:false, graceUsed:{},
+    activityMigrationVersion:0,
+    themePreset:'default', customTheme:null
+  };
+}
+let state = createEmptyAppState();
 const activityStore = window.HabitActivityStore.createActivityStore(window.HabitStorage);
 const goalStore = window.HabitGoalStore.createGoalStore(window.HabitStorage);
 const backupStore = window.HabitBackupStore.createBackupStore(window.HabitStorage,{
@@ -1463,16 +1466,7 @@ function checkMilestone(h, date){
 
 /* ---------- backup ---------- */
 async function autoBackup(){
-  return backupStore.writeSnapshot(() => {
-    const snapshot = {meta:state,data:{},notes:{},activities:{},goalEvents:{}};
-    for (const key of window.HabitStorage.keys()){
-      if (key.startsWith(DATA_PREFIX)) snapshot.data[key] = window.HabitStorage.getItem(key);
-      if (key.startsWith(NOTE_PREFIX)) snapshot.notes[key] = window.HabitStorage.getItem(key);
-      if (key.startsWith(ACTIVITY_PREFIX)) snapshot.activities[key] = window.HabitStorage.getItem(key);
-      if (key.startsWith(GOAL_PREFIX)) snapshot.goalEvents[key] = window.HabitStorage.getItem(key);
-    }
-    return snapshot;
-  });
+  return backupStore.writeSnapshot(() => collectExportSnapshot());
 }
 async function checkAutoBackup(){
   if (Date.now() - backupStore.lastSavedAt() > 86400000) await autoBackup();
@@ -1583,6 +1577,12 @@ function sanitizeImport(parsed){
   }
 
   const themeSettings = sanitizeThemeSettings(parsed.meta.themePreset, parsed.meta.customTheme);
+  const sourcePreferences = parsed.preferences && typeof parsed.preferences === 'object' &&
+    !Array.isArray(parsed.preferences) ? parsed.preferences : {};
+  const preferences = {
+    stats:window.SettingsModel.sanitizeStatsPreferences(sourcePreferences.stats),
+    quickLogFavorites:sanitizeQuickLogFavorites(sourcePreferences.quickLogFavorites,habits)
+  };
   return {
     meta: {
       version: APP_VERSION,
@@ -1601,14 +1601,22 @@ function sanitizeImport(parsed){
       textSizeMode: sanitizeTextSizeMode(parsed.meta.textSizeMode),
       hapticsEnabled: parsed.meta.hapticsEnabled !== false
     },
-    data, notes, activities, goalEvents
+    data, notes, activities, goalEvents, preferences
   };
 }
 async function applyImport(clean){
-  const isAppDataKey = key => key === META_KEY || key.startsWith(DATA_PREFIX) ||
+  // Keep the safety restore points produced immediately before import. Only
+  // replace the current personal datasets/preferences; never evict the only
+  // recovery copy as part of the same restore operation.
+  const isAppDataKey = key => key === META_KEY || key === STATS_PREFERENCES_KEY ||
+    key === QUICK_LOG_FAVORITES_KEY || key.startsWith(DATA_PREFIX) ||
     key.startsWith(NOTE_PREFIX) || key.startsWith(ACTIVITY_PREFIX) || key.startsWith(GOAL_PREFIX);
   const removeKeys = window.HabitStorage.keys().filter(isAppDataKey);
-  const setEntries = [[META_KEY,JSON.stringify(clean.meta)]];
+  const setEntries = [
+    [META_KEY,JSON.stringify(clean.meta)],
+    [STATS_PREFERENCES_KEY,JSON.stringify(clean.preferences.stats)],
+    [QUICK_LOG_FAVORITES_KEY,JSON.stringify(clean.preferences.quickLogFavorites)]
+  ];
   for (const [key,value] of Object.entries(clean.data)) setEntries.push([key,value]);
   for (const [key,value] of Object.entries(clean.notes)) setEntries.push([key,value]);
   for (const [key,value] of Object.entries(clean.activities || {})) setEntries.push([key,value]);
@@ -1617,7 +1625,10 @@ async function applyImport(clean){
     // A single IndexedDB transaction keeps current data intact when an import
     // cannot be committed because of quota, validation or transaction errors.
     await window.HabitStorage.applyBatch({setEntries,removeKeys});
+    const legacyCleanupComplete = window.HabitStorage.backend !== 'indexeddb' ||
+      removeLegacyLocalAppKeys(isAppDataKey);
     state = clean.meta;
+    statsPreferences = clean.preferences.stats;
     saveThemeBootstrapSettings();
     applyTextSize(state.textSize || 'standard');
     applyTheme(state.theme);
@@ -1625,7 +1636,9 @@ async function applyImport(clean){
     injectThemeStyle(state.themePreset || 'default');
     _monthCache = new Map();
     render();
-    showToast('Restore complete');
+    showToast(legacyCleanupComplete
+      ? 'Restore complete'
+      : 'Restore complete, but older browser-stored copies could not be cleared; review this site’s browser storage');
     return true;
   } catch (error) {
     loadMeta();
@@ -1636,9 +1649,31 @@ async function applyImport(clean){
 }
 
 /* ---------- export / import ---------- */
-function collectExportSnapshot(){
-  const data = { app: 'habit-tracker', version: APP_VERSION, exportedAt: new Date().toISOString(), meta: state, data: {}, notes: {}, activities: {}, goalEvents: {} };
+function collectExportSnapshot(snapshotState = state, options = {}){
+  const preferences = options.preferences || {
+    stats:window.SettingsModel.sanitizeStatsPreferences(statsPreferences),
+    quickLogFavorites:sanitizeQuickLogFavorites(readQuickLogFavorites(),snapshotState.habits)
+  };
+  const data = {
+    app:'habit-tracker',
+    version:APP_VERSION,
+    exportedAt:new Date().toISOString(),
+    meta:snapshotState,
+    preferences:{
+      stats:window.SettingsModel.sanitizeStatsPreferences(preferences.stats),
+      quickLogFavorites:sanitizeQuickLogFavorites(preferences.quickLogFavorites,snapshotState.habits)
+    },
+    data:{},notes:{},activities:{},goalEvents:{}
+  };
+  const excludedHabitId=typeof options.excludeHabitId==='string' ? options.excludeHabitId : '';
+  const belongsToExcludedHabit = key => excludedHabitId && (
+    key.startsWith(DATA_PREFIX + excludedHabitId + ':') ||
+    key.startsWith(NOTE_PREFIX + excludedHabitId + ':') ||
+    key.startsWith(ACTIVITY_PREFIX + excludedHabitId + ':') ||
+    key.startsWith(GOAL_PREFIX + excludedHabitId + ':')
+  );
   for (const k of window.HabitStorage.keys()){
+    if(belongsToExcludedHabit(k)) continue;
     if (k.startsWith(DATA_PREFIX)) data.data[k] = window.HabitStorage.getItem(k);
     if (k.startsWith(NOTE_PREFIX)) data.notes[k] = window.HabitStorage.getItem(k);
     if (k.startsWith(ACTIVITY_PREFIX)) data.activities[k] = window.HabitStorage.getItem(k);
@@ -1646,6 +1681,138 @@ function collectExportSnapshot(){
   }
   return data;
 }
+function listLegacyLocalAppKeys(){
+  const keys=[];
+  try{
+    for(let index=0;index<window.localStorage.length;index++){
+      const key=window.localStorage.key(index);
+      if(key && key.startsWith('ht:')) keys.push(key);
+    }
+    return keys;
+  }catch(error){
+    return null;
+  }
+}
+function removeLegacyLocalAppKeys(matches){
+  const keys=listLegacyLocalAppKeys();
+  if(!keys) return false;
+  try{
+    for(const key of keys){
+      if(matches(key)) window.localStorage.removeItem(key);
+    }
+    return true;
+  }catch(error){
+    return false;
+  }
+}
+
+async function deleteHabitAndHistory(habitId){
+  const existing=state.habits.find(habit=>habit && habit.id===habitId);
+  if(!existing) return {deleted:false,backupSaved:false};
+  try{
+    await window.HabitStorage.flush();
+    const nextState={
+      ...state,
+      habits:state.habits.filter(habit=>habit.id!==habitId),
+      lastBackupAt:null
+    };
+    const nextStatsPreferences=window.SettingsModel.sanitizeStatsPreferences(statsPreferences);
+    const nextFavorites=sanitizeQuickLogFavorites(readQuickLogFavorites(),nextState.habits);
+    const keys=window.HabitStorage.keys();
+    const matchesDeletedHabit = key =>
+      key.startsWith(DATA_PREFIX + habitId + ':') ||
+      key.startsWith(NOTE_PREFIX + habitId + ':') ||
+      key.startsWith(ACTIVITY_PREFIX + habitId + ':') ||
+      key.startsWith(GOAL_PREFIX + habitId + ':');
+    const removeKeys=[
+      ...keys.filter(matchesDeletedHabit),
+      AUTOBACKUP_1,AUTOBACKUP_2,AUTOBACKUP_TIME,BACKUP_FAILED_FLAG
+    ];
+    // Commit the deletion and clear both old restore points atomically; old
+    // snapshots may contain copies of the deleted habit.
+    await window.HabitStorage.applyBatch({
+      setEntries:[
+        [META_KEY,JSON.stringify(nextState)],
+        [STATS_PREFERENCES_KEY,JSON.stringify(nextStatsPreferences)],
+        [QUICK_LOG_FAVORITES_KEY,JSON.stringify(nextFavorites)]
+      ],
+      removeKeys
+    });
+    state=nextState;
+    statsPreferences=nextStatsPreferences;
+    _monthCache=new Map();
+    const legacyRemoved=removeLegacyLocalAppKeys(matchesDeletedHabit);
+    if(!legacyRemoved){
+      return {deleted:true,backupSaved:false,legacyCleanupFailed:true};
+    }
+    // A fresh snapshot is best-effort and contains only the remaining habits.
+    // Failure to allocate backup space must never undo a completed erasure.
+    const backupSaved=await backupStore.writeSnapshot(()=>collectExportSnapshot());
+    if(backupSaved){
+      state.lastBackupAt=backupStore.lastSavedAt();
+      try{
+        saveMeta();
+        await window.HabitStorage.flush();
+      }catch(error){}
+    }
+    return {deleted:true,backupSaved,legacyCleanupFailed:false};
+  }catch(error){
+    return {deleted:false,backupSaved:false};
+  }
+}
+
+async function eraseAllAppData(){
+  try{
+    // Restrict deletion to this app's namespace. Cache Storage and browser
+    // storage are origin-shared; never clear unrelated same-origin apps.
+    const appKeys=window.HabitStorage.keys().filter(key=>key.startsWith('ht:'));
+    await window.HabitStorage.applyBatch({setEntries:[],removeKeys:appKeys});
+    if(!removeLegacyLocalAppKeys(()=>true)) return false;
+    window.localStorage.removeItem(THEME_CACHE_KEY);
+    await window.HabitStorage.flush();
+    state=createEmptyAppState();
+    statsPreferences=window.SettingsModel.defaultStatsPreferences();
+    _monthCache=new Map();
+    currentView='today';
+    statsTab='overview';
+    applyTheme('system');
+    applyAccent('');
+    applyTextSize('standard');
+    injectThemeStyle('default');
+    render();
+    // Resetting theme and rendering may write fresh default bootstrap/meta
+    // values. Remove those as the final operation so a completed erasure
+    // leaves no app-owned records in either active or legacy browser storage.
+    const postRenderKeys=window.HabitStorage.keys().filter(key=>key.startsWith('ht:'));
+    if(postRenderKeys.length){
+      await window.HabitStorage.applyBatch({setEntries:[],removeKeys:postRenderKeys});
+    }
+    if(!removeLegacyLocalAppKeys(()=>true)) return false;
+    window.localStorage.removeItem(THEME_CACHE_KEY);
+    await window.HabitStorage.flush();
+    return window.HabitStorage.keys().every(key=>!key.startsWith('ht:')) &&
+      listLegacyLocalAppKeys()?.length===0;
+  }catch(error){
+    return false;
+  }
+}
+async function eraseAllDataOnThisDevice(){
+  const confirmed=await showAppConfirm(
+    'This permanently deletes all habits, notes, completion and activity history, saved quick-log favourites, preferences, and both automatic restore points from this browser. Downloaded or shared backup files outside the app are not deleted.',
+    {title:'Erase all data?',confirmLabel:'Erase all data',cancelLabel:'Keep my data',destructive:true}
+  );
+  if(!confirmed) return false;
+  const erased=await eraseAllAppData();
+  if(erased){
+    showToast('All Habit Tracker data on this device was erased');
+    return true;
+  }
+  await showAppAlert('The app could not confirm that all data was erased. Please retry or remove this site’s stored data in your browser settings.',{
+    title:'Erasure not completed'
+  });
+  return false;
+}
+
 function exportFilename(){
   return `habit-backup-${formatLocalDate(new Date())}.json`;
 }
@@ -1713,12 +1880,15 @@ async function openExportSheet(){
     placeholder: 'Repeat the password'
   });
   c.appendChild(passConfirm);
+  c.appendChild(el('p',{class:'habit-meta'},
+    'New encrypted backups require a password of at least 12 characters. Older encrypted backups can still be opened.'));
 
   const saveEncrypted = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:10px' }, 'Save encrypted JSON');
   saveEncrypted.onclick = async () => {
     const pass = passInput.value;
-    if (!pass){ showToast('Enter a password'); return; }
-    if (pass !== passConfirm.value){ showToast('Passwords do not match'); return; }
+    if (!pass){ showToast('Enter a password'); passInput.focus(); return; }
+    if (pass.length<12){ showToast('Use at least 12 characters for an encrypted-backup password'); passInput.focus(); return; }
+    if (pass !== passConfirm.value){ showToast('Passwords do not match'); passConfirm.focus(); return; }
     saveEncrypted.disabled = true;
     try {
       await window.HabitStorage.flush();
@@ -4025,7 +4195,7 @@ function readQuickLogFavorites(){
   try{
     const raw=window.HabitStorage.getItem(QUICK_LOG_FAVORITES_KEY);
     const parsed=raw ? JSON.parse(raw) : {};
-    return parsed && typeof parsed==='object' && !Array.isArray(parsed) ? parsed : {};
+    return sanitizeQuickLogFavorites(parsed,state.habits);
   }catch(error){
     return {};
   }
@@ -4033,6 +4203,28 @@ function readQuickLogFavorites(){
 function quickLogFavoriteScopeKey(habitId,trackingType,unit){
   const scope=trackingType==='timer' ? 'timer-seconds' : 'quantity-'+String(unit || 'units');
   return String(habitId)+'::'+scope;
+}
+function sanitizeQuickLogFavorites(value,habits){
+  const source=value && typeof value==='object' && !Array.isArray(value) ? value : {};
+  const validHabits=Array.isArray(habits) ? habits : [];
+  const clean={};
+  for(const habit of validHabits){
+    if(!habit || !['quantitative','timer'].includes(habit.trackingType) ||
+        typeof habit.id!=='string') continue;
+    const key=quickLogFavoriteScopeKey(habit.id,habit.trackingType,habit.unit);
+    const values=source[key];
+    if(!Array.isArray(values)) continue;
+    const maximum=habit.trackingType==='timer' ? 86400 : 1000000000;
+    const selected=[];
+    for(const value of values){
+      if(!Number.isFinite(value) || value<=0 || value>maximum) continue;
+      if(selected.some(existing=>Math.abs(existing-value)<0.000001)) continue;
+      selected.push(value);
+      if(selected.length>=MAX_QUICK_LOG_FAVORITES) break;
+    }
+    if(selected.length) clean[key]=selected;
+  }
+  return clean;
 }
 function getQuickLogFavorites(habitId,trackingType,unit){
   const key=quickLogFavoriteScopeKey(habitId,trackingType,unit);
@@ -5047,17 +5239,23 @@ function openHabitForm(habit){
 
     const del = el('button', { class: 'btn danger', type: 'button' }, 'Delete');
     del.onclick = async () => {
-      const shouldDelete = await showAppConfirm('Delete all history?',{
-        title:'Delete habit?',confirmLabel:'Delete',cancelLabel:'Keep habit',destructive:true
+      const shouldDelete = await showAppConfirm('Delete this habit and its history, including all copies in the local automatic restore points?',{
+        title:'Delete habit and history?',confirmLabel:'Delete',cancelLabel:'Keep habit',destructive:true
       });
       if (!shouldDelete) return;
-      state.habits = state.habits.filter(x => x.id !== draft.id);
-      for (const key of window.HabitStorage.keys()){
-        if (key.startsWith(DATA_PREFIX + draft.id + ':') || key.startsWith(NOTE_PREFIX + draft.id + ':')) {
-          window.HabitStorage.removeItem(key);
-        }
+      del.disabled=true;
+      const result=await deleteHabitAndHistory(draft.id);
+      del.disabled=false;
+      if(!result.deleted){
+        showToast('Habit and history could not be fully deleted. Please retry.');
+        return;
       }
-      saveMeta(); hideModal(); render();
+      hideModal(); render();
+      showToast(result.legacyCleanupFailed
+        ? 'Habit removed from active data, but an older browser-storage copy could not be cleared; use Erase all data or browser site-data settings'
+        : result.backupSaved
+          ? 'Habit deleted and local restore points refreshed'
+          : 'Habit deleted; old restore points were cleared, but a new backup could not be created');
     };
     actions.appendChild(del);
     c.appendChild(actions);
@@ -5259,6 +5457,7 @@ function renderSettings(view){
   g1.appendChild(mkRow('Import', 'Restore from file', importData));
   g1.appendChild(mkRow('Export CSV', 'For Excel / Sheets', exportCSV));
   g1.appendChild(mkRow('Restore Auto-Backup', 'Review and verify both restore points', restoreAutoBackup));
+  g1.appendChild(mkRow('Erase all data on this device', 'Permanently removes app data and local restore points', eraseAllDataOnThisDevice));
   g1.appendChild(mkRow('Load sample data', 'Add demo habits + history', loadSampleData));
   g1.appendChild(mkRow('Habit packs', 'Starter habit collections', openPackPicker));
   view.appendChild(g1);
@@ -5690,9 +5889,11 @@ function openPrivacy(){
     el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Done'),
     el('div', { class: 'sheet-title' }, 'Privacy')));
   c.appendChild(el('div', { style: 'padding:20px;line-height:1.6' },
-    el('h3', {}, '100% Private'),
-    el('p', {}, 'This app has no servers. Your data lives only on this device.'),
-    el('p', {}, 'Exports are plaintext unless you encrypt them. Encrypted exports use AES-GCM with PBKDF2 (100k iterations). Keep your password safe — we cannot recover it.')
+    el('h3', {}, 'Your habits stay in this browser'),
+    el('p', {}, 'Habit Tracker has no user account or app database. No analytics or third-party tracking is used. Habit records are stored in this browser using IndexedDB; if IndexedDB is unavailable, the app may use this site’s localStorage fallback. Browser records are not encrypted at rest by this app, so use a device lock and operating-system disk encryption. The app does not send your habit records to an app backend.'),
+    el('p', {}, 'The app is hosted as a static site on GitHub Pages. Like other websites, the hosting provider may process ordinary request metadata and related security/operational metadata when your browser downloads app pages and files. The service worker also makes same-origin requests to refresh app resources.'),
+    el('p', {}, 'JSON exports include your habits, notes, activity, goal history and saved app preferences. They are plaintext unless you choose encryption. New encrypted exports use AES-GCM with PBKDF2-HMAC-SHA-256 (600,000 iterations); older encrypted backups remain supported. Use a strong password of at least 12 characters. We cannot recover it.'),
+    el('p', {}, 'Use Settings → Erase all data on this device to remove this app’s local records and automatic restore points. This does not delete files you previously downloaded, shared or copied outside the app; remove those separately. Clearing this site’s browser data also removes local app data.')
   ));
   showModal();
 }
@@ -6003,6 +6204,7 @@ if (window.__HT_TEST__ === true) {
     supportsHaptics, haptic, checkMilestone,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, loadThemeBootstrapSettings, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
+    loadStatsPreferences, readQuickLogFavorites, sanitizeQuickLogFavorites, deleteHabitAndHistory, eraseAllAppData,
     noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, goalStore, backupStore, backupInspector, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
     showToast, showAppAlert, showAppConfirm, showAppPrompt,
     isScheduledOn, expectedForMonth, expectedForWeek, completedInMonth,

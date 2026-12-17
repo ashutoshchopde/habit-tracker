@@ -1044,10 +1044,10 @@ async function main() {
       trigger.focus();
       window.__systemDialogResult = window.__HT_TEST_API__.showAppConfirm(
         'Delete this habit and its history?',
-        { title:'Delete habit?', confirmLabel:'Delete', cancelLabel:'Keep habit', destructive:true }
+        { title:'Delete habit and history?', confirmLabel:'Delete', cancelLabel:'Keep habit', destructive:true }
       );
     });
-    const systemConfirm = page.getByRole('dialog',{name:'Delete habit?'});
+    const systemConfirm = page.getByRole('dialog',{name:'Delete habit and history?'});
     await systemConfirm.waitFor();
     assert.equal(await systemConfirm.getAttribute('aria-modal'),'true');
     await systemConfirm.getByText('Delete this habit and its history?',{exact:true}).waitFor();
@@ -1664,9 +1664,9 @@ async function main() {
     await editedHabitRow.click();
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Delete' }).click();
-    const deleteConfirm = managementPage.getByRole('dialog',{name:'Delete habit?'});
+    const deleteConfirm = managementPage.getByRole('dialog',{name:'Delete habit and history?'});
     await deleteConfirm.waitFor();
-    await deleteConfirm.getByText(/Delete all history/).waitFor();
+    await deleteConfirm.getByText(/history.*local automatic restore points/).waitFor();
     await deleteConfirm.getByRole('button',{name:'Delete',exact:true}).click();
     await editedHabitRow.waitFor({ state: 'detached' });
 
@@ -1964,11 +1964,11 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v60')) {
-        throw new Error(`Expected the updated habit-tracker-v60 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v61')) {
+        throw new Error(`Expected the updated habit-tracker-v61 cache, found: ${cacheNames.join(', ')}`);
       }
       const previousHabitCaches = cacheNames.filter(name =>
-        /^habit-tracker-v\d+$/.test(name) && name !== 'habit-tracker-v60'
+        /^habit-tracker-v\d+$/.test(name) && name !== 'habit-tracker-v61'
       );
       if (previousHabitCaches.length) {
         throw new Error('Previous Habit Tracker caches should be removed when v59 activates: ' + previousHabitCaches.join(', '));
@@ -1976,7 +1976,7 @@ async function main() {
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v60');
+      const cache = await caches.open('habit-tracker-v61');
       for (const asset of ['./index.html', './styles.css', './today-model.js', './habit-form-model.js', './calendar-history-model.js', './stats-model.js', './settings-model.js', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
@@ -2883,6 +2883,151 @@ async function main() {
     },timerSaved.id);
     assert.equal(timerRecord.status,'completed');
     assert.equal(timerRecord.durationSeconds,1200);
+
+    // GDPR access/portability: the JSON snapshot must include app preferences and quick-log favourites.
+    const portability = await formPage.evaluate(async habitId=>{
+      const api=window.__HT_TEST_API__;
+      const storage=window.HabitStorage;
+      const stats={
+        categoriesCollapsed:false,weeklyCollapsed:true,monthlyCollapsed:false,
+        yearlyCollapsed:true,sort:'name'
+      };
+      const favoriteKey=habitId+'::quantity-ml';
+      storage.setItem('ht:stats_preferences:v1',JSON.stringify(stats));
+      storage.setItem('ht:quick_log_favorites:v1',JSON.stringify({
+        [favoriteKey]:[250,500,750,1000,1250,-10,'invalid'],
+        'untrusted-habit::quantity-ml':[999]
+      }));
+      await storage.flush();
+      api.loadStatsPreferences();
+      const snapshot=api.collectExportSnapshot();
+      const clean=api.sanitizeImport(snapshot);
+      // Applying an imported snapshot must replace stale local preferences.
+      storage.setItem('ht:stats_preferences:v1',JSON.stringify({sort:'attention'}));
+      storage.setItem('ht:quick_log_favorites:v1',JSON.stringify({}));
+      window.localStorage.setItem('ht:n:'+habitId+':2026-11-30','legacy-local-storage-note');
+      window.localStorage.setItem('other-app:keep','unrelated-origin-data');
+      const safetySnapshot='pre-import-safety-snapshot';
+      storage.setItem('ht:autobackup_1',safetySnapshot);
+      await storage.flush();
+      await api.applyImport(clean);
+      api.loadStatsPreferences();
+      const safetyBackupPreserved=storage.getItem('ht:autobackup_1')===safetySnapshot;
+      const automaticBackupSaved=await api.autoBackup();
+      const automaticSnapshot=JSON.parse(storage.getItem('ht:autobackup_1'));
+      return {
+        exportedStats:snapshot.preferences.stats,
+        exportedFavorites:snapshot.preferences.quickLogFavorites,
+        restoredStats:JSON.parse(storage.getItem('ht:stats_preferences:v1')),
+        restoredFavorites:JSON.parse(storage.getItem('ht:quick_log_favorites:v1')),
+        cleanFavorites:clean.preferences.quickLogFavorites,
+        safetyBackupPreserved,
+        legacyCopyRemoved:window.localStorage.getItem('ht:n:'+habitId+':2026-11-30')===null,
+        unrelatedOriginDataPreserved:window.localStorage.getItem('other-app:keep')==='unrelated-origin-data',
+        automaticBackupSaved,
+        automaticSnapshotPreferences:automaticSnapshot.preferences
+      };
+    },waterSaved.id);
+    assert.equal(portability.exportedStats.monthlyCollapsed,false,
+      'JSON export must include Trends disclosure preferences');
+    assert.equal(portability.exportedStats.sort,'name');
+    assert.deepEqual(portability.exportedFavorites[waterSaved.id+'::quantity-ml'],[250,500,750,1000],
+      'JSON export must keep only the first four valid quick-log favourites for a known measured habit');
+    assert.deepEqual(portability.restoredStats,portability.exportedStats,
+      'Import must restore user preferences rather than leave stale preferences behind');
+    assert.deepEqual(portability.restoredFavorites,portability.exportedFavorites,
+      'Import must restore saved quick-log favourites');
+    assert.deepEqual(portability.cleanFavorites,portability.exportedFavorites,
+      'The import sanitizer must discard invalid favourites and unknown habit scopes');
+    assert.equal(portability.safetyBackupPreserved,true,
+      'Applying an import must preserve the safety snapshot created immediately before replacement');
+    assert.equal(portability.legacyCopyRemoved,true,
+      'Import must remove stale app-namespaced localStorage copies when IndexedDB is active');
+    assert.equal(portability.unrelatedOriginDataPreserved,true,
+      'Import cleanup must not modify storage owned by another same-origin application');
+    assert.equal(portability.automaticBackupSaved,true,
+      'Automatic backup should save after imported records are durable');
+    assert.deepEqual(portability.automaticSnapshotPreferences.quickLogFavorites,portability.exportedFavorites,
+      'Automatic snapshots must retain quick-log favourites and disclosure preferences');
+
+    // A single-habit erasure removes all namespaced history and updates both automatic restore points.
+    const deletion = await formPage.evaluate(async habitId=>{
+      const api=window.__HT_TEST_API__;
+      const storage=window.HabitStorage;
+      const today=api.formatLocalDate(new Date());
+      const month=today.slice(0,7);
+      storage.setItem('ht:n:'+habitId+':'+today,'single-habit-private-note');
+      storage.setItem('ht:g:'+habitId+':'+month,'single-habit-private-goal-event');
+      storage.setItem('ht:d:'+habitId+':'+month,'f');
+      window.localStorage.setItem('ht:n:'+habitId+':'+today,'legacy-single-habit-note');
+      window.localStorage.setItem('other-app:keep','unrelated-origin-data');
+      storage.setItem('ht:autobackup_1',JSON.stringify({meta:{habits:[{id:habitId,name:'Water'}]}}));
+      storage.setItem('ht:autobackup_2',JSON.stringify({meta:{habits:[{id:habitId,name:'Water'}]}}));
+      storage.setItem('ht:backup_failed','1');
+      await storage.flush();
+      const deleteResult=await api.deleteHabitAndHistory(habitId);
+      const keys=storage.keys();
+      const latestRaw=storage.getItem('ht:autobackup_1');
+      const latest=latestRaw ? JSON.parse(latestRaw) : null;
+      return {
+        ...deleteResult,
+        stillInState:api.getState().habits.some(habit=>habit.id===habitId),
+        recordKeys:keys.filter(key=>
+          key.startsWith('ht:d:'+habitId+':') || key.startsWith('ht:n:'+habitId+':') ||
+          key.startsWith('ht:a:'+habitId+':') || key.startsWith('ht:g:'+habitId+':')
+        ),
+        favorites:JSON.parse(storage.getItem('ht:quick_log_favorites:v1') || '{}'),
+        previous:storage.getItem('ht:autobackup_2'),
+        failedMarker:storage.getItem('ht:backup_failed'),
+        legacyRecord:window.localStorage.getItem('ht:n:'+habitId+':'+today),
+        unrelatedOriginData:window.localStorage.getItem('other-app:keep'),
+        snapshotContainsDeletedHabit:JSON.stringify(latest).includes(habitId) ||
+          JSON.stringify(latest).includes('Water')
+      };
+    },waterSaved.id);
+    assert.equal(deletion.deleted,true,'A habit should be deletable after all its local records have been prepared for erasure');
+    assert.equal(deletion.backupSaved,true,'A fresh local restore point should contain only the remaining habits when storage permits');
+    assert.equal(deletion.stillInState,false,'Deleted habit must no longer exist in the app metadata');
+    assert.deepEqual(deletion.recordKeys,[],'Deletion must remove completion, note, activity and goal-event records');
+    assert.equal(Object.keys(deletion.favorites).some(key=>key.startsWith(waterSaved.id+'::')),false,
+      'Deletion must remove the habit’s quick-log favourites');
+    assert.equal(deletion.previous,null,'An older automatic snapshot must not retain deleted habit data');
+    assert.equal(deletion.failedMarker,null);
+    assert.equal(deletion.legacyRecord,null,'Single-habit deletion must remove its legacy localStorage history copy');
+    assert.equal(deletion.unrelatedOriginData,'unrelated-origin-data',
+      'Single-habit deletion must not clear unrelated same-origin app storage');
+    assert.equal(deletion.snapshotContainsDeletedHabit,false,
+      'The refreshed latest automatic snapshot must not contain the deleted habit');
+
+    // Full data erasure is user-confirmed, namespaced, and does not clear unrelated origin storage.
+    await formPage.locator('#tabs [data-view="settings"]').click();
+    const eraseAction=formPage.getByRole('button',{name:/Erase all data on this device/});
+    await eraseAction.click();
+    let eraseDialog=formPage.getByRole('dialog',{name:'Erase all data?'});
+    await eraseDialog.getByRole('button',{name:'Keep my data',exact:true}).click();
+    assert.ok(await formPage.evaluate(()=>window.__HT_TEST_API__.getState().habits.length)>0,
+      'Cancelling full erasure must leave user data unchanged');
+    await eraseAction.click();
+    eraseDialog=formPage.getByRole('dialog',{name:'Erase all data?'});
+    await formPage.evaluate(()=>{
+      window.localStorage.setItem('ht:legacy:full-erasure','private old copy');
+      window.localStorage.setItem('other-app:keep','unrelated-origin-data');
+    });
+    await eraseDialog.getByRole('button',{name:'Erase all data',exact:true}).click();
+    await formPage.waitForFunction(()=>window.__HT_TEST_API__.getState().habits.length===0);
+    const erasedState=await formPage.evaluate(()=>({
+      habits:window.__HT_TEST_API__.getState().habits.length,
+      appKeys:window.HabitStorage.keys().filter(key=>key.startsWith('ht:')),
+      legacyAppKeys:Array.from({length:window.localStorage.length},(_,index)=>window.localStorage.key(index)).filter(key=>key && key.startsWith('ht:')),
+      unrelatedOriginData:window.localStorage.getItem('other-app:keep'),
+      themeBootstrap:window.localStorage.getItem('ht:theme:v1')
+    }));
+    assert.equal(erasedState.habits,0);
+    assert.deepEqual(erasedState.appKeys,[],'Full erasure must remove all app-namespaced browser records and restore points');
+    assert.deepEqual(erasedState.legacyAppKeys,[],'Full erasure must remove all legacy localStorage app-namespaced records');
+    assert.equal(erasedState.unrelatedOriginData,'unrelated-origin-data',
+      'Full erasure must preserve storage owned by another same-origin application');
+    assert.equal(erasedState.themeBootstrap,null,'Full erasure must clear the legacy theme bootstrap copy');
 
     assert.deepEqual(formErrors, [], `Unexpected habit form browser errors: ${formErrors.join('; ')}`);
     await formContext.close();
