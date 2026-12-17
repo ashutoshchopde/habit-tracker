@@ -663,6 +663,15 @@ async function main() {
     await phasePage.locator('.habit-form-header').getByRole('button',{name:'Save'}).click();
     await waitForActiveTodayWindow(phasePage);
 
+    const healthTodayRow = phasePage.locator('.today-slide.active [data-habit-id]')
+      .filter({hasText:'Phase UI Health habit'});
+    const healthCategoryBadge = healthTodayRow.locator('.habit-category[data-category="Health"]');
+    await healthCategoryBadge.waitFor();
+    const healthBadgeBackground = await healthCategoryBadge.evaluate(node =>
+      getComputedStyle(node).backgroundColor);
+    assert.notEqual(healthBadgeBackground,'rgba(0, 0, 0, 0)',
+      'Today category badges should use the same semantic category colours as Category Insights');
+
     await phasePage.locator('#tabs [data-view="stats"]').click();
     await phasePage.locator('#stats-tab-trends').click();
     await phasePage.locator('[data-stats-toggle="categories"]').click();
