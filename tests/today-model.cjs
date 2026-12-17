@@ -98,9 +98,9 @@ test('carousel preserves carryovers, configured labels, and pending-first stable
     key:'evening',
     rows:[
       {habit:evening},
-      {habit:water},
       {habit:read},
-      {habit:morning,carryoverLabel:'AM'}
+      {habit:morning,carryoverLabel:'AM'},
+      {habit:water}
     ]
   });
 });
