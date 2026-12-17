@@ -37,7 +37,8 @@ test('core navigation and controls have explicit logical inline positioning', ()
   assert.match(css,/#tabs\s*\{[^}]*inset-inline-start\s*:/s);
   assert.match(css,/#tabs\s*\{[^}]*inset-inline-end\s*:/s);
   assert.match(css,/#topbar\s*\{[^}]*padding-inline\s*:/s);
-  assert.match(css,/\.modal\s*\{[^}]*inset-inline\s*:/s);
+  assert.match(css,/\.modal\s*\{[^}]*inset-inline-start\s*:/s);
+  assert.match(css,/\.modal\s*\{[^}]*inset-inline-end\s*:/s);
   assert.match(css,/\.settings-section-header\s*\{[^}]*padding-inline\s*:/s);
   assert.match(css,/\.backup-banner\s*\{[^}]*text-align\s*:\s*start\s*;/s);
   assert.match(css,/:root\[dir=\"rtl\"\]\s*\{[^}]*--safe-area-inline-start\s*:\s*env\(safe-area-inset-right\)/s);
