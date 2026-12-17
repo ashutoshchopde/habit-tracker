@@ -5995,9 +5995,6 @@ function bootApplication(){
   const start = async () => {
     await window.HabitStorage.initialize();
     init();
-    if (window.HabitStorage.backend !== 'indexeddb'){
-      showToast('Using limited browser storage. Your device may have less room for habit history.');
-    }
   };
   window.HabitAppReady = start().catch(error => {
     console.error('Habit Tracker could not initialize persistent storage.',error);
