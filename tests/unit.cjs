@@ -999,6 +999,41 @@ test('auto-backup quota failures preserve existing snapshots', async () => {
     'A failed write must not delete either previously stored backup');
 });
 
+test('a successful auto-backup clears a prior storage failure warning', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const c = api.constants;
+    localStorage.clear();
+    const originalSetItem = Storage.prototype.setItem;
+    let failed = null;
+    try {
+      Storage.prototype.setItem = function(key, value) {
+        if (key === c.AUTOBACKUP_1) {
+          throw new DOMException('Simulated storage quota', 'QuotaExceededError');
+        }
+        return originalSetItem.call(this, key, value);
+      };
+      failed = api.autoBackup();
+      const warningAfterFailure = localStorage.getItem(c.BACKUP_FAILED_FLAG);
+      Storage.prototype.setItem = originalSetItem;
+      const recovered = api.autoBackup();
+      return {
+        failed,
+        recovered,
+        warningAfterFailure,
+        warningAfterRecovery: localStorage.getItem(c.BACKUP_FAILED_FLAG)
+      };
+    } finally {
+      Storage.prototype.setItem = originalSetItem;
+    }
+  });
+  assert.equal(result.failed, false, 'the simulated quota failure should be reported');
+  assert.equal(result.warningAfterFailure, '1', 'the failed backup should leave a warning for the user');
+  assert.equal(result.recovered, true, 'the next backup should succeed after storage is available');
+  assert.equal(result.warningAfterRecovery, null,
+    'a successful backup should clear the obsolete storage failure warning');
+});
+
 test('rotating auto-backups retain previous snapshot', async () => {
   await page.evaluate(() => localStorage.clear());
   await page.evaluate(() => window.__HT_TEST_API__.setState({
