@@ -634,7 +634,7 @@ function recordTrackedProgress(habitId,date,increment){
       habit.archived || habit.paused) return null;
   const dateString = typeof date === 'string' ? date :
     date instanceof Date ? formatLocalDate(date) : '';
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(dateString)) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString)) return null;
   const parts = dateString.split('-').map(Number);
   const selectedDate = new Date(parts[0],parts[1]-1,parts[2]);
   if (formatLocalDate(selectedDate) !== dateString || selectedDate > todayDate() ||
