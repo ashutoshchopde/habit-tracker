@@ -2239,6 +2239,10 @@ async function main() {
     await trackingModal.getByRole('spinbutton',{name:'Daily target',exact:true}).fill('2500');
     await trackingModal.getByRole('button',{name:'Save',exact:true}).click();
     waterSaved = await savedHabit('Water');
+    while (await formPage.locator('.toast').count()){
+      await formPage.locator('.toast').last()
+        .getByRole('button',{name:'Dismiss notification'}).click();
+    }
     assert.equal(waterSaved.targetValue,2500,'Editing a measurable habit should persist its new target');
     waterRecord = await formPage.evaluate(habitId => {
       const date = new Date();
@@ -2287,6 +2291,10 @@ async function main() {
     await trackingModal.locator('#habit-form-tracking-target').fill('20');
     await trackingModal.getByRole('button',{name:'Save',exact:true}).click();
     const timerSaved = await savedHabit('Meditation');
+    while (await formPage.locator('.toast').count()){
+      await formPage.locator('.toast').last()
+        .getByRole('button',{name:'Dismiss notification'}).click();
+    }
     assert.equal(timerSaved.trackingType,'timer');
     assert.equal(timerSaved.targetValue,1200,'Timer targets are persisted as seconds');
     assert.equal(timerSaved.unit,'seconds');
