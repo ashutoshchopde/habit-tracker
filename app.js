@@ -3727,7 +3727,7 @@ function openHabitForm(habit){
       type: 'button',
       class: selected ? 'sel' : '',
       'aria-pressed': String(selected),
-      'aria-label': dayNames[value]
+      'aria-label': dayNames[i]
     }, dayLabels[i]);
     button._day = value;
     button.onclick = () => {
