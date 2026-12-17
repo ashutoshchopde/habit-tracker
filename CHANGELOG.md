@@ -5,6 +5,7 @@ All notable project changes are documented here.
 ## [Unreleased]
 
 ### Added
+- Native keyboard-operable overdue-backup action button with preserved warning styling and export-sheet behavior.
 - Native semantic picker controls for theme, appearance, week-start, accent presets and habit packs, with explicit selected states and visible keyboard focus.
 - Accessible app-owned alert, confirmation and password sheets for import, restore, deletion and validation flows; blocking browser-native JavaScript dialogs are no longer used.
 - iOS HIG visual foundation with semantic typography, a collapsing large title, toolbar Add action, consistent SVG navigation icons, flat system palettes, inset-grouped Settings controls, and accessible native-style switches.
