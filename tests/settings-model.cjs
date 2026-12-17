@@ -42,7 +42,17 @@ test('grace-day history is bounded and accepts only legacy-compatible date keys'
     'bad-date':true,
     '2026-01-01-extra':true
   };
-  for(let day=1;day<=305;day++) values['2026-02-'+day]=true;
+  let generated=0;
+  for(let year=2020;year<=2035 && generated<305;year++){
+    for(let month=1;month<=12 && generated<305;month++){
+      for(let day=1;day<=31 && generated<305;day++){
+        const key=year+'-'+month+'-'+day;
+        if(Object.prototype.hasOwnProperty.call(values,key)) continue;
+        values[key]=true;
+        generated++;
+      }
+    }
+  }
   const clean=model.sanitizeGraceUsed(values);
   assert.equal(Object.keys(clean).length,300);
   assert.equal(clean['2026-1-1'],true);
