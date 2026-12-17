@@ -129,7 +129,7 @@
     return css.join('\n');
   }
   try{
-    var m = JSON.parse(localStorage.getItem('ht:meta:v1') || '{}');
+    var m = JSON.parse(localStorage.getItem('ht:theme:v1') || '{}');
     var pref = m.theme || 'system';
     var resolved = pref === 'system'
       ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
