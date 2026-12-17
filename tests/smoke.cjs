@@ -643,11 +643,13 @@ async function main() {
       node.style.flex='none';
       node.style.height='220px';
       node.style.maxHeight='220px';
+      node.dispatchEvent(new WheelEvent('wheel',{deltaY:120,bubbles:true}));
       node.scrollTop=160;
       node.dispatchEvent(new Event('scroll'));
     });
     await phasePage.waitForFunction(()=>document.querySelector('#tabs')?.classList.contains('is-minimized'));
     await scrollRoot.evaluate(node=>{
+      node.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,bubbles:true}));
       node.scrollTop=60;
       node.dispatchEvent(new Event('scroll'));
     });
