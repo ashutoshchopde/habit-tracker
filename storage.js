@@ -554,10 +554,18 @@
             }else if(markerRaw){
               if(!localMarker) throw vaultError('VAULT_METADATA_INVALID','The browser vault marker is invalid. Data was not opened.');
               if(localMarker.backend==='indexeddb'){
-                throw vaultError('VAULT_STORAGE_UNAVAILABLE','The protected IndexedDB data could not be found. The app will not open an unprotected fallback copy.');
+                // IndexedDB opened and no vault record exists: a previous
+                // plaintext disable transaction committed before marker cleanup.
+                try { fallback.removeItem(VAULT_META_KEY); } catch (_) {}
+                for(const record of records){
+                  if(record && typeof record.key==='string' && typeof record.value==='string' &&
+                      record.key!==VAULT_META_KEY) cache.set(record.key,record.value);
+                }
+                backend='indexeddb';
+              }else{
+                backend='localstorage';
+                await hydrateEncryptedLocalStorage(config.passphrase);
               }
-              backend='localstorage';
-              await hydrateEncryptedLocalStorage(config.passphrase);
             }else{
               for(const record of records){
                 if(record && typeof record.key==='string' && typeof record.value==='string' &&
