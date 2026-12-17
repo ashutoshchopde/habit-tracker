@@ -51,3 +51,20 @@ test('compact calendar spacing and row metadata use logical margins', () => {
   assert.match(css,/\.habit-streak-lbl\s*\{[^}]*margin-inline-start\s*:/s);
   assert.match(css,/\.slot-pill\s*\{[^}]*margin-inline-end\s*:/s);
 });
+
+test('Trends toolbar actions use restrained glass styling and accessible touch targets', () => {
+  const toolbarRule = css.match(/\.btn\.secondary\.stats-bulk-action\s*\{([^}]*)\}/s);
+  assert.ok(toolbarRule, 'Trends toolbar actions need a dedicated style rule');
+  assert.match(toolbarRule[1], /min-height\s*:\s*44px/);
+  assert.match(toolbarRule[1], /border-radius\s*:\s*var\(--radius-pill\)/);
+  assert.match(toolbarRule[1], /background\s*:\s*color-mix\(in srgb,\s*var\(--card\)/);
+  assert.match(toolbarRule[1], /color\s*:\s*var\(--text\)/);
+  assert.match(toolbarRule[1], /backdrop-filter\s*:\s*blur\(16px\)/);
+  assert.match(css, /@media\s*\(prefers-reduced-transparency\s*:\s*reduce\)[\s\S]*?\.btn\.secondary\.stats-bulk-action\s*\{[^}]*backdrop-filter\s*:\s*none/s);
+});
+
+test('nested UI surfaces use shared card and control radius tokens', () => {
+  assert.match(css, /\.stats-collapsible\s*\{[^}]*border-radius\s*:\s*var\(--radius-card\)/s);
+  assert.match(css, /\.heatmap-day-details\s*\{[^}]*border-radius\s*:\s*var\(--radius-control\)/s);
+  assert.match(css, /\.habit-slo-example\s*\{[^}]*border-radius\s*:\s*var\(--radius-control\)/s);
+});
