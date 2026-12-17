@@ -4516,7 +4516,7 @@ function openHabitForm(habit){
         return;
       }
       if (selectedTrackingType === 'quantitative' &&
-          !/^[\\p{L}\\p{N}µμ%.\\/_-]{1,24}$/u.test(trackingUnit)){
+          !/^[\p{L}\p{N}µμ%.\/_-]{1,24}$/u.test(trackingUnit)){
         showToast('Enter a valid unit, such as ml, pages or steps');
         trackingUnitInput.focus();
         return;
