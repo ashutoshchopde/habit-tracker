@@ -1299,6 +1299,12 @@ async function main() {
       'The persisted accent preset must remain selected after reload');
     await customizationPage.getByPlaceholder('#007AFF').fill('#123ABC');
     await customizationPage.locator('#modal-content').getByRole('button', { name: 'Apply' }).click();
+    const bootstrapPreferences = await customizationPage.evaluate(() => {
+      const value = localStorage.getItem('ht:theme:v1');
+      return value ? JSON.parse(value) : null;
+    });
+    assert.equal(bootstrapPreferences && bootstrapPreferences.accentColor.toLowerCase(),'#123abc',
+      'Saving a custom accent must immediately refresh the pre-render theme cache');
     const accentValue = await customizationPage.evaluate(() =>
       document.documentElement.style.getPropertyValue('--blue').trim()
     );
