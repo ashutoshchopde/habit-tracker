@@ -1898,7 +1898,12 @@ async function main() {
     assert.equal(specificSaved.type, 'specific_days');
     assert.deepEqual([...specificSaved.specificDays].sort((a, b) => a - b), [1, 3, 5]);
 
-    await habitRow('Specific days QA').locator('button.habit-open').click();
+    // A specific-days habit may not be scheduled today. Open it from the
+    // searchable all-habits list instead of assuming it is in the active Today panel.
+    await formPage.locator('#tabs [data-view="stats"]').click();
+    await formPage.getByRole('tab',{name:'Habits'}).click();
+    await formPage.getByRole('searchbox',{name:'Search habits by name or category'}).fill('Specific days QA');
+    await formPage.locator('[data-stats-habit]').filter({hasText:'Specific days QA'}).click();
     await formPage.locator('#modal-content').getByRole('button', { name: 'Edit', exact: true }).click();
     scheduleModal = formPage.locator('#modal-content');
     await scheduleModal.locator('#habit-summary-schedule').click();
