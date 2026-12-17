@@ -26,6 +26,7 @@ The localStorage adapter is selected only when the automated test harness sets `
 - `storage.js`: IndexedDB, in-memory cache, batched commits and fallback.
 - `backup-store.js`: backup snapshot commits, timestamp maintenance, failure markers and best-effort previous-slot rotation.
 - `backup-inspector.js`: restore-point validation, restore-completeness checks, backup health summaries and storage-size reporting.
+- `backup-crypto.js`: AES-GCM encryption/decryption and PBKDF2 key derivation for encrypted JSON backups.
 - `activity-store.js`: validated daily activity records.
 - `goal-store.js`: validated Break occurrences and Reduce measurements.
 - `forgiving-analytics.js`: forgiving activity and recovery calculations.
