@@ -3058,7 +3058,7 @@ function renderWeeklyReview(view, active, today){
 }
 
 /* ---------- stats ---------- */
-const STATS_DISCLOSURE_KEYS = ['monthly','yearly','weekly','categories'];
+const STATS_DISCLOSURE_KEYS = window.SettingsModel.STATS_DISCLOSURE_KEYS;
 
 function loadStatsPreferences(){
   try {
