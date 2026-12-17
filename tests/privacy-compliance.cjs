@@ -19,6 +19,7 @@ const readme = read('README.md');
 const cryptoSource = read('backup-crypto.js');
 const workflow = read('.github/workflows/ci.yaml');
 const projectContext = read('docs/PROJECT_CONTEXT.md');
+const complianceGuide = read('docs/PRIVACY_SECURITY_COMPLIANCE.md');
 
 test('GDPR data protection by design and Canadian safeguards keep habit content on-device', () => {
   const csp = html.match(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"/i);
@@ -146,6 +147,29 @@ test('legacy 100,000-iteration encrypted backups remain importable without allow
     'older encrypted backups must continue to restore');
   await assert.rejects(()=>api.decryptData({...legacy,version:2,kdf:'PBKDF2-HMAC-SHA-256',iterations:999999999},password),
     'untrusted backup metadata must not request unbounded PBKDF2 work');
+});
+
+test('GDPR data protection by design, transparency and technical safeguards are explicitly mapped', () => {
+  assert.match(complianceGuide,/Article 5/);
+  assert.match(complianceGuide,/Article 25/);
+  assert.match(complianceGuide,/Article 32/);
+  assert.match(complianceGuide,/Articles 15–20/);
+  assert.match(complianceGuide,/Articles 33–34/);
+  assert.match(complianceGuide,/not a legal opinion/i);
+  assert.match(complianceGuide,/operator actions required/i);
+});
+
+test('Canadian PIPEDA and provincial privacy safeguards, incident duties and erasure limits are mapped', () => {
+  assert.match(complianceGuide,/PIPEDA/);
+  assert.match(complianceGuide,/Principle 4\.7/);
+  assert.match(complianceGuide,/real risk of significant harm/i);
+  assert.match(complianceGuide,/Alberta PIPA/);
+  assert.match(complianceGuide,/British Columbia PIPA/);
+  assert.match(complianceGuide,/Quebec.*Law 25/i);
+  assert.match(complianceGuide,/incident register/i);
+  assert.match(complianceGuide,/retention\/destruction/i);
+  assert.match(complianceGuide,/off-device backup copies/i);
+  assert.match(complianceGuide,/does not certify legal compliance/i);
 });
 
 test('privacy-control regression suite is part of the required merge gate', () => {
