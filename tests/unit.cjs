@@ -39,6 +39,7 @@ before(async () => {
   page = await browser.newPage();
   await page.addInitScript(() => { window.__HT_TEST__ = true; });
   await page.goto(origin, { waitUntil: 'networkidle' });
+  await page.evaluate(() => window.HabitAppReady);
   api = await page.evaluate(() => ({ constants: window.__HT_TEST_API__.constants }));
 });
 
@@ -863,7 +864,7 @@ test('JSON import sanitizes and preserves activity buckets and tracking configur
   }), /Activity history failed validation/);
 });
 test('multi-year export and import preserve more than 1,000 history entries in every section', async () => {
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
     const api = window.__HT_TEST_API__;
     const savedState = JSON.parse(JSON.stringify(api.getState()));
     const savedStorage = Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]));
@@ -913,7 +914,7 @@ test('multi-year export and import preserve more than 1,000 history entries in e
         activities:Object.keys(clean.activities).length,
         habits:clean.meta.habits.length
       };
-      const applied = api.applyImport(clean);
+      const applied = await api.applyImport(clean);
       const restored = api.collectExportSnapshot();
       const perHabitRecords = api.activityStore.listForHabit(habits[0].id);
       return {
@@ -1008,7 +1009,7 @@ test('streak calculation reports current and best streaks', async () => {
 });
 
 test('failed import rolls back metadata, completions, notes and activity records without reporting success', async () => {
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
     const api = window.__HT_TEST_API__;
     const originalState = JSON.parse(JSON.stringify(api.getState()));
     const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [
@@ -1053,7 +1054,7 @@ test('failed import rolls back metadata, completions, notes and activity records
         }
         return originalSetItem.call(this,key,value);
       };
-      const applied = api.applyImport(clean);
+      const applied = await api.applyImport(clean);
       const after = Object.fromEntries(Object.keys(localStorage).map(key => [
         key,localStorage.getItem(key)
       ]));
@@ -1094,7 +1095,7 @@ test('failed import rolls back metadata, completions, notes and activity records
 });
 
 test('successful import returns true only after replacement data is applied', async () => {
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
     const api = window.__HT_TEST_API__;
     const originalState = JSON.parse(JSON.stringify(api.getState()));
     const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [
@@ -1113,7 +1114,7 @@ test('successful import returns true only after replacement data is applied', as
         data:{'ht:d:incoming-success:2025-02':'1'},
         notes:{'ht:n:incoming-success:2025-02-02':'Imported note'}
       });
-      const applied = api.applyImport(clean);
+      const applied = await api.applyImport(clean);
       return {
         applied,
         habitId:api.getState().habits[0] && api.getState().habits[0].id,
@@ -1647,7 +1648,7 @@ test('auto-backup quota failures preserve existing snapshots', async () => {
 });
 
 test('a successful auto-backup clears a prior storage failure warning', async () => {
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
     const api = window.__HT_TEST_API__;
     const c = api.constants;
     localStorage.clear();
@@ -1660,10 +1661,10 @@ test('a successful auto-backup clears a prior storage failure warning', async ()
         }
         return originalSetItem.call(this, key, value);
       };
-      failed = api.autoBackup();
+      failed = await api.autoBackup();
       const warningAfterFailure = localStorage.getItem(c.BACKUP_FAILED_FLAG);
       Storage.prototype.setItem = originalSetItem;
-      const recovered = api.autoBackup();
+      const recovered = await api.autoBackup();
       return {
         failed,
         recovered,
