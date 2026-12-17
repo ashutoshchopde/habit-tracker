@@ -21,56 +21,56 @@ const workflow = read('.github/workflows/ci.yaml');
 const projectContext = read('docs/PROJECT_CONTEXT.md');
 
 test('GDPR data protection by design and Canadian safeguards keep habit content on-device', () => {
-  const csp = html.match(/<meta\\s+http-equiv="Content-Security-Policy"\\s+content="([^"]+)"/i);
+  const csp = html.match(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"/i);
   assert.ok(csp,'the app shell must declare a restrictive Content Security Policy');
-  assert.match(csp[1],/connect-src\\s+'self'/);
-  assert.match(csp[1],/script-src\\s+'self'/);
-  assert.match(csp[1],/object-src\\s+'none'/);
-  assert.match(html,/<meta\\s+name="referrer"\\s+content="no-referrer"/i,
+  assert.match(csp[1],/connect-src\s+'self'/);
+  assert.match(csp[1],/script-src\s+'self'/);
+  assert.match(csp[1],/object-src\s+'none'/);
+  assert.match(html,/<meta\s+name="referrer"\s+content="no-referrer"/i,
     'page navigation must not leak referrer paths or query strings');
-  assert.doesNotMatch(app,/\\bfetch\\s*\\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|document\\.cookie/,
+  assert.doesNotMatch(app,/\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|document\.cookie/,
     'application logic must not transmit or identify users through a remote data endpoint');
   assert.match(storage,/const DATABASE_NAME = 'habit-tracker-data'/,
     'production personal records must use the app-owned IndexedDB database');
-  assert.match(storage,/indexedDBApi\\.open\\(/);
+  assert.match(storage,/indexedDBApi\.open\(/);
   assert.match(storage,/backend = 'localstorage'/,
     'the compatibility fallback must be explicit and documented');
-  assert.match(serviceWorker,/if\\s*\\(e\\.request\\.method\\s*!==\\s*'GET'\\)\\s*return;/);
-  assert.match(serviceWorker,/if\\s*\\(url\\.origin\\s*!==\\s*self\\.location\\.origin\\)\\s*return;/);
+  assert.match(serviceWorker,/if\s*\(e\.request\.method\s*!==\s*'GET'\)\s*return;/);
+  assert.match(serviceWorker,/if\s*\(url\.origin\s*!==\s*self\.location\.origin\)\s*return;/);
   assert.match(securityPolicy,/no third-party tracking/i);
 });
 
 test('GDPR access and portability backup includes every personal dataset and saved preference', () => {
-  assert.match(app,/function collectExportSnapshot\\(/);
-  assert.match(app,/preferences\\s*:/,
+  assert.match(app,/function collectExportSnapshot\(/);
+  assert.match(app,/preferences\s*:/,
     'the portable JSON snapshot must contain the app preference data');
-  assert.match(app,/stats\\s*:/,
+  assert.match(app,/stats\s*:/,
     'the portable JSON snapshot must include Trends disclosure preferences');
-  assert.match(app,/quickLogFavorites\\s*:/,
+  assert.match(app,/quickLogFavorites\s*:/,
     'the portable JSON snapshot must include user-created quick-log favourites');
   for(const prefix of ['DATA_PREFIX','NOTE_PREFIX','ACTIVITY_PREFIX','GOAL_PREFIX']){
-    assert.match(app,new RegExp('startsWith\\('+prefix+'\\)'),
+    assert.match(app,new RegExp('startsWith\('+prefix+'\)'),
       'the portable snapshot must include '+prefix+' records');
   }
-  assert.match(app,/clean\\.preferences\\.stats/);
-  assert.match(app,/clean\\.preferences\\.quickLogFavorites/);
+  assert.match(app,/clean\.preferences\.stats/);
+  assert.match(app,/clean\.preferences\.quickLogFavorites/);
 });
 
 test('GDPR erasure and Canadian destruction safeguards remove all app-owned local records', () => {
-  assert.match(app,/async function eraseAllAppData\\(/,
+  assert.match(app,/async function eraseAllAppData\(/,
     'Settings must expose an explicit in-app erasure operation');
   assert.match(app,/Erase all data on this device/,
     'the user must be able to find the destructive erasure action');
-  assert.match(app,/key\\.startsWith\\('ht:'\\)/,
+  assert.match(app,/key\.startsWith\('ht:'\)/,
     'erasure must be limited to this app namespace, not unrelated same-origin localStorage');
-  assert.match(app,/await window\\.HabitStorage\\.flush\\(/,
+  assert.match(app,/await window\.HabitStorage\.flush\(/,
     'erasure must wait for persistence before confirming success');
-  assert.match(app,/window\\.localStorage\\.removeItem\\(THEME_CACHE_KEY\\)/,
+  assert.match(app,/window\.localStorage\.removeItem\(THEME_CACHE_KEY\)/,
     'the legacy theme bootstrap copy must also be erased');
-  assert.match(app,/async function deleteHabitAndHistory\\(/,
+  assert.match(app,/async function deleteHabitAndHistory\(/,
     'a user must be able to erase one habit without leaving its records behind');
   for(const prefix of ['DATA_PREFIX','NOTE_PREFIX','ACTIVITY_PREFIX','GOAL_PREFIX']){
-    assert.match(app,new RegExp(prefix+'\\s*\\+\\s*habitId'),
+    assert.match(app,new RegExp(prefix+'\s*\+\s*habitId'),
       'single-habit erasure must remove '+prefix+' records');
   }
   assert.match(app,/QUICK_LOG_FAVORITES_KEY/,
@@ -149,6 +149,6 @@ test('legacy 100,000-iteration encrypted backups remain importable without allow
 });
 
 test('privacy-control regression suite is part of the required merge gate', () => {
-  assert.match(workflow,/node --test tests\\/privacy-compliance\\.cjs/);
-  assert.match(workflow,/node --check .*tests\\/privacy-compliance\\.cjs/);
+  assert.match(workflow,/node --test tests\/privacy-compliance\.cjs/);
+  assert.match(workflow,/node --check .*tests\/privacy-compliance\.cjs/);
 });
