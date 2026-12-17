@@ -1288,7 +1288,11 @@ test('exception messages in app alerts render as inert text instead of HTML', as
   const payload = '<img src=x onerror="window.__exceptionMessageExecuted=1"><svg onload="window.__exceptionMessageExecuted=2"></svg>';
   await page.evaluate(message => {
     window.__exceptionMessageExecuted = 0;
-    window.__exceptionAlertPromise = window.__HT_TEST_API__.showAppAlert(message,{title:'Import failed'});
+    try {
+      throw new Error(message);
+    } catch (error) {
+      window.__exceptionAlertPromise = window.__HT_TEST_API__.showAppAlert(error.message,{title:'Import failed'});
+    }
   }, payload);
 
   try {
