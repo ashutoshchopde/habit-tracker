@@ -732,18 +732,24 @@ async function main() {
     // Scroll-edge fades communicate when the main content can scroll in either direction.
     const scrollEdgeStates = await scrollRoot.evaluate(async node=>{
       const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+      node.scrollTop=0;
+      node.dispatchEvent(new Event('scroll'));
+      await frame();
       const spacer=document.createElement('div');
       spacer.style.height='1200px';
       node.appendChild(spacer);
-      await frame();
+      await frame(); // MutationObserver must reveal the bottom fade without a scroll event.
       const top={before:node.classList.contains('has-scroll-before'),after:node.classList.contains('has-scroll-after')};
       node.scrollTop=100;
+      node.dispatchEvent(new Event('scroll'));
       await frame();
       const middle={before:node.classList.contains('has-scroll-before'),after:node.classList.contains('has-scroll-after')};
       node.scrollTop=node.scrollHeight;
+      node.dispatchEvent(new Event('scroll'));
       await frame();
       const bottom={before:node.classList.contains('has-scroll-before'),after:node.classList.contains('has-scroll-after')};
       spacer.remove();node.scrollTop=0;
+      node.dispatchEvent(new Event('scroll'));
       await frame();
       return {top,middle,bottom};
     });
