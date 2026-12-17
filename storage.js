@@ -549,10 +549,9 @@
             }
             if(storedMetadata){
               const unlocked=await unlockVaultRecords(records,config.passphrase);
-              if(localMarker && (localMarker.salt!==storedMetadata.salt ||
-                  localMarker.check?.data!==storedMetadata.check?.data)){
-                throw vaultError('VAULT_METADATA_MISMATCH','The device-vault integrity marker does not match the protected database.');
-              }
+              // IndexedDB is authoritative for the vault key. The localStorage
+              // sentinel is only a fail-closed availability marker and may be
+              // stale after key rotation; never use it as key metadata.
               vaultEnabled=true;
               vaultKey=unlocked.key;
               vaultMetadata=unlocked.metadata;
@@ -846,14 +845,16 @@
         previousMarker=fallback.getItem(VAULT_META_KEY);
       }
       await persistOperations(operations);
-      if(backend==='indexeddb' && fallback && previousMarker!==null){
-        // Clear the marker only after the unencrypted transaction commits.
-        // If a browser closes mid-transaction, the marker still fails closed.
-        fallback.removeItem(VAULT_META_KEY);
-      }
       vaultEnabled=false;
       vaultKey=null;
       vaultMetadata=null;
+      if(backend==='indexeddb' && fallback && previousMarker!==null){
+        // Clear the marker only after the unencrypted transaction commits.
+        // If marker removal fails, the readable IndexedDB record state is
+        // authoritative and startup can safely clear the stale sentinel.
+        try { fallback.removeItem(VAULT_META_KEY); }
+        catch(error){ initializationError=error; }
+      }
       if(broadcastChannel){
         try { broadcastChannel.postMessage({type:'vault-state-changed'}); } catch (_) {}
       }
