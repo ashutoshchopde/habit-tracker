@@ -2171,6 +2171,7 @@ function getTodayViewDate(){
 }
 
 function isCompletedOnDate(habit,date){
+  if (habit && habit.goalDirection && habit.goalDirection !== 'build') return false;
   if (habit && ['quantitative','timer'].includes(habit.trackingType)){
     const progress = getTrackingProgress(habit,date);
     return !!progress && progress.complete;
@@ -2697,15 +2698,16 @@ function renderToday(view){
 }
 
 function renderHabitRow(h,today,y,m,options = {}){
+  const isBuild = !h.goalDirection || h.goalDirection === 'build';
   const done = isCompletedOnDate(h,today);
   const sched = isScheduledOn(h, today) && !h.archived;
-  const c = completedInMonth(h, y, m);
-  const e = expectedForMonth(h, y, m, today);
-  const pct = pctFor(c, e);
+  const c = isBuild ? completedInMonth(h, y, m) : 0;
+  const e = isBuild ? expectedForMonth(h, y, m, today) : 0;
+  const pct = isBuild ? pctFor(c, e) : null;
 
   const row = el('div', { class: 'grouped-row' });
   row.dataset.habitId = h.id;
-  const trackingProgress = getTrackingProgress(h,today);
+  const trackingProgress = isBuild ? getTrackingProgress(h,today) : null;
   const trackingLabel = trackingProgress
     ? (h.trackingType === 'timer'
       ? formatTrackingAmount(trackingProgress.current,'timer') + ' / ' +
@@ -2717,7 +2719,8 @@ function renderHabitRow(h,today,y,m,options = {}){
     el('div',{class:'habit-name'},h.name),
     el('div',{class:'habit-meta habit-row-meta'},
       el('span',{class:'habit-category'},sanitizeCategory(h.category)),
-      el('span',{},(pct != null ? `${c}/${e} · ` : '') + TYPE_LABELS[h.type]))
+      el('span',{},(pct != null ? `${c}/${e} · ` : '') + TYPE_LABELS[h.type]),
+      !isBuild ? el('span',{class:'habit-category'},h.goalDirection === 'break' ? 'Break' : 'Reduce') : null)
   );
   if (trackingProgress){
     habitMain.appendChild(el('div',{class:'habit-tracking-detail'},trackingLabel));
@@ -2758,7 +2761,17 @@ function renderHabitRow(h,today,y,m,options = {}){
     },options.carryoverLabel));
   }
 
-  if (trackingProgress){
+  if (!isBuild){
+    const logButton = el('button',{class:'btn secondary',type:'button',style:'margin:0;padding:8px 10px'},
+      h.goalDirection === 'break' ? '＋ Occurrence' : '＋ Usage');
+    logButton.disabled = !sched;
+    logButton.onclick = async event => {
+      event.stopPropagation();
+      if (h.goalDirection === 'break') await logBreakOccurrence(h);
+      else await logReduceMeasurement(h);
+    };
+    row.appendChild(logButton);
+  } else if (trackingProgress){
     const logButton = el('button',{
       class:'check tracking-check',
       type:'button',
@@ -2784,7 +2797,7 @@ function renderHabitRow(h,today,y,m,options = {}){
     row.appendChild(toggle);
   }
 
-  if (!options.disableSwipe && !trackingProgress){
+  if (isBuild && !options.disableSwipe && !trackingProgress){
     let startX = 0, curX = 0;
     row.addEventListener('touchstart', e => { startX = e.touches[0].clientX; curX = 0; swiped = false; row.classList.add('swiping'); }, { passive: true });
     row.addEventListener('touchmove', e => {
@@ -3763,7 +3776,7 @@ function openCalendar(habitId){
 
   function draw(){
     const c = document.getElementById('modal-content'); c.innerHTML = '';
-    const s = computeStreaks(h, today);
+    const s = h.goalDirection === 'break' || h.goalDirection === 'reduce' ? {current:0,best:0} : computeStreaks(h, today);
     c.appendChild(el('div', { class: 'sheet-header' },
       el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Done'),
       el('div', { class: 'sheet-title', style: 'display:flex;align-items:center;gap:8px' },
@@ -3811,12 +3824,15 @@ function openCalendar(habitId){
     }
     const remBtn = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:0' }, '📅 Reminder');
     remBtn.onclick = () => exportICS(h);
-    const shareBtn = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:0' }, '🔥 Share Streak');
-    shareBtn.onclick = () => openStreakCardModal(h);
-    acts.appendChild(remBtn); acts.appendChild(shareBtn);
+    acts.appendChild(remBtn);
+    if (!h.goalDirection || h.goalDirection === 'build'){
+      const shareBtn = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:0' }, '🔥 Share Streak');
+      shareBtn.onclick = () => openStreakCardModal(h);
+      acts.appendChild(shareBtn);
+    }
     c.appendChild(acts);
 
-    c.appendChild(el('div', { class: 'habit-meta', style: 'text-align:center;margin-top:14px' },
+    if (!h.goalDirection || h.goalDirection === 'build') c.appendChild(el('div', { class: 'habit-meta', style: 'text-align:center;margin-top:14px' },
       `Current streak: ${s.current} · Best: ${s.best}`));
 
     const nav = el('div', { style: 'display:flex;align-items:center;gap:8px;margin-top:16px' });
