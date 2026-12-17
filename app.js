@@ -3409,8 +3409,9 @@ function renderStatsOverview(view,active,today){
     view.appendChild(el('div',{class:'stats-empty'},'Your overview will appear here after you add a habit.'));
     return;
   }
-  const review = statsWeekReview(active,today);
-  const scheduledToday = active.filter(h => isScheduledOn(h,today) && !isRestDay(h,today));
+  const buildHabits = active.filter(h => !h.goalDirection || h.goalDirection === 'build');
+  const review = statsWeekReview(buildHabits,today);
+  const scheduledToday = buildHabits.filter(h => isScheduledOn(h,today) && !isRestDay(h,today));
   const completedToday = scheduledToday.filter(h => isCompletedOnDate(h,today)).length;
   const todayLabel = scheduledToday.length ? completedToday + '/' + scheduledToday.length : '—';
   const weeklyLabel = review.totalExpected ? review.totalCompleted + '/' + review.totalExpected : '—';
@@ -3427,7 +3428,7 @@ function renderStatsOverview(view,active,today){
   );
   view.appendChild(metrics);
   renderSreReliabilityOverview(view,active,today);
-  renderForgivingInsights(view,active,today);
+  renderForgivingInsights(view,buildHabits,today);
 
   const firstStart = active.reduce((earliest,h) => {
     const date = new Date(h.startDate + 'T00:00:00');
@@ -3445,7 +3446,7 @@ function renderStatsOverview(view,active,today){
       el('strong',{},'Habit snapshot'),
       el('span',{},'A quick look at this week’s progress')
     ),
-    el('button',{class:'stats-text-action',type:'button'},'View all habits (' + active.length + ')')
+    el('button',{class:'stats-text-action',type:'button'},'View Build habits (' + buildHabits.length + ')')
   );
   snapshotHeading.querySelector('button').onclick = () => {
     statsTab = 'habits';
@@ -3454,7 +3455,7 @@ function renderStatsOverview(view,active,today){
     if (tab) tab.focus();
   };
   view.appendChild(snapshotHeading);
-  const ranked = rankedStatsHabits(active,review,'attention');
+  const ranked = rankedStatsHabits(buildHabits,review,'attention');
   const eligible = ranked.habits.filter(h => {
     const stats = ranked.statsById.get(h.id);
     return stats && stats.completionRate != null;
