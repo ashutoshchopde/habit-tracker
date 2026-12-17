@@ -1447,7 +1447,6 @@ function autoBackup(){
       if (k.startsWith(DATA_PREFIX)) data.data[k] = localStorage.getItem(k);
       if (k.startsWith(NOTE_PREFIX)) data.notes[k] = localStorage.getItem(k);
       if (k.startsWith(ACTIVITY_PREFIX)) data.activities[k] = localStorage.getItem(k);
-    if (k.startsWith(GOAL_PREFIX)) data.goalEvents[k] = localStorage.getItem(k);
       if (k.startsWith(GOAL_PREFIX)) data.goalEvents[k] = localStorage.getItem(k);
     }
     const json = JSON.stringify(data);
