@@ -140,6 +140,7 @@ let todayFiltersOpen = false;
 let todayCarouselIndex = null;
 let todayCarouselSlotKey = null;
 let _titleObserver = null;
+let _scrollEdgeObserver = null;
 let _titleScrollRoot = null;
 let _titleScrollHandler = null;
 let _titleScrollIntentCleanup = null;
@@ -2107,6 +2108,7 @@ function renderLargeTitle(view,title){
     _titleScrollRoot.removeEventListener('scroll',_titleScrollHandler);
   }
   if (_titleScrollIntentCleanup) _titleScrollIntentCleanup();
+  if (_scrollEdgeObserver) _scrollEdgeObserver.disconnect();
   const scrollRoot = document.getElementById('view');
   let userScrollDirection = 0;
   let touchStartY = null;
@@ -2158,6 +2160,12 @@ function renderLargeTitle(view,title){
   _titleScrollHandler = updateTitleCollapse;
   scrollRoot.addEventListener('scroll',updateTitleCollapse,{passive:true});
   updateScrollEdgeIndicators(scrollRoot);
+  if(typeof MutationObserver==='function'){
+    _scrollEdgeObserver=new MutationObserver(()=>updateScrollEdgeIndicators(scrollRoot));
+    _scrollEdgeObserver.observe(scrollRoot,{
+      childList:true,subtree:true,attributes:true,attributeFilter:['hidden']
+    });
+  }
   requestAnimationFrame(updateTitleCollapse);
   if (typeof IntersectionObserver === 'function'){
     _titleObserver = new IntersectionObserver(() => updateTitleCollapse(),{
