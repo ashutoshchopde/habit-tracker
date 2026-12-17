@@ -81,7 +81,7 @@ Both rolling windows use completed calendar days through yesterday. Today's acti
 - Recovery insights describe a return after missed scheduled opportunities. Current-day opportunities and unfinished weekly goals are not marked missed. They do not change the existing current/best streak calculations or rewrite history.
 - If an activity record is unavailable, the existing completion bitmask remains a read fallback.
 
-No schema migration was needed: all records continue to use activity schema v1. The measured `value` and `durationSeconds` fields were already part of the validated record contract and are included by existing JSON export, encrypted export, automatic backup, import and restore. Native widget integration remains future work.
+No schema migration was needed: all records continue to use activity schema v1. The measured `value` and `durationSeconds` fields were already part of the validated record contract and are included by JSON export, encrypted export, automatic backup, import and restore. CSV export includes each recorded measurement, target, unit, partial/completed state, and explicit rest-day entries; timer quantities are exported in seconds with the unit labelled. Native widget integration remains future work.
 
 ## Regression coverage
 
