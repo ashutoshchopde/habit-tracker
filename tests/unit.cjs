@@ -1941,13 +1941,11 @@ test('byte-quota pressure preserves both backups and retries rotation after spac
     localStorage.setItem(c.AUTOBACKUP_1,priorLatest);
     localStorage.setItem(c.AUTOBACKUP_2,priorPrevious);
     localStorage.setItem(c.AUTOBACKUP_TIME,'1234');
-    const data = {meta:api.getState(),data:{},notes:{},activities:{},goalEvents:{}};
-    for (const key of Object.keys(localStorage)){
-      if (key.startsWith(c.DATA_PREFIX)) data.data[key] = localStorage.getItem(key);
-      if (key.startsWith(c.NOTE_PREFIX)) data.notes[key] = localStorage.getItem(key);
-      if (key.startsWith(c.ACTIVITY_PREFIX)) data.activities[key] = localStorage.getItem(key);
-    }
-    const expectedLatest = JSON.stringify(data);
+    const expectedSnapshot = api.collectExportSnapshot();
+    // exportedAt is intentionally generated for every snapshot; normalise it
+    // for deterministic payload comparison while retaining its byte length.
+    delete expectedSnapshot.exportedAt;
+    const expectedLatest = JSON.stringify(expectedSnapshot);
     let usedBytes = 0;
     for (let index = 0; index < localStorage.length; index++){
       const key = localStorage.key(index);
@@ -1998,7 +1996,10 @@ test('byte-quota pressure preserves both backups and retries rotation after spac
         failureFlag:localStorage.getItem(c.BACKUP_FAILED_FLAG)
       };
     },api.constants);
-    assert.equal(recovered.latestRaw,fixture.expectedLatest,'recovered latest snapshot should contain the exact current payload');
+    const recoveredSnapshot = JSON.parse(recovered.latestRaw);
+    delete recoveredSnapshot.exportedAt;
+    assert.equal(JSON.stringify(recoveredSnapshot),fixture.expectedLatest,
+      'recovered latest snapshot should contain the complete current export payload and preferences');
     assert.equal(recovered.previousRaw,fixture.priorLatest,'rotation should move the former latest snapshot to the previous slot');
     assert.equal(recovered.latestValid,true);
     assert.equal(recovered.previousValid,true);
@@ -2038,13 +2039,9 @@ test('quota pressure during previous-slot rotation preserves the new latest and 
     localStorage.setItem(c.AUTOBACKUP_1,latestRaw);
     localStorage.setItem(c.AUTOBACKUP_2,previousRaw);
     localStorage.setItem(c.AUTOBACKUP_TIME,'1234');
-    const data = {meta:api.getState(),data:{},notes:{},activities:{},goalEvents:{}};
-    for (const key of Object.keys(localStorage)){
-      if (key.startsWith(c.DATA_PREFIX)) data.data[key] = localStorage.getItem(key);
-      if (key.startsWith(c.NOTE_PREFIX)) data.notes[key] = localStorage.getItem(key);
-      if (key.startsWith(c.ACTIVITY_PREFIX)) data.activities[key] = localStorage.getItem(key);
-    }
-    const currentRaw = JSON.stringify(data);
+    const currentSnapshot = api.collectExportSnapshot();
+    delete currentSnapshot.exportedAt;
+    const currentRaw = JSON.stringify(currentSnapshot);
     let usedBytes = 0;
     for (let index = 0; index < localStorage.length; index++){
       const key = localStorage.key(index);
@@ -2076,7 +2073,10 @@ test('quota pressure during previous-slot rotation preserves the new latest and 
       latestValid:window.__HT_TEST_API__.inspectAutoBackupSlot(c.AUTOBACKUP_1,'Latest snapshot').valid,
       previousValid:window.__HT_TEST_API__.inspectAutoBackupSlot(c.AUTOBACKUP_2,'Previous snapshot').valid
     }),api.constants);
-    assert.equal(afterPressure.latest,fixture.currentRaw,'the newly saved latest snapshot must be intact');
+    const pressureSnapshot=JSON.parse(afterPressure.latest);
+    delete pressureSnapshot.exportedAt;
+    assert.equal(JSON.stringify(pressureSnapshot),fixture.currentRaw,
+      'the newly saved latest snapshot must include the complete current export payload and preferences');
     assert.equal(afterPressure.previous,fixture.previousRaw,
       'a failed best-effort rotation must not overwrite the older verified snapshot');
     assert.ok(afterPressure.timestamp > 1234);
@@ -2093,8 +2093,12 @@ test('quota pressure during previous-slot rotation preserves the new latest and 
       latestValid:window.__HT_TEST_API__.inspectAutoBackupSlot(c.AUTOBACKUP_1,'Latest snapshot').valid,
       previousValid:window.__HT_TEST_API__.inspectAutoBackupSlot(c.AUTOBACKUP_2,'Previous snapshot').valid
     }),api.constants);
-    assert.equal(afterRecovery.latest,fixture.currentRaw);
-    assert.equal(afterRecovery.previous,fixture.currentRaw,
+    const recoveredLatest=JSON.parse(afterRecovery.latest);
+    const recoveredPrevious=JSON.parse(afterRecovery.previous);
+    delete recoveredLatest.exportedAt;
+    delete recoveredPrevious.exportedAt;
+    assert.equal(JSON.stringify(recoveredLatest),fixture.currentRaw);
+    assert.equal(JSON.stringify(recoveredPrevious),fixture.currentRaw,
       'the next rotation should complete without losing the latest safety point');
     assert.equal(afterRecovery.latestValid,true);
     assert.equal(afterRecovery.previousValid,true);
