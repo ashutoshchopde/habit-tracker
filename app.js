@@ -4359,41 +4359,48 @@ function openThemePresetPicker(){
     el('div', { class: 'sheet-title' }, 'Theme'),
     el('button', { class: 'sheet-btn primary', type: 'button', onclick: hideModal }, 'Done')));
 
-  const g = el('div', { class: 'grouped', style: 'margin:0' });
+  const g = el('div', {
+    class:'grouped picker-choice-group',
+    role:'group',
+    'aria-label':'Theme choices',
+    style:'margin:0'
+  });
+  const makeThemeChoice = (label, selected, onSelect) => {
+    const row = el('button',{
+      class:'grouped-row picker-choice-row',
+      type:'button',
+      'aria-pressed':String(selected)
+    },el('span',{class:'habit-main'},el('span',{class:'habit-name'},label)));
+    if (selected) row.appendChild(icon('check'));
+    row.addEventListener('click',onSelect);
+    return row;
+  };
 
-  const defaultRow = el('div', { class: 'grouped-row', role: 'button', tabindex: '0' },
-    el('div', { class: 'habit-main' }, el('div', { class: 'habit-name' }, 'Default')));
-  if (state.themePreset === 'default' || !state.themePreset) defaultRow.appendChild(icon('check'));
-  defaultRow.onclick = () => { applyThemePreset('default'); hideModal(); };
-  defaultRow.onkeydown = onKeyActivate(defaultRow.onclick);
-  g.appendChild(defaultRow);
+  g.appendChild(makeThemeChoice(
+    'Default',
+    state.themePreset === 'default' || !state.themePreset,
+    () => { applyThemePreset('default'); hideModal(); }
+  ));
 
   const themes = window.HABIT_THEMES || {};
   for (const [id, theme] of Object.entries(themes)){
-    const row = el('div', { class: 'grouped-row', role: 'button', tabindex: '0' });
-    const main = el('div', { class: 'habit-main' },
-      el('div', { class: 'habit-name' }, theme.name));
-    row.appendChild(main);
-    const dots = el('div', { class: 'theme-dots' });
+    const row = makeThemeChoice(theme.name,state.themePreset === id,
+      () => { applyThemePreset(id); hideModal(); });
+    const dots = el('span', { class:'theme-dots', 'aria-hidden':'true' });
     const lp = theme.light;
-    if (lp.bg) dots.appendChild(el('div', { class: 'theme-dot', style: `background:${lp.bg}; border:1px solid var(--sep)` }));
-    if (lp.blue) dots.appendChild(el('div', { class: 'theme-dot', style: `background:${lp.blue}` }));
-    if (lp.green) dots.appendChild(el('div', { class: 'theme-dot', style: `background:${lp.green}` }));
-    row.appendChild(dots);
-    if (state.themePreset === id) row.appendChild(icon('check'));
-    row.onclick = () => { applyThemePreset(id); hideModal(); };
-    row.onkeydown = onKeyActivate(row.onclick);
+    if (lp.bg) dots.appendChild(el('span', { class:'theme-dot', style:`background:${lp.bg};border:1px solid var(--sep)` }));
+    if (lp.blue) dots.appendChild(el('span', { class:'theme-dot', style:`background:${lp.blue}` }));
+    if (lp.green) dots.appendChild(el('span', { class:'theme-dot', style:`background:${lp.green}` }));
+    row.querySelector('.habit-main').appendChild(dots);
     g.appendChild(row);
   }
 
   if (state.customTheme){
-    const customRow = el('div', { class: 'grouped-row', role: 'button', tabindex: '0' },
-      el('div', { class: 'habit-main' },
-        el('div', { class: 'habit-name' }, state.customTheme.name || 'Custom')));
-    if (state.themePreset === 'custom') customRow.appendChild(icon('check'));
-    customRow.onclick = () => { applyThemePreset('custom'); hideModal(); };
-    customRow.onkeydown = onKeyActivate(customRow.onclick);
-    g.appendChild(customRow);
+    g.appendChild(makeThemeChoice(
+      state.customTheme.name || 'Custom',
+      state.themePreset === 'custom',
+      () => { applyThemePreset('custom'); hideModal(); }
+    ));
   }
   c.appendChild(g);
 
@@ -4458,12 +4465,19 @@ function openPackPicker(){
     c.appendChild(el('div', { class: 'empty' }, 'No packs available'));
     showModal(); return;
   }
-  const g = el('div', { class: 'grouped', style: 'margin:0' });
+  const g = el('div', {
+    class:'grouped picker-choice-group',
+    role:'group',
+    'aria-label':'Habit packs',
+    style:'margin:0'
+  });
   for (const p of packs){
-    const row = el('div', { class: 'grouped-row', role: 'button', tabindex: '0' },
-      el('div', { class: 'habit-main' },
-        el('div', { class: 'habit-name' }, p.name),
-        el('div', { class: 'habit-meta' }, p.description + ' · ' + p.habits.length + ' habits')));
+    const row = el('button', {
+      class:'grouped-row picker-choice-row',
+      type:'button'
+    },el('span',{class:'habit-main'},
+      el('span',{class:'habit-name'},p.name),
+      el('span',{class:'habit-meta'},p.description + ' · ' + p.habits.length + ' habits')));
     row.onclick = () => {
       const today = todayDate();
       let added = 0;
@@ -4496,7 +4510,6 @@ function openPackPicker(){
       saveMeta(); hideModal(); render();
       showToast(`Added ${added} habits from ${p.name}`);
     };
-    row.onkeydown = onKeyActivate(row.onclick);
     g.appendChild(row);
   }
   c.appendChild(g);
@@ -4556,13 +4569,20 @@ function openWeekStartPicker(){
     el('div', { class: 'sheet-title' }, 'Week starts on'),
     el('button', { class: 'sheet-btn primary', type: 'button', onclick: hideModal }, 'Done')));
   const opts = [{ v: 1, l: 'Monday' }, { v: 0, l: 'Sunday' }];
-  const g = el('div', { class: 'grouped', style: 'margin:0' });
+  const g = el('div', {
+    class:'grouped picker-choice-group',
+    role:'group',
+    'aria-label':'Week start options',
+    style:'margin:0'
+  });
   for (const o of opts){
-    const row = el('div', { class: 'grouped-row', role: 'button', tabindex: '0' },
-      el('div', { class: 'habit-main' }, el('div', { class: 'habit-name' }, o.l)));
+    const row = el('button', {
+      class:'grouped-row picker-choice-row',
+      type:'button',
+      'aria-pressed':String(state.weekStart === o.v)
+    },el('span',{class:'habit-main'},el('span',{class:'habit-name'},o.l)));
     if (state.weekStart === o.v) row.appendChild(icon('check'));
     row.onclick = () => { state.weekStart = o.v; saveMeta(); hideModal(); render(); };
-    row.onkeydown = onKeyActivate(row.onclick);
     g.appendChild(row);
   }
   c.appendChild(g);
@@ -4576,19 +4596,38 @@ function openAccentPicker(){
     el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Cancel'),
     el('div', { class: 'sheet-title' }, 'Accent Color'),
     el('button', { class: 'sheet-btn primary', type: 'button', onclick: hideModal }, 'Done')));
-  c.appendChild(el('label', {}, 'Preset'));
-  const grid = el('div', { class: 'accent-grid' });
+  c.appendChild(el('div', { class:'section-header' }, 'Preset'));
+  const grid = el('div', {
+    class:'accent-grid',
+    role:'group',
+    'aria-label':'Accent color presets'
+  });
   const displayed = state.accentColor || '#007AFF';
   ACCENT_COLORS.forEach(col => {
     const isSel = col.toLowerCase() === displayed.toLowerCase();
-    const b = el('button', { type: 'button', class: 'accent-swatch' + (isSel ? ' sel' : ''), style: `background:${col}`, 'aria-label': `Accent ${col}` });
+    const b = el('button', {
+      type:'button',
+      class:'accent-swatch' + (isSel ? ' sel' : ''),
+      style:`background:${col}`,
+      'aria-label':`Accent ${col}`,
+      'aria-pressed':String(isSel)
+    });
     b.onclick = () => { applyAccent(col); hideModal(); render(); };
     grid.appendChild(b);
   });
   c.appendChild(grid);
-  c.appendChild(el('label', {}, 'Custom hex'));
-  const custom = el('div', { class: 'accent-custom' });
-  const input = el('input', { type: 'text', placeholder: '#007AFF', value: displayed, maxlength: '7' });
+  const custom = el('div', { class:'accent-custom' });
+  const label = el('label',{for:'accent-custom-input'},'Custom hex');
+  const input = el('input', {
+    id:'accent-custom-input',
+    type:'text',
+    placeholder:'#007AFF',
+    value:displayed,
+    maxlength:'7',
+    autocomplete:'off',
+    'aria-describedby':'accent-custom-help'
+  });
+  const inputHelp = el('span',{id:'accent-custom-help',class:'accent-custom-help'},'Enter a six-digit hexadecimal color such as #007AFF.');
   const apply = el('button', { class: 'btn', type: 'button', style: 'width:auto;margin:0;padding:10px 20px' }, 'Apply');
   apply.onclick = async () => {
     if (!/^#[0-9A-Fa-f]{6}$/.test(input.value)){
@@ -4597,7 +4636,10 @@ function openAccentPicker(){
     }
     applyAccent(input.value); hideModal(); render();
   };
-  custom.appendChild(input); custom.appendChild(apply);
+  custom.appendChild(label);
+  custom.appendChild(input);
+  custom.appendChild(inputHelp);
+  custom.appendChild(apply);
   c.appendChild(custom);
   const reset = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:12px' }, 'Use default');
   reset.onclick = () => { applyAccent(''); hideModal(); render(); };
