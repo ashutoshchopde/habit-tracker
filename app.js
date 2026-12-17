@@ -616,10 +616,11 @@ function getTrackingProgress(habit,date){
   const record = getActivityRecordForDate(habit,date);
   const field = habit.trackingType === 'timer' ? 'durationSeconds' : 'value';
   const raw = record && Number.isFinite(record[field]) ? record[field] : null;
-  const legacyDone = getBit(loadMonth(habit.id,date.getFullYear(),date.getMonth()),
-    date.getDate()-1) === 1;
-  const current = raw !== null ? raw :
-    (record && record.status === 'completed' || legacyDone ? target : 0);
+  const legacyDone = (!record || record.status !== 'skipped') &&
+    getBit(loadMonth(habit.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
+  const current = record && record.status === 'skipped' ? 0 :
+    raw !== null ? raw :
+      (record && record.status === 'completed' || legacyDone ? target : 0);
   return {
     current:current,
     target:target,
