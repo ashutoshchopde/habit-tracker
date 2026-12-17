@@ -1286,6 +1286,21 @@ async function main() {
       assert.equal(await page.locator('#stats-' + section + '-content').getAttribute('hidden'), '');
       assert.equal(await page.locator('[data-stats-toggle="' + section + '"]').getAttribute('aria-expanded'), 'false');
     }
+    // Each disclosure must independently open and close without changing its siblings.
+    for (const section of ['categories','weekly','monthly','yearly']) {
+      const toggle=page.locator('[data-stats-toggle="' + section + '"]');
+      const content=page.locator('#stats-' + section + '-content');
+      await toggle.click();
+      assert.equal(await toggle.getAttribute('aria-expanded'),'true',
+        section+' disclosure must expose its expanded state');
+      assert.equal(await content.getAttribute('hidden'),null,
+        section+' disclosure content must become visible');
+      await toggle.click();
+      assert.equal(await toggle.getAttribute('aria-expanded'),'false',
+        section+' disclosure must return to its collapsed state');
+      assert.equal(await content.getAttribute('hidden'),'',
+        section+' disclosure content must be hidden again');
+    }
     await page.getByRole('button', { name:'Expand all' }).click();
     await page.locator('.heatmap-grid[role="group"]').waitFor();
     await page.locator('.year-grid-scroll').waitFor();
