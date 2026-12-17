@@ -634,6 +634,47 @@ async function main() {
     );
     assert.deepEqual(trendsOrder,['categories','weekly','monthly','yearly'],
       'Trends disclosures must appear in the requested Category, Weekly, Monthly, Yearly order');
+
+    // Personal Reliability Overview keeps SLO, error budget and streak as separate signals.
+    await uiRegressionPage.evaluate(()=>{
+      const api=window.__HT_TEST_API__;
+      const today=new Date();
+      today.setHours(0,0,0,0);
+      const habit={
+        id:api.newId(),name:'Overview reliability example',color:'#B7CDE3',
+        type:'daily',order:999,archived:false,paused:false,
+        startDate:'2026-01-01',specificDays:[0,1,2,3,4,5,6],
+        timeOfDay:'anytime',category:'Learning',goalDirection:'build',
+        sloTarget:80,trackingType:'binary',targetValue:null,unit:''
+      };
+      const current=api.getState();
+      api.setState({...current,habits:[...current.habits,habit]});
+      for(let offset=7;offset>=1;offset--){
+        if(offset===3) continue; // One miss breaks the streak but remains within the 80% SLO budget.
+        const date=new Date(today);
+        date.setDate(date.getDate()-offset);
+        const key=api.formatLocalDate(date);
+        api.activityStore.set({
+          habitId:habit.id,date:key,schemaVersion:1,status:'completed',source:'app',
+          value:null,durationSeconds:null,completedAt:null,createdAt:null,
+          updatedAt:new Date().toISOString(),reason:null
+        });
+      }
+    });
+    await uiRegressionPage.locator('#stats-tab-overview').click();
+    const reliabilityRow=uiRegressionPage.locator('.stats-sre-row')
+      .filter({hasText:'Overview reliability example'});
+    await reliabilityRow.waitFor();
+    assert.equal(await reliabilityRow.locator('.stats-sre-metric').count(),3,
+      'Build reliability overview must render SLO, error budget and streak as three distinct metrics');
+    const reliabilityMetrics=await reliabilityRow.locator('.stats-sre-metric').allInnerTexts();
+    assert.match(reliabilityMetrics[0],/SLO attainment/i);
+    assert.match(reliabilityMetrics[0],/86%/);
+    assert.match(reliabilityMetrics[1],/Error budget/i);
+    assert.match(reliabilityMetrics[1],/0 of 1/);
+    assert.match(reliabilityMetrics[2],/Streak/i);
+    assert.match(reliabilityMetrics[2],/1 current/);
+    assert.match(reliabilityMetrics[2],/4 best/);
     await uiRegressionPage.close();
 
 
