@@ -2905,6 +2905,8 @@ async function main() {
       // Applying an imported snapshot must replace stale local preferences.
       storage.setItem('ht:stats_preferences:v1',JSON.stringify({sort:'attention'}));
       storage.setItem('ht:quick_log_favorites:v1',JSON.stringify({}));
+      window.localStorage.setItem('ht:n:'+habitId+':2026-11-30','legacy-local-storage-note');
+      window.localStorage.setItem('other-app:keep','unrelated-origin-data');
       const safetySnapshot='pre-import-safety-snapshot';
       storage.setItem('ht:autobackup_1',safetySnapshot);
       await storage.flush();
@@ -2920,6 +2922,8 @@ async function main() {
         restoredFavorites:JSON.parse(storage.getItem('ht:quick_log_favorites:v1')),
         cleanFavorites:clean.preferences.quickLogFavorites,
         safetyBackupPreserved,
+        legacyCopyRemoved:window.localStorage.getItem('ht:n:'+habitId+':2026-11-30')===null,
+        unrelatedOriginDataPreserved:window.localStorage.getItem('other-app:keep')==='unrelated-origin-data',
         automaticBackupSaved,
         automaticSnapshotPreferences:automaticSnapshot.preferences
       };
@@ -2937,6 +2941,10 @@ async function main() {
       'The import sanitizer must discard invalid favourites and unknown habit scopes');
     assert.equal(portability.safetyBackupPreserved,true,
       'Applying an import must preserve the safety snapshot created immediately before replacement');
+    assert.equal(portability.legacyCopyRemoved,true,
+      'Import must remove stale app-namespaced localStorage copies when IndexedDB is active');
+    assert.equal(portability.unrelatedOriginDataPreserved,true,
+      'Import cleanup must not modify storage owned by another same-origin application');
     assert.equal(portability.automaticBackupSaved,true,
       'Automatic backup should save after imported records are durable');
     assert.deepEqual(portability.automaticSnapshotPreferences.quickLogFavorites,portability.exportedFavorites,
@@ -2951,6 +2959,8 @@ async function main() {
       storage.setItem('ht:n:'+habitId+':'+today,'single-habit-private-note');
       storage.setItem('ht:g:'+habitId+':'+month,'single-habit-private-goal-event');
       storage.setItem('ht:d:'+habitId+':'+month,'f');
+      window.localStorage.setItem('ht:n:'+habitId+':'+today,'legacy-single-habit-note');
+      window.localStorage.setItem('other-app:keep','unrelated-origin-data');
       storage.setItem('ht:autobackup_1',JSON.stringify({meta:{habits:[{id:habitId,name:'Water'}]}}));
       storage.setItem('ht:autobackup_2',JSON.stringify({meta:{habits:[{id:habitId,name:'Water'}]}}));
       storage.setItem('ht:backup_failed','1');
@@ -2969,6 +2979,8 @@ async function main() {
         favorites:JSON.parse(storage.getItem('ht:quick_log_favorites:v1') || '{}'),
         previous:storage.getItem('ht:autobackup_2'),
         failedMarker:storage.getItem('ht:backup_failed'),
+        legacyRecord:window.localStorage.getItem('ht:n:'+habitId+':'+today),
+        unrelatedOriginData:window.localStorage.getItem('other-app:keep'),
         snapshotContainsDeletedHabit:JSON.stringify(latest).includes(habitId) ||
           JSON.stringify(latest).includes('Water')
       };
@@ -2981,6 +2993,9 @@ async function main() {
       'Deletion must remove the habit’s quick-log favourites');
     assert.equal(deletion.previous,null,'An older automatic snapshot must not retain deleted habit data');
     assert.equal(deletion.failedMarker,null);
+    assert.equal(deletion.legacyRecord,null,'Single-habit deletion must remove its legacy localStorage history copy');
+    assert.equal(deletion.unrelatedOriginData,'unrelated-origin-data',
+      'Single-habit deletion must not clear unrelated same-origin app storage');
     assert.equal(deletion.snapshotContainsDeletedHabit,false,
       'The refreshed latest automatic snapshot must not contain the deleted habit');
 
@@ -2994,15 +3009,24 @@ async function main() {
       'Cancelling full erasure must leave user data unchanged');
     await eraseAction.click();
     eraseDialog=formPage.getByRole('dialog',{name:'Erase all data?'});
+    await formPage.evaluate(()=>{
+      window.localStorage.setItem('ht:legacy:full-erasure','private old copy');
+      window.localStorage.setItem('other-app:keep','unrelated-origin-data');
+    });
     await eraseDialog.getByRole('button',{name:'Erase all data',exact:true}).click();
     await formPage.waitForFunction(()=>window.__HT_TEST_API__.getState().habits.length===0);
     const erasedState=await formPage.evaluate(()=>({
       habits:window.__HT_TEST_API__.getState().habits.length,
       appKeys:window.HabitStorage.keys().filter(key=>key.startsWith('ht:')),
+      legacyAppKeys:Array.from({length:window.localStorage.length},(_,index)=>window.localStorage.key(index)).filter(key=>key && key.startsWith('ht:')),
+      unrelatedOriginData:window.localStorage.getItem('other-app:keep'),
       themeBootstrap:window.localStorage.getItem('ht:theme:v1')
     }));
     assert.equal(erasedState.habits,0);
     assert.deepEqual(erasedState.appKeys,[],'Full erasure must remove all app-namespaced browser records and restore points');
+    assert.deepEqual(erasedState.legacyAppKeys,[],'Full erasure must remove all legacy localStorage app-namespaced records');
+    assert.equal(erasedState.unrelatedOriginData,'unrelated-origin-data',
+      'Full erasure must preserve storage owned by another same-origin application');
     assert.equal(erasedState.themeBootstrap,null,'Full erasure must clear the legacy theme bootstrap copy');
 
     assert.deepEqual(formErrors, [], `Unexpected habit form browser errors: ${formErrors.join('; ')}`);
