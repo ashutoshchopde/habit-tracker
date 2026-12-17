@@ -547,18 +547,32 @@ function expectedForWeek(h, weekStart){
 function completedInMonth(h, y, m){
   const mask = loadMonth(h.id, y, m);
   const dim = daysInMonth(y, m);
+  const tracked = h && ['quantitative','timer'].includes(h.trackingType);
+  const records = tracked ? getHabitActivityMap(h) : null;
   let c = 0;
   for (let d = 1; d <= dim; d++){
-    if (getBit(mask, d - 1) === 1 && isScheduledOn(h, new Date(y, m, d))) c++;
+    const date = new Date(y,m,d);
+    if (!isScheduledOn(h,date)) continue;
+    const legacyDone = getBit(mask,d-1) === 1;
+    const done = tracked
+      ? isTrackedActivityComplete(h,records.get(formatLocalDate(date)),legacyDone)
+      : legacyDone;
+    if (done) c++;
   }
   return c;
 }
 function countDoneInRange(h, start, end){
   let c = 0;
+  const tracked = h && ['quantitative','timer'].includes(h.trackingType);
+  const records = tracked ? getHabitActivityMap(h) : null;
   const d = new Date(start);
   while (d <= end){
     const y = d.getFullYear(), m = d.getMonth(), idx = d.getDate() - 1;
-    if (getBit(loadMonth(h.id, y, m), idx) === 1 && isScheduledOn(h, d)) c++;
+    const legacyDone = getBit(loadMonth(h.id,y,m),idx) === 1;
+    const done = tracked
+      ? isTrackedActivityComplete(h,records.get(formatLocalDate(d)),legacyDone)
+      : legacyDone;
+    if (done && isScheduledOn(h,d)) c++;
     d.setDate(d.getDate() + 1);
   }
   return c;
@@ -602,6 +616,15 @@ function activityCreditForRecord(h,record){
   return 0.5;
 }
 
+function isTrackedActivityComplete(habit,record,legacyDone){
+  if (record && record.status === 'skipped') return false;
+  const field = habit.trackingType === 'timer' ? 'durationSeconds' : 'value';
+  const measured = record && record[field];
+  if (Number.isFinite(measured) && Number.isFinite(habit.targetValue) && habit.targetValue > 0){
+    return measured >= habit.targetValue;
+  }
+  return !!(record && record.status === 'completed') || !!legacyDone;
+}
 function formatTrackingAmount(value,trackingType){
   const numeric = Number.isFinite(value) ? value : 0;
   const display = trackingType === 'timer' ? numeric / 60 : numeric;
