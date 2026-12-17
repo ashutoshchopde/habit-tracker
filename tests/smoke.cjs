@@ -2219,6 +2219,10 @@ async function main() {
     assert.equal(await trackingModal.getByRole('combobox',{name:'Tracking type',exact:true}).inputValue(),'quantitative');
     assert.equal(await trackingModal.getByRole('spinbutton',{name:'Daily target',exact:true}).inputValue(),'2000');
     assert.equal(await trackingModal.getByRole('textbox',{name:'Unit',exact:true}).inputValue(),'ml');
+    assert.equal(await trackingModal.getByRole('combobox',{name:'Tracking type',exact:true}).isDisabled(),true,
+      'A habit with recorded progress must keep its measurement type stable');
+    assert.equal(await trackingModal.getByRole('textbox',{name:'Unit',exact:true}).isDisabled(),true,
+      'A habit with recorded progress must keep its measurement unit stable');
     await trackingModal.getByRole('spinbutton',{name:'Daily target',exact:true}).fill('2500');
     await trackingModal.getByRole('button',{name:'Save',exact:true}).click();
     waterSaved = await savedHabit('Water');
