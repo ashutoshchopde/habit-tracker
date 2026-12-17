@@ -3852,11 +3852,15 @@ function openCalendar(habitId){
     let off = new Date(y, m, 1).getDay() - state.weekStart; if (off < 0) off += 7;
     for (let i = 0; i < off; i++) grid.appendChild(el('div', { class: 'day empty' }));
     const dim = daysInMonth(y, m);
+    const goalEventsForMonth = h.goalDirection === 'break' || h.goalDirection === 'reduce'
+      ? goalStore.listForHabit(h.id) : [];
     for (let d = 1; d <= dim; d++){
       const date = new Date(y, m, d);
+      const dateKey = formatLocalDate(date);
+      const goalEventsOnDate = goalEventsForMonth.filter(event => event.date === dateKey);
       const activityRecord = getActivityRecordForDate(h,date);
-      const trackedProgress = getTrackingProgress(h,date);
-      const done = trackedProgress ? trackedProgress.complete : isCompletedOnDate(h,date);
+      const trackedProgress = h.goalDirection === 'build' ? getTrackingProgress(h,date) : null;
+      const done = h.goalDirection === 'build' && (trackedProgress ? trackedProgress.complete : isCompletedOnDate(h,date));
       const hasNote = !!localStorage.getItem(noteKey(h.id, formatLocalDate(date)));
       const isSelected = isSameDay(date, selectedDate);
       const scheduled = isScheduledOn(h, date);
@@ -3869,10 +3873,13 @@ function openCalendar(habitId){
           : formatTrackingAmount(trackedProgress.current,'quantitative') + ' of ' +
             formatTrackingAmount(trackedProgress.target,'quantitative') + ' ' + h.unit)
         : '';
-      const stateLabel = [restDay ? 'rest day' :
-        trackedProgress && trackedProgress.current > 0
-          ? (trackedProgress.complete ? 'completed' : 'partial progress') + ', ' + progressDescription
-          : done ? 'completed' : 'not completed'];
+      const stateLabel = h.goalDirection === 'break'
+        ? [goalEventsOnDate.length ? goalEventsOnDate.length + ' occurrence(s)' : 'lapse-free day']
+        : h.goalDirection === 'reduce'
+          ? [goalEventsOnDate.length ? goalEventsOnDate.length + ' usage record(s)' : 'no usage logged']
+          : [restDay ? 'rest day' : trackedProgress && trackedProgress.current > 0
+            ? (trackedProgress.complete ? 'completed' : 'partial progress') + ', ' + progressDescription
+            : done ? 'completed' : 'not completed'];
       if (hasNote) stateLabel.push('has a note');
       if (!scheduled) stateLabel.push('not scheduled for this habit');
       if (date > today) stateLabel.push('future date');
@@ -3881,6 +3888,8 @@ function openCalendar(habitId){
         type:'button',
         class: 'day' +
           (done ? ' done' : '') +
+          (h.goalDirection === 'break' && goalEventsOnDate.length ? ' lapse' : '') +
+          (h.goalDirection === 'reduce' && goalEventsOnDate.length ? ' measured' : '') +
           (trackedProgress && trackedProgress.current > 0 && !done ? ' partial' : '') +
           (restDay ? ' rest-day' : '') +
           (date > today ? ' future' : '') +
@@ -3897,7 +3906,7 @@ function openCalendar(habitId){
         cell.onclick = () => {
           // Selecting a rest day or measured-habit date must never create
           // a binary completion as a side effect of opening its detail.
-          if (!restDay && !['quantitative','timer'].includes(h.trackingType)) {
+          if ((!h.goalDirection || h.goalDirection === 'build') && !restDay && !['quantitative','timer'].includes(h.trackingType)) {
             toggleDay(h.id, date);
           }
           selectedDate = date;
