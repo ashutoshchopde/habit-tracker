@@ -87,6 +87,13 @@ async function main() {
 
     // First launch: the app shell and starter habits should render.
     await page.goto(origin, { waitUntil: 'networkidle' });
+    await page.evaluate(() => window.HabitAppReady);
+    // This browser suite deliberately enables the localStorage test adapter for
+    // deterministic UI and quota-failure scenarios. tests/storage.cjs separately
+    // verifies the production IndexedDB backend in a non-test browser context.
+    const testStorageBackend = await page.evaluate(() => window.HabitStorage.backend);
+    assert.equal(testStorageBackend,'localstorage-test',
+      'the UI regression harness must use its deterministic test storage adapter');
     await page.getByRole('heading', { name: 'Today' }).waitFor();
     assert.equal(await page.locator('#view .large-title').isVisible(), true,
       'Each tab must render its large title in the scrollable content');
@@ -1078,8 +1085,40 @@ async function main() {
     const managementContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const managementPage = await managementContext.newPage();
     const managementErrors = [];
+    const managementConsole = [];
+    const managementRequests = [];
     managementPage.on('pageerror', error => managementErrors.push(error.message));
+    managementPage.on('console', message => {
+      if (message.type() === 'error' || message.type() === 'warning') {
+        managementConsole.push(message.type() + ': ' + message.text());
+      }
+    });
+    managementPage.on('requestfailed', request => {
+      managementRequests.push(request.url() + ': ' + request.failure()?.errorText);
+    });
     await managementPage.goto(origin, { waitUntil: 'networkidle' });
+    const managementBoot = await managementPage.evaluate(async () => {
+      const result = await Promise.race([
+        Promise.resolve(window.HabitAppReady).then(() => 'ready').catch(error =>
+          'rejected: ' + error.name + ': ' + error.message),
+        new Promise(resolve => setTimeout(() => resolve('timed out after 8 seconds'),8000))
+      ]);
+      const error = window.HabitStorage.initializationError;
+      return {
+        result,
+        readyType:typeof window.HabitAppReady,
+        backend:window.HabitStorage.backend,
+        initializationError:error ? {name:error.name,message:error.message} : null,
+        viewText:document.getElementById('view')?.innerText || null,
+        scripts:[...document.scripts].map(script => script.src),
+        resources:performance.getEntriesByType('resource').map(entry => entry.name).filter(url => /app\.js|storage\.js|index\.html/.test(url))
+      };
+    });
+    console.log('[production management boot]',JSON.stringify(managementBoot));
+    assert.equal(managementBoot.result,'ready',
+      'a fresh production context must finish IndexedDB initialization: ' + JSON.stringify(managementBoot));
+    assert.equal(managementBoot.backend,'indexeddb',
+      'a fresh production context must use IndexedDB: ' + JSON.stringify(managementBoot));
     await managementPage.getByRole('heading', { name: 'Today' }).waitFor();
 
     await managementPage.getByRole('button', { name: 'Add habit' }).click();
@@ -1091,6 +1130,14 @@ async function main() {
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
     await managementPage.getByPlaceholder('e.g. Read').fill('Evening routine updated');
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
+    await managementPage.evaluate(() => window.HabitStorage.flush());
+    const editedHabitState = await managementPage.evaluate(() => ({
+      habits:JSON.parse(window.HabitStorage.getItem('ht:meta:v1') || '{}').habits?.map(habit => habit.name) || [],
+      viewText:document.getElementById('view')?.innerText || null,
+      modalText:document.getElementById('modal-content')?.innerText || null,
+      toastText:document.getElementById('toast-stack')?.innerText || null
+    }));
+    console.log('[edited habit state]',JSON.stringify({editedHabitState,managementErrors,managementConsole,managementRequests}));
     const editedHabitRow = managementPage.getByRole('button').filter({ hasText: 'Evening routine updated' });
     await editedHabitRow.waitFor();
     await managementPage.reload({ waitUntil: 'networkidle' });
@@ -1141,7 +1188,8 @@ async function main() {
 
     const weekStartSelect = managementPage.getByLabel('Week starts on',{exact:true});
     await weekStartSelect.selectOption('1');
-    assert.equal(JSON.parse(await managementPage.evaluate(() => localStorage.getItem('ht:meta:v1'))).weekStart,1);
+    await managementPage.evaluate(() => window.HabitStorage.flush());
+    assert.equal(JSON.parse(await managementPage.evaluate(() => window.HabitStorage.getItem('ht:meta:v1'))).weekStart,1);
     await managementPage.reload({waitUntil:'networkidle'});
     await managementPage.locator('#tabs [data-view="settings"]').click();
     assert.equal(await managementPage.getByLabel('Week starts on',{exact:true}).inputValue(),'1',
@@ -1204,9 +1252,10 @@ async function main() {
     assert.equal(await greenAccentChoice.getAttribute('aria-pressed'),'false');
     await greenAccentChoice.focus();
     await customizationPage.keyboard.press('Enter');
-    const readAccentState = () => customizationPage.evaluate(() => {
+    const readAccentState = () => customizationPage.evaluate(async () => {
+      await window.HabitStorage.flush();
       const root = document.documentElement;
-      const meta = JSON.parse(localStorage.getItem('ht:meta:v1') || '{}');
+      const meta = JSON.parse(window.HabitStorage.getItem('ht:meta:v1') || '{}');
       const surfaces = ['--bg','--card'].map(name =>
         getComputedStyle(root).getPropertyValue(name).trim()
       );
@@ -1250,6 +1299,12 @@ async function main() {
       'The persisted accent preset must remain selected after reload');
     await customizationPage.getByPlaceholder('#007AFF').fill('#123ABC');
     await customizationPage.locator('#modal-content').getByRole('button', { name: 'Apply' }).click();
+    const bootstrapPreferences = await customizationPage.evaluate(() => {
+      const value = localStorage.getItem('ht:theme:v1');
+      return value ? JSON.parse(value) : null;
+    });
+    assert.equal(bootstrapPreferences && bootstrapPreferences.accentColor.toLowerCase(),'#123abc',
+      'Saving a custom accent must immediately refresh the pre-render theme cache');
     const accentValue = await customizationPage.evaluate(() =>
       document.documentElement.style.getPropertyValue('--blue').trim()
     );
@@ -1288,9 +1343,10 @@ async function main() {
     await customizationPage.waitForFunction(() =>
       document.querySelector('#theme-override')?.textContent.includes('#101820')
     );
-    const importedThemeMeta = await customizationPage.evaluate(() =>
-      JSON.parse(localStorage.getItem('ht:meta:v1') || '{}')
-    );
+    const importedThemeMeta = await customizationPage.evaluate(async () => {
+      await window.HabitStorage.flush();
+      return JSON.parse(window.HabitStorage.getItem('ht:meta:v1') || '{}');
+    });
     assert.equal(importedThemeMeta.themePreset, 'custom');
     assert.equal(importedThemeMeta.customTheme.name, 'E2E Custom Theme');
     await customizationPage.reload({ waitUntil: 'networkidle' });
@@ -1390,11 +1446,11 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v48')) {
-        throw new Error(`Expected the updated habit-tracker-v48 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v49')) {
+        throw new Error(`Expected the updated habit-tracker-v49 cache, found: ${cacheNames.join(', ')}`);
       }
       const previousHabitCaches = cacheNames.filter(name =>
-        /^habit-tracker-v\d+$/.test(name) && name !== 'habit-tracker-v48'
+        /^habit-tracker-v\d+$/.test(name) && name !== 'habit-tracker-v49'
       );
       if (previousHabitCaches.length) {
         throw new Error('Previous Habit Tracker caches should be removed when v48 activates: ' + previousHabitCaches.join(', '));
@@ -1402,7 +1458,7 @@ async function main() {
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v48');
+      const cache = await caches.open('habit-tracker-v49');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }

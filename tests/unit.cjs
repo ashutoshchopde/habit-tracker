@@ -39,6 +39,7 @@ before(async () => {
   page = await browser.newPage();
   await page.addInitScript(() => { window.__HT_TEST__ = true; });
   await page.goto(origin, { waitUntil: 'networkidle' });
+  await page.evaluate(() => window.HabitAppReady);
   api = await page.evaluate(() => ({ constants: window.__HT_TEST_API__.constants }));
 });
 
@@ -863,7 +864,7 @@ test('JSON import sanitizes and preserves activity buckets and tracking configur
   }), /Activity history failed validation/);
 });
 test('multi-year export and import preserve more than 1,000 history entries in every section', async () => {
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
     const api = window.__HT_TEST_API__;
     const savedState = JSON.parse(JSON.stringify(api.getState()));
     const savedStorage = Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]));
@@ -913,7 +914,7 @@ test('multi-year export and import preserve more than 1,000 history entries in e
         activities:Object.keys(clean.activities).length,
         habits:clean.meta.habits.length
       };
-      const applied = api.applyImport(clean);
+      const applied = await api.applyImport(clean);
       const restored = api.collectExportSnapshot();
       const perHabitRecords = api.activityStore.listForHabit(habits[0].id);
       return {
@@ -1008,7 +1009,7 @@ test('streak calculation reports current and best streaks', async () => {
 });
 
 test('failed import rolls back metadata, completions, notes and activity records without reporting success', async () => {
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
     const api = window.__HT_TEST_API__;
     const originalState = JSON.parse(JSON.stringify(api.getState()));
     const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [
@@ -1053,7 +1054,7 @@ test('failed import rolls back metadata, completions, notes and activity records
         }
         return originalSetItem.call(this,key,value);
       };
-      const applied = api.applyImport(clean);
+      const applied = await api.applyImport(clean);
       const after = Object.fromEntries(Object.keys(localStorage).map(key => [
         key,localStorage.getItem(key)
       ]));
@@ -1094,7 +1095,7 @@ test('failed import rolls back metadata, completions, notes and activity records
 });
 
 test('successful import returns true only after replacement data is applied', async () => {
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
     const api = window.__HT_TEST_API__;
     const originalState = JSON.parse(JSON.stringify(api.getState()));
     const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [
@@ -1113,7 +1114,7 @@ test('successful import returns true only after replacement data is applied', as
         data:{'ht:d:incoming-success:2025-02':'1'},
         notes:{'ht:n:incoming-success:2025-02-02':'Imported note'}
       });
-      const applied = api.applyImport(clean);
+      const applied = await api.applyImport(clean);
       return {
         applied,
         habitId:api.getState().habits[0] && api.getState().habits[0].id,
@@ -1569,11 +1570,11 @@ test('persisted custom themes are validated and unsafe settings are rewritten', 
   assert.equal(stored.customTheme, null);
 });
 
-test('early theme bootstrap never injects unsafe persisted custom CSS', async () => {
+test('early theme bootstrap sanitizes invalid cached custom CSS before injection', async () => {
   const context = await browser.newContext();
   await context.addInitScript(() => {
-    localStorage.setItem('ht:meta:v1', JSON.stringify({
-      habits:[], theme:'dark', themePreset:'custom',
+    localStorage.setItem('ht:theme:v1', JSON.stringify({
+      theme:'dark',accentColor:'#123ABC',themePreset:'custom',
       customTheme:{
         name:'Injected',
         light:{bg:'red;} body { background-image:url(https://example.invalid/x); } /*'},
@@ -1590,19 +1591,53 @@ test('early theme bootstrap never injects unsafe persisted custom CSS', async ()
     const bootstrapPage = await context.newPage();
     await bootstrapPage.goto(origin, {waitUntil:'networkidle'});
     assert.equal(await bootstrapPage.evaluate(() => window.__unsafeThemeCssInjected || false), false);
-    const stored = await bootstrapPage.evaluate(() => JSON.parse(localStorage.getItem('ht:meta:v1')));
+    const stored = await bootstrapPage.evaluate(() => JSON.parse(localStorage.getItem('ht:theme:v1')));
     assert.equal(stored.themePreset, 'default');
     assert.equal(stored.customTheme, null);
+    assert.equal(stored.accentColor, '#123ABC','valid accent preferences should survive theme-cache sanitization');
   } finally {
     await context.close();
   }
 });
-
 test('AES-GCM encrypted backup round-trips and rejects wrong passwords', async () => {
   const encrypted = await call('encryptData', 'private habit data', 'correct horse');
   assert.equal(encrypted.encrypted, true);
   assert.equal(await call('decryptData', encrypted, 'correct horse'), 'private habit data');
   await assert.rejects(() => call('decryptData', encrypted, 'wrong password'));
+});
+
+test('fresh theme bootstrap preferences override stale IndexedDB theme metadata', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalCache = localStorage.getItem('ht:theme:v1');
+    api.setState({...originalState,theme:'light',accentColor:'#34C759',themePreset:'default',customTheme:null});
+    localStorage.setItem('ht:theme:v1',JSON.stringify({
+      theme:'dark',
+      accentColor:'#123ABC',
+      themePreset:'nord',
+      customTheme:null
+    }));
+    const loaded = api.loadThemeBootstrapSettings();
+    const state = api.getState();
+    const savedCache = JSON.parse(localStorage.getItem('ht:theme:v1'));
+    api.setState(originalState);
+    if (originalCache === null) localStorage.removeItem('ht:theme:v1');
+    else localStorage.setItem('ht:theme:v1',originalCache);
+    return {
+      loaded,
+      theme:state.theme,
+      accentColor:state.accentColor,
+      themePreset:state.themePreset,
+      savedCache
+    };
+  });
+  assert.equal(result.loaded,true);
+  assert.equal(result.theme,'dark','the synchronous theme cache must win over older persisted metadata at startup');
+  assert.equal(result.accentColor,'#123ABC');
+  assert.equal(result.themePreset,'nord');
+  assert.equal(result.savedCache.theme,'dark');
+  assert.equal(result.savedCache.accentColor,'#123ABC');
 });
 
 test('local metadata persists and reloads sanitized values', async () => {
@@ -1647,7 +1682,7 @@ test('auto-backup quota failures preserve existing snapshots', async () => {
 });
 
 test('a successful auto-backup clears a prior storage failure warning', async () => {
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
     const api = window.__HT_TEST_API__;
     const c = api.constants;
     localStorage.clear();
@@ -1660,10 +1695,10 @@ test('a successful auto-backup clears a prior storage failure warning', async ()
         }
         return originalSetItem.call(this, key, value);
       };
-      failed = api.autoBackup();
+      failed = await api.autoBackup();
       const warningAfterFailure = localStorage.getItem(c.BACKUP_FAILED_FLAG);
       Storage.prototype.setItem = originalSetItem;
-      const recovered = api.autoBackup();
+      const recovered = await api.autoBackup();
       return {
         failed,
         recovered,
@@ -1775,7 +1810,7 @@ test('backup rotation respects a storage-wide quota and recovers when space is r
     localStorage.setItem(c.AUTOBACKUP_1, oldLatest);
     localStorage.setItem(c.AUTOBACKUP_2, oldPrevious);
     localStorage.setItem('quota:filler', 'x'.repeat(1200));
-    const snapshot = JSON.stringify({meta:api.getState(),data:{},notes:{},activities:{}});
+    const snapshot = JSON.stringify({meta:api.getState(),data:{},notes:{},activities:{},goalEvents:{}});
     const bytes = storage => Object.keys(storage).reduce((total,key) =>
       total + (key.length + storage.getItem(key).length) * 2, 0);
     const projectedAfterLatest = bytes(localStorage) -
@@ -2898,6 +2933,66 @@ test('restore is cancelled without changing current data when its safety snapsho
       delete window.__restoreIntegrityBefore;
     });
   }
+});
+
+test('IndexedDB storage persists batches across instances and ignores legacy localStorage data', async () => {
+  const result = await page.evaluate(async () => {
+    const factory = window.HabitStorageFactory;
+    const databaseName = 'habit-tracker-unit-storage';
+    localStorage.setItem('ht:meta:v1','legacy-local-data-must-not-be-imported');
+    const first = factory.createIndexedDBStorage({
+      databaseName:databaseName,
+      fallback:null,
+      testMode:true
+    });
+    await first.initialize();
+    await first.clear();
+    await first.flush();
+    first.setItem('probe:persisted','first');
+    await first.flush();
+
+    const second = factory.createIndexedDBStorage({
+      databaseName:databaseName,
+      fallback:null,
+      testMode:true
+    });
+    await second.initialize();
+    const afterReopen = second.getItem('probe:persisted');
+    await second.applyBatch({
+      setEntries:[['probe:persisted','second'],['probe:added','value']],
+      removeKeys:[]
+    });
+    const beforeQuota = second.getItem('probe:persisted');
+    second.setQuotaForTests(second.usedBytes() + 1);
+    let quotaError = null;
+    try {
+      await second.applyBatch({
+        setEntries:[['probe:persisted','replacement value that exceeds the simulated storage quota']],
+        removeKeys:[]
+      });
+    } catch (error) {
+      quotaError = error.name;
+    }
+    const afterQuota = second.getItem('probe:persisted');
+    second.setQuotaForTests(null);
+    await second.clear();
+    await second.flush();
+    localStorage.removeItem('ht:meta:v1');
+    return {
+      backend:first.backend,
+      afterReopen,
+      beforeQuota,
+      quotaError,
+      afterQuota,
+      usedBytesAfterCleanup:second.usedBytes()
+    };
+  });
+  assert.equal(result.backend,'indexeddb');
+  assert.equal(result.afterReopen,'first','a second storage instance must read committed IndexedDB values');
+  assert.equal(result.beforeQuota,'second');
+  assert.equal(result.quotaError,'QuotaExceededError');
+  assert.equal(result.afterQuota,'second','a failed transaction must not partially update the cache');
+  assert.equal(result.usedBytesAfterCleanup,0);
 });
 
 test('goal configuration defaults legacy habits to Build and separates direction from measurement', async () => {

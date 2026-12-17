@@ -11,6 +11,7 @@ const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
+const THEME_CACHE_KEY = 'ht:theme:v1';
 const APP_VERSION = 27;
 const MAX_IMPORT_ENTRIES = 5000;
 
@@ -102,8 +103,8 @@ let state = {
   activityMigrationVersion: 0,
   themePreset: 'default', customTheme: null
 };
-const activityStore = window.HabitActivityStore.createActivityStore(window.localStorage);
-const goalStore = window.HabitGoalStore.createGoalStore(window.localStorage);
+const activityStore = window.HabitActivityStore.createActivityStore(window.HabitStorage);
+const goalStore = window.HabitGoalStore.createGoalStore(window.HabitStorage);
 let currentView = 'today';
 let showArchived = false;
 let heatmapState = { y: 0, m: 0 };
@@ -266,7 +267,7 @@ function currentTimeSlot(){
 /* ---------- storage ---------- */
 function loadMeta(){
   try {
-    const raw = localStorage.getItem(META_KEY);
+    const raw = window.HabitStorage.getItem(META_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw);
     if (!parsed || !Array.isArray(parsed.habits)) return;
@@ -291,7 +292,7 @@ function loadMeta(){
       hapticsEnabled: parsed.hapticsEnabled !== false
     };
     // Persist the sanitized representation so unsafe or obsolete theme values
-    // are not repeatedly loaded from localStorage on subsequent launches.
+    // are not repeatedly loaded from window.HabitStorage on subsequent launches.
     if (themeSettingsChanged) saveMeta();
   } catch(e) { console.warn('meta load failed', e); }
 }
@@ -335,12 +336,12 @@ function migrateHabit(h, i){
   if (!['morning','afternoon','evening','anytime'].includes(h.timeOfDay)) h.timeOfDay = 'anytime';
   if (!h.startDate) {
     let earliest = null;
-    for (const k of Object.keys(localStorage)) {
+    for (const k of window.HabitStorage.keys()) {
       if (k.startsWith(`${DATA_PREFIX}${h.id}:`)) {
         const match = k.match(/:(\d{4})-(\d{2})$/);
         if (match) {
           const y = parseInt(match[1], 10), m = parseInt(match[2], 10) - 1;
-          const mask = parseInt(localStorage.getItem(k), 36);
+          const mask = parseInt(window.HabitStorage.getItem(k), 36);
           if (Number.isFinite(mask)) {
             for (let d = 1; d <= daysInMonth(y, m); d++) {
               if (getBit(mask, d - 1) === 1) {
@@ -359,6 +360,29 @@ function migrateHabit(h, i){
   Object.assign(h, window.HabitGoalStore.sanitizeGoalConfig(h));
   return h;
 }
+function saveThemeBootstrapSettings(){
+  const settings = {theme:state.theme || 'system',accentColor:state.accentColor || '',themePreset:state.themePreset || 'default',customTheme:state.customTheme || null};
+  try { window.localStorage.setItem(THEME_CACHE_KEY,JSON.stringify(settings)); } catch (error) {}
+}
+function loadThemeBootstrapSettings(){
+  try {
+    const raw = window.localStorage.getItem(THEME_CACHE_KEY);
+    if (!raw) return false;
+    const preferences = JSON.parse(raw);
+    if (!preferences || typeof preferences !== 'object' || Array.isArray(preferences)) return false;
+    state.theme = ['system','light','dark'].includes(preferences.theme) ? preferences.theme : 'system';
+    state.accentColor = migrateAccent(preferences.accentColor);
+    const themeSettings = sanitizeThemeSettings(preferences.themePreset,preferences.customTheme);
+    state.themePreset = themeSettings.themePreset;
+    state.customTheme = themeSettings.customTheme;
+    // Rewrite invalid bootstrap values immediately; this cache is read before
+    // IndexedDB-backed metadata on every fresh document load.
+    saveThemeBootstrapSettings();
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
 function saveMeta(){
   for (const h of state.habits){
     if (h && typeof h === 'object') {
@@ -367,7 +391,8 @@ function saveMeta(){
       Object.assign(h, window.HabitGoalStore.sanitizeGoalConfig(h));
     }
   }
-  localStorage.setItem(META_KEY, JSON.stringify(state));
+  window.HabitStorage.setItem(META_KEY, JSON.stringify(state));
+  saveThemeBootstrapSettings();
 }
 function monthKey(id,y,m){ return `${DATA_PREFIX}${id}:${y}-${String(m+1).padStart(2,'0')}`; }
 function noteKey(id,dateStr){ return `${NOTE_PREFIX}${id}:${dateStr}`; }
@@ -375,14 +400,14 @@ function loadMonth(id,y,m){
   const k = monthKey(id,y,m);
   if (_monthCache.has(k)) return _monthCache.get(k);
   let v = 0;
-  const raw = localStorage.getItem(k);
+  const raw = window.HabitStorage.getItem(k);
   if (raw) { const n = parseInt(raw, 36); if (Number.isFinite(n)) v = n >>> 0; }
   _monthCache.set(k, v);
   return v;
 }
 function saveMonth(id,y,m,mask){
   const k = monthKey(id,y,m);
-  localStorage.setItem(k, (mask >>> 0).toString(36));
+  window.HabitStorage.setItem(k, (mask >>> 0).toString(36));
   _monthCache.delete(k);
 }
 function migrateActivityHistory(){
@@ -1440,37 +1465,53 @@ function checkMilestone(h, date){
 }
 
 /* ---------- backup ---------- */
-function autoBackup(){
+async function autoBackup(){
   try {
-    const data = { meta: state, data: {}, notes: {}, activities: {}, goalEvents: {} };
-    for (const k of Object.keys(localStorage)){
-      if (k.startsWith(DATA_PREFIX)) data.data[k] = localStorage.getItem(k);
-      if (k.startsWith(NOTE_PREFIX)) data.notes[k] = localStorage.getItem(k);
-      if (k.startsWith(ACTIVITY_PREFIX)) data.activities[k] = localStorage.getItem(k);
-      if (k.startsWith(GOAL_PREFIX)) data.goalEvents[k] = localStorage.getItem(k);
+    await window.HabitStorage.flush();
+    const data = {meta:state,data:{},notes:{},activities:{},goalEvents:{}};
+    for (const key of window.HabitStorage.keys()){
+      if (key.startsWith(DATA_PREFIX)) data.data[key] = window.HabitStorage.getItem(key);
+      if (key.startsWith(NOTE_PREFIX)) data.notes[key] = window.HabitStorage.getItem(key);
+      if (key.startsWith(ACTIVITY_PREFIX)) data.activities[key] = window.HabitStorage.getItem(key);
+      if (key.startsWith(GOAL_PREFIX)) data.goalEvents[key] = window.HabitStorage.getItem(key);
     }
     const json = JSON.stringify(data);
-    const slot1 = localStorage.getItem(AUTOBACKUP_1);
-    // A successful slot-1 write is the safety boundary. Rotation is best-effort.
-    // Never delete either existing snapshot to force a new write.
-    localStorage.setItem(AUTOBACKUP_1, json);
-    if (slot1) {
-      try { localStorage.setItem(AUTOBACKUP_2, slot1); } catch (e) {}
+    const previousLatest = window.HabitStorage.getItem(AUTOBACKUP_1);
+    // The latest snapshot is the safety boundary; rotation of the older slot is best-effort.
+    await window.HabitStorage.applyBatch({setEntries:[[AUTOBACKUP_1,json]],removeKeys:[]});
+    // Timestamp and failure-marker maintenance must never invalidate a successful
+    // latest snapshot when the storage quota is tight.
+    try {
+      await window.HabitStorage.applyBatch({
+        setEntries:[[AUTOBACKUP_TIME,Date.now().toString()]],
+        removeKeys:[BACKUP_FAILED_FLAG]
+      });
+    } catch (metadataError) {
+      try {
+        await window.HabitStorage.applyBatch({setEntries:[],removeKeys:[BACKUP_FAILED_FLAG]});
+      } catch (flagError) {}
     }
-    try { localStorage.setItem(AUTOBACKUP_TIME, Date.now().toString()); } catch (e) {}
-    // A successful latest snapshot resolves any previously recorded storage warning.
-    try { localStorage.removeItem(BACKUP_FAILED_FLAG); } catch (e) {}
+    if (previousLatest){
+      try {
+        await window.HabitStorage.applyBatch({setEntries:[[AUTOBACKUP_2,previousLatest]],removeKeys:[]});
+      } catch (rotationError) {
+        console.warn('Previous backup rotation deferred; latest snapshot is safe.',rotationError);
+      }
+    }
     return true;
-  } catch (e) {
-    console.warn('auto-backup failed', e);
-    try { localStorage.setItem(BACKUP_FAILED_FLAG, '1'); } catch (e2) {}
+  } catch (error) {
+    console.warn('auto-backup failed',error);
+    try {
+      await window.HabitStorage.applyBatch({setEntries:[[BACKUP_FAILED_FLAG,'1']],removeKeys:[]});
+    } catch (flagError) {}
     return false;
   }
 }
-function checkAutoBackup(){
-  const last = parseInt(localStorage.getItem(AUTOBACKUP_TIME) || '0', 10);
-  if (Date.now() - last > 86400000) autoBackup();
+async function checkAutoBackup(){
+  const last = parseInt(window.HabitStorage.getItem(AUTOBACKUP_TIME) || '0',10);
+  if (Date.now() - last > 86400000) await autoBackup();
 }
+
 
 /* ---------- import sanitization ---------- */
 function sanitizeHabit(h, i){
@@ -1598,24 +1639,21 @@ function sanitizeImport(parsed){
     data, notes, activities, goalEvents
   };
 }
-function applyImport(clean){
-  const snapshot = {};
-  for (const k of Object.keys(localStorage)){
-    if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX) || k.startsWith(GOAL_PREFIX)){
-      snapshot[k] = localStorage.getItem(k);
-    }
-  }
+async function applyImport(clean){
+  const isAppDataKey = key => key === META_KEY || key.startsWith(DATA_PREFIX) ||
+    key.startsWith(NOTE_PREFIX) || key.startsWith(ACTIVITY_PREFIX) || key.startsWith(GOAL_PREFIX);
+  const removeKeys = window.HabitStorage.keys().filter(isAppDataKey);
+  const setEntries = [[META_KEY,JSON.stringify(clean.meta)]];
+  for (const [key,value] of Object.entries(clean.data)) setEntries.push([key,value]);
+  for (const [key,value] of Object.entries(clean.notes)) setEntries.push([key,value]);
+  for (const [key,value] of Object.entries(clean.activities || {})) setEntries.push([key,value]);
+  for (const [key,value] of Object.entries(clean.goalEvents || {})) setEntries.push([key,value]);
   try {
-    for (const k of Object.keys(localStorage)){
-      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX) || k.startsWith(GOAL_PREFIX)) localStorage.removeItem(k);
-    }
+    // A single IndexedDB transaction keeps current data intact when an import
+    // cannot be committed because of quota, validation or transaction errors.
+    await window.HabitStorage.applyBatch({setEntries,removeKeys});
     state = clean.meta;
-    saveMeta();
-    for (const [k, v] of Object.entries(clean.data)) localStorage.setItem(k, v);
-    for (const [k, v] of Object.entries(clean.notes)) localStorage.setItem(k, v);
-    for (const [k, v] of Object.entries(clean.activities || {})) localStorage.setItem(k, v);
-    for (const [k, v] of Object.entries(clean.goalEvents || {})) localStorage.setItem(k, v);
-    migrateActivityHistory();
+    saveThemeBootstrapSettings();
     applyTextSize(state.textSize || 'standard');
     applyTheme(state.theme);
     applyAccent(state.accentColor);
@@ -1624,14 +1662,10 @@ function applyImport(clean){
     render();
     showToast('Restore complete');
     return true;
-  } catch (err) {
-    for (const k of Object.keys(localStorage)){
-      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX) || k.startsWith(GOAL_PREFIX)) localStorage.removeItem(k);
-    }
-    for (const [k, v] of Object.entries(snapshot)) localStorage.setItem(k, v);
+  } catch (error) {
     loadMeta();
     render();
-    void showAppAlert('Import failed: ' + (err.message || 'storage error') + '. Your existing data was restored.',{title:'Import failed'});
+    void showAppAlert('Import failed: ' + (error.message || 'storage error') + '. Your existing data was left unchanged.',{title:'Import failed'});
     return false;
   }
 }
@@ -1639,11 +1673,11 @@ function applyImport(clean){
 /* ---------- export / import ---------- */
 function collectExportSnapshot(){
   const data = { app: 'habit-tracker', version: APP_VERSION, exportedAt: new Date().toISOString(), meta: state, data: {}, notes: {}, activities: {}, goalEvents: {} };
-  for (const k of Object.keys(localStorage)){
-    if (k.startsWith(DATA_PREFIX)) data.data[k] = localStorage.getItem(k);
-    if (k.startsWith(NOTE_PREFIX)) data.notes[k] = localStorage.getItem(k);
-    if (k.startsWith(ACTIVITY_PREFIX)) data.activities[k] = localStorage.getItem(k);
-    if (k.startsWith(GOAL_PREFIX)) data.goalEvents[k] = localStorage.getItem(k);
+  for (const k of window.HabitStorage.keys()){
+    if (k.startsWith(DATA_PREFIX)) data.data[k] = window.HabitStorage.getItem(k);
+    if (k.startsWith(NOTE_PREFIX)) data.notes[k] = window.HabitStorage.getItem(k);
+    if (k.startsWith(ACTIVITY_PREFIX)) data.activities[k] = window.HabitStorage.getItem(k);
+    if (k.startsWith(GOAL_PREFIX)) data.goalEvents[k] = window.HabitStorage.getItem(k);
   }
   return data;
 }
@@ -1678,8 +1712,8 @@ async function shareExportFile(file){
     else showToast('Could not open the share sheet');
   }
 }
-function openExportSheet(){
-  autoBackup();
+async function openExportSheet(){
+  await autoBackup();
   _focusRestore = document.activeElement;
   const c = document.getElementById('modal-content');
   c.innerHTML = '';
@@ -1693,7 +1727,8 @@ function openExportSheet(){
     'Saves a JSON file on this device. Nothing is shared unless you tap Share after the file is saved.'));
 
   const savePlain = el('button', { class: 'btn', type: 'button' }, 'Save JSON');
-  savePlain.onclick = () => {
+  savePlain.onclick = async () => {
+    try { await window.HabitStorage.flush(); } catch (error) { showToast('Could not save all changes. Please try again.'); return; }
     savedFile = saveExportFile(JSON.stringify(collectExportSnapshot(), null, 2));
     shareBtn.disabled = false;
     showToast('Backup saved');
@@ -1721,6 +1756,7 @@ function openExportSheet(){
     if (pass !== passConfirm.value){ showToast('Passwords do not match'); return; }
     saveEncrypted.disabled = true;
     try {
+      await window.HabitStorage.flush();
       const json = JSON.stringify(await encryptData(JSON.stringify(collectExportSnapshot()), pass), null, 2);
       savedFile = saveExportFile(json);
       shareBtn.disabled = false;
@@ -1768,11 +1804,11 @@ function importData(){
           title:'Replace data?',confirmLabel:'Replace',cancelLabel:'Keep current data',destructive:true
         });
         if (!replaceCurrent) return;
-        if (!autoBackup()) {
+        if (!await autoBackup()) {
           await showAppAlert('A safety backup could not be created. Import was cancelled to protect your current data.',{title:'Import cancelled'});
           return;
         }
-        applyImport(clean);
+        await applyImport(clean);
       } catch (e){
         await showAppAlert('Import failed: ' + e.message,{title:'Import failed'});
       }
@@ -1800,12 +1836,12 @@ function buildCSVContent(){
       console.warn('Activity records could not be read for CSV export.',error);
     }
     const legacyPrefix = DATA_PREFIX + h.id + ':';
-    for (const key of Object.keys(localStorage)){
+    for (const key of window.HabitStorage.keys()){
       if (!key.startsWith(legacyPrefix)) continue;
       const match = key.slice(legacyPrefix.length).match(/^(\d{4})-(\d{2})$/);
       if (!match) continue;
       const year = Number(match[1]), month = Number(match[2]) - 1;
-      const mask = parseInt(localStorage.getItem(key),36);
+      const mask = parseInt(window.HabitStorage.getItem(key),36);
       if (!Number.isFinite(mask)) continue;
       for (let day=1;day<=daysInMonth(year,month);day++){
         if (getBit(mask,day-1) === 1) dates.add(formatLocalDate(new Date(year,month,day)));
@@ -1834,7 +1870,7 @@ function buildCSVContent(){
       } else {
         continue;
       }
-      const note = localStorage.getItem(noteKey(h.id,dateString)) || '';
+      const note = window.HabitStorage.getItem(noteKey(h.id,dateString)) || '';
       csv += [
         csvCell(dateString),csvCell(h.name),csvCell(status),
         csvCell(actual),csvCell(target),csvCell(unit),csvCell(note),
@@ -2135,8 +2171,8 @@ function render(){
     if (symbol && existingIcon) existingIcon.replaceWith(icon(symbol,{filled:active}));
   });
   document.getElementById('btnAdd').hidden = currentView !== 'today';
-  if (localStorage.getItem(BACKUP_FAILED_FLAG)){
-    localStorage.removeItem(BACKUP_FAILED_FLAG);
+  if (window.HabitStorage.getItem(BACKUP_FAILED_FLAG)){
+    window.HabitStorage.removeItem(BACKUP_FAILED_FLAG);
     setTimeout(() => showToast('Auto-backup storage is full — export a file to protect your data', 'Export', openExportSheet), 600);
   }
 }
@@ -3234,7 +3270,7 @@ function loadStatsPreferences(){
     sort:'attention'
   };
   try {
-    const parsed = JSON.parse(localStorage.getItem(STATS_PREFERENCES_KEY) || '{}');
+    const parsed = JSON.parse(window.HabitStorage.getItem(STATS_PREFERENCES_KEY) || '{}');
     for (const key of STATS_DISCLOSURE_KEYS){
       const prop = key + 'Collapsed';
       if (typeof parsed[prop] === 'boolean') defaults[prop] = parsed[prop];
@@ -3246,7 +3282,7 @@ function loadStatsPreferences(){
   statsPreferences = defaults;
 }
 function saveStatsPreferences(){
-  try { localStorage.setItem(STATS_PREFERENCES_KEY, JSON.stringify(statsPreferences)); }
+  try { window.HabitStorage.setItem(STATS_PREFERENCES_KEY, JSON.stringify(statsPreferences)); }
   catch (e) { console.warn('Stats preferences could not be saved', e); }
 }
 function setStatsSectionsExpanded(expanded){
@@ -3936,7 +3972,7 @@ function openCalendar(habitId){
       const activityRecord = getActivityRecordForDate(h,date);
       const trackedProgress = h.goalDirection === 'build' ? getTrackingProgress(h,date) : null;
       const done = h.goalDirection === 'build' && (trackedProgress ? trackedProgress.complete : isCompletedOnDate(h,date));
-      const hasNote = !!localStorage.getItem(noteKey(h.id, formatLocalDate(date)));
+      const hasNote = !!window.HabitStorage.getItem(noteKey(h.id, formatLocalDate(date)));
       const isSelected = isSameDay(date, selectedDate);
       const scheduled = isScheduledOn(h, date);
       const restDay = !!activityRecord && activityRecord.status === 'skipped';
@@ -3993,7 +4029,7 @@ function openCalendar(habitId){
     c.appendChild(grid);
 
     const dateStr = formatLocalDate(selectedDate);
-    const hasNote = !!localStorage.getItem(noteKey(h.id, dateStr));
+    const hasNote = !!window.HabitStorage.getItem(noteKey(h.id, dateStr));
     c.appendChild(el('div', { class: 'section-header', style: 'margin-top:20px' }, 'Daily Note'));
     c.appendChild(el('div', { class: 'habit-meta', style: 'margin-bottom:8px' },
       `Note for ${formatDate(selectedDate,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}${hasNote ? ' · saved' : ''}`));
@@ -4001,14 +4037,14 @@ function openCalendar(habitId){
       rows: '2', placeholder: 'How did it go? Any blockers?',
       style: 'resize:none', 'aria-label': 'Daily note'
     });
-    textarea.value = localStorage.getItem(noteKey(h.id, dateStr)) || '';
+    textarea.value = window.HabitStorage.getItem(noteKey(h.id, dateStr)) || '';
     const saveNoteBtn = el('button', {
       class: 'btn secondary', type: 'button', style: 'margin-top:10px; padding:10px'
     }, 'Save Note');
     saveNoteBtn.onclick = () => {
       const v = textarea.value.trim();
-      if (v) localStorage.setItem(noteKey(h.id, dateStr), v);
-      else localStorage.removeItem(noteKey(h.id, dateStr));
+      if (v) window.HabitStorage.setItem(noteKey(h.id, dateStr), v);
+      else window.HabitStorage.removeItem(noteKey(h.id, dateStr));
       showToast('Note saved');
       draw();
     };
@@ -4359,9 +4395,9 @@ function openHabitForm(habit){
   const trackingHistoryLocked = isEdit ? (() => {
     try {
       const hasActivityRecords = activityStore.listForHabit(draft.id).length > 0;
-      const hasLegacyCompletions = Object.keys(localStorage).some(key => {
+      const hasLegacyCompletions = window.HabitStorage.keys().some(key => {
         if (!key.startsWith(DATA_PREFIX + draft.id + ':')) return false;
-        const mask = parseInt(localStorage.getItem(key),36);
+        const mask = parseInt(window.HabitStorage.getItem(key),36);
         return Number.isFinite(mask) && mask !== 0;
       });
       return hasActivityRecords || hasLegacyCompletions || goalHistoryLocked;
@@ -4874,9 +4910,9 @@ function openHabitForm(habit){
       });
       if (!shouldDelete) return;
       state.habits = state.habits.filter(x => x.id !== draft.id);
-      for (const key of Object.keys(localStorage)){
+      for (const key of window.HabitStorage.keys()){
         if (key.startsWith(DATA_PREFIX + draft.id + ':') || key.startsWith(NOTE_PREFIX + draft.id + ':')) {
-          localStorage.removeItem(key);
+          window.HabitStorage.removeItem(key);
         }
       }
       saveMeta(); hideModal(); render();
@@ -5593,7 +5629,7 @@ function openPrivacy(){
 
 /* ---------- backup restore & sample ---------- */
 function inspectAutoBackupSlot(key, label){
-  const raw = localStorage.getItem(key);
+  const raw = window.HabitStorage.getItem(key);
   if (!raw) return { key, label, available:false, valid:false, habitCount:0, activeHabits:0, archivedHabits:0, completionMonths:0, noteCount:0, sizeBytes:0, clean:null };
   try {
     const parsed = JSON.parse(raw);
@@ -5627,7 +5663,7 @@ function inspectAutoBackupSlot(key, label){
   }
 }
 function getBackupHealth(){
-  const keys = Object.keys(localStorage);
+  const keys = window.HabitStorage.keys();
   const appKeys = keys.filter(k => k === META_KEY || k === AUTOBACKUP_1 || k === AUTOBACKUP_2 ||
     k === AUTOBACKUP_TIME || k === BACKUP_FAILED_FLAG || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX) || k.startsWith(GOAL_PREFIX));
   const activeHabits = state.habits.filter(h => !h.archived).length;
@@ -5636,9 +5672,9 @@ function getBackupHealth(){
     inspectAutoBackupSlot(AUTOBACKUP_1, 'Latest snapshot'),
     inspectAutoBackupSlot(AUTOBACKUP_2, 'Previous snapshot')
   ];
-  const timestamp = Number(localStorage.getItem(AUTOBACKUP_TIME) || 0);
+  const timestamp = Number(window.HabitStorage.getItem(AUTOBACKUP_TIME) || 0);
   const appStorageBytes = appKeys.reduce((sum, key) => {
-    const value = localStorage.getItem(key) || '';
+    const value = window.HabitStorage.getItem(key) || '';
     return sum + (key.length + value.length) * 2;
   }, 0);
   return {
@@ -5674,12 +5710,12 @@ async function restoreAutoBackupSlot(key, label){
     {title:'Restore snapshot?',confirmLabel:'Restore',cancelLabel:'Keep current data',destructive:true}
   );
   if (!shouldRestore) return false;
-  if (!autoBackup()){
+  if (!await autoBackup()){
     await showAppAlert('A safety backup could not be created. Restore was cancelled to protect your current data.',{title:'Restore cancelled'});
     return false;
   }
   hideModal();
-  return applyImport(snapshot.clean) === true;
+  return await applyImport(snapshot.clean) === true;
 }
 function restoreAutoBackup(){
   _focusRestore = document.activeElement;
@@ -5792,7 +5828,7 @@ function runSelfTest(){
     check('COLORS length', COLORS.length === 10);
     check('TYPES includes custom_week', TYPES.includes('custom_week'));
     check('SLOT_ORDER has 4 slots', SLOT_ORDER.length === 4);
-    check('snapshot exists', typeof localStorage.getItem(AUTOBACKUP_TIME) === 'string' || localStorage.getItem(AUTOBACKUP_TIME) === null);
+    check('snapshot exists', typeof window.HabitStorage.getItem(AUTOBACKUP_TIME) === 'string' || window.HabitStorage.getItem(AUTOBACKUP_TIME) === null);
     const fmt = formatLocalDate(new Date(2025, 0, 15));
     check('formatLocalDate', fmt === '2025-01-15');
     check('sanitizeName strips newlines', sanitizeName('a\nb') === 'a b');
@@ -5845,7 +5881,7 @@ function checkDayRollover(){
     _lastDayKey = dayKey(todayDate());
     _moreExpanded = false;
     _doneExpanded = false;
-    autoBackup();
+    void autoBackup();
     render();
   }
 }
@@ -5854,14 +5890,14 @@ function checkDayRollover(){
 function init(){
   console.log(`Habit Tracker v${APP_VERSION} loaded`);
   loadMeta();
-  migrateActivityHistory();
+  loadThemeBootstrapSettings();
   loadStatsPreferences();
   applyTextSize(state.textSize || 'standard');
   applyTheme(state.theme || 'system');
   applyAccent(state.accentColor);
   injectThemeStyle(state.themePreset || 'default');
   syncThemeColor();
-  checkAutoBackup();
+  void checkAutoBackup();
 
   const params = new URLSearchParams(window.location.search);
   if (params.get('action') === 'add') setTimeout(() => openHabitForm(null), 300);
@@ -5957,7 +5993,7 @@ if (window.__HT_TEST__ === true) {
     applyTheme, applyThemePreset, syncThemeColor, applyAccent, applyTextSize, sanitizeTextSize, sanitizeTextSizeMode, supportsSystemTextSize, formatDate, formatDateTime, getWeekdayLabels, refreshAccessibleAccent,
     supportsHaptics, haptic,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
-    loadMeta, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
+    loadMeta, loadThemeBootstrapSettings, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
     noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, goalStore, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
     showToast, showAppAlert, showAppConfirm, showAppPrompt,
     isScheduledOn, expectedForMonth, expectedForWeek, completedInMonth,
@@ -5972,5 +6008,27 @@ if (window.__HT_TEST__ === true) {
   };
 }
 
-document.addEventListener('DOMContentLoaded', init);
+function bootApplication(){
+  window.addEventListener('habitstorageerror',() => {
+    showToast('Could not save changes. Check available device storage and retry.');
+  });
+  const start = async () => {
+    await window.HabitStorage.initialize();
+    init();
+  };
+  window.HabitAppReady = start().catch(error => {
+    console.error('Habit Tracker could not initialize persistent storage.',error);
+    const view = document.getElementById('view');
+    if (view){
+      view.textContent = 'This browser could not open local app storage. Please enable site storage and reload.';
+      view.setAttribute('role','alert');
+    }
+    throw error;
+  });
+}
+if (document.readyState === 'loading'){
+  document.addEventListener('DOMContentLoaded',bootApplication,{once:true});
+} else {
+  bootApplication();
+}
 })();

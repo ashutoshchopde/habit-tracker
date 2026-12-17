@@ -129,13 +129,34 @@
     return css.join('\n');
   }
   try{
-    var m = JSON.parse(localStorage.getItem('ht:meta:v1') || '{}');
+    var m = JSON.parse(localStorage.getItem('ht:theme:v1') || '{}');
     var pref = m.theme || 'system';
     var resolved = pref === 'system'
       ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
       : pref;
     document.documentElement.setAttribute('data-theme', resolved);
     var preset = m.themePreset || 'default';
+    var theme = null;
+    if (preset === 'custom') theme = validateCustomTheme(m.customTheme);
+    else if (preset !== 'default' && window.HABIT_THEMES &&
+        Object.prototype.hasOwnProperty.call(window.HABIT_THEMES,preset)) {
+      theme = window.HABIT_THEMES[preset];
+    }
+    // Invalid or unknown early theme settings must be normalized before they
+    // can be reconsidered on another launch. Never inject unvalidated CSS.
+    if (preset !== 'default' && !theme) {
+      preset = 'default';
+      m.themePreset = 'default';
+      m.customTheme = null;
+      try {
+        localStorage.setItem('ht:theme:v1',JSON.stringify({
+          theme:pref,
+          accentColor:m.accentColor || '',
+          themePreset:'default',
+          customTheme:null
+        }));
+      } catch(e) {}
+    }
     if (preset === 'default') {
       if (typeof m.accentColor === 'string'
           && /^#[0-9A-Fa-f]{6}$/.test(m.accentColor)
@@ -145,18 +166,11 @@
         document.documentElement.style.setProperty('--blue', visibleAccent);
         document.documentElement.style.setProperty('--blue-foreground', contrastTextColor(visibleAccent));
       }
-    } else {
-      var theme = null;
-      if (preset === 'custom') theme = validateCustomTheme(m.customTheme);
-      else if (window.HABIT_THEMES && Object.prototype.hasOwnProperty.call(window.HABIT_THEMES, preset)) {
-        theme = window.HABIT_THEMES[preset];
-      }
-      if (theme) {
-        var style = document.createElement('style');
-        style.id = 'theme-override';
-        style.textContent = buildThemeCSS(theme);
-        document.head.appendChild(style);
-      }
+    } else if (theme) {
+      var style = document.createElement('style');
+      style.id = 'theme-override';
+      style.textContent = buildThemeCSS(theme);
+      document.head.appendChild(style);
     }
   } catch(e){}
 })();

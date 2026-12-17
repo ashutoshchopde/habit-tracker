@@ -1,0 +1,414 @@
+(function (global) {
+  'use strict';
+
+  const DATABASE_NAME = 'habit-tracker-data';
+  const DATABASE_VERSION = 1;
+  const RECORDS_STORE = 'records';
+
+  function quotaError(message){
+    const error = new Error(message || 'The device storage quota was exceeded.');
+    error.name = 'QuotaExceededError';
+    return error;
+  }
+
+  function createIndexedDBStorage(options){
+    const config = options || {};
+    const indexedDBApi = Object.prototype.hasOwnProperty.call(config,'indexedDB')
+      ? config.indexedDB : global.indexedDB;
+    const fallback = Object.prototype.hasOwnProperty.call(config,'fallback')
+      ? config.fallback : global.localStorage;
+    const testMode = config.testMode === true;
+    const cache = new Map();
+    const versions = new Map();
+    const pendingWrites = new Set();
+    let database = null;
+    let backend = 'uninitialized';
+    let initialized = false;
+    let lastWriteError = null;
+    let initializationError = null;
+    let quotaLimit = null;
+    let mutationSequence = 0;
+
+    function ensureReady(){
+      if (!initialized) throw new Error('Habit storage has not been initialized');
+    }
+
+    function nextVersion(key){
+      mutationSequence += 1;
+      versions.set(key,mutationSequence);
+      return mutationSequence;
+    }
+
+    function requestResult(request){
+      return new Promise((resolve,reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error('IndexedDB request failed'));
+      });
+    }
+
+    function openDatabase(){
+      return new Promise((resolve,reject) => {
+        let request;
+        try {
+          request = indexedDBApi.open(config.databaseName || DATABASE_NAME,DATABASE_VERSION);
+        } catch (error) {
+          reject(error);
+          return;
+        }
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains(RECORDS_STORE)){
+            db.createObjectStore(RECORDS_STORE,{keyPath:'key'});
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error('Could not open IndexedDB'));
+        request.onblocked = () => reject(new Error('Habit storage is blocked by another open tab. Close older app tabs and retry.'));
+      });
+    }
+
+    function readAllRecords(){
+      return new Promise((resolve,reject) => {
+        let transaction;
+        try { transaction = database.transaction(RECORDS_STORE,'readonly'); }
+        catch (error) { reject(error); return; }
+        const request = transaction.objectStore(RECORDS_STORE).getAll();
+        request.onsuccess = () => resolve(request.result || []);
+        request.onerror = () => reject(request.error || new Error('Could not read saved habit data'));
+        transaction.onabort = () => reject(transaction.error || new Error('Could not read saved habit data'));
+      });
+    }
+
+    function calculateBytes(entries){
+      let total = 0;
+      for (const [key,value] of entries){
+        total += (String(key).length + String(value).length) * 2;
+      }
+      return total;
+    }
+
+    function checkTestQuota(operations){
+      if (!testMode || quotaLimit === null) return;
+      const projected = new Map(cache);
+      for (const operation of operations){
+        if (operation.type === 'delete') projected.delete(operation.key);
+        else if (operation.type === 'clear') projected.clear();
+        else projected.set(operation.key,operation.value);
+      }
+      if (calculateBytes(projected) > quotaLimit){
+        throw quotaError('Simulated IndexedDB quota exceeded');
+      }
+    }
+
+    function persistOperations(operations){
+      if (!operations.length) return Promise.resolve();
+      checkTestQuota(operations);
+
+      if (backend === 'localstorage'){
+        const previous = new Map();
+        try {
+          for (const operation of operations){
+            if (operation.type === 'clear'){
+              for (let index=0;index<fallback.length;index++){
+                const key = fallback.key(index);
+                if (key !== null) previous.set(key,fallback.getItem(key));
+              }
+              fallback.clear();
+            } else {
+              if (!previous.has(operation.key)) previous.set(operation.key,fallback.getItem(operation.key));
+              if (operation.type === 'delete') fallback.removeItem(operation.key);
+              else fallback.setItem(operation.key,operation.value);
+            }
+          }
+          return Promise.resolve();
+        } catch (error) {
+          try {
+            fallback.clear();
+            for (const [key,value] of previous){
+              if (value !== null) fallback.setItem(key,value);
+            }
+          } catch (_) {}
+          return Promise.reject(error);
+        }
+      }
+
+      if (!database) return Promise.reject(new Error('IndexedDB is not available'));
+      return new Promise((resolve,reject) => {
+        let transaction;
+        try { transaction = database.transaction(RECORDS_STORE,'readwrite'); }
+        catch (error) { reject(error); return; }
+        const store = transaction.objectStore(RECORDS_STORE);
+        for (const operation of operations){
+          if (operation.type === 'clear') store.clear();
+          else if (operation.type === 'delete') store.delete(operation.key);
+          else store.put({key:operation.key,value:operation.value});
+        }
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error || new Error('Could not save habit data'));
+        transaction.onabort = () => reject(transaction.error || new Error('Could not save habit data'));
+      });
+    }
+
+    function trackWrite(promise, rollback){
+      const tracked = Promise.resolve(promise).catch(error => {
+        lastWriteError = error;
+        if (typeof rollback === 'function') rollback();
+        if (typeof global.CustomEvent === 'function'){
+          global.dispatchEvent(new CustomEvent('habitstorageerror',{detail:{name:error.name,message:error.message}}));
+        }
+        throw error;
+      });
+      pendingWrites.add(tracked);
+      tracked.finally(() => pendingWrites.delete(tracked)).catch(() => {});
+      tracked.catch(() => {});
+      return tracked;
+    }
+
+    async function initialize(){
+      if (initialized) return api;
+      if (indexedDBApi && typeof indexedDBApi.open === 'function'){
+        try {
+          database = await openDatabase();
+          const records = await readAllRecords();
+          for (const record of records){
+            if (record && typeof record.key === 'string' && typeof record.value === 'string'){
+              cache.set(record.key,record.value);
+            }
+          }
+          backend = 'indexeddb';
+          database.onversionchange = () => {
+            database.close();
+            database = null;
+            lastWriteError = new Error('Habit storage was upgraded in another tab. Reload this tab to continue.');
+          };
+        } catch (error) {
+          initializationError = error;
+          database = null;
+          backend = fallback ? 'localstorage' : 'memory';
+          if (backend === 'localstorage'){
+            if (global.console && typeof global.console.info === 'function') global.console.info('IndexedDB startup fallback:',error && error.name,error && error.message);
+            try {
+              for (let index = 0; index < fallback.length; index++){
+                const key = fallback.key(index);
+                if (key !== null) cache.set(key,fallback.getItem(key));
+              }
+            } catch (fallbackError) {
+              backend = 'memory';
+              lastWriteError = fallbackError;
+            }
+          } else {
+            lastWriteError = error;
+          }
+        }
+      } else {
+        initializationError = new Error('IndexedDB is not available in this browser context');
+        backend = fallback ? 'localstorage' : 'memory';
+        if (backend === 'localstorage'){
+          try {
+            for (let index = 0; index < fallback.length; index++){
+              const key = fallback.key(index);
+              if (key !== null) cache.set(key,fallback.getItem(key));
+            }
+          } catch (error) {
+            backend = 'memory';
+            lastWriteError = error;
+          }
+        }
+      }
+      initialized = true;
+      return api;
+    }
+
+    function getItem(key){
+      ensureReady();
+      const name = String(key);
+      return cache.has(name) ? cache.get(name) : null;
+    }
+
+    function setItem(key,value){
+      ensureReady();
+      const name = String(key), next = String(value);
+      const hadPrevious = cache.has(name);
+      const previous = cache.get(name);
+      const version = nextVersion(name);
+      cache.set(name,next);
+      const rollback = () => {
+        if (versions.get(name) !== version || cache.get(name) !== next) return;
+        if (hadPrevious) cache.set(name,previous);
+        else cache.delete(name);
+        nextVersion(name);
+      };
+      trackWrite(persistOperations([{type:'put',key:name,value:next}]),rollback);
+    }
+
+    function removeItem(key){
+      ensureReady();
+      const name = String(key);
+      if (!cache.has(name)) return;
+      const previous = cache.get(name);
+      const version = nextVersion(name);
+      cache.delete(name);
+      const rollback = () => {
+        if (versions.get(name) !== version || cache.has(name)) return;
+        cache.set(name,previous);
+        nextVersion(name);
+      };
+      trackWrite(persistOperations([{type:'delete',key:name}]),rollback);
+    }
+
+    function clear(){
+      ensureReady();
+      const previous = new Map(cache);
+      for (const key of cache.keys()) nextVersion(key);
+      cache.clear();
+      trackWrite(persistOperations([{type:'clear'}]),() => {
+        for (const [key,value] of previous){
+          if (!cache.has(key)) cache.set(key,value);
+          nextVersion(key);
+        }
+      });
+    }
+
+    function keys(){
+      ensureReady();
+      return Array.from(cache.keys()).sort();
+    }
+
+    async function flush(){
+      ensureReady();
+      while (pendingWrites.size){
+        const writes = Array.from(pendingWrites);
+        await Promise.allSettled(writes);
+      }
+      if (lastWriteError){
+        const error = lastWriteError;
+        lastWriteError = null;
+        throw error;
+      }
+    }
+
+    async function applyBatch(batch){
+      ensureReady();
+      await flush();
+      const setEntries = Array.isArray(batch && batch.setEntries) ? batch.setEntries : [];
+      const removeKeys = Array.isArray(batch && batch.removeKeys) ? batch.removeKeys : [];
+      const operations = [];
+      const setMap = new Map();
+      for (const entry of setEntries){
+        if (!Array.isArray(entry) || entry.length < 2) throw new TypeError('Batch entries must be [key, value] pairs');
+        setMap.set(String(entry[0]),String(entry[1]));
+      }
+      const removeSet = new Set(removeKeys.map(String));
+      for (const key of removeSet){
+        if (!setMap.has(key)) operations.push({type:'delete',key});
+      }
+      for (const [key,value] of setMap) operations.push({type:'put',key,value});
+      await persistOperations(operations);
+      for (const key of removeSet){
+        if (!setMap.has(key)){
+          cache.delete(key);
+          nextVersion(key);
+        }
+      }
+      for (const [key,value] of setMap){
+        cache.set(key,value);
+        nextVersion(key);
+      }
+      return true;
+    }
+
+    function usedBytes(){
+      ensureReady();
+      return calculateBytes(cache);
+    }
+
+    function setQuotaForTests(limitBytes){
+      if (!testMode) throw new Error('Test storage controls are disabled');
+      if (limitBytes !== null && (!Number.isFinite(limitBytes) || limitBytes < 0)){
+        throw new TypeError('Quota must be a non-negative byte count or null');
+      }
+      quotaLimit = limitBytes;
+      return {usedBytes:usedBytes(),limitBytes:quotaLimit};
+    }
+
+    const api = Object.freeze({
+      // Domain stores validate the Storage interface while app.js is loading,
+      // before IndexedDB hydration begins. The cache size is safe to inspect early.
+      get length(){ return cache.size; },
+      get backend(){ return backend; },
+      get persistenceError(){ return lastWriteError; },
+      get initializationError(){ return initializationError; },
+      key(index){
+        const all = keys();
+        return Number.isInteger(index) && index >= 0 ? (all[index] === undefined ? null : all[index]) : null;
+      },
+      keys,getItem,setItem,removeItem,clear,initialize,flush,applyBatch,usedBytes,
+      setQuotaForTests: testMode ? setQuotaForTests : undefined
+    });
+    return api;
+  }
+
+  function createLocalStorageTestAdapter(storage){
+    const nativeSetItem = storage.setItem;
+    const nativeClear = storage.clear;
+    const api = {
+      get length(){ return storage.length; },
+      get backend(){ return 'localstorage-test'; },
+      get persistenceError(){ return null; },
+      key(index){ return storage.key(index); },
+      keys(){
+        const keys = [];
+        for (let index=0;index<storage.length;index++){
+          const key = storage.key(index);
+          if (key !== null) keys.push(key);
+        }
+        return keys;
+      },
+      getItem(key){ return storage.getItem(String(key)); },
+      setItem(key,value){ storage.setItem(String(key),String(value)); },
+      removeItem(key){ storage.removeItem(String(key)); },
+      clear(){ storage.clear(); },
+      initialize(){ return Promise.resolve(api); },
+      flush(){ return Promise.resolve(); },
+      usedBytes(){
+        let bytes = 0;
+        for (let index=0;index<storage.length;index++){
+          const key = storage.key(index);
+          if (key !== null) bytes += (key.length + (storage.getItem(key) || '').length) * 2;
+        }
+        return bytes;
+      },
+      async applyBatch(batch){
+        const before = new Map();
+        for (let index=0;index<storage.length;index++){
+          const key = storage.key(index);
+          if (key !== null) before.set(key,storage.getItem(key));
+        }
+        try {
+          for (const key of (Array.isArray(batch && batch.removeKeys) ? batch.removeKeys : [])){
+            storage.removeItem(String(key));
+          }
+          for (const entry of (Array.isArray(batch && batch.setEntries) ? batch.setEntries : [])){
+            if (!Array.isArray(entry) || entry.length < 2) throw new TypeError('Batch entries must be [key, value] pairs');
+            storage.setItem(String(entry[0]),String(entry[1]));
+          }
+          return true;
+        } catch (error) {
+          try {
+            nativeClear.call(storage);
+            for (const [key,value] of before) nativeSetItem.call(storage,key,value);
+          } catch (_) {}
+          throw error;
+        }
+      }
+    };
+    return Object.freeze(api);
+  }
+
+  if (global.__HT_TEST__ === true){
+    global.HabitStorage = createLocalStorageTestAdapter(global.localStorage);
+    global.HabitStorageFactory = Object.freeze({createIndexedDBStorage:createIndexedDBStorage});
+  } else {
+    global.HabitStorage = createIndexedDBStorage();
+  }
+})(window);
