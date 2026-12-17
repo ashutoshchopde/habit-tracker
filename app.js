@@ -10,7 +10,7 @@ const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
-const APP_VERSION = 26;
+const APP_VERSION = 27;
 const MAX_IMPORT_ENTRIES = 5000;
 
 // Muted pastel accents make habit colours softer while retaining clear hue distinctions.
@@ -601,6 +601,105 @@ function activityCreditForRecord(h,record){
   }
   return 0.5;
 }
+
+function formatTrackingAmount(value,trackingType){
+  const numeric = Number.isFinite(value) ? value : 0;
+  const display = trackingType === 'timer' ? numeric / 60 : numeric;
+  return new Intl.NumberFormat(undefined,{
+    maximumFractionDigits:trackingType === 'timer' ? 1 : 2
+  }).format(display);
+}
+function getTrackingProgress(habit,date){
+  if (!habit || !['quantitative','timer'].includes(habit.trackingType)) return null;
+  const target = Number.isFinite(habit.targetValue) && habit.targetValue > 0
+    ? habit.targetValue : 0;
+  const record = getActivityRecordForDate(habit,date);
+  const field = habit.trackingType === 'timer' ? 'durationSeconds' : 'value';
+  const raw = record && Number.isFinite(record[field]) ? record[field] : null;
+  const legacyDone = getBit(loadMonth(habit.id,date.getFullYear(),date.getMonth()),
+    date.getDate()-1) === 1;
+  const current = raw !== null ? raw :
+    (record && record.status === 'completed' || legacyDone ? target : 0);
+  return {
+    current:current,
+    target:target,
+    ratio:target > 0 ? Math.max(0,Math.min(1,current / target)) : 0,
+    complete:!!(record && record.status === 'completed') || legacyDone,
+    record:record
+  };
+}
+function recordTrackedProgress(habitId,date,increment){
+  const habit = state.habits.find(item => item.id === habitId);
+  if (!habit || !['quantitative','timer'].includes(habit.trackingType) ||
+      habit.archived || habit.paused) return null;
+  const dateString = typeof date === 'string' ? date :
+    date instanceof Date ? formatLocalDate(date) : '';
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(dateString)) return null;
+  const parts = dateString.split('-').map(Number);
+  const selectedDate = new Date(parts[0],parts[1]-1,parts[2]);
+  if (formatLocalDate(selectedDate) !== dateString || selectedDate > todayDate() ||
+      !isScheduledOn(habit,selectedDate)) return null;
+  if (!Number.isFinite(increment) || increment <= 0) return null;
+
+  const target = Number.isFinite(habit.targetValue) ? habit.targetValue : 0;
+  if (target <= 0) return null;
+  const previous = getActivityRecordForDate(habit,selectedDate);
+  if (previous && previous.status === 'skipped') return null;
+  const timestamp = new Date().toISOString();
+  const field = habit.trackingType === 'timer' ? 'durationSeconds' : 'value';
+  const priorValue = previous && Number.isFinite(previous[field]) ? previous[field] : null;
+  const legacyDone = getBit(loadMonth(habit.id,selectedDate.getFullYear(),selectedDate.getMonth()),
+    selectedDate.getDate()-1) === 1;
+  const current = priorValue !== null ? priorValue :
+    (previous && previous.status === 'completed' || legacyDone ? target : 0);
+
+  let value = null, durationSeconds = null;
+  if (habit.trackingType === 'timer'){
+    const delta = Math.round(increment);
+    if (!Number.isInteger(delta) || delta < 1 || delta > 86400 ||
+        current + delta > 86400) return null;
+    durationSeconds = current + delta;
+  } else {
+    value = Math.round((current + increment + Number.EPSILON) * 100) / 100;
+    if (!Number.isFinite(value) || value > 1000000000) return null;
+  }
+  const measured = habit.trackingType === 'timer' ? durationSeconds : value;
+  const completed = measured >= target;
+  const record = {
+    habitId:habit.id,
+    date:dateString,
+    schemaVersion:window.HabitActivityStore.SCHEMA_VERSION,
+    status:completed ? 'completed' : 'partial',
+    source:'app',
+    value:value,
+    durationSeconds:durationSeconds,
+    completedAt:completed ? (previous && previous.completedAt || timestamp) : null,
+    createdAt:previous && previous.createdAt || timestamp,
+    updatedAt:timestamp,
+    reason:null
+  };
+  if (completed && previous && previous.completedInSlot){
+    record.completedInSlot = previous.completedInSlot;
+  }
+  let saved;
+  try {
+    saved = activityStore.set(record);
+  } catch (error) {
+    console.warn('Tracked progress could not be saved.',error);
+    return null;
+  }
+  // Keep the legacy completion mask as a compatibility mirror. The activity
+  // record remains authoritative if a quota error prevents this best-effort write.
+  try {
+    const mask = loadMonth(habit.id,selectedDate.getFullYear(),selectedDate.getMonth());
+    saveMonth(habit.id,selectedDate.getFullYear(),selectedDate.getMonth(),
+      setBit(mask,selectedDate.getDate()-1,completed ? 1 : 0));
+  } catch (error) {
+    console.warn('Tracked progress was saved, but the legacy completion mirror failed.',error);
+  }
+  return saved;
+}
+
 function getForgivingActivity(h,date,records){
   const record = records.get(formatLocalDate(date));
   if (record){
@@ -2510,17 +2609,36 @@ function renderHabitRow(h,today,y,m,options = {}){
 
   const row = el('div', { class: 'grouped-row' });
   row.dataset.habitId = h.id;
-  // The habit opener and completion toggle are sibling buttons, never nested
-  // interactive controls. Its name is derived from the visible row content.
+  const trackingProgress = getTrackingProgress(h,today);
+  const trackingLabel = trackingProgress
+    ? (h.trackingType === 'timer'
+      ? formatTrackingAmount(trackingProgress.current,'timer') + ' / ' +
+        formatTrackingAmount(trackingProgress.target,'timer') + ' min'
+      : formatTrackingAmount(trackingProgress.current,'quantitative') + ' / ' +
+        formatTrackingAmount(trackingProgress.target,'quantitative') + ' ' + h.unit)
+    : '';
+  const habitMain = el('div',{class:'habit-main'},
+    el('div',{class:'habit-name'},h.name),
+    el('div',{class:'habit-meta habit-row-meta'},
+      el('span',{class:'habit-category'},sanitizeCategory(h.category)),
+      el('span',{},(pct != null ? `${c}/${e} · ` : '') + TYPE_LABELS[h.type]))
+  );
+  if (trackingProgress){
+    habitMain.appendChild(el('div',{class:'habit-tracking-detail'},trackingLabel));
+    habitMain.appendChild(el('div',{
+      class:'habit-tracking-progress',
+      role:'progressbar',
+      'aria-label':h.name + ' daily progress',
+      'aria-valuemin':'0',
+      'aria-valuemax':'100',
+      'aria-valuenow':String(Math.round(trackingProgress.ratio * 100)),
+      'aria-valuetext':trackingLabel
+    },el('span',{style:'width:' + Math.round(trackingProgress.ratio * 100) + '%'})));
+  }
+  if (options.showWeekDots) habitMain.appendChild(renderMiniWeekDots(h,today));
+  // The habit opener and completion action are sibling buttons, never nested.
   const openButton = el('button', { class: 'habit-open', type: 'button' },
-    makeAvatar(h, false),
-    el('div', { class: 'habit-main' },
-      el('div', { class: 'habit-name' }, h.name),
-      el('div', { class: 'habit-meta habit-row-meta' },
-        el('span', { class: 'habit-category' }, sanitizeCategory(h.category)),
-        el('span', {}, (pct != null ? `${c}/${e} · ` : '') + TYPE_LABELS[h.type])),
-      ...(options.showWeekDots ? [renderMiniWeekDots(h,today)] : [])
-    )
+    makeAvatar(h, false),habitMain
   );
   let swiped = false;
   openButton.onclick = (event) => {
@@ -2544,18 +2662,33 @@ function renderHabitRow(h,today,y,m,options = {}){
     },options.carryoverLabel));
   }
 
-  const toggle = el('button', {
-    class: 'check' + (done ? ' on' : ''), type: 'button',
-    style: done ? `background:${h.color};border-color:${h.color}` : `border-color:${h.color}`,
-    disabled: !sched,
-    'aria-label': done ? `Mark ${h.name} not done` : `Mark ${h.name} done`,
-    'aria-pressed': done ? 'true' : 'false'
-  });
-  if (done) toggle.appendChild(checkmarkSvg(contrastTextColor(h.color)));
-  toggle.onclick = (ev) => { ev.stopPropagation(); toggleDay(h.id, today, options.completionSlot); };
-  row.appendChild(toggle);
+  if (trackingProgress){
+    const logButton = el('button',{
+      class:'check tracking-check',
+      type:'button',
+      disabled:!sched,
+      'aria-label':'Log ' + h.name + ' progress',
+      title:'Log ' + h.name + ' progress'
+    },'+');
+    logButton.onclick = event => {
+      event.stopPropagation();
+      openTrackingEntry(h.id,today);
+    };
+    row.appendChild(logButton);
+  } else {
+    const toggle = el('button', {
+      class: 'check' + (done ? ' on' : ''), type: 'button',
+      style: done ? `background:${h.color};border-color:${h.color}` : `border-color:${h.color}`,
+      disabled: !sched,
+      'aria-label': done ? `Mark ${h.name} not done` : `Mark ${h.name} done`,
+      'aria-pressed': done ? 'true' : 'false'
+    });
+    if (done) toggle.appendChild(checkmarkSvg(contrastTextColor(h.color)));
+    toggle.onclick = (ev) => { ev.stopPropagation(); toggleDay(h.id, today, options.completionSlot); };
+    row.appendChild(toggle);
+  }
 
-  if (!options.disableSwipe){
+  if (!options.disableSwipe && !trackingProgress){
     let startX = 0, curX = 0;
     row.addEventListener('touchstart', e => { startX = e.touches[0].clientX; curX = 0; swiped = false; row.classList.add('swiping'); }, { passive: true });
     row.addEventListener('touchmove', e => {
@@ -3578,6 +3711,73 @@ function openCalendar(habitId){
   draw(); showModal();
 }
 
+
+function openTrackingEntry(habitId,date){
+  const habit = state.habits.find(item => item.id === habitId);
+  if (!habit || !['quantitative','timer'].includes(habit.trackingType)) return;
+  const selectedDate = date instanceof Date ? new Date(date) : new Date(String(date) + 'T00:00:00');
+  if (!Number.isFinite(selectedDate.getTime())) return;
+  const dateString = formatLocalDate(selectedDate);
+  const isTimer = habit.trackingType === 'timer';
+  const progress = getTrackingProgress(habit,selectedDate);
+  _focusRestore = document.activeElement;
+  const content = document.getElementById('modal-content');
+  content.innerHTML = '';
+  const addButton = el('button',{class:'sheet-btn primary',type:'button'},'Add progress');
+  content.appendChild(el('div',{class:'sheet-header'},
+    el('button',{class:'sheet-btn',type:'button',onclick:hideModal},'Cancel'),
+    el('div',{class:'sheet-title'},'Log progress'),
+    addButton
+  ));
+  const currentText = isTimer
+    ? formatTrackingAmount(progress.current,'timer') + ' / ' +
+      formatTrackingAmount(progress.target,'timer') + ' min'
+    : formatTrackingAmount(progress.current,'quantitative') + ' / ' +
+      formatTrackingAmount(progress.target,'quantitative') + ' ' + habit.unit;
+  content.appendChild(el('div',{class:'habit-tracking-entry-summary'},
+    el('strong',{},habit.name),
+    el('span',{},currentText + (progress.complete ? ' · Goal reached' : ''))
+  ));
+  const labelText = isTimer ? 'Minutes to add' : 'Amount to add (' + habit.unit + ')';
+  const input = el('input',{
+    id:'habit-progress-amount',
+    type:'number',
+    min:isTimer ? '0.1' : '0.01',
+    max:isTimer ? String(Math.max(0,(86400-progress.current)/60)) : '1000000000',
+    step:isTimer ? '0.1' : '0.01',
+    inputmode:'decimal',
+    placeholder:isTimer ? 'e.g. 15' : 'e.g. 500',
+    'aria-describedby':'habit-progress-help'
+  });
+  content.appendChild(el('label',{for:'habit-progress-amount'},labelText));
+  content.appendChild(input);
+  content.appendChild(el('p',{id:'habit-progress-help',class:'habit-meta'},
+    isTimer
+      ? 'Enter elapsed minutes. Time is added to this day, up to 24 hours.'
+      : 'This amount is added to the total recorded for this day.'));
+  addButton.onclick = () => {
+    const amount = Number(input.value);
+    const increment = isTimer ? Math.round(amount * 60) : amount;
+    if (!Number.isFinite(amount) || amount <= 0 ||
+        (isTimer && (!Number.isFinite(increment) || increment < 1)) ){
+      showToast('Enter a value greater than zero');
+      input.focus();
+      return;
+    }
+    const saved = recordTrackedProgress(habitId,dateString,increment);
+    if (!saved){
+      showToast(isTimer
+        ? 'Progress could not be saved. Check the daily 24-hour limit and available storage.'
+        : 'Progress could not be saved. Check the value and available storage.');
+      return;
+    }
+    hideModal();
+    render();
+    showToast(saved.status === 'completed' ? 'Daily target reached' : 'Progress recorded');
+  };
+  showModal('#habit-progress-amount');
+}
+
 /* ---------- habit form ---------- */
 function openHabitForm(habit){
   _focusRestore = document.activeElement;
@@ -3587,7 +3787,8 @@ function openHabitForm(habit){
     name: '', color: COLORS[state.habits.length % COLORS.length], type: 'daily',
     order: state.habits.reduce((mx, h) => Math.max(mx, h.order), -1) + 1,
     archived: false, icon: '', startDate: formatLocalDate(new Date()), paused: false,
-    customTarget: 4, specificDays: [1,2,3,4,5], timeOfDay: 'anytime', category: 'Personal'
+    customTarget: 4, specificDays: [1,2,3,4,5], timeOfDay: 'anytime', category: 'Personal',
+    trackingType:'binary',targetValue:null,unit:''
   };
 
   const QUICK_ICONS = ['📚','💪','💧','🧘','🏃','🍎','📝','🌱'];
@@ -3630,6 +3831,13 @@ function openHabitForm(habit){
   const iconPreview = el('span', { class: 'habit-summary-avatar', 'aria-hidden': 'true' });
   iconChip.appendChild(iconPreview);
 
+  const trackingChip = el('button', {
+    id:'habit-summary-tracking',
+    class:'habit-config-chip',
+    type:'button',
+    'aria-controls':'habit-panel-tracking',
+    'aria-expanded':'false'
+  });
   const scheduleChip = el('button', {
     id: 'habit-summary-schedule',
     class: 'habit-config-chip',
@@ -3666,6 +3874,8 @@ function openHabitForm(habit){
   }
   summary.appendChild(iconChip);
   summary.appendChild(scheduleChip);
+  addSummarySeparator();
+  summary.appendChild(trackingChip);
   addSummarySeparator();
   summary.appendChild(timeChip);
   addSummarySeparator();
@@ -3774,6 +3984,73 @@ function openHabitForm(habit){
     draft.customTarget = Math.max(1, Math.min(7, parseInt(targetInput.value, 10) || 1));
     updateSummary();
   };
+
+
+  const trackingPanel = el('section',{
+    id:'habit-panel-tracking',
+    class:'habit-config-panel',
+    'aria-label':'Tracking options'
+  });
+  trackingPanel.hidden = true;
+  const trackingTypeLabel = el('label',{for:'habit-form-tracking-type'},'Tracking type');
+  const trackingTypeSelect = el('select',{id:'habit-form-tracking-type'});
+  [
+    {value:'binary',label:'Yes / No'},
+    {value:'quantitative',label:'Quantity'},
+    {value:'timer',label:'Duration'}
+  ].forEach(option => trackingTypeSelect.appendChild(
+    el('option',{value:option.value},option.label)
+  ));
+  trackingTypeSelect.value = TRACKING_TYPES.includes(draft.trackingType)
+    ? draft.trackingType : 'binary';
+  const trackingTargetLabel = el('label',{for:'habit-form-tracking-target'},'Daily target');
+  const trackingTargetInput = el('input',{
+    id:'habit-form-tracking-target',
+    type:'number',
+    min:'0.01',
+    max:'1000000000',
+    step:'0.01',
+    value:draft.trackingType === 'timer' && Number.isFinite(draft.targetValue)
+      ? String(draft.targetValue / 60)
+      : Number.isFinite(draft.targetValue) ? String(draft.targetValue) : ''
+  });
+  const trackingUnitLabel = el('label',{for:'habit-form-tracking-unit'},'Unit');
+  const trackingUnitInput = el('input',{
+    id:'habit-form-tracking-unit',
+    type:'text',
+    maxlength:'24',
+    autocomplete:'off',
+    placeholder:'e.g. ml, pages, steps',
+    value:draft.trackingType === 'quantitative' ? draft.unit : ''
+  });
+  const trackingHelp = el('p',{class:'habit-meta habit-tracking-form-help'});
+  function updateTrackingUI(){
+    const type = trackingTypeSelect.value;
+    const isQuantity = type === 'quantitative';
+    const isTimer = type === 'timer';
+    trackingTargetLabel.textContent = isTimer ? 'Daily target (minutes)' : 'Daily target';
+    trackingTargetInput.max = isTimer ? '1440' : '1000000000';
+    trackingTargetInput.step = isTimer ? '0.1' : '0.01';
+    trackingUnitLabel.hidden = !isQuantity;
+    trackingUnitInput.hidden = !isQuantity;
+    trackingHelp.textContent = type === 'binary'
+      ? 'Tap once when this habit is complete.'
+      : isTimer
+        ? 'Log elapsed time in minutes. The saved activity is stored in seconds.'
+        : 'Log amounts toward a daily target. Use a short unit such as ml, pages or steps.';
+    trackingHelp.hidden = type === 'binary';
+    updateSummary();
+  }
+  trackingTypeSelect.addEventListener('change',updateTrackingUI);
+  trackingTargetInput.addEventListener('input',updateSummary);
+  trackingUnitInput.addEventListener('input',updateSummary);
+  trackingPanel.appendChild(trackingTypeLabel);
+  trackingPanel.appendChild(trackingTypeSelect);
+  trackingPanel.appendChild(trackingTargetLabel);
+  trackingPanel.appendChild(trackingTargetInput);
+  trackingPanel.appendChild(trackingUnitLabel);
+  trackingPanel.appendChild(trackingUnitInput);
+  trackingPanel.appendChild(trackingHelp);
 
   const timePanel = el('section', {
     id: 'habit-panel-time',
@@ -3955,6 +4232,7 @@ function openHabitForm(habit){
 
   const panels = {
     schedule: schedulePanel,
+    tracking: trackingPanel,
     time: timePanel,
     category: categoryPanel,
     icon: iconPanel,
@@ -3962,6 +4240,7 @@ function openHabitForm(habit){
   };
   const chips = {
     schedule: scheduleChip,
+    tracking: trackingChip,
     time: timeChip,
     category: categoryChip,
     icon: iconChip,
@@ -4020,11 +4299,20 @@ function openHabitForm(habit){
     });
     const scheduleText = scheduleSummary();
     const timeText = summaryTime();
+    const trackingType = trackingTypeSelect.value;
+    const trackingTarget = Number(trackingTargetInput.value);
+    const trackingText = trackingType === 'binary' ? 'Binary' :
+      trackingType === 'timer'
+        ? 'Duration' + (trackingTarget > 0 ? ' · ' + formatTrackingAmount(trackingTarget * 60,'timer') + ' min' : '')
+        : 'Quantity' + (trackingTarget > 0 ? ' · ' + formatTrackingAmount(trackingTarget,'quantitative') +
+          ' ' + trackingUnitInput.value.trim() : '');
     const categoryText = draft.category || 'Personal';
     const colorIndex = COLORS.indexOf(draft.color);
     const colorText = colorIndex >= 0 ? COLOR_NAMES[colorIndex] : 'Custom';
     scheduleChip.textContent = scheduleText;
     scheduleChip.setAttribute('aria-label', 'Schedule: ' + scheduleText);
+    trackingChip.textContent = trackingText;
+    trackingChip.setAttribute('aria-label','Tracking: ' + trackingText);
     timeChip.textContent = timeText;
     timeChip.setAttribute('aria-label', 'Time of day: ' + timeText);
     categoryChip.textContent = categoryText;
@@ -4038,6 +4326,7 @@ function openHabitForm(habit){
   }
 
   c.appendChild(schedulePanel);
+  c.appendChild(trackingPanel);
   c.appendChild(timePanel);
   c.appendChild(categoryPanel);
   c.appendChild(iconPanel);
@@ -4057,6 +4346,35 @@ function openHabitForm(habit){
     }
     if (draft.type === 'custom_week') {
       draft.customTarget = Math.max(1, Math.min(7, parseInt(targetInput.value, 10) || 1));
+    }
+    const selectedTrackingType = trackingTypeSelect.value;
+    if (selectedTrackingType === 'binary'){
+      Object.assign(draft,{trackingType:'binary',targetValue:null,unit:''});
+    } else {
+      const rawTarget = Number(trackingTargetInput.value);
+      const trackingUnit = trackingUnitInput.value.trim();
+      const targetValue = selectedTrackingType === 'timer'
+        ? Math.round(rawTarget * 60) : rawTarget;
+      if (!Number.isFinite(rawTarget) || rawTarget <= 0 ||
+          (selectedTrackingType === 'timer' && (!Number.isFinite(targetValue) || targetValue < 1 || targetValue > 86400)) ||
+          (selectedTrackingType === 'quantitative' && (!Number.isFinite(targetValue) || targetValue > 1000000000))){
+        showToast(selectedTrackingType === 'timer'
+          ? 'Enter a duration target between 0.1 and 1,440 minutes'
+          : 'Enter a quantity target greater than zero');
+        trackingTargetInput.focus();
+        return;
+      }
+      if (selectedTrackingType === 'quantitative' &&
+          !/^[\\p{L}\\p{N}µμ%.\\/_-]{1,24}$/u.test(trackingUnit)){
+        showToast('Enter a valid unit, such as ml, pages or steps');
+        trackingUnitInput.focus();
+        return;
+      }
+      Object.assign(draft,{
+        trackingType:selectedTrackingType,
+        targetValue:targetValue,
+        unit:selectedTrackingType === 'timer' ? 'seconds' : trackingUnit
+      });
     }
     if (draft.type === 'specific_days' && (!draft.specificDays || draft.specificDays.length === 0)){
       showToast('Pick at least one day');
@@ -4119,6 +4437,7 @@ function openHabitForm(habit){
   }
 
   updateScheduleUI();
+  updateTrackingUI();
   updateSummary();
   showModal('#habit-form-name');
 }
@@ -5195,6 +5514,7 @@ if (window.__HT_TEST__ === true) {
     icsFold, rruleFor, validateTheme, buildThemeStyle,
     computeBestDayOfWeek, computeMostConsistent, computeYearActivity, computeWeekReview, filterTodayHabits, buildTodayCarouselSlides, autoBackup,
     computeForgivingWindow, computeForgivingSummary, computeForgivingRecovery, activityCreditForRecord,
+    formatTrackingAmount,getTrackingProgress,recordTrackedProgress,openTrackingEntry,openHabitForm,
     checkAutoBackup, inspectAutoBackupSlot, getBackupHealth, restoreAutoBackupSlot, restoreAutoBackup
   };
 }
