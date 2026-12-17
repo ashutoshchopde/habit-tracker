@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 17 December 2026  
-> **Baseline main commit at this checkpoint:** `539017bf850f49bc77006de5aceff54f20445652`
+> **Baseline main commit at this checkpoint:** `421594026df85a91a6e4b51f54554c99588582b6`
 
 ## 1. What we are creating
 
@@ -17,9 +17,10 @@ The core product promise is:
 - Users can export their data and control recovery themselves.
 - The interface should be fast, accessible, responsive, and usable on phones and desktop browsers.
 - The browser UI follows iPhone-oriented hierarchy, safe-area, floating-control, responsive-margin, touch-target, text-reflow, contrast, non-colour status, and reduced-motion principles where web-platform capabilities allow.
-- Settings includes user-controlled text-size presets from 100% to 325%, with adaptive reflow at the largest sizes; this is app-managed PWA text scaling, not native iOS Dynamic Type integration.
+- Settings includes five manual text-size presets from 100% to 325%, with adaptive reflow at the largest sizes, plus an opt-in **Match System (Apple)** choice when browser feature detection confirms support for the Apple system body font. This is a web-platform integration, not native SwiftUI/UIKit Dynamic Type; validate it on target iOS devices before claiming device-wide behavior.
 - The navigation/control layer uses CSS translucency as a Liquid Glass-inspired web treatment; native SwiftUI/UIKit Liquid Glass APIs are unavailable to this PWA.
 - Haptics are optional and feature-detected through `navigator.vibrate()`; iOS Safari/WebKit does not expose that API, so visual interaction feedback remains the fallback.
+- Calendar, history, schedule, and best-day weekday labels use locale-aware `Intl.DateTimeFormat` helpers while keeping stable local date keys and the user's Sunday/Monday week-start preference. The UI is not fully translated through a string dictionary.
 
 This is a product built to be useful without collecting user data. Treat privacy, local ownership, and data integrity as design requirements, not optional enhancements.
 
@@ -197,12 +198,19 @@ At the latest main commit above, the following work is merged into `main`:
 - PR #79 — semantic Theme, Accent, Appearance, Week Start, and Habit Pack picker controls with explicit selected state.
 - PR #80 — native keyboard-operable overdue-backup action button that opens the existing export sheet.
 - PR #81 — preference- and capability-guarded 8ms haptic feedback for planned rest-day mark and undo actions.
+- PR #82 — refreshed the continuity checkpoint and documented the physical-device VoiceOver/TalkBack gate (issue #58).
+- PR #83 — PWA reliability and accessibility hardening: theme-color synchronization, install icons, keyboard-aware sheets, offline navigation fallback, asset-drift checks, and stronger accessibility coverage; service-worker cache advanced to v43.
+- PR #84 — RTL readiness through CSS logical properties and direction-aware controls; this does not add a translation dictionary.
+- PR #85 — optional Apple system text sizing alongside the existing manual text-size presets.
+- PR #86 — locale-aware date/time and weekday formatting across calendar, history, scheduling, and insights.
+- PR #87 — atomic import/restore rollback when local storage writes fail partway through.
+- PR #88 — clear the obsolete auto-backup failure warning after a subsequent snapshot is successfully persisted.
 
 PRs #44 and #45 were closed as superseded after their documentation work was rebuilt in PR #52. Issues #28, #30, and #56 are closed.
 
 The shared browser smoke suite runs on Chromium and Playwright WebKit using Playwright 1.66.0. Chromium is exercised in the required `lint` job and browser-compatibility matrix; WebKit is exercised in the browser-compatibility matrix as the Safari-engine signal. The strict axe-core 4.14.1 audit runs in the required `lint` job and covers representative empty/filled Today, Add Habit, habit-detail, Stats, and Settings states in the default light/dark modes, plus Today and Settings across each built-in preset in both appearances. Unit tests enforce contrast thresholds for built-in theme tokens and accent foregrounds. Contrast failures are blocking. User-imported custom theme text/accent tokens are adjusted at render time without rewriting saved theme data, but impossible combinations of background/card surfaces still require manual review. Passing automated checks is not a formal WCAG certification or a substitute for native assistive-technology testing.
 
-At the `main` baseline commit above, `APP_VERSION` is 24 and the service-worker cache is `habit-tracker-v42`. The iPhone HIG rollout Phases 1–5 are merged in PRs #77–#81. Those changes preserve the existing local storage schema, habit schedule/completion semantics, backup/import/export formats, and privacy/offline architecture. Increment the cache when changing cached application assets; increment the app version when shipped application behavior changes. The remaining Phase 6 is physical-device VoiceOver and TalkBack validation tracked in issue #58; automated axe and Playwright checks are not substitutes for those sessions.
+At the `main` baseline commit above, `APP_VERSION` is 24 and the service-worker cache is `habit-tracker-v43`. The iPhone HIG rollout Phases 1–5 are merged in PRs #77–#81. PRs #82–#88 add the checkpoint, PWA reliability, RTL readiness, optional Apple system text sizing, locale-aware dates, atomic import rollback, and backup-warning recovery updates. These changes preserve the existing local storage schema, habit schedule/completion semantics, backup/import/export formats, and privacy/offline architecture. Increment the cache when changing cached application assets; increment the app version when shipped application behavior changes. The remaining Phase 6 is physical-device VoiceOver and TalkBack validation tracked in issue #58; automated axe and Playwright checks are not substitutes for those sessions.
 
 ## 9. Recommended next priorities
 
@@ -220,7 +228,7 @@ The iPhone HIG rollout Phases 1–5 are complete and merged in PRs #77–#81. Ph
 
 ### Priority 2 — Data recovery and long-term reliability
 
-Continue exercising backup rotation, corrupt-snapshot handling, failed safety-copy behavior, JSON import validation, large histories, and migration from older stored data. Every fix must demonstrate that existing habits and completion history are preserved.
+PR #87 now protects import/restore from mid-write storage failures, and PR #88 clears a stale backup warning after recovery. Continue exercising backup rotation, corrupt-snapshot handling, failed safety-copy behavior, JSON import validation, large histories, and migration from older stored data. Every fix must demonstrate that existing habits and completion history are preserved.
 
 ### Priority 3 — Product usability
 
