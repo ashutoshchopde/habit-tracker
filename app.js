@@ -6316,6 +6316,15 @@ async function initializeProtectedStorage(){
         errorMessage='Incorrect passphrase. Your protected data was not changed. Try again.';
         continue;
       }
+      if(error && typeof error.code==='string' && error.code.startsWith('VAULT_')){
+        const screen=document.getElementById('vault-unlock');
+        const unlockError=document.getElementById('vault-unlock-error');
+        if(screen) screen.hidden=false;
+        if(unlockError) unlockError.textContent=error.message || 'Protected data could not be unlocked.';
+        document.getElementById('app')?.setAttribute('inert','');
+        document.getElementById('modal')?.setAttribute('inert','');
+        document.getElementById('system-dialog')?.setAttribute('inert','');
+      }
       throw error;
     }
   }
