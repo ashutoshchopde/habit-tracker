@@ -1181,7 +1181,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 .stats-trends-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 8px}
 .stats-trends-toolbar>span{color:var(--muted);font-size:0.75rem}
 .stats-bulk-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
-.stats-bulk-action{
+.btn.secondary.stats-bulk-action{
   display:inline-flex;align-items:center;justify-content:center;
   width:auto;min-height:44px;margin:0;padding:8px 12px;
   border:1px solid color-mix(in srgb,var(--sep) 65%,transparent);
@@ -1503,7 +1503,7 @@ button[aria-label],button[title],.carousel-dot,[role="button"][aria-label]{
 @media (prefers-reduced-transparency:reduce){
   #topbar{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}
   #tabs{background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none}
-  .stats-bulk-action{background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none}
+  .btn.secondary.stats-bulk-action{background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none}
 }
 @media(prefers-reduced-motion:reduce){
   #tabs,#tabs .tab{transition:none}
