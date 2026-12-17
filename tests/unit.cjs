@@ -2969,3 +2969,74 @@ test('goal event validation rejects malformed dates, duplicate IDs, and unsafe q
   });
   assert.deepEqual(result,{badDate:true,badValue:true,duplicate:true,count:1});
 });
+
+test('habit form exposes Build, Break and Reduce independently of measurement type', async () => {
+  await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    api.setState({...api.getState(),habits:[]});
+  });
+  await page.locator('#btnAdd').click();
+  const direction = page.locator('#habit-form-goal-direction');
+  assert.equal(await direction.inputValue(),'build');
+  assert.deepEqual(await direction.locator('option').evaluateAll(options=>options.map(option=>option.value)),['build','break','reduce']);
+  await direction.selectOption('break');
+  assert.match(await page.locator('.habit-tracking-form-help').first().textContent(),/occurrence/i);
+  await direction.selectOption('reduce');
+  assert.equal(await page.locator('#habit-form-limit-period').isVisible(),true);
+  assert.equal(await page.locator('#habit-form-limit-value').isVisible(),true);
+  assert.equal(await page.locator('#habit-form-tracking-type').isVisible(),true,
+    'goal direction must remain separate from measurement type');
+  await page.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
+});
+
+test('goal event history survives export and validated import without changing Build defaults', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const habit = {
+      id:'sre-break',name:'Avoid late scrolling',type:'daily',color:'#B9D0B0',
+      order:0,archived:false,paused:false,startDate:'2026-01-01',
+      customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime',
+      goalDirection:'break',trackingType:'binary'
+    };
+    api.setState({...api.getState(),habits:[habit]});
+    api.goalStore.add({
+      id:'sre-event',habitId:'sre-break',date:'2026-12-17',kind:'occurrence',
+      trigger:'Late notification',reason:'Context captured',source:'app',
+      createdAt:'2026-12-17T08:00:00.000Z'
+    });
+    const snapshot = api.collectExportSnapshot();
+    const clean = api.sanitizeImport(snapshot);
+    const legacy = api.sanitizeHabit({
+      id:'legacy-build',name:'Old habit',type:'daily',color:'#B9D0B0',
+      startDate:'2026-01-01',specificDays:[1,2,3,4,5]
+    },0);
+    const restored = clean.goalEvents['ht:g:sre-break:2026-12'];
+    api.setState(originalState);
+    return {goalDirection:clean.meta.habits[0].goalDirection,restored,legacyDirection:legacy.goalDirection};
+  });
+  assert.equal(result.goalDirection,'break');
+  assert.equal(result.legacyDirection,'build');
+  assert.ok(result.restored,'goal event bucket must be included in JSON export/import');
+  assert.match(result.restored,/sre-event/);
+});
+
+test('Reduce adherence is calculated against the configured period limit', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const habit = {id:'reduce-test',goalDirection:'reduce',trackingType:'quantitative',unit:'minutes',limitPeriod:'daily',limitValue:30};
+    api.goalStore.add({id:'usage-one',habitId:habit.id,date:'2026-12-17',kind:'measurement',value:12,source:'app'});
+    api.goalStore.add({id:'usage-two',habitId:habit.id,date:'2026-12-17',kind:'measurement',value:8,source:'app'});
+    const usage = api.getReduceUsage(habit,new Date(2026,11,17));
+    api.goalStore.remove(habit.id,'usage-one','2026-12-17');
+    api.goalStore.remove(habit.id,'usage-two','2026-12-17');
+    api.setState(originalState);
+    return usage;
+  });
+  assert.equal(result.total,20);
+  assert.equal(result.limit,30);
+  assert.equal(result.remaining,10);
+  assert.equal(result.withinLimit,true);
+  assert.equal(result.percent,67);
+});
