@@ -364,6 +364,7 @@ function saveMeta(){
     if (h && typeof h === 'object') {
       h.category = sanitizeCategory(h.category);
       Object.assign(h, sanitizeTrackingConfig(h));
+      Object.assign(h, HabitGoalStore.sanitizeGoalConfig(h));
     }
   }
   localStorage.setItem(META_KEY, JSON.stringify(state));
@@ -1626,7 +1627,7 @@ function applyImport(clean){
     return true;
   } catch (err) {
     for (const k of Object.keys(localStorage)){
-      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX)) localStorage.removeItem(k);
+      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX) || k.startsWith(GOAL_PREFIX)) localStorage.removeItem(k);
     }
     for (const [k, v] of Object.entries(snapshot)) localStorage.setItem(k, v);
     loadMeta();
@@ -5327,7 +5328,8 @@ function inspectAutoBackupSlot(key, label){
     if (clean.meta.habits.length !== sourceHabitCount ||
         Object.keys(clean.data).length !== sourceDataCount ||
         Object.keys(clean.notes).length !== sourceNoteCount ||
-        Object.keys(clean.activities).length !== sourceActivityCount) {
+        Object.keys(clean.activities).length !== sourceActivityCount ||
+        Object.keys(clean.goalEvents).length !== (parsed.goalEvents && typeof parsed.goalEvents === 'object' ? Object.keys(parsed.goalEvents).length : 0)) {
       throw new Error('Snapshot contains records that cannot be restored completely');
     }
     const activeHabits = clean.meta.habits.filter(h => !h.archived).length;
@@ -5337,6 +5339,7 @@ function inspectAutoBackupSlot(key, label){
       habitCount:clean.meta.habits.length, activeHabits, archivedHabits,
       completionMonths:Object.keys(clean.data).length,
       activityMonths:Object.keys(clean.activities).length,
+      goalEventMonths:Object.keys(clean.goalEvents).length,
       noteCount:Object.keys(clean.notes).length,
       sizeBytes:raw.length * 2,
       clean
@@ -5348,7 +5351,7 @@ function inspectAutoBackupSlot(key, label){
 function getBackupHealth(){
   const keys = Object.keys(localStorage);
   const appKeys = keys.filter(k => k === META_KEY || k === AUTOBACKUP_1 || k === AUTOBACKUP_2 ||
-    k === AUTOBACKUP_TIME || k === BACKUP_FAILED_FLAG || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX));
+    k === AUTOBACKUP_TIME || k === BACKUP_FAILED_FLAG || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX) || k.startsWith(GOAL_PREFIX));
   const activeHabits = state.habits.filter(h => !h.archived).length;
   const archivedHabits = state.habits.length - activeHabits;
   const snapshots = [
