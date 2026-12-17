@@ -2235,7 +2235,7 @@ async function main() {
     await trackingModal.getByRole('textbox',{name:'Name',exact:true}).fill('Meditation');
     await trackingModal.locator('#habit-summary-tracking').click();
     await trackingModal.getByRole('combobox',{name:'Tracking type',exact:true}).selectOption('timer');
-    await trackingModal.getByRole('spinbutton',{name:'Daily target',exact:true}).fill('20');
+    await trackingModal.locator('#habit-form-tracking-target').fill('20');
     await trackingModal.getByRole('button',{name:'Save',exact:true}).click();
     const timerSaved = await savedHabit('Meditation');
     assert.equal(timerSaved.trackingType,'timer');
