@@ -191,6 +191,18 @@ async function main() {
     await page.getByRole('heading', { name: 'Settings' }).waitFor();
     await audit(page, 'Settings view (light theme)');
 
+    await page.locator('#view .grouped-row').filter({hasText:'Theme'}).click();
+    const themeChoices = page.getByRole('group',{name:'Theme choices'});
+    await themeChoices.waitFor();
+    await audit(page,'Theme preset picker (light theme)');
+    await page.keyboard.press('Escape');
+
+    await page.locator('#view .grouped-row').filter({hasText:'Accent color'}).click();
+    const accentChoices = page.getByRole('group',{name:'Accent color presets'});
+    await accentChoices.waitFor();
+    await audit(page,'Accent preset picker (light theme)');
+    await page.keyboard.press('Escape');
+
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
     await page.locator('#tabs [data-view="today"]').click();
     await audit(page, 'Today view (dark theme)');

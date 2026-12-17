@@ -316,7 +316,7 @@ async function main() {
       'Settings must expose Streak Grace as an accessible native switch');
     assert.equal(await higPage.getByLabel('Week starts on', {exact:true}).count(),1,
       'Week Start must be available as an inline native selection control');
-    const themeDisclosure = higPage.locator('#view .settings-disclosure-row').filter({hasText:'Theme'});
+    const themeDisclosure = higPage.getByRole('button',{name:/^Theme /});
     assert.equal(await themeDisclosure.getAttribute('aria-label'),null,
       'Settings disclosure names must be derived from their visible title and value');
     assert.equal(await higPage.getByRole('button',{name:'Theme Default',exact:true}).count(),1,
@@ -1020,12 +1020,52 @@ async function main() {
     assert.equal(await managementPage.locator('html').getAttribute('data-theme'), 'dark');
 
     await managementPage.locator('#tabs [data-view="settings"]').click();
-    await managementPage.locator('#view .grouped-row').filter({ hasText: 'Theme' }).click();
-    await managementPage.locator('#modal-content').getByText('GitHub', { exact: true }).click();
+    await managementPage.getByRole('button',{name:/^Theme /}).click();
+    const themeChoices = managementPage.getByRole('group',{name:'Theme choices'});
+    await themeChoices.waitFor();
+    const defaultThemeChoice = themeChoices.getByRole('button',{name:'Default',exact:true});
+    const githubThemeChoice = themeChoices.getByRole('button',{name:'GitHub',exact:true});
+    assert.equal(await defaultThemeChoice.evaluate(node => node.tagName),'BUTTON',
+      'Theme choices must use native buttons, not divs with a simulated button role');
+    assert.equal(await defaultThemeChoice.getAttribute('aria-pressed'),'true',
+      'The active Default theme must expose its selected state');
+    assert.equal(await githubThemeChoice.getAttribute('aria-pressed'),'false',
+      'Unselected themes must expose their unselected state');
+    await githubThemeChoice.focus();
+    await managementPage.keyboard.press('Enter');
     const githubThemeCss = await managementPage.locator('#theme-override').textContent();
     assert.match(githubThemeCss, /#0D1117/);
     await managementPage.reload({ waitUntil: 'networkidle' });
     assert.match(await managementPage.locator('#theme-override').textContent(), /#0D1117/);
+    await managementPage.locator('#tabs [data-view="settings"]').click();
+    await managementPage.getByRole('button',{name:/^Theme /}).click();
+    const persistedThemeChoices = managementPage.getByRole('group',{name:'Theme choices'});
+    await persistedThemeChoices.waitFor();
+    assert.equal(await persistedThemeChoices.getByRole('button',{name:'GitHub',exact:true}).getAttribute('aria-pressed'),'true',
+      'The persisted theme must remain the selected picker option after reload');
+    assert.equal(await persistedThemeChoices.getByRole('button',{name:'Default',exact:true}).getAttribute('aria-pressed'),'false');
+    await managementPage.keyboard.press('Escape');
+
+    const weekStartSelect = managementPage.getByLabel('Week starts on',{exact:true});
+    await weekStartSelect.selectOption('1');
+    assert.equal(JSON.parse(await managementPage.evaluate(() => localStorage.getItem('ht:meta:v1'))).weekStart,1);
+    await managementPage.reload({waitUntil:'networkidle'});
+    await managementPage.locator('#tabs [data-view="settings"]').click();
+    assert.equal(await managementPage.getByLabel('Week starts on',{exact:true}).inputValue(),'1',
+      'The native Week Start selection must persist after reload');
+
+    // Habit packs are action choices and must be native keyboard-operable buttons.
+    await managementPage.locator('#tabs [data-view="settings"]').click();
+    await managementPage.locator('#view .grouped-row').filter({hasText:'Habit packs'}).click();
+    const packChoices = managementPage.getByRole('group',{name:'Habit packs'});
+    await packChoices.waitFor();
+    assert.ok(await packChoices.getByRole('button').count() > 0,
+      'The Habit packs sheet must expose available packs as native buttons');
+    const firstPackChoice = packChoices.getByRole('button').first();
+    assert.equal(await firstPackChoice.evaluate(node => node.tagName),'BUTTON',
+      'Habit pack actions must not use simulated div buttons');
+    await firstPackChoice.focus();
+    await managementPage.keyboard.press('Escape');
 
     // Reminder export uses the downloadable .ics fallback when Web Share is unavailable.
     await managementPage.evaluate(() => {
@@ -1059,6 +1099,62 @@ async function main() {
     await customizationPage.getByRole('heading', { name: 'Today' }).waitFor();
     await customizationPage.locator('#tabs [data-view="settings"]').click();
     await customizationPage.locator('#view .grouped-row').filter({ hasText: 'Accent color' }).click();
+    const accentChoices = customizationPage.getByRole('group',{name:'Accent color presets'});
+    await accentChoices.waitFor();
+    assert.equal(await accentChoices.getByRole('button').count(),8,
+      'The accent picker must expose all eight preset colors as native buttons');
+    const defaultAccentChoice = accentChoices.getByRole('button',{name:'Accent #007AFF',exact:true});
+    const greenAccentChoice = accentChoices.getByRole('button',{name:'Accent #34C759',exact:true});
+    assert.equal(await defaultAccentChoice.evaluate(node => node.tagName),'BUTTON');
+    assert.equal(await defaultAccentChoice.getAttribute('aria-pressed'),'true',
+      'The currently applied accent preset must expose its selected state');
+    assert.equal(await greenAccentChoice.getAttribute('aria-pressed'),'false');
+    await greenAccentChoice.focus();
+    await customizationPage.keyboard.press('Enter');
+    const readAccentState = () => customizationPage.evaluate(() => {
+      const root = document.documentElement;
+      const meta = JSON.parse(localStorage.getItem('ht:meta:v1') || '{}');
+      const surfaces = ['--bg','--card'].map(name =>
+        getComputedStyle(root).getPropertyValue(name).trim()
+      );
+      const saved = meta.accentColor || '';
+      const visible = root.style.getPropertyValue('--blue').trim();
+      const luminance = hex => {
+        const match = /^#([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+        if (!match) return null;
+        const channels = [0,2,4].map(offset => parseInt(match[1].slice(offset,offset+2),16) / 255);
+        const linear = value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+        return 0.2126*linear(channels[0]) + 0.7152*linear(channels[1]) + 0.0722*linear(channels[2]);
+      };
+      const ratios = surfaces.map(surface => {
+        const values = [luminance(visible),luminance(surface)];
+        if (values.some(value => value === null)) return 0;
+        values.sort((a,b) => b-a);
+        return (values[0] + 0.05) / (values[1] + 0.05);
+      });
+      return {saved,visible,ratios};
+    });
+    const selectedAccentState = await readAccentState();
+    assert.equal(selectedAccentState.saved.toLowerCase(),'#34c759',
+      'The exact selected accent preset must remain stored on-device');
+    assert.notEqual(selectedAccentState.visible.toLowerCase(),selectedAccentState.saved.toLowerCase(),
+      'The visible accent should be contrast-adjusted without overwriting the saved preset');
+    assert.ok(selectedAccentState.ratios.every(ratio => ratio >= 4.6),
+      'The derived accent must retain WCAG AA contrast against the current surfaces');
+
+    await customizationPage.reload({ waitUntil: 'networkidle' });
+    const reloadedAccentState = await readAccentState();
+    assert.equal(reloadedAccentState.saved.toLowerCase(),'#34c759',
+      'Preset accent choice must persist after reload');
+    assert.equal(reloadedAccentState.visible.toLowerCase(),selectedAccentState.visible.toLowerCase(),
+      'The same contrast-safe accent shade must be derived after reload');
+    assert.ok(reloadedAccentState.ratios.every(ratio => ratio >= 4.6),
+      'The persisted accent must remain contrast-safe after reload');
+    await customizationPage.locator('#tabs [data-view="settings"]').click();
+    await customizationPage.locator('#view .grouped-row').filter({ hasText: 'Accent color' }).click();
+    const persistedAccentChoices = customizationPage.getByRole('group',{name:'Accent color presets'});
+    assert.equal(await persistedAccentChoices.getByRole('button',{name:'Accent #34C759',exact:true}).getAttribute('aria-pressed'),'true',
+      'The persisted accent preset must remain selected after reload');
     await customizationPage.getByPlaceholder('#007AFF').fill('#123ABC');
     await customizationPage.locator('#modal-content').getByRole('button', { name: 'Apply' }).click();
     const accentValue = await customizationPage.evaluate(() =>
@@ -1087,7 +1183,7 @@ async function main() {
       light: { bg: '#F4F7FA', card: '#FFFFFF', text: '#1C2331', blue: '#123456' },
       dark: { bg: '#101820', card: '#1C2732', text: '#F5F7FA', blue: '#89ABCD' }
     };
-    await customizationPage.locator('#view .grouped-row').filter({ hasText: 'Theme' }).click();
+    await customizationPage.getByRole('button',{name:/^Theme /}).click();
     const themeChooserPromise = customizationPage.waitForEvent('filechooser');
     await customizationPage.getByRole('button', { name: 'Import theme JSON…' }).click();
     const themeChooser = await themeChooserPromise;
@@ -1171,7 +1267,7 @@ async function main() {
       await caches.open('habit-tracker-v31');
       await caches.open('habit-tracker-v32');
       await caches.open('habit-tracker-v34');
-      await caches.open('habit-tracker-v39');
+      await caches.open('habit-tracker-v40');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -1201,20 +1297,20 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v39')) {
-        throw new Error(`Expected the updated habit-tracker-v39 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v40')) {
+        throw new Error(`Expected the updated habit-tracker-v40 cache, found: ${cacheNames.join(', ')}`);
       }
       if (cacheNames.some(name => name === 'habit-tracker-v24' ||
           name === 'habit-tracker-v25' || name === 'habit-tracker-v27' ||
           name === 'habit-tracker-v29' || name === 'habit-tracker-v30' ||
           name === 'habit-tracker-v31' || name === 'habit-tracker-v32' || name === 'habit-tracker-v33' ||
-          name === 'habit-tracker-v34' || name === 'habit-tracker-v35' || name === 'habit-tracker-v36' || name === 'habit-tracker-v37' || name === 'habit-tracker-v38')) {
+          name === 'habit-tracker-v34' || name === 'habit-tracker-v35' || name === 'habit-tracker-v36' || name === 'habit-tracker-v37' || name === 'habit-tracker-v38' || name === 'habit-tracker-v39')) {
         throw new Error('Previous Habit Tracker caches should be removed when v38 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v39');
+      const cache = await caches.open('habit-tracker-v40');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
