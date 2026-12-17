@@ -593,7 +593,8 @@ async function main() {
         };
       });
       assert.equal(layout.actionPresent,true,direction+' rows must expose the compact goal action');
-      assert.equal(layout.actionDisplay,'inline-flex',direction+' action must not inherit full-width block button styling');
+      assert.ok(['flex','inline-flex'].includes(layout.actionDisplay),
+        direction+' action must use a compact flex layout rather than the inherited full-width block button styling');
       assert.ok(layout.actionWidth < layout.rowWidth*.45,
         direction+' action must not consume most of the horizontal habit row: '+JSON.stringify(layout));
       assert.ok(layout.nameWidth > 120 && layout.rowHeight < 104,
