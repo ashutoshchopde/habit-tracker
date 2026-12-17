@@ -793,8 +793,7 @@ test('quantitative and timer progress accumulates safely and completes only at t
       const invalidDate = api.recordTrackedProgress(quantity.id,'2026-02-30',10);
       const timestamp = new Date().toISOString();
       api.activityStore.set({
-        habitId:quantity.id,date,schemaVersion:api.constants.APP_VERSION >= 0
-          ? window.HabitActivityStore.SCHEMA_VERSION : 1,
+        habitId:quantity.id,date,schemaVersion:window.HabitActivityStore.SCHEMA_VERSION,
         status:'skipped',source:'app',value:null,durationSeconds:null,
         completedAt:null,createdAt:timestamp,updatedAt:timestamp,reason:'Rest day'
       });
