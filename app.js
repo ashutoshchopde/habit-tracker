@@ -14,7 +14,7 @@ const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
 const QUICK_LOG_FAVORITES_KEY = 'ht:quick_log_favorites:v1';
 const MAX_QUICK_LOG_FAVORITES = 4;
 const THEME_CACHE_KEY = 'ht:theme:v1';
-const APP_VERSION = 27;
+const APP_VERSION = 28;
 const TOAST_DURATION_MS = 3000;
 const MAX_IMPORT_ENTRIES = 5000;
 
@@ -4500,23 +4500,34 @@ function openHabitForm(habit){
       case 'weekly': eligible=1; break;
       case 'biweekly': eligible=2; break;
       case 'triweekly': eligible=3; break;
-      case 'fortnightly': eligible=1; break;
+      case 'fortnightly': {
+        const yesterday=todayDate();
+        yesterday.setDate(yesterday.getDate()-1);
+        const windowStart=new Date(yesterday);
+        windowStart.setDate(windowStart.getDate()-6);
+        const midpoint=new Date(windowStart);
+        midpoint.setDate(midpoint.getDate()+3);
+        eligible=expectedForWeek(draft,getWeekStart(midpoint));
+        break;
+      }
       case 'custom_week': eligible=Math.max(1,Math.min(7,parseInt(targetInput.value,10)||1)); break;
       case 'specific_days': eligible=(draft.specificDays||[]).length; break;
       default: eligible=7; break;
     }
     if (!eligible){
-      sloExample.textContent='Choose at least one scheduled opportunity to preview this objective.';
+      sloExample.textContent=select.value==='fortnightly'
+        ? 'No fortnightly opportunity falls in the last seven complete days (today excluded), so this objective is not evaluated in this window.'
+        : 'Choose at least one scheduled opportunity to preview this objective.';
       return;
     }
     const budget=window.StatsModel.summarizeSloObjective(eligible,target);
     const schedule=select.value==='fortnightly' ? 'an active fortnightly week' : scheduleSummary();
     const opportunityLabel=eligible===1 ? 'opportunity' : 'opportunities';
-    const missLabel=budget.allowedFailures===1 ? 'miss' : 'misses';
+    const budgetOpportunityLabel=budget.allowedFailures===1 ? 'opportunity' : 'opportunities';
     sloExample.textContent='For '+schedule+', complete at least '+
       budget.requiredCompletions+' of '+eligible+' scheduled '+opportunityLabel+
-      ' in the last seven complete days (today excluded). The error budget is '+
-      budget.allowedFailures+' missed '+opportunityLabel+'. Recorded rest days and unscheduled dates are excluded.';
+      ' in the last seven complete days (today excluded). This leaves an error budget of '+
+      budget.allowedFailures+' missed '+budgetOpportunityLabel+'. Recorded rest days and unscheduled dates are excluded.';
     if(select.value==='fortnightly'){
       sloExample.textContent+=' Fortnightly targets are evaluated only when an opportunity falls inside the rolling window.';
     }
