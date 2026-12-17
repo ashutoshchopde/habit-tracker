@@ -5,7 +5,7 @@ All notable project changes are documented here.
 ## [Unreleased]
 
 ### Added
-- Optional passphrase-protected device data vault for app-owned IndexedDB/localStorage records, with AES-GCM authenticated encryption, PBKDF2-HMAC-SHA-256 key derivation, startup unlock, five-minute auto-lock, passphrase rotation, and explicit disable controls.
+- Optional passphrase-protected device data vault for app-owned IndexedDB/localStorage records, with AES-GCM authenticated encryption, PBKDF2-HMAC-SHA-256 key derivation, startup unlock, five-minute auto-lock, passphrase rotation, and explicit disable controls. The locked screen also offers a two-step erase-and-restore route for users who lose the passphrase.
 - Scheduled/manual deployed-host security posture audit for HTTPS, CSP and response headers; documents GitHub Pages response-header limitations and the required proxy/host decision for full server-header enforcement.
 - Privacy-complete JSON backups now include Trends disclosure preferences and quick-log favourites; import validates/restores them and clears stale app-namespaced keys.
 - Settings now offers explicit, confirmed app-data erasure; deleting one habit also removes its note/activity/goal history and clears old automatic restore points before attempting a fresh snapshot.
