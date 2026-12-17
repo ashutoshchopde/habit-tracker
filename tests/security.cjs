@@ -39,6 +39,12 @@ test('Content Security Policy keeps executable content and network access same-o
   assert.deepEqual(csp['object-src'], ["'none'"]);
   assert.deepEqual(csp['base-uri'], ["'none'"]);
   assert.deepEqual(csp['form-action'], ["'none'"]);
+  assert.deepEqual(csp['frame-src'], ["'none'"]);
+  assert.deepEqual(csp['worker-src'], ["'self'"]);
+  assert.deepEqual(csp['manifest-src'], ["'self'"]);
+  assert.deepEqual(csp['script-src-attr'], ["'none'"]);
+  assert.ok(csp['upgrade-insecure-requests']);
+  assert.match(html,/<meta\\s+name="referrer"\\s+content="no-referrer"/i);
   assert.ok(!csp['script-src'].includes("'unsafe-inline'"));
   assert.ok(!csp['script-src'].includes("'unsafe-eval'"));
   assert.ok(csp['style-src']?.includes("'unsafe-inline'"),
