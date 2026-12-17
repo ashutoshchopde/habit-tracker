@@ -123,8 +123,8 @@ test('service-worker precache covers every local HTML and manifest dependency', 
 test('UI asset releases advance the service-worker cache to invalidate stale app shells', () => {
   const match = sw.match(/const CACHE\s*=\s*['"]habit-tracker-v(\d+)['"]/);
   assert.ok(match,'service worker must declare a versioned app cache');
-  assert.equal(Number(match[1]),61,
-    'this UI release must advance beyond v60 so installed PWAs fetch the updated app shell and styles');
+  assert.equal(Number(match[1]),62,
+    'this UI release must advance beyond v61 so installed PWAs fetch the updated app shell and styles');
 });
 
 test('service-worker navigation races network against a bounded timeout', async () => {
