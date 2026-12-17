@@ -3426,6 +3426,7 @@ function renderStatsOverview(view,active,today){
       el('span',{},'Active days'))
   );
   view.appendChild(metrics);
+  renderSreReliabilityOverview(view,active,today);
   renderForgivingInsights(view,active,today);
 
   const firstStart = active.reduce((earliest,h) => {
@@ -3738,6 +3739,78 @@ function getReduceUsage(habit,date){
     withinLimit:limit > 0 && comparableTotal <= limit,
     percent:limit > 0 ? Math.min(100,Math.round(comparableTotal/limit*100)) : 0,
     events:events.length};
+}
+
+function getSreReliabilityMetrics(habit,today){
+  const direction = habit && habit.goalDirection ? habit.goalDirection : 'build';
+  if (direction === 'break'){
+    const events = goalStore.listForHabit(habit.id).filter(event => event.kind === 'occurrence');
+    const todayKey = formatLocalDate(today);
+    const last = events.length ? events[events.length - 1] : null;
+    const daysBetween = (a,b) => Math.max(0,Math.floor((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000));
+    const currentStreak = last ? daysBetween(last.date,todayKey) : Math.max(0,daysBetween(habit.startDate,todayKey));
+    let bestRecoveryStreak = currentStreak;
+    for (let i=1;i<events.length;i++) bestRecoveryStreak = Math.max(bestRecoveryStreak,daysBetween(events[i-1].date,events[i].date)-1);
+    const sevenDaysAgo = new Date(today.getFullYear(),today.getMonth(),today.getDate()-6);
+    const thirtyDaysAgo = new Date(today.getFullYear(),today.getMonth(),today.getDate()-29);
+    const sevenKey = formatLocalDate(sevenDaysAgo), thirtyKey = formatLocalDate(thirtyDaysAgo);
+    return {
+      direction:direction,currentStreak:currentStreak,bestRecoveryStreak:bestRecoveryStreak,
+      occurrences7d:events.filter(event=>event.date>=sevenKey && event.date<=todayKey).length,
+      occurrences30d:events.filter(event=>event.date>=thirtyKey && event.date<=todayKey).length,
+      lastOccurrence:last ? last.date : null
+    };
+  }
+  if (direction === 'reduce'){
+    const usage = getReduceUsage(habit,today);
+    return {direction:direction,usage:usage,adherent:usage.withinLimit};
+  }
+  const end = new Date(today.getFullYear(),today.getMonth(),today.getDate()-1);
+  const start = new Date(end);
+  start.setDate(start.getDate()-6);
+  let eligible = 0, completed = 0;
+  for (let offset=0;offset<7;offset++){
+    const date = new Date(start.getFullYear(),start.getMonth(),start.getDate()+offset);
+    if (!isScheduledOn(habit,date) || isRestDay(habit,date)) continue;
+    eligible++;
+    if (isCompletedOnDate(habit,date)) completed++;
+  }
+  const sloTarget = Number.isFinite(habit.sloTarget) ? habit.sloTarget : 80;
+  const missed = Math.max(0,eligible-completed);
+  const allowedFailures = Math.floor(eligible*(100-sloTarget)/100);
+  return {
+    direction:'build',eligible:eligible,completed:completed,attainment:eligible ? Math.round(completed/eligible*100) : null,
+    sloTarget:sloTarget,allowedFailures:allowedFailures,missed:missed,
+    errorBudgetRemaining:Math.max(0,allowedFailures-missed),
+    errorBudgetUsedPercent:allowedFailures ? Math.min(100,Math.round(missed/allowedFailures*100)) : (missed ? 100 : 0)
+  };
+}
+function renderSreReliabilityOverview(view,habits,today){
+  const section = el('section',{class:'stats-welcome-card',style:'margin-top:16px'});
+  section.appendChild(el('strong',{},'Personal reliability overview'));
+  section.appendChild(el('p',{},'SLO attainment, error-budget health, lapse patterns and usage limits — reviewed without blame.'));
+  const rows = el('div',{class:'stats-sre-rows'});
+  for (const habit of habits){
+    const metrics = getSreReliabilityMetrics(habit,today);
+    let detail = '';
+    if (metrics.direction === 'build'){
+      detail = metrics.attainment === null
+        ? 'No scheduled opportunities in the last 7 complete days.'
+        : 'SLO '+metrics.sloTarget+'% · actual '+metrics.attainment+'% · error budget '+metrics.errorBudgetRemaining+'/'+metrics.allowedFailures+' remaining';
+    } else if (metrics.direction === 'break'){
+      detail = metrics.currentStreak+' lapse-free days · '+metrics.occurrences7d+' occurrences / 7d · '+metrics.occurrences30d+' / 30d · best recovery '+metrics.bestRecoveryStreak+' days';
+    } else {
+      const usage = metrics.usage;
+      const unit = habit.trackingType === 'timer' ? 'min' : (habit.unit || 'units');
+      detail = usage.total+' / '+usage.limit+' '+unit+' this '+habit.limitPeriod+' · '+(metrics.adherent ? 'within limit' : 'limit exceeded');
+    }
+    rows.appendChild(el('div',{class:'stats-sre-row'},
+      el('strong',{},habit.name),
+      el('span',{},detail)
+    ));
+  }
+  section.appendChild(rows);
+  view.appendChild(section);
 }
 
 async function logBreakOccurrence(habit){
@@ -5888,7 +5961,7 @@ if (window.__HT_TEST__ === true) {
     computeBestDayOfWeek, computeMostConsistent, computeYearActivity, computeWeekReview, filterTodayHabits, buildTodayCarouselSlides, autoBackup,
     computeForgivingWindow, computeForgivingSummary, computeForgivingRecovery, activityCreditForRecord,
     formatTrackingAmount,getTrackingProgress,recordTrackedProgress,openTrackingEntry,openHabitForm,
-    getReduceUsage, getReducePeriodStart, logBreakOccurrence, logReduceMeasurement,
+    getReduceUsage, getReducePeriodStart, getSreReliabilityMetrics, renderSreReliabilityOverview, logBreakOccurrence, logReduceMeasurement,
     checkAutoBackup, inspectAutoBackupSlot, getBackupHealth, restoreAutoBackupSlot, restoreAutoBackup
   };
 }
