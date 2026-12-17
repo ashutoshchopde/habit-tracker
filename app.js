@@ -6356,7 +6356,14 @@ function setupVaultAutoLock(){
     }
     reset();
   });
-  window.addEventListener('pagehide',()=>{if(timer) clearTimeout(timer);},{once:true});
+  window.addEventListener('pageshow',()=>{
+    if(hiddenAt!==null && Date.now()-hiddenAt>=idleTimeout){
+      lock();
+      return;
+    }
+    reset();
+  });
+  window.addEventListener('pagehide',()=>{if(timer) clearTimeout(timer);});
   reset();
 }
 
