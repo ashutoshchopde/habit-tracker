@@ -4029,8 +4029,25 @@ function openHabitForm(habit){
     'aria-label':'Tracking options'
   });
   trackingPanel.hidden = true;
+  const trackingHistoryLocked = isEdit ? (() => {
+    try {
+      const hasActivityRecords = activityStore.listForHabit(draft.id).length > 0;
+      const hasLegacyCompletions = Object.keys(localStorage).some(key => {
+        if (!key.startsWith(DATA_PREFIX + draft.id + ':')) return false;
+        const mask = parseInt(localStorage.getItem(key),36);
+        return Number.isFinite(mask) && mask !== 0;
+      });
+      return hasActivityRecords || hasLegacyCompletions;
+    } catch (error) {
+      // When history cannot be read safely, do not permit a measurement change.
+      return true;
+    }
+  })() : false;
   const trackingTypeLabel = el('label',{for:'habit-form-tracking-type'},'Tracking type');
-  const trackingTypeSelect = el('select',{id:'habit-form-tracking-type'});
+  const trackingTypeSelect = el('select',{
+    id:'habit-form-tracking-type',
+    disabled:trackingHistoryLocked
+  });
   [
     {value:'binary',label:'Yes / No'},
     {value:'quantitative',label:'Quantity'},
@@ -4056,6 +4073,7 @@ function openHabitForm(habit){
     id:'habit-form-tracking-unit',
     type:'text',
     maxlength:'24',
+    disabled:trackingHistoryLocked,
     autocomplete:'off',
     placeholder:'e.g. ml, pages, steps',
     value:draft.trackingType === 'quantitative' ? draft.unit : ''
@@ -4075,7 +4093,10 @@ function openHabitForm(habit){
       : isTimer
         ? 'Log elapsed time in minutes. The saved activity is stored in seconds.'
         : 'Log amounts toward a daily target. Use a short unit such as ml, pages or steps.';
-    trackingHelp.hidden = type === 'binary';
+    if (trackingHistoryLocked){
+      trackingHelp.textContent += ' Measurement type and unit are locked because this habit has activity history. You can still change its daily target.';
+    }
+    trackingHelp.hidden = type === 'binary' && !trackingHistoryLocked;
     updateSummary();
   }
   trackingTypeSelect.addEventListener('change',updateTrackingUI);
