@@ -2899,3 +2899,73 @@ test('restore is cancelled without changing current data when its safety snapsho
     });
   }
 });
+
+test('goal configuration defaults legacy habits to Build and separates direction from measurement', async () => {
+  const result = await page.evaluate(() => {
+    const store = window.HabitGoalStore;
+    return {
+      legacy:store.sanitizeGoalConfig({trackingType:'quantitative',targetValue:5,unit:'pages'}),
+      break:store.sanitizeGoalConfig({goalDirection:'break',trackingType:'binary'}),
+      reduce:store.sanitizeGoalConfig({goalDirection:'reduce',trackingType:'timer',targetValue:1800,limitPeriod:'weekly',limitValue:3})
+    };
+  });
+  assert.equal(result.legacy.goalDirection,'build');
+  assert.equal(result.legacy.trackingType,'quantitative');
+  assert.equal(result.break.goalDirection,'break');
+  assert.equal(result.break.trackingType,'binary');
+  assert.equal(result.reduce.goalDirection,'reduce');
+  assert.equal(result.reduce.trackingType,'timer');
+  assert.equal(result.reduce.limitPeriod,'weekly');
+  assert.equal(result.reduce.limitValue,3);
+});
+
+test('goal event store validates, persists, orders and corrects multiple daily occurrences', async () => {
+  const result = await page.evaluate(() => {
+    const values = new Map();
+    const storage = {
+      get length(){ return values.size; },
+      key(index){ return [...values.keys()][index] ?? null; },
+      getItem(key){ return values.has(key) ? values.get(key) : null; },
+      setItem(key,value){ values.set(String(key),String(value)); },
+      removeItem(key){ values.delete(key); }
+    };
+    const store = window.HabitGoalStore.createGoalStore(storage);
+    const first = store.add({
+      id:'event-one',habitId:'scrolling',date:'2026-12-17',kind:'occurrence',
+      trigger:'Boredom',reason:'Opened social app',source:'app',createdAt:'2026-12-17T08:00:00.000Z'
+    });
+    store.add({
+      id:'event-two',habitId:'scrolling',date:'2026-12-17',kind:'occurrence',
+      trigger:'Notification',reason:'',source:'app',createdAt:'2026-12-17T09:00:00.000Z'
+    });
+    const before = store.listForHabit('scrolling');
+    const removed = store.remove('scrolling','event-one','2026-12-17');
+    const after = store.listForHabit('scrolling');
+    return { first, before:before.map(event=>event.id), removed, after:after.map(event=>event.id), keys:[...values.keys()] };
+  });
+  assert.equal(result.first.trigger,'Boredom');
+  assert.deepEqual(result.before,['event-one','event-two']);
+  assert.equal(result.removed,true);
+  assert.deepEqual(result.after,['event-two']);
+  assert.equal(result.keys.length,1);
+});
+
+test('goal event validation rejects malformed dates, duplicate IDs, and unsafe quantities', async () => {
+  const result = await page.evaluate(() => {
+    const values = new Map();
+    const storage = {
+      get length(){ return values.size; }, key(index){ return [...values.keys()][index] ?? null; },
+      getItem(key){ return values.get(key) ?? null; },
+      setItem(key,value){ values.set(key,String(value)); }, removeItem(key){ values.delete(key); }
+    };
+    const store = window.HabitGoalStore.createGoalStore(storage);
+    const valid = {id:'valid-event',habitId:'habit1',date:'2026-12-17',kind:'occurrence',source:'app'};
+    let badDate=false, badValue=false, duplicate=false;
+    try { store.add({...valid,id:'bad-date',date:'2026-02-30'}); } catch (_) { badDate=true; }
+    try { store.add({...valid,id:'bad-value',kind:'measurement',value:-1}); } catch (_) { badValue=true; }
+    store.add(valid);
+    try { store.add(valid); } catch (_) { duplicate=true; }
+    return {badDate,badValue,duplicate,count:store.listForHabit('habit1').length};
+  });
+  assert.deepEqual(result,{badDate:true,badValue:true,duplicate:true,count:1});
+});
