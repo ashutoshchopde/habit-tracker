@@ -877,7 +877,9 @@ async function main() {
     });
     const importAlert = page.getByRole('alertdialog',{name:'Import failed'});
     await importAlert.waitFor();
-    await importAlert.getByText(/Import failed/).waitFor();
+    const importAlertMessage = importAlert.locator('.system-dialog-message');
+    await importAlertMessage.waitFor();
+    assert.match(await importAlertMessage.innerText(),/Import failed/);
     await importAlert.getByRole('button',{name:'OK',exact:true}).click();
     await page.locator('#tabs [data-view="today"]').click();
     await restoredHabit.waitFor();
