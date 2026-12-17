@@ -160,6 +160,14 @@
       }
     }
 
+    function closeCrossTabSync(){
+      if (!broadcastChannel) return;
+      const channel = broadcastChannel;
+      broadcastChannel = null;
+      try { channel.onmessage = null; } catch (_) {}
+      try { channel.close(); } catch (_) {}
+    }
+
     function calculateBytes(entries){
       let total = 0;
       for (const [key,value] of entries){
@@ -277,6 +285,7 @@
           database.onversionchange = () => {
             database.close();
             database = null;
+            closeCrossTabSync();
             lastWriteError = new Error('Habit storage was upgraded in another tab. Reload this tab to continue.');
           };
         } catch (error) {
@@ -433,10 +442,7 @@
     }
 
     function close(){
-      if (broadcastChannel){
-        try { broadcastChannel.close(); } catch (_) {}
-        broadcastChannel = null;
-      }
+      closeCrossTabSync();
       if (database){
         try { database.close(); } catch (_) {}
         database = null;
