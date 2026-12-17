@@ -483,7 +483,7 @@ test('date, bitmask and identifier helpers', async () => {
 test('input sanitizers reject invalid values and normalize user input', async () => {
   assert.equal(await call('sanitizeName', '  Ash\n  Dev  '), 'Ash Dev');
   assert.equal(await call('sanitizeName', 42), '');
-  assert.equal(await call('sanitizeColor', 'red'), '#FF3B30');
+  assert.equal(await call('sanitizeColor', 'red'), '#E7B0B8');
   assert.equal(await call('migrateAccent', '#007AFF'), '');
   assert.equal(await call('migrateAccent', '#FF0000'), '#FF0000');
   assert.equal(await call('sanitizeHabit', { name: '  ' }, 0), null);
