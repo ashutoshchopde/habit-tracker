@@ -1986,7 +1986,7 @@ async function main() {
 
       await modal.locator('#habit-summary-color').click();
       const colorGroup = modal.getByRole('group', { name: 'Color', exact: true });
-      for (const name of ['Red','Orange','Yellow','Green','Teal','Blue','Indigo','Purple','Pink','Gray']) {
+      for (const name of ['Rose','Peach','Butter','Sage','Mint','Sky','Periwinkle','Lavender','Blush','Stone']) {
         await expectOne(colorGroup.getByRole('button', { name, exact: true }), 'expected colour choice ' + name);
       }
       await assertButtonSelection(colorGroup, 1, null, flow + ': colour selection');
