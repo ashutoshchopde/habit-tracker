@@ -615,6 +615,227 @@ async function main() {
       'Trends disclosures must appear in the requested Category, Weekly, Monthly, Yearly order');
     await uiRegressionPage.close();
 
+
+    // Apple-aligned PWA interaction regressions for UI/UX Phases 1–3.
+    const phasePage = await browser.newPage({
+      viewport:{width:390,height:844},
+      deviceScaleFactor:2,
+      isMobile:true,
+      hasTouch:true
+    });
+    await phasePage.addInitScript(() => { window.__HT_TEST__ = true; });
+    await phasePage.goto(origin,{waitUntil:'networkidle'});
+    await phasePage.getByRole('heading',{name:'Today'}).waitFor();
+    const starterHabit = phasePage.locator('.template-btn').filter({hasText:'Read 10 pages'}).first();
+    await starterHabit.waitFor();
+    await starterHabit.click();
+
+    const progressRing = phasePage.locator('#today-progress-card .today-progress-ring');
+    await progressRing.waitFor({state:'attached'});
+    assert.equal(await progressRing.count(),1,
+      'Today should expose a glanceable circular progress ring');
+    assert.equal(await progressRing.getAttribute('role'),'progressbar');
+    assert.ok(Number(await progressRing.getAttribute('aria-valuenow'))>=0);
+
+    // The floating tab bar hides on downward scrolling and returns on upward scrolling.
+    const scrollRoot = phasePage.locator('#view');
+    await scrollRoot.evaluate(node=>{
+      node.style.flex='none';
+      node.style.height='220px';
+      node.style.maxHeight='220px';
+      node.dispatchEvent(new WheelEvent('wheel',{deltaY:120,bubbles:true}));
+      node.scrollTop=160;
+      node.dispatchEvent(new Event('scroll'));
+    });
+    await phasePage.waitForFunction(()=>document.querySelector('#tabs')?.classList.contains('is-minimized'));
+    await scrollRoot.evaluate(node=>{
+      node.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,bubbles:true}));
+      node.scrollTop=60;
+      node.dispatchEvent(new Event('scroll'));
+    });
+    await phasePage.waitForFunction(()=>!document.querySelector('#tabs')?.classList.contains('is-minimized'));
+    await phasePage.reload({waitUntil:'networkidle'});
+    await phasePage.getByRole('heading',{name:'Today'}).waitFor();
+
+    // Create a real Health habit so the semantic category treatment is tested in rendered content.
+    await phasePage.getByRole('button',{name:'Add habit'}).click();
+    await phasePage.locator('#habit-form-name').fill('Phase UI Health habit');
+    await phasePage.locator('#habit-summary-category').click();
+    await phasePage.locator('#habit-form-category').selectOption('Health');
+    await phasePage.locator('.habit-form-header').getByRole('button',{name:'Save'}).click();
+    await waitForActiveTodayWindow(phasePage);
+
+    const healthTodayRow = phasePage.locator('.today-slide.active [data-habit-id]')
+      .filter({hasText:'Phase UI Health habit'});
+    const healthCategoryBadge = healthTodayRow.locator('.habit-category[data-category="Health"]');
+    await healthCategoryBadge.waitFor();
+    const healthBadgeBackground = await healthCategoryBadge.evaluate(node =>
+      getComputedStyle(node).backgroundColor);
+    assert.notEqual(healthBadgeBackground,'rgba(0, 0, 0, 0)',
+      'Today category badges should use the same semantic category colours as Category Insights');
+
+    await phasePage.locator('#tabs [data-view="stats"]').click();
+    await phasePage.locator('#stats-tab-trends').click();
+    await phasePage.locator('[data-stats-toggle="categories"]').click();
+    const healthMark = phasePage.locator('.category-mark[data-category="Health"]').first();
+    await healthMark.waitFor();
+    const categoryStyle = await healthMark.evaluate(node=>({
+      background:getComputedStyle(node).backgroundColor,
+      color:getComputedStyle(node).color
+    }));
+    assert.notEqual(categoryStyle.background,'rgba(0, 0, 0, 0)',
+      'Category markers must use a semantic category surface, not remain transparent');
+    assert.ok(categoryStyle.background && categoryStyle.color,
+      'Category markers must retain readable foreground and background colors');
+
+    // Monthly and yearly heatmap cells are touch-sized buttons with an activity detail panel.
+    await phasePage.locator('[data-stats-toggle="monthly"]').click();
+    const monthlyCell = phasePage.locator('.heatmap-day:not(.future):not(.empty)').first();
+    await monthlyCell.waitFor();
+    assert.equal(await monthlyCell.evaluate(node=>node.tagName),'BUTTON',
+      'Monthly heatmap dates must be interactive buttons');
+    const monthlyTarget = await monthlyCell.evaluate(node=>{
+      const rect=node.getBoundingClientRect();
+      return {width:rect.width,height:rect.height};
+    });
+    assert.ok(monthlyTarget.width>=44 && monthlyTarget.height>=44,
+      'Monthly heatmap date controls must preserve 44x44 touch targets: '+JSON.stringify(monthlyTarget));
+    await monthlyCell.click();
+    await phasePage.locator('#monthly-heatmap-day-details').waitFor();
+    assert.match(await phasePage.locator('#monthly-heatmap-day-details').innerText(),/scheduled|No habits/i);
+
+    await phasePage.locator('[data-stats-toggle="yearly"]').click();
+    const yearlyCell = phasePage.locator('.year-day:not(.future):not(.empty)').first();
+    await yearlyCell.waitFor();
+    assert.equal(await yearlyCell.evaluate(node=>node.tagName),'BUTTON',
+      'Yearly 7×52 heatmap dates must be individually selectable');
+    const yearlyTarget = await yearlyCell.evaluate(node=>{
+      const rect=node.getBoundingClientRect();
+      return {width:rect.width,height:rect.height};
+    });
+    assert.ok(yearlyTarget.width>=44 && yearlyTarget.height>=44,
+      'Yearly heatmap touch targets must be at least 44x44: '+JSON.stringify(yearlyTarget));
+    await yearlyCell.click();
+    await phasePage.locator('#year-heatmap-day-details').waitFor();
+
+    // Selecting cells can scroll down and minimize the tab bar. Scroll back up before navigation.
+    await phasePage.locator('#view').evaluate(node=>{
+      node.scrollTop=0;
+      node.dispatchEvent(new Event('scroll'));
+    });
+    await phasePage.waitForFunction(()=>!document.querySelector('#tabs')?.classList.contains('is-minimized'));
+
+    // The habit detail sheet presents current and longest streaks as a primary metric.
+    await phasePage.locator('#tabs [data-view="today"]').click();
+    await waitForActiveTodayWindow(phasePage);
+    const healthRow = phasePage.locator('.today-slide.active [data-habit-id]').filter({hasText:'Phase UI Health habit'});
+    await healthRow.locator('.habit-open').click();
+    await phasePage.locator('.habit-streak-summary').waitFor();
+    assert.match(await phasePage.locator('.habit-streak-summary').innerText(),/Current streak/i);
+    assert.match(await phasePage.locator('.habit-streak-summary').innerText(),/Longest streak/i);
+    await phasePage.locator('.habit-streak-summary').waitFor({state:'visible'});
+    await phasePage.locator('.sheet-header').getByRole('button',{name:'Done'}).click();
+
+    // Quantitative/timer logging offers target-derived quick-add presets without removing manual entry.
+    const quickLogSeed = await phasePage.evaluate(()=>{
+      const api=window.__HT_TEST_API__;
+      const today=api.formatLocalDate(new Date());
+      const habit={
+        id:api.newId(),name:'Phase quick log',category:'Learning',color:'#B7CDE3',
+        type:'daily',order:999,archived:false,paused:false,startDate:today,
+        specificDays:[0,1,2,3,4,5,6],customTarget:4,timeOfDay:'anytime',
+        goalDirection:'build',trackingType:'quantitative',targetValue:100,unit:'pages'
+      };
+      const current=api.getState();
+      current.habits.push(habit);
+      api.setState(current);
+      api.openTrackingEntry(habit.id,today);
+      return {id:habit.id,today};
+    });
+    const quickPresets = phasePage.locator('.quick-log-presets [data-quick-log-preset]');
+    assert.equal(await quickPresets.count(),3,
+      'Measured habits should expose quarter, half and full-target quick additions');
+    await quickPresets.filter({has:phasePage.getByText('½ target',{exact:true})}).click();
+    const quickValue = await phasePage.evaluate(({id,today})=>
+      window.__HT_TEST_API__.activityStore.get(id,today)?.value ?? null,quickLogSeed);
+    assert.equal(quickValue,50,'The half-target preset must record half the configured quantitative target');
+
+    // Add/Edit Habit opens as a medium detent and provides an accessible expand/collapse control.
+    await phasePage.getByRole('button',{name:'Add habit'}).click();
+    const sheet = phasePage.locator('#modal .modal-sheet.has-detents');
+    await sheet.waitFor();
+    assert.equal(await sheet.getAttribute('data-sheet-detent'),'medium');
+    const detentToggle = phasePage.locator('#habit-form-sheet-detent');
+    await detentToggle.waitFor();
+    assert.equal(await detentToggle.getAttribute('aria-label'),'Expand sheet',
+      'The detent control must expose an accessible expand label');
+    assert.equal(await detentToggle.getAttribute('aria-expanded'),'false');
+    await detentToggle.click();
+    assert.equal(await sheet.getAttribute('data-sheet-detent'),'large');
+    assert.equal(await detentToggle.getAttribute('aria-label'),'Collapse sheet');
+    assert.equal(await detentToggle.getAttribute('aria-expanded'),'true');
+    await detentToggle.click();
+    assert.equal(await sheet.getAttribute('data-sheet-detent'),'medium');
+    assert.equal(await detentToggle.getAttribute('aria-label'),'Expand sheet');
+    await phasePage.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
+
+    // A native WKWebView haptics bridge is preferred when present; browser vibration remains the fallback.
+    const bridgeHaptics = await phasePage.evaluate(()=>{
+      const calls=[];
+      Object.defineProperty(window,'webkit',{configurable:true,value:{
+        messageHandlers:{habitHaptics:{postMessage:value=>calls.push(value)}}
+      }});
+      window.__HT_TEST_API__.getState().hapticsEnabled=true;
+      const supported=window.__HT_TEST_API__.supportsHaptics();
+      const fired=window.__HT_TEST_API__.haptic(8);
+      return {supported,fired,calls};
+    });
+    assert.equal(bridgeHaptics.supported,true,'The app should recognize an available native haptics bridge');
+    assert.equal(bridgeHaptics.fired,true,'Native haptic bridge interaction should be reported as handled');
+    assert.equal(bridgeHaptics.calls.length,1,'One user action should produce one native haptic message');
+
+    const milestoneHaptics = await phasePage.evaluate(()=>{
+      const api=window.__HT_TEST_API__;
+      const calls=[];
+      window.webkit.messageHandlers.habitHaptics.postMessage=value=>calls.push(value);
+      const today=new Date();
+      today.setHours(0,0,0,0);
+      const start=new Date(today);
+      start.setDate(start.getDate()-6);
+      const habit={
+        id:api.newId(),name:'Milestone haptics',type:'daily',
+        startDate:api.formatLocalDate(start),paused:false,
+        goalDirection:'build',trackingType:'binary'
+      };
+      const state=api.getState();
+      state.habits.push(habit);
+      api.setState(state);
+      for(let offset=6;offset>=0;offset--){
+        const date=new Date(today);
+        date.setDate(date.getDate()-offset);
+        const month=api.loadMonth(habit.id,date.getFullYear(),date.getMonth());
+        api.saveMonth(habit.id,date.getFullYear(),date.getMonth(),
+          api.setBit(month,date.getDate()-1,1));
+      }
+      api.checkMilestone(habit,today);
+      return calls;
+    });
+    assert.deepEqual(milestoneHaptics,[{type:'impact',style:'medium'}],
+      'A 7-day streak milestone should produce one distinct native haptic');
+
+    // Primary actions use capsule geometry; this does not turn content cards into glass surfaces.
+    const primaryButtonStyle = await phasePage.evaluate(()=>{
+      const sample=document.createElement('button');
+      sample.className='btn primary';
+      document.body.appendChild(sample);
+      const style=getComputedStyle(sample);
+      const result={radius:style.borderRadius,background:style.backgroundColor};
+      sample.remove();
+      return result;
+    });
+    assert.match(primaryButtonStyle.radius,/999/,'Primary actions should use full capsule corners');
+    await phasePage.close();
+
     // Dialogs expose a name, receive initial focus, trap Tab, and restore focus on Escape.
     await page.getByRole('button', { name:'Add habit' }).click();
     const dialog = page.locator('.modal-sheet');
@@ -953,7 +1174,7 @@ async function main() {
     await page.getByRole('searchbox', { name:'Search habits by name or category' }).fill('');
     await page.getByLabel('Filter habits by category').selectOption('all');
     await page.locator('[data-stats-habit]').filter({hasText:'Evening journaling'}).click();
-    await page.getByText(/Current streak:/).waitFor();
+    await page.getByText(/Current streak/).waitFor();
     await page.keyboard.press('Escape');
 
     // The Trends view starts compact; Expand/Collapse All and individual sections work.
@@ -1042,6 +1263,15 @@ async function main() {
     await importAlertMessage.waitFor();
     assert.match(await importAlertMessage.innerText(),/Import failed/);
     await importAlert.getByRole('button',{name:'OK',exact:true}).click();
+    // Restore the scroll-responsive floating tab bar before navigating.
+    await page.locator('#view').evaluate(node=>{
+      node.scrollTop=0;
+      node.dispatchEvent(new Event('scroll'));
+    });
+    await page.waitForFunction(()=>{
+      const tabs=document.getElementById('tabs');
+      return tabs && !tabs.classList.contains('is-minimized');
+    });
     await page.locator('#tabs [data-view="today"]').click();
     await restoredHabit.waitFor();
     assert.equal(await restoredHabit.getAttribute('aria-pressed'), 'true');
@@ -1537,19 +1767,19 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v58')) {
-        throw new Error(`Expected the updated habit-tracker-v58 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v59')) {
+        throw new Error(`Expected the updated habit-tracker-v59 cache, found: ${cacheNames.join(', ')}`);
       }
       const previousHabitCaches = cacheNames.filter(name =>
-        /^habit-tracker-v\d+$/.test(name) && name !== 'habit-tracker-v58'
+        /^habit-tracker-v\d+$/.test(name) && name !== 'habit-tracker-v59'
       );
       if (previousHabitCaches.length) {
-        throw new Error('Previous Habit Tracker caches should be removed when v55 activates: ' + previousHabitCaches.join(', '));
+        throw new Error('Previous Habit Tracker caches should be removed when v59 activates: ' + previousHabitCaches.join(', '));
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v58');
+      const cache = await caches.open('habit-tracker-v59');
       for (const asset of ['./index.html', './styles.css', './today-model.js', './habit-form-model.js', './calendar-history-model.js', './stats-model.js', './settings-model.js', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }

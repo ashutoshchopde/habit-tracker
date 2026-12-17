@@ -196,12 +196,15 @@ async function main() {
     );
     const futureCells = page.locator('.year-day.future');
     assert.ok(await futureCells.count() > 0, 'yearly heatmap should expose future-day cells');
-    const futureCellStyle = await futureCells.first().evaluate(element => ({
-      opacity: getComputedStyle(element).opacity,
-      borderStyle: getComputedStyle(element).borderTopStyle
-    }));
+    const futureCellStyle = await futureCells.first().evaluate(element => {
+      const marker = element.querySelector('.year-day-marker');
+      return {
+        opacity: getComputedStyle(element).opacity,
+        markerBorderStyle: marker ? getComputedStyle(marker).borderTopStyle : 'missing'
+      };
+    });
     assert.equal(futureCellStyle.opacity, '1', 'future-day cells must not fade their contrast');
-    assert.equal(futureCellStyle.borderStyle, 'dashed', 'future-day cells must use a visible non-colour cue');
+    assert.equal(futureCellStyle.markerBorderStyle, 'dashed', 'future-day markers must use a visible non-colour cue');
     await audit(page, 'Stats Trends expanded (light theme)');
 
     await page.locator('#tabs [data-view="settings"]').click();
