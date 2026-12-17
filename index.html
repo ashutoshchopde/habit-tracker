@@ -63,7 +63,7 @@
     <p id="vault-unlock-description">This device’s Habit Tracker data is encrypted. Enter your device-vault passphrase to unlock it. Your passphrase is never sent to a server.</p>
     <form id="vault-unlock-form">
       <label for="vault-unlock-passphrase">Device-vault passphrase</label>
-      <input id="vault-unlock-passphrase" type="password" autocomplete="current-password" required>
+      <input id="vault-unlock-passphrase" type="password" autocomplete="current-password" minlength="12" maxlength="256" required>
       <p id="vault-unlock-error" class="vault-unlock-error" role="alert" aria-live="polite"></p>
       <button class="btn primary" type="submit">Unlock Habit Tracker</button>
     </form>
