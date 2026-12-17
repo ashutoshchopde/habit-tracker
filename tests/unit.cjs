@@ -3087,3 +3087,29 @@ test('Break reliability metrics preserve current and best recovery streaks', asy
   assert.equal(result.occurrences7d,0);
   assert.equal(result.occurrences30d,2);
 });
+
+test('goal direction and measurement semantics lock after goal events exist', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const habit = {
+      id:'locked-goal',name:'Reduce usage',type:'daily',color:'#B9D0B0',order:0,
+      archived:false,paused:false,startDate:'2026-01-01',customTarget:4,
+      specificDays:[1,2,3,4,5],timeOfDay:'anytime',goalDirection:'reduce',
+      trackingType:'quantitative',targetValue:20,unit:'minutes',limitPeriod:'daily',limitValue:30
+    };
+    api.setState({...api.getState(),habits:[habit]});
+    api.goalStore.add({id:'locked-event',habitId:habit.id,date:'2026-12-17',kind:'measurement',value:5,source:'app'});
+    api.openHabitForm(habit);
+    const locked = {
+      direction:document.getElementById('habit-form-goal-direction').disabled,
+      tracking:document.getElementById('habit-form-tracking-type').disabled,
+      unit:document.getElementById('habit-form-tracking-unit').disabled
+    };
+    api.goalStore.remove(habit.id,'locked-event','2026-12-17');
+    api.setState(originalState);
+    return locked;
+  });
+  assert.deepEqual(result,{direction:true,tracking:true,unit:true});
+  await page.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
+});
