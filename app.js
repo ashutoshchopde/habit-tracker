@@ -1611,24 +1611,21 @@ function sanitizeImport(parsed){
     data, notes, activities, goalEvents
   };
 }
-function applyImport(clean){
-  const snapshot = {};
-  for (const k of window.HabitStorage.keys()){
-    if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX) || k.startsWith(GOAL_PREFIX)){
-      snapshot[k] = window.HabitStorage.getItem(k);
-    }
-  }
+async function applyImport(clean){
+  const isAppDataKey = key => key === META_KEY || key.startsWith(DATA_PREFIX) ||
+    key.startsWith(NOTE_PREFIX) || key.startsWith(ACTIVITY_PREFIX) || key.startsWith(GOAL_PREFIX);
+  const removeKeys = window.HabitStorage.keys().filter(isAppDataKey);
+  const setEntries = [[META_KEY,JSON.stringify(clean.meta)]];
+  for (const [key,value] of Object.entries(clean.data)) setEntries.push([key,value]);
+  for (const [key,value] of Object.entries(clean.notes)) setEntries.push([key,value]);
+  for (const [key,value] of Object.entries(clean.activities || {})) setEntries.push([key,value]);
+  for (const [key,value] of Object.entries(clean.goalEvents || {})) setEntries.push([key,value]);
   try {
-    for (const k of window.HabitStorage.keys()){
-      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX) || k.startsWith(GOAL_PREFIX)) window.HabitStorage.removeItem(k);
-    }
+    // A single IndexedDB transaction keeps current data intact when an import
+    // cannot be committed because of quota, validation or transaction errors.
+    await window.HabitStorage.applyBatch({setEntries,removeKeys});
     state = clean.meta;
-    saveMeta();
-    for (const [k, v] of Object.entries(clean.data)) window.HabitStorage.setItem(k, v);
-    for (const [k, v] of Object.entries(clean.notes)) window.HabitStorage.setItem(k, v);
-    for (const [k, v] of Object.entries(clean.activities || {})) window.HabitStorage.setItem(k, v);
-    for (const [k, v] of Object.entries(clean.goalEvents || {})) window.HabitStorage.setItem(k, v);
-    migrateActivityHistory();
+    saveThemeBootstrapSettings();
     applyTextSize(state.textSize || 'standard');
     applyTheme(state.theme);
     applyAccent(state.accentColor);
@@ -1637,14 +1634,10 @@ function applyImport(clean){
     render();
     showToast('Restore complete');
     return true;
-  } catch (err) {
-    for (const k of window.HabitStorage.keys()){
-      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX) || k.startsWith(GOAL_PREFIX)) window.HabitStorage.removeItem(k);
-    }
-    for (const [k, v] of Object.entries(snapshot)) window.HabitStorage.setItem(k, v);
+  } catch (error) {
     loadMeta();
     render();
-    void showAppAlert('Import failed: ' + (err.message || 'storage error') + '. Your existing data was restored.',{title:'Import failed'});
+    await showAppAlert('Import failed: ' + (error.message || 'storage error') + '. Your existing data was left unchanged.',{title:'Import failed'});
     return false;
   }
 }
