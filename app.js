@@ -2685,7 +2685,7 @@ function renderHabitRow(h,today,y,m,options = {}){
   const habitMain = el('div',{class:'habit-main'},
     el('div',{class:'habit-name'},h.name),
     el('div',{class:'habit-meta habit-row-meta'},
-      el('span',{class:'habit-category'},sanitizeCategory(h.category)),
+      el('span',{class:'habit-category','data-category':sanitizeCategory(h.category)},sanitizeCategory(h.category)),
       el('span',{},(pct != null ? `${c}/${e} · ` : '') + TYPE_LABELS[h.type]),
       !isBuild ? el('span',{class:'habit-category'},h.goalDirection === 'break' ? 'Break' : 'Reduce') : null)
   );
