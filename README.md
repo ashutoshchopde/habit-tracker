@@ -37,9 +37,11 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 - Morning, afternoon, evening, and anytime habit groups.
 - Starter habit packs for Fitness, Reading, Focus, and Sobriety.
 - Custom habit icons, colours, and themes.
+- Per-habit tracking modes: one-tap completion, quantity targets with custom units, or duration targets.
 
 ### Stay consistent
-- One-tap habit completion.
+- One-tap binary habit completion.
+- Add daily quantity or duration entries and see accumulated progress toward each measurable habit's target.
 - Search habits by name or category and filter by category using collapsible Today controls.
 - Keyboard-operable habit calendars and accessible dialog focus management.
 - Current and best streak tracking.
