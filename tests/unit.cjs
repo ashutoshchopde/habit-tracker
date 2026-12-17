@@ -1906,7 +1906,7 @@ test('byte-quota pressure preserves both backups and retries rotation after spac
     localStorage.setItem(c.AUTOBACKUP_1,priorLatest);
     localStorage.setItem(c.AUTOBACKUP_2,priorPrevious);
     localStorage.setItem(c.AUTOBACKUP_TIME,'1234');
-    const data = {meta:api.getState(),data:{},notes:{},activities:{}};
+    const data = {meta:api.getState(),data:{},notes:{},activities:{},goalEvents:{}};
     for (const key of Object.keys(localStorage)){
       if (key.startsWith(c.DATA_PREFIX)) data.data[key] = localStorage.getItem(key);
       if (key.startsWith(c.NOTE_PREFIX)) data.notes[key] = localStorage.getItem(key);
@@ -2003,7 +2003,7 @@ test('quota pressure during previous-slot rotation preserves the new latest and 
     localStorage.setItem(c.AUTOBACKUP_1,latestRaw);
     localStorage.setItem(c.AUTOBACKUP_2,previousRaw);
     localStorage.setItem(c.AUTOBACKUP_TIME,'1234');
-    const data = {meta:api.getState(),data:{},notes:{},activities:{}};
+    const data = {meta:api.getState(),data:{},notes:{},activities:{},goalEvents:{}};
     for (const key of Object.keys(localStorage)){
       if (key.startsWith(c.DATA_PREFIX)) data.data[key] = localStorage.getItem(key);
       if (key.startsWith(c.NOTE_PREFIX)) data.notes[key] = localStorage.getItem(key);
@@ -3067,8 +3067,8 @@ test('Build SLO attainment and error budget use completed scheduled opportunitie
   assert.equal(result.attainment,80);
   assert.equal(result.sloTarget,80);
   assert.equal(result.allowedFailures,1);
-  assert.equal(result.errorBudgetRemaining,1);
-  assert.equal(result.errorBudgetUsedPercent,0);
+  assert.equal(result.errorBudgetRemaining,0);
+  assert.equal(result.errorBudgetUsedPercent,100);
 });
 
 test('Break reliability metrics preserve current and best recovery streaks', async () => {
