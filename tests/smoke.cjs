@@ -1390,11 +1390,11 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v44')) {
-        throw new Error(`Expected the updated habit-tracker-v44 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v45')) {
+        throw new Error(`Expected the updated habit-tracker-v45 cache, found: ${cacheNames.join(', ')}`);
       }
       const previousHabitCaches = cacheNames.filter(name =>
-        /^habit-tracker-v\d+$/.test(name) && name !== 'habit-tracker-v44'
+        /^habit-tracker-v\d+$/.test(name) && name !== 'habit-tracker-v45'
       );
       if (previousHabitCaches.length) {
         throw new Error('Previous Habit Tracker caches should be removed when v44 activates: ' + previousHabitCaches.join(', '));
@@ -1402,7 +1402,7 @@ async function main() {
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v44');
+      const cache = await caches.open('habit-tracker-v45');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
@@ -1986,7 +1986,7 @@ async function main() {
 
       await modal.locator('#habit-summary-color').click();
       const colorGroup = modal.getByRole('group', { name: 'Color', exact: true });
-      for (const name of ['Red','Orange','Yellow','Green','Teal','Blue','Indigo','Purple','Pink','Gray']) {
+      for (const name of ['Rose','Peach','Butter','Sage','Mint','Sky','Periwinkle','Lavender','Blush','Stone']) {
         await expectOne(colorGroup.getByRole('button', { name, exact: true }), 'expected colour choice ' + name);
       }
       await assertButtonSelection(colorGroup, 1, null, flow + ': colour selection');
@@ -2026,8 +2026,8 @@ async function main() {
     await addModal.locator('#habit-summary-color').click();
     const addColorGroup = addModal.getByRole('group', { name: 'Color', exact: true });
     await assertButtonSelection(addColorGroup, 1, null, 'Add Habit default colour');
-    await addColorGroup.getByRole('button', { name: 'Blue', exact: true }).click();
-    await assertButtonSelection(addColorGroup, 1, 'Blue', 'Add Habit changed colour');
+    await addColorGroup.getByRole('button', { name: 'Sky', exact: true }).click();
+    await assertButtonSelection(addColorGroup, 1, 'Sky', 'Add Habit changed colour');
 
     await formPage.getByLabel('Name', { exact: true }).fill('Labelled habit');
     await formPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
@@ -2051,9 +2051,9 @@ async function main() {
     await editModal.locator('#habit-summary-icon').click();
     await editModal.locator('#habit-summary-color').click();
     const editColorGroup = editModal.getByRole('group', { name: 'Color', exact: true });
-    await assertButtonSelection(editColorGroup, 1, 'Blue', 'Edit Habit restored colour');
-    await editColorGroup.getByRole('button', { name: 'Red', exact: true }).click();
-    await assertButtonSelection(editColorGroup, 1, 'Red', 'Edit Habit changed colour');
+    await assertButtonSelection(editColorGroup, 1, 'Sky', 'Edit Habit restored colour');
+    await editColorGroup.getByRole('button', { name: 'Rose', exact: true }).click();
+    await assertButtonSelection(editColorGroup, 1, 'Rose', 'Edit Habit changed colour');
 
     await formPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();
 

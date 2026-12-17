@@ -10,12 +10,14 @@ const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
-const APP_VERSION = 25;
+const APP_VERSION = 26;
+const MAX_IMPORT_ENTRIES = 5000;
 
-const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
+// Muted pastel accents make habit colours softer while retaining clear hue distinctions.
+const COLORS = ['#E7B0B8','#F0C7A1','#EBDD9D','#B9D0B0','#AFCFC5','#B7CDE3','#BCC3E6','#CBBBE5','#E2BED3','#C6C4BD'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
 /* Accessible names for the habit colour swatches, in COLORS order. */
-const COLOR_NAMES = ['Red','Orange','Yellow','Green','Teal','Blue','Indigo','Purple','Pink','Gray'];
+const COLOR_NAMES = ['Rose','Peach','Butter','Sage','Mint','Sky','Periwinkle','Lavender','Blush','Stone'];
 const ACCENT_COLORS = ['#007AFF','#34C759','#FF9500','#FF3B30','#AF52DE','#FF2D55','#00C7BE','#5856D6'];
 const TYPE_LABELS = {
   daily:'Daily', weekdays:'Mon–Fri', weekend:'Weekends',
@@ -1390,11 +1392,14 @@ function sanitizeImport(parsed){
   let dataCount = 0;
   if (parsed.data && typeof parsed.data === 'object'){
     for (const [k, v] of Object.entries(parsed.data)){
-      if (dataCount >= 1000) break;
       const match = k.match(/^ht:d:([A-Za-z0-9_-]+):\d{4}-\d{2}$/);
       if (match && validIds.has(match[1]) && typeof v === 'string' && /^[0-9a-z]{1,10}$/i.test(v)){
         const num = parseInt(v, 36);
-        if (Number.isFinite(num) && num <= 0xFFFFFFFF){ data[k] = v; dataCount++; }
+        if (Number.isFinite(num) && num <= 0xFFFFFFFF){
+          if (dataCount >= MAX_IMPORT_ENTRIES) throw new Error('Too many completion buckets (max ' + MAX_IMPORT_ENTRIES + ')');
+          data[k] = v;
+          dataCount++;
+        }
       }
     }
   }
@@ -1402,7 +1407,6 @@ function sanitizeImport(parsed){
   let activityCount = 0;
   if (parsed.activities && typeof parsed.activities === 'object' && !Array.isArray(parsed.activities)){
     for (const [k, v] of Object.entries(parsed.activities)){
-      if (activityCount >= 1000) throw new Error('Too many activity buckets (max 1000)');
       const match = k.match(/^ht:a:([A-Za-z0-9_-]{1,64}):(\d{4})-(\d{2})$/);
       if (!match || !validIds.has(match[1])) continue;
       const month = match[2] + '-' + match[3];
@@ -1410,6 +1414,7 @@ function sanitizeImport(parsed){
       if (monthNumber < 1 || monthNumber > 12 || typeof v !== 'string') throw new Error('Invalid activity record bucket');
       const cleanBucket = activityStore.sanitizeBucketString(v, month);
       if (!cleanBucket) throw new Error('Activity history failed validation');
+      if (activityCount >= MAX_IMPORT_ENTRIES) throw new Error('Too many activity buckets (max ' + MAX_IMPORT_ENTRIES + ')');
       activities[k] = cleanBucket;
       activityCount++;
     }
@@ -1418,10 +1423,11 @@ function sanitizeImport(parsed){
   let noteCount = 0;
   if (parsed.notes && typeof parsed.notes === 'object'){
     for (const [k, v] of Object.entries(parsed.notes)){
-      if (noteCount >= 1000) break;
       const match = k.match(/^ht:n:([A-Za-z0-9_-]+):\d{4}-\d{2}-\d{2}$/);
       if (match && validIds.has(match[1]) && typeof v === 'string'){
-        notes[k] = v; noteCount++;
+        if (noteCount >= MAX_IMPORT_ENTRIES) throw new Error('Too many notes (max ' + MAX_IMPORT_ENTRIES + ')');
+        notes[k] = v;
+        noteCount++;
       }
     }
   }
@@ -5171,9 +5177,9 @@ if (window.__HT_TEST__ === true) {
     setState: next => { state = next; _monthCache = new Map(); },
     resetMonthCache: () => { _monthCache = new Map(); },
     constants: {
-      APP_VERSION, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
+      APP_VERSION, MAX_IMPORT_ENTRIES, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
       AUTOBACKUP_2, AUTOBACKUP_TIME, BACKUP_FAILED_FLAG,
-      COLORS, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
+      COLORS, COLOR_NAMES, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
     },
     u8ToB64, b64ToU8, deriveKey, encryptData, decryptData,
     sanitizeColor, contrastTextColor, contrastSafeColor, colorContrastRatio, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate,

@@ -212,6 +212,32 @@ test('habit accent palette selects readable foregrounds for initials and checkma
   }
 });
 
+test('new habits use the muted pastel palette in the Add Habit form', async () => {
+  const expectedColors = ['#E7B0B8','#F0C7A1','#EBDD9D','#B9D0B0','#AFCFC5','#B7CDE3','#BCC3E6','#CBBBE5','#E2BED3','#C6C4BD'];
+  const expectedNames = ['Rose','Peach','Butter','Sage','Mint','Sky','Periwinkle','Lavender','Blush','Stone'];
+  await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    api.setState({...api.getState(),habits:[]});
+  });
+  await page.locator('#btnAdd').click();
+  const swatches = await page.locator('.habit-color-swatches .swatch').evaluateAll(buttons =>
+    buttons.map(button => ({
+      name:button.getAttribute('aria-label'),
+      color:(button.getAttribute('style') || '').match(/#[0-9a-f]{6}/i)?.[0]?.toUpperCase(),
+      selected:button.getAttribute('aria-pressed')
+    }))
+  );
+  assert.deepEqual(swatches.map(swatch => swatch.color), expectedColors);
+  assert.deepEqual(swatches.map(swatch => swatch.name), expectedNames);
+  assert.equal(swatches[0].selected,'true','a new habit should default to the first soft pastel colour');
+  for (const color of expectedColors){
+    const foreground = await call('contrastTextColor',color);
+    assert.ok(contrastRatio(foreground,color) >= 4.5,
+      foreground + ' on pastel habit swatch ' + color + ' must reach 4.5:1');
+  }
+  await page.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
+});
+
 test('all shipped built-in themes load before the theme picker is used', async () => {
   const themes = await page.evaluate(() => window.HABIT_THEMES);
   assert.ok(themes && typeof themes === 'object', 'themes.js must execute and define HABIT_THEMES');
@@ -457,7 +483,7 @@ test('date, bitmask and identifier helpers', async () => {
 test('input sanitizers reject invalid values and normalize user input', async () => {
   assert.equal(await call('sanitizeName', '  Ash\n  Dev  '), 'Ash Dev');
   assert.equal(await call('sanitizeName', 42), '');
-  assert.equal(await call('sanitizeColor', 'red'), '#FF3B30');
+  assert.equal(await call('sanitizeColor', 'red'), '#E7B0B8');
   assert.equal(await call('migrateAccent', '#007AFF'), '');
   assert.equal(await call('migrateAccent', '#FF0000'), '#FF0000');
   assert.equal(await call('sanitizeHabit', { name: '  ' }, 0), null);
@@ -593,6 +619,73 @@ test('legacy migration can retry safely after a partial storage failure', async 
   assert.equal(result.finalCount, 2);
 });
 
+test('large legacy histories migrate across ten years without losing source data', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const savedState = JSON.parse(JSON.stringify(api.getState()));
+    const savedStorage = Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]));
+    try {
+      localStorage.clear();
+      const habits = Array.from({length:4},(_,index) => ({
+        id:'long-history-' + index,name:'Long history ' + index,type:'daily',color:'#E7B0B8',
+        icon:'📚',order:index,archived:false,paused:false,startDate:'2010-01-01',
+        customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+      }));
+      api.setState({...api.getState(),habits,activityMigrationVersion:0});
+      const fullMonthMask = (0xFFFFFFFF).toString(36);
+      let expectedRecords = 0;
+      let expectedBuckets = 0;
+      const originalMasks = [];
+      for (const habit of habits){
+        for (let offset = 0; offset < 120; offset++){
+          const year = 2010 + Math.floor(offset / 12);
+          const month = offset % 12 + 1;
+          const yearMonth = year + '-' + String(month).padStart(2,'0');
+          const key = 'ht:d:' + habit.id + ':' + yearMonth;
+          localStorage.setItem(key,fullMonthMask);
+          originalMasks.push([key,fullMonthMask]);
+          expectedRecords += new Date(year,month,0).getDate();
+          expectedBuckets++;
+        }
+      }
+      const timestamp = '2010-01-01T08:00:00.000Z';
+      api.activityStore.set({
+        habitId:habits[0].id,date:'2010-01-01',schemaVersion:1,status:'skipped',source:'widget',
+        value:null,durationSeconds:null,completedAt:null,createdAt:null,updatedAt:timestamp,reason:'Planned rest'
+      });
+      const first = api.migrateActivityHistory();
+      const totalRecords = habits.reduce((total,habit) => total + api.activityStore.listForHabit(habit.id).length,0);
+      const firstRecord = api.activityStore.get(habits[0].id,'2010-01-01');
+      const lastRecord = api.activityStore.get(habits[3].id,'2019-12-31');
+      const preservedMasks = originalMasks.every(([key,value]) => localStorage.getItem(key) === value);
+      const second = api.migrateActivityHistory();
+      return {
+        first,second,expectedRecords,expectedBuckets,totalRecords,firstRecord,lastRecord,
+        migrationVersion:api.getState().activityMigrationVersion,
+        preservedMaskCount:originalMasks.filter(([key,value]) => localStorage.getItem(key) === value).length,
+        legacyMaskCount:originalMasks.length,preservedMasks
+      };
+    } finally {
+      localStorage.clear();
+      for (const [key,value] of Object.entries(savedStorage)) localStorage.setItem(key,value);
+      api.setState(savedState);
+      api.resetMonthCache();
+    }
+  });
+  assert.equal(result.first.migrated,result.expectedRecords - 1);
+  assert.equal(result.first.preserved,1);
+  assert.equal(result.first.buckets,result.expectedBuckets);
+  assert.equal(result.totalRecords,result.expectedRecords);
+  assert.equal(result.firstRecord.status,'skipped','a newer explicit rest record must take precedence over a legacy completion bit');
+  assert.equal(result.firstRecord.source,'widget');
+  assert.equal(result.lastRecord.status,'completed');
+  assert.equal(result.lastRecord.source,'legacy');
+  assert.equal(result.migrationVersion,1);
+  assert.equal(result.preservedMasks,true);
+  assert.equal(result.preservedMaskCount,result.legacyMaskCount);
+  assert.equal(result.second.alreadyMigrated,true);
+});
+
 test('tracking configuration defaults legacy habits to binary and validates quantitative and timer targets', async () => {
   const binary = await call('sanitizeTrackingConfig', {});
   assert.deepEqual(binary, {trackingType:'binary',targetValue:null,unit:''});
@@ -623,6 +716,133 @@ test('JSON import sanitizes and preserves activity buckets and tracking configur
     meta:{habits:[habit()]},activities:{'ht:a:test-habit:2025-02':malformed}
   }), /Activity history failed validation/);
 });
+test('multi-year export and import preserve more than 1,000 history entries in every section', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const savedState = JSON.parse(JSON.stringify(api.getState()));
+    const savedStorage = Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]));
+    try {
+      localStorage.clear();
+      const habits = Array.from({length:10},(_,index) => ({
+        id:'export-history-' + index,name:'Historical habit ' + index,type:'daily',color:'#E7B0B8',
+        icon:'📚',order:index,archived:false,paused:false,startDate:'2010-01-01',
+        customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+      }));
+      api.setState({...api.getState(),habits,activityMigrationVersion:1});
+      api.saveMeta();
+      const days = [1,15,28];
+      for (const habit of habits){
+        for (let offset = 0; offset < 120; offset++){
+          const year = 2010 + Math.floor(offset / 12);
+          const month = offset % 12 + 1;
+          const yearMonth = year + '-' + String(month).padStart(2,'0');
+          const monthDays = {};
+          for (const day of days){
+            const date = yearMonth + '-' + String(day).padStart(2,'0');
+            const timestamp = date + 'T08:00:00.000Z';
+            monthDays[String(day)] = {
+              schemaVersion:1,status:'completed',source:'app',value:null,durationSeconds:null,
+              completedAt:timestamp,createdAt:timestamp,updatedAt:timestamp,reason:null
+            };
+          }
+          localStorage.setItem('ht:d:' + habit.id + ':' + yearMonth,'7');
+          localStorage.setItem('ht:n:' + habit.id + ':' + yearMonth + '-28',
+            'Reflection for ' + habit.name + ' in ' + yearMonth);
+          localStorage.setItem('ht:a:' + habit.id + ':' + yearMonth,
+            JSON.stringify({schemaVersion:1,days:monthDays}));
+        }
+      }
+      const exported = api.collectExportSnapshot();
+      const sourceCounts = {
+        data:Object.keys(exported.data).length,
+        notes:Object.keys(exported.notes).length,
+        activities:Object.keys(exported.activities).length,
+        habits:exported.meta.habits.length
+      };
+      const jsonSize = new Blob([JSON.stringify(exported)]).size;
+      const clean = api.sanitizeImport(JSON.parse(JSON.stringify(exported)));
+      const cleanCounts = {
+        data:Object.keys(clean.data).length,
+        notes:Object.keys(clean.notes).length,
+        activities:Object.keys(clean.activities).length,
+        habits:clean.meta.habits.length
+      };
+      const applied = api.applyImport(clean);
+      const restored = api.collectExportSnapshot();
+      const perHabitRecords = api.activityStore.listForHabit(habits[0].id);
+      return {
+        sourceCounts,cleanCounts,
+        restoredCounts:{
+          data:Object.keys(restored.data).length,
+          notes:Object.keys(restored.notes).length,
+          activities:Object.keys(restored.activities).length,
+          habits:restored.meta.habits.length
+        },
+        jsonSize,applied,
+        perHabitRecordCount:perHabitRecords.length,
+        firstDate:perHabitRecords[0] && perHabitRecords[0].date,
+        lastDate:perHabitRecords[perHabitRecords.length - 1] && perHabitRecords[perHabitRecords.length - 1].date
+      };
+    } finally {
+      localStorage.clear();
+      for (const [key,value] of Object.entries(savedStorage)) localStorage.setItem(key,value);
+      api.setState(savedState);
+      api.resetMonthCache();
+    }
+  });
+  assert.deepEqual(result.sourceCounts,{data:1200,notes:1200,activities:1200,habits:10});
+  assert.deepEqual(result.cleanCounts,result.sourceCounts,'validation must retain every exported history item');
+  assert.deepEqual(result.restoredCounts,result.sourceCounts,'applying the import must preserve every history item on disk');
+  assert.equal(result.applied,true);
+  assert.ok(result.jsonSize < 2 * 1024 * 1024,'the realistic history fixture should remain within the existing 2 MB import-file guard');
+  assert.equal(result.perHabitRecordCount,360);
+  assert.equal(result.firstDate,'2010-01-01');
+  assert.equal(result.lastDate,'2019-12-28');
+});
+
+test('JSON import rejects history sections above the explicit 5,000-entry safety limit', async () => {
+  const errors = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const habits = Array.from({length:10},(_,index) => ({
+      id:'limit-history-' + index,name:'Limit habit ' + index,type:'daily',color:'#E7B0B8',
+      icon:'📚',order:index,archived:false,paused:false,startDate:'1900-01-01',
+      customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+    }));
+    const keys = Array.from({length:5001},(_,index) => {
+      const offset = Math.floor(index / habits.length);
+      const yearMonth = (1900 + Math.floor(offset / 12)) + '-' + String(offset % 12 + 1).padStart(2,'0');
+      const habitId = habits[index % habits.length].id;
+      return {habitId,yearMonth};
+    });
+    const data = {};
+    const notes = {};
+    const activities = {};
+    const bucket = JSON.stringify({schemaVersion:1,days:{'1':{
+      schemaVersion:1,status:'completed',source:'import',value:null,durationSeconds:null,
+      completedAt:null,createdAt:null,updatedAt:'2020-01-01T08:00:00.000Z',reason:null
+    }}});
+    for (const entry of keys){
+      const prefix = 'ht:' + entry.habitId + ':';
+      data[prefix.replace('ht:','ht:d:') + entry.yearMonth] = '1';
+      notes[prefix.replace('ht:','ht:n:') + entry.yearMonth + '-01'] = 'History note';
+      activities[prefix.replace('ht:','ht:a:') + entry.yearMonth] = bucket;
+    }
+    const meta = {habits};
+    const capture = payload => {
+      try { api.sanitizeImport({meta,...payload}); return ''; }
+      catch (error) { return error.message; }
+    };
+    return {
+      data:capture({data}),
+      notes:capture({notes}),
+      activities:capture({activities})
+    };
+  });
+  assert.match(errors.data,/Too many completion buckets \(max 5000\)/);
+  assert.match(errors.notes,/Too many notes \(max 5000\)/);
+  assert.match(errors.activities,/Too many activity buckets \(max 5000\)/);
+});
+
 test('progress status and percentages handle zero, thresholds and over-completion', async () => {
   assert.equal(await call('statusFor', 0, 0), 'neutral');
   assert.equal(await call('statusFor', 4, 5), 'green');
