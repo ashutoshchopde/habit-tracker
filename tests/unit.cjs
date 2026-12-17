@@ -3564,34 +3564,49 @@ test('IndexedDB aborted quota-like writes roll back cache, avoid broadcasts, and
             const database = request.result;
             return new Proxy(database,{
               get(target,property){
-                if (property !== 'transaction') return Reflect.get(target,property,target);
-                return (...args) => {
-                  const transaction = target.transaction(...args);
-                  if (args[1] !== 'readwrite') return transaction;
-                  return new Proxy(transaction,{
-                    get(tx,key){
-                      if (key !== 'objectStore') return Reflect.get(tx,key,tx);
-                      return storeName => {
-                        const store = tx.objectStore(storeName);
-                        return new Proxy(store,{
-                          get(objectStore,method){
-                            if (method !== 'put') return Reflect.get(objectStore,method,objectStore);
-                            return (...values) => {
-                              const write = objectStore.put(...values);
-                              if (abortNextWrite){
-                                abortNextWrite = false;
-                                write.onsuccess = () => {
-                                  try { tx.abort(); } catch (_) {}
-                                };
+                if (property === 'transaction'){
+                  return (...args) => {
+                    const transaction = target.transaction(...args);
+                    if (args[1] !== 'readwrite') return transaction;
+                    return new Proxy(transaction,{
+                      get(tx,key){
+                        if (key === 'objectStore'){
+                          return storeName => {
+                            const store = tx.objectStore(storeName);
+                            return new Proxy(store,{
+                              get(objectStore,method){
+                                if (method === 'put'){
+                                  return (...values) => {
+                                    const write = objectStore.put(...values);
+                                    if (abortNextWrite){
+                                      abortNextWrite = false;
+                                      write.onsuccess = () => {
+                                        try { tx.abort(); } catch (_) {}
+                                      };
+                                    }
+                                    return write;
+                                  };
+                                }
+                                const value = Reflect.get(objectStore,method,objectStore);
+                                return typeof value === 'function' ? value.bind(objectStore) : value;
                               }
-                              return write;
-                            };
-                          }
-                        });
-                      };
-                    }
-                  });
-                };
+                            });
+                          };
+                        }
+                        const value = Reflect.get(tx,key,tx);
+                        return typeof value === 'function' ? value.bind(tx) : value;
+                      },
+                      set(tx,key,value){
+                        return Reflect.set(tx,key,value,tx);
+                      }
+                    });
+                  };
+                }
+                const value = Reflect.get(target,property,target);
+                return typeof value === 'function' ? value.bind(target) : value;
+              },
+              set(target,property,value){
+                return Reflect.set(target,property,value,target);
               }
             });
           }
