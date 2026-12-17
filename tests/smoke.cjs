@@ -626,6 +626,9 @@ async function main() {
     await phasePage.addInitScript(() => { window.__HT_TEST__ = true; });
     await phasePage.goto(origin,{waitUntil:'networkidle'});
     await phasePage.getByRole('heading',{name:'Today'}).waitFor();
+    const starterHabit = phasePage.locator('.template-btn').filter({hasText:'Read 10 pages'}).first();
+    await starterHabit.waitFor();
+    await starterHabit.click();
 
     const progressRing = phasePage.locator('#today-progress-card .today-progress-ring');
     await progressRing.waitFor({state:'attached'});
