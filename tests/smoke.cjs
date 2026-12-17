@@ -1459,7 +1459,7 @@ async function main() {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
       const cache = await caches.open('habit-tracker-v55');
-      for (const asset of ['./index.html', './styles.css', './today-model.js', './habit-form-model.js', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
+      for (const asset of ['./index.html', './styles.css', './today-model.js', './habit-form-model.js', './calendar-history-model.js', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
       localStorage.setItem('offline-smoke-marker', 'persisted');
