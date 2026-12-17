@@ -2213,6 +2213,7 @@ async function main() {
 
     // Edit restores the selected tracking mode and target without rewriting activity history.
     await habitRow('Water').locator('button.habit-open').click();
+    await formPage.locator('#modal-content').getByRole('button',{name:'Log progress',exact:true}).waitFor();
     await formPage.locator('#modal-content').getByRole('button',{name:'Edit',exact:true}).click();
     trackingModal = formPage.locator('#modal-content');
     await trackingModal.locator('#habit-summary-tracking').click();
