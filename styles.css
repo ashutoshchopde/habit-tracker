@@ -697,6 +697,20 @@ select{
 .btn.danger{background:var(--fill);color:var(--red)}
 .btn:active{opacity:.7}
 
+
+.habit-log-action{
+  display:inline-flex;align-items:center;justify-content:center;
+  flex:0 0 auto;width:auto;min-width:44px;min-height:44px;
+  margin:0;padding:8px 12px;border-radius:999px;
+  white-space:nowrap;line-height:1.2;
+}
+.habit-slo-help{margin:8px 0 4px;line-height:1.45}
+.habit-slo-example{
+  margin:8px 0 12px;padding:10px 12px;
+  border-radius:12px;background:var(--fill);color:var(--text);
+  line-height:1.45;
+}
+
 .row-actions{display:flex;gap:10px;margin-top:14px}
 .row-actions .btn{flex:1;margin-top:0}
 
