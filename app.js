@@ -1684,8 +1684,8 @@ async function shareExportFile(file){
     else showToast('Could not open the share sheet');
   }
 }
-function openExportSheet(){
-  autoBackup();
+async function openExportSheet(){
+  await autoBackup();
   _focusRestore = document.activeElement;
   const c = document.getElementById('modal-content');
   c.innerHTML = '';
@@ -1699,7 +1699,8 @@ function openExportSheet(){
     'Saves a JSON file on this device. Nothing is shared unless you tap Share after the file is saved.'));
 
   const savePlain = el('button', { class: 'btn', type: 'button' }, 'Save JSON');
-  savePlain.onclick = () => {
+  savePlain.onclick = async () => {
+    try { await window.HabitStorage.flush(); } catch (error) { showToast('Could not save all changes. Please try again.'); return; }
     savedFile = saveExportFile(JSON.stringify(collectExportSnapshot(), null, 2));
     shareBtn.disabled = false;
     showToast('Backup saved');
@@ -1727,6 +1728,7 @@ function openExportSheet(){
     if (pass !== passConfirm.value){ showToast('Passwords do not match'); return; }
     saveEncrypted.disabled = true;
     try {
+      await window.HabitStorage.flush();
       const json = JSON.stringify(await encryptData(JSON.stringify(collectExportSnapshot()), pass), null, 2);
       savedFile = saveExportFile(json);
       shareBtn.disabled = false;
@@ -1774,11 +1776,11 @@ function importData(){
           title:'Replace data?',confirmLabel:'Replace',cancelLabel:'Keep current data',destructive:true
         });
         if (!replaceCurrent) return;
-        if (!autoBackup()) {
+        if (!await autoBackup()) {
           await showAppAlert('A safety backup could not be created. Import was cancelled to protect your current data.',{title:'Import cancelled'});
           return;
         }
-        applyImport(clean);
+        await applyImport(clean);
       } catch (e){
         await showAppAlert('Import failed: ' + e.message,{title:'Import failed'});
       }
@@ -5680,12 +5682,12 @@ async function restoreAutoBackupSlot(key, label){
     {title:'Restore snapshot?',confirmLabel:'Restore',cancelLabel:'Keep current data',destructive:true}
   );
   if (!shouldRestore) return false;
-  if (!autoBackup()){
+  if (!await autoBackup()){
     await showAppAlert('A safety backup could not be created. Restore was cancelled to protect your current data.',{title:'Restore cancelled'});
     return false;
   }
   hideModal();
-  return applyImport(snapshot.clean) === true;
+  return await applyImport(snapshot.clean) === true;
 }
 function restoreAutoBackup(){
   _focusRestore = document.activeElement;
@@ -5851,7 +5853,7 @@ function checkDayRollover(){
     _lastDayKey = dayKey(todayDate());
     _moreExpanded = false;
     _doneExpanded = false;
-    autoBackup();
+    void autoBackup();
     render();
   }
 }
@@ -5860,14 +5862,13 @@ function checkDayRollover(){
 function init(){
   console.log(`Habit Tracker v${APP_VERSION} loaded`);
   loadMeta();
-  migrateActivityHistory();
   loadStatsPreferences();
   applyTextSize(state.textSize || 'standard');
   applyTheme(state.theme || 'system');
   applyAccent(state.accentColor);
   injectThemeStyle(state.themePreset || 'default');
   syncThemeColor();
-  checkAutoBackup();
+  void checkAutoBackup();
 
   const params = new URLSearchParams(window.location.search);
   if (params.get('action') === 'add') setTimeout(() => openHabitForm(null), 300);
@@ -5978,5 +5979,24 @@ if (window.__HT_TEST__ === true) {
   };
 }
 
-document.addEventListener('DOMContentLoaded', init);
+function bootApplication(){
+  const start = async () => {
+    await window.HabitStorage.initialize();
+    init();
+  };
+  window.HabitAppReady = start().catch(error => {
+    console.error('Habit Tracker could not initialize persistent storage.',error);
+    const view = document.getElementById('view');
+    if (view){
+      view.textContent = 'This browser could not open local app storage. Please enable site storage and reload.';
+      view.setAttribute('role','alert');
+    }
+    throw error;
+  });
+}
+if (document.readyState === 'loading'){
+  document.addEventListener('DOMContentLoaded',bootApplication,{once:true});
+} else {
+  bootApplication();
+}
 })();
