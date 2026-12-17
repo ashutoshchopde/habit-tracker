@@ -2026,8 +2026,8 @@ async function main() {
     await addModal.locator('#habit-summary-color').click();
     const addColorGroup = addModal.getByRole('group', { name: 'Color', exact: true });
     await assertButtonSelection(addColorGroup, 1, null, 'Add Habit default colour');
-    await addColorGroup.getByRole('button', { name: 'Blue', exact: true }).click();
-    await assertButtonSelection(addColorGroup, 1, 'Blue', 'Add Habit changed colour');
+    await addColorGroup.getByRole('button', { name: 'Sky', exact: true }).click();
+    await assertButtonSelection(addColorGroup, 1, 'Sky', 'Add Habit changed colour');
 
     await formPage.getByLabel('Name', { exact: true }).fill('Labelled habit');
     await formPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
