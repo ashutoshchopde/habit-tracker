@@ -50,38 +50,36 @@ A local-first app is not automatically outside privacy legislation. Consider wha
 
 ## 4. Security audit findings and residual risks
 
-| Finding | Priority | Resolution / current status |
-|---|---|---|
-| Live IndexedDB records were plaintext at rest by default | High | **Mitigated:** optional encrypted device vault added; still opt-in and does not protect an unlocked browser session |
-| GitHub Pages cannot be configured per repository to emit all recommended response headers | Medium | **Documented:** CSP and no-referrer meta policies remain in the HTML; missing response headers are surfaced by a scheduled deployed-host audit. Full response-header enforcement requires a controlled proxy or different host |
-
-
-
-The source review used the current main-branch architecture and the changes in this hardening PR. The severity labels below are engineering prioritisation, not a formal penetration-test rating.
+The source review used the current main-branch architecture and the changes in this hardening PR. Severity labels indicate engineering priority, not a formal penetration-test rating.
 
 | Finding | Priority | Resolution / current status |
 |---|---|---|
-| New encrypted exports used PBKDF2-HMAC-SHA-256 at 100,000 iterations | High | **Fixed:** new format uses the OWASP-recommended 600,000 iterations, AES-GCM-256, fresh salt/IV, versioned fixed KDF parameters and legacy read compatibility |
-| Users could not reliably erase the complete app data set, including hidden records in restore points or legacy localStorage | High | **Fixed:** explicit confirmed erasure removes only app-namespaced active and legacy records; single-habit deletion removes all record classes and old snapshots before creating a best-effort clean snapshot |
-| JSON export omitted user-created Trends preferences and quick-log favourites | Medium | **Fixed:** both manual and automatic snapshots include these preferences; import sanitizes and restores them |
-| Import/deletion paths could leave old app-namespaced localStorage copies when IndexedDB was the active store | Medium | **Fixed:** cleanup is limited to the app namespace; unrelated same-origin application keys are preserved and tested |
-| Privacy copy described the old localStorage-only design and overstated the absence of hosting-side processing | Medium | **Fixed:** disclosures now identify IndexedDB/fallback, GitHub Pages request metadata, same-origin service-worker traffic, off-device file limits and absence of app-side at-rest encryption |
+| Live IndexedDB records were plaintext at rest by default | High | **Mitigated:** optional encrypted device vault now encrypts app-owned records before persistence; it remains opt-in and does not protect an unlocked browser session |
+| New encrypted exports used PBKDF2-HMAC-SHA-256 at 100,000 iterations | High | **Fixed:** new format uses PBKDF2-HMAC-SHA-256 at 600,000 iterations, AES-GCM-256, fresh salt/IV, versioned fixed KDF parameters and legacy read compatibility |
+| Users could not reliably erase the complete app data set, including hidden records in restore points or legacy localStorage | High | **Fixed:** explicit confirmed erasure removes app-namespaced active and legacy records; single-habit deletion removes all record classes and old snapshots |
+| JSON export omitted user-created Trends preferences and quick-log favourites | Medium | **Fixed:** manual and automatic snapshots include these preferences; import sanitizes and restores them |
+| Import/deletion paths could leave old app-namespaced localStorage copies when IndexedDB was active | Medium | **Fixed:** cleanup is limited to the app namespace; unrelated same-origin application keys are preserved and tested |
+| GitHub Pages cannot be configured per repository to emit all recommended response headers | Medium | **Documented:** CSP and no-referrer meta policies remain in HTML; a scheduled deployed-host audit reports the actual response headers. Full response-header enforcement requires a controlled proxy or different host |
+| Privacy copy described the old localStorage-only design and overstated the absence of hosting-side processing | Medium | **Fixed:** disclosures identify IndexedDB/fallback, GitHub Pages request metadata, off-device file limits, optional vault semantics and hosting limitations |
 | Referrer policy was not explicit | Low | **Fixed:** no-referrer meta policy and regression test added |
 
 ### Residual risks (not represented as fixed)
 
-- **Browser records are not encrypted at rest by this application.** A person or malicious extension/script with access to the browser profile may read them. Use device access controls and full-disk encryption. Encrypted exports protect only the downloaded backup file; they do not encrypt the live IndexedDB database.
-- The current CSP permits inline styles because the application uses validated dynamic theme and presentation styles. Script execution remains same-origin-only without unsafe-inline or unsafe-eval; continue reviewing every dynamic style source and DOM sink.
-- A user can still download, share, copy or sync a plaintext JSON/CSV export outside the app. The app cannot remotely find or erase those copies.
-- The app cannot inspect or delete hosting-provider request logs, browser backups, OS snapshots, extensions, or other copies outside its own ht: browser-storage namespace.
+- **The vault is opt-in.** Until enabled, live browser records are unencrypted at rest by the application. The small theme bootstrap preference remains outside the vault.
+- **While unlocked, data is available to the running app.** A malicious same-origin script, browser extension, malware or someone using the unlocked device may access plaintext in memory. The vault is not a defence against active XSS or a compromised endpoint.
+- **Passphrase loss is unrecoverable.** Users need a separate encrypted JSON backup before enabling or rotating the vault. The app cannot recover the passphrase or decrypt data without it.
+- **Some HTTP response headers cannot be set on the current GitHub Pages host.** The deployed audit reports missing headers, but full enforcement of `frame-ancestors`, `X-Frame-Options`, `X-Content-Type-Options`, `Permissions-Policy` and other server-only policies requires a controlled proxy or a different host.
+- A user can still download, share, copy or sync plaintext JSON/CSV exports outside the app. The app cannot remotely find or erase those copies.
+- The app cannot inspect or delete hosting-provider request logs, browser backups, OS snapshots, extensions, or other copies outside its own `ht:` browser-storage namespace.
 - A static-source audit and CI suite are not a penetration test, legal assessment, or proof against unknown vulnerabilities. A production security review should include deployed-host response headers, dependency provenance, browser/device threat modelling and, where risk warrants, an independent penetration test.
 
 ## 5. Regression tests in this repository
 
 The required CI gate runs:
 
-- tests/security.cjs — CSP, safe DOM construction, app storage, service-worker origin/cache boundaries, immutable workflow pins and security scanning.
+- tests/security.cjs — CSP, safe DOM construction, app storage, device-vault cryptographic controls, service-worker origin/cache boundaries, immutable workflow pins and security scanning.
 - tests/privacy-compliance.cjs — local data boundaries, referrer policy, full export coverage, sanitised preference/favourite imports, app data erasure, habit-specific erasure, privacy disclosure text, current encrypted-backup parameters and legacy-backup compatibility.
+- tests/storage.cjs — production IndexedDB and localStorage-vault persistence, ciphertext-at-rest inspection, wrong-passphrase lockout, cross-tab synchronization, tamper detection, passphrase rotation, auto-lock and disable flow.
 - Existing unit, browser-smoke, IndexedDB persistence, service-worker, backup and axe accessibility checks.
 
 These tests verify the application code's expected safeguards. They do **not** verify legal basis/consent, contract terms, actual GitHub Pages log retention or data residency, controller/processor status, subject identity, external copies, organisational access controls, staff training, breach reporting, statutory recordkeeping, data-subject request SLAs or a jurisdiction-specific privacy impact assessment.
