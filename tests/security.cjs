@@ -12,6 +12,7 @@ const app = read('app.js');
 const storage = read('storage.js');
 const activityStore = read('activity-store.js');
 const goalStore = read('goal-store.js');
+const backupStore = read('backup-store.js');
 const forgivingAnalytics = read('forgiving-analytics.js');
 const theme = read('theme.js');
 const sw = read('sw.js');
@@ -55,7 +56,7 @@ test('HTML has no inline JavaScript, inline event handlers, or third-party scrip
 });
 
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app.js',app],['storage.js',storage],['activity-store.js',activityStore],['goal-store.js',goalStore],['forgiving-analytics.js',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app.js',app],['backup-store.js',backupStore],['storage.js',storage],['activity-store.js',activityStore],['goal-store.js',goalStore],['forgiving-analytics.js',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -96,6 +97,19 @@ test('IndexedDB storage loads before domain stores, is same-origin and is precac
   assert.match(storage,/async function applyBatch\(/,'Backup/import operations must have an atomic batch boundary');
   assert.match(storage,/global\.__HT_TEST__ === true/,'The localStorage adapter must remain test-only');
 });
+test('Backup store loads before app orchestration and is precached offline', () => {
+  const backupScript = html.indexOf('<script src="./backup-store.js"></script>');
+  const appScript = html.indexOf('<script src="./app.js"></script>');
+  assert.ok(backupScript >= 0 && appScript > backupScript,
+    'Backup persistence must load before app.js creates the backup store');
+  assert.match(sw,/\.\/backup-store\.js/,'The service worker must precache the backup store');
+  assert.match(backupStore,/async function writeSnapshot\(/);
+  assert.match(backupStore,/storage\.applyBatch\(/,
+    'Safety backup and rotation must commit through the shared transactional storage adapter');
+  assert.match(backupStore,/Previous backup rotation deferred/,
+    'Quota during best-effort rotation must not invalidate the new latest snapshot');
+});
+
 test('Goal event storage loads locally after analytics and is precached offline', () => {
   const analyticsScript = html.indexOf('<script src="./forgiving-analytics.js"></script>');
   const goalScript = html.indexOf('<script src="./goal-store.js"></script>');

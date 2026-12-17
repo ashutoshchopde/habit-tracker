@@ -2935,6 +2935,79 @@ test('restore is cancelled without changing current data when its safety snapsho
   }
 });
 
+test('backup store commits the latest snapshot before best-effort rotation and preserves it on quota failure', async () => {
+  const result = await page.evaluate(async () => {
+    const records = new Map([
+      ['backup:latest','verified-latest-before'],
+      ['backup:previous','verified-older']
+    ]);
+    const calls = [];
+    const storage = {
+      failKey:null,
+      async flush(){ calls.push('flush'); },
+      getItem(key){ return records.has(key) ? records.get(key) : null; },
+      async applyBatch(batch){
+        const staged = new Map(records);
+        for (const key of (batch.removeKeys || [])) staged.delete(key);
+        for (const entry of (batch.setEntries || [])){
+          const [key,value] = entry;
+          if (this.failKey === key) throw new DOMException('simulated storage quota','QuotaExceededError');
+          staged.set(key,String(value));
+        }
+        records.clear();
+        for (const [key,value] of staged) records.set(key,value);
+        calls.push((batch.setEntries || []).map(entry => entry[0]).join(',') || 'remove');
+      }
+    };
+    const backup = window.HabitBackupStore.createBackupStore(storage,{
+      latestKey:'backup:latest',
+      previousKey:'backup:previous',
+      timestampKey:'backup:time',
+      failedKey:'backup:failed'
+    },{
+      now:() => 1700000000123,
+      logger:{warn(){}}
+    });
+    const first = await backup.writeSnapshot(async () => ({
+      meta:{version:1},activities:{habitA:'activity-A'},goalEvents:{habitB:'event-B'}
+    }));
+    const firstState = {
+      latest:JSON.parse(records.get('backup:latest')),
+      previous:records.get('backup:previous'),
+      timestamp:records.get('backup:time')
+    };
+
+    storage.failKey = 'backup:previous';
+    const second = await backup.writeSnapshot({meta:{version:2}});
+    const secondState = {
+      latest:JSON.parse(records.get('backup:latest')),
+      previous:records.get('backup:previous')
+    };
+
+    storage.failKey = 'backup:latest';
+    const third = await backup.writeSnapshot({meta:{version:3}});
+    const failedState = {
+      latest:JSON.parse(records.get('backup:latest')),
+      failedFlag:records.get('backup:failed'),
+      lastSavedAt:backup.lastSavedAt()
+    };
+    return {first,firstState,second,secondState,third,failedState,calls};
+  });
+  assert.equal(result.first,true);
+  assert.deepEqual(result.firstState.latest,{meta:{version:1},activities:{habitA:'activity-A'},goalEvents:{habitB:'event-B'}});
+  assert.equal(result.firstState.previous,'verified-latest-before');
+  assert.equal(result.firstState.timestamp,'1700000000123');
+  assert.equal(result.second,true,'rotation quota pressure must not invalidate the latest snapshot');
+  assert.deepEqual(result.secondState.latest,{meta:{version:2}});
+  assert.equal(result.secondState.previous,'verified-latest-before',
+    'a failed rotation must preserve the older verified snapshot');
+  assert.equal(result.third,false,'failure to commit the latest snapshot must be reported');
+  assert.deepEqual(result.failedState.latest,{meta:{version:2}},
+    'a failed latest-snapshot transaction must leave the previous latest intact');
+  assert.equal(result.failedState.failedFlag,'1');
+  assert.equal(result.failedState.lastSavedAt,1700000000123);
+});
+
 test('IndexedDB storage persists batches across instances and ignores legacy localStorage data', async () => {
   const result = await page.evaluate(async () => {
     const factory = window.HabitStorageFactory;

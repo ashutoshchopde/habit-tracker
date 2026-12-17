@@ -105,6 +105,12 @@ let state = {
 };
 const activityStore = window.HabitActivityStore.createActivityStore(window.HabitStorage);
 const goalStore = window.HabitGoalStore.createGoalStore(window.HabitStorage);
+const backupStore = window.HabitBackupStore.createBackupStore(window.HabitStorage,{
+  latestKey:AUTOBACKUP_1,
+  previousKey:AUTOBACKUP_2,
+  timestampKey:AUTOBACKUP_TIME,
+  failedKey:BACKUP_FAILED_FLAG
+});
 let currentView = 'today';
 let showArchived = false;
 let heatmapState = { y: 0, m: 0 };
@@ -1466,52 +1472,20 @@ function checkMilestone(h, date){
 
 /* ---------- backup ---------- */
 async function autoBackup(){
-  try {
-    await window.HabitStorage.flush();
-    const data = {meta:state,data:{},notes:{},activities:{},goalEvents:{}};
+  return backupStore.writeSnapshot(() => {
+    const snapshot = {meta:state,data:{},notes:{},activities:{},goalEvents:{}};
     for (const key of window.HabitStorage.keys()){
-      if (key.startsWith(DATA_PREFIX)) data.data[key] = window.HabitStorage.getItem(key);
-      if (key.startsWith(NOTE_PREFIX)) data.notes[key] = window.HabitStorage.getItem(key);
-      if (key.startsWith(ACTIVITY_PREFIX)) data.activities[key] = window.HabitStorage.getItem(key);
-      if (key.startsWith(GOAL_PREFIX)) data.goalEvents[key] = window.HabitStorage.getItem(key);
+      if (key.startsWith(DATA_PREFIX)) snapshot.data[key] = window.HabitStorage.getItem(key);
+      if (key.startsWith(NOTE_PREFIX)) snapshot.notes[key] = window.HabitStorage.getItem(key);
+      if (key.startsWith(ACTIVITY_PREFIX)) snapshot.activities[key] = window.HabitStorage.getItem(key);
+      if (key.startsWith(GOAL_PREFIX)) snapshot.goalEvents[key] = window.HabitStorage.getItem(key);
     }
-    const json = JSON.stringify(data);
-    const previousLatest = window.HabitStorage.getItem(AUTOBACKUP_1);
-    // The latest snapshot is the safety boundary; rotation of the older slot is best-effort.
-    await window.HabitStorage.applyBatch({setEntries:[[AUTOBACKUP_1,json]],removeKeys:[]});
-    // Timestamp and failure-marker maintenance must never invalidate a successful
-    // latest snapshot when the storage quota is tight.
-    try {
-      await window.HabitStorage.applyBatch({
-        setEntries:[[AUTOBACKUP_TIME,Date.now().toString()]],
-        removeKeys:[BACKUP_FAILED_FLAG]
-      });
-    } catch (metadataError) {
-      try {
-        await window.HabitStorage.applyBatch({setEntries:[],removeKeys:[BACKUP_FAILED_FLAG]});
-      } catch (flagError) {}
-    }
-    if (previousLatest){
-      try {
-        await window.HabitStorage.applyBatch({setEntries:[[AUTOBACKUP_2,previousLatest]],removeKeys:[]});
-      } catch (rotationError) {
-        console.warn('Previous backup rotation deferred; latest snapshot is safe.',rotationError);
-      }
-    }
-    return true;
-  } catch (error) {
-    console.warn('auto-backup failed',error);
-    try {
-      await window.HabitStorage.applyBatch({setEntries:[[BACKUP_FAILED_FLAG,'1']],removeKeys:[]});
-    } catch (flagError) {}
-    return false;
-  }
+    return snapshot;
+  });
 }
 async function checkAutoBackup(){
-  const last = parseInt(window.HabitStorage.getItem(AUTOBACKUP_TIME) || '0',10);
-  if (Date.now() - last > 86400000) await autoBackup();
+  if (Date.now() - backupStore.lastSavedAt() > 86400000) await autoBackup();
 }
-
 
 /* ---------- import sanitization ---------- */
 function sanitizeHabit(h, i){
@@ -5994,7 +5968,7 @@ if (window.__HT_TEST__ === true) {
     supportsHaptics, haptic,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, loadThemeBootstrapSettings, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
-    noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, goalStore, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
+    noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, goalStore, backupStore, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
     showToast, showAppAlert, showAppConfirm, showAppPrompt,
     isScheduledOn, expectedForMonth, expectedForWeek, completedInMonth,
     countDoneInRange, statusFor, pctFor, computeStreaks,
