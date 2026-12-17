@@ -4109,6 +4109,8 @@ function openHabitForm(habit){
     trackingTargetLabel.textContent = isTimer ? 'Daily target (minutes)' : 'Daily target';
     trackingTargetInput.max = isTimer ? '1440' : '1000000000';
     trackingTargetInput.step = isTimer ? '0.1' : '0.01';
+    trackingTargetLabel.hidden = !isQuantity && !isTimer;
+    trackingTargetInput.hidden = !isQuantity && !isTimer;
     trackingUnitLabel.hidden = !isQuantity;
     trackingUnitInput.hidden = !isQuantity;
     trackingHelp.textContent = type === 'binary'
@@ -4117,7 +4119,9 @@ function openHabitForm(habit){
         ? 'Log elapsed time in minutes. The saved activity is stored in seconds.'
         : 'Log amounts toward a daily target. Use a short unit such as ml, pages or steps.';
     if (trackingHistoryLocked){
-      trackingHelp.textContent += ' Measurement type and unit are locked because this habit has activity history. You can still change its daily target.';
+      trackingHelp.textContent += isQuantity || isTimer
+        ? ' Measurement type and unit are locked because this habit has activity history. You can still change its daily target.'
+        : ' Tracking mode is locked because this habit already has activity history. Create a new habit to use a different measurement.';
     }
     trackingHelp.hidden = type === 'binary' && !trackingHistoryLocked;
     updateSummary();
