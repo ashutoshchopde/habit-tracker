@@ -67,7 +67,7 @@ The source review used the current main-branch architecture and the changes in t
 
 - **The vault is opt-in.** Until enabled, live browser records are unencrypted at rest by the application. The small theme bootstrap preference remains outside the vault.
 - **While unlocked, data is available to the running app.** A malicious same-origin script, browser extension, malware or someone using the unlocked device may access plaintext in memory. The vault is not a defence against active XSS or a compromised endpoint.
-- **Passphrase loss is unrecoverable.** Users need a separate encrypted JSON backup before enabling or rotating the vault. The app cannot recover the passphrase or decrypt data without it.
+- **Passphrase loss is unrecoverable.** Users need a separate encrypted JSON backup before enabling or rotating the vault. The locked screen offers an explicit two-step erase of app-owned browser records, after which a separate backup can be imported; this is deletion, not decryption or recovery. The app cannot recover the passphrase or decrypt data without it.
 - **Some HTTP response headers cannot be set on the current GitHub Pages host.** The deployed audit reports missing headers, but full enforcement of `frame-ancestors`, `X-Frame-Options`, `X-Content-Type-Options`, `Permissions-Policy` and other server-only policies requires a controlled proxy or a different host.
 - A user can still download, share, copy or sync plaintext JSON/CSV exports outside the app. The app cannot remotely find or erase those copies.
 - The app cannot inspect or delete hosting-provider request logs, browser backups, OS snapshots, extensions, or other copies outside its own `ht:` browser-storage namespace.
