@@ -86,6 +86,7 @@ When changing stored data:
 5. Reject malformed or unsafe input instead of partially applying it.
 6. Keep import/restore atomic: make a safety copy before replacing current data and cancel if that safety copy fails.
 7. Add regression tests for old-format migration, invalid imports, backup validation, and recovery paths.
+8. Once a habit has activity history, keep its measurement type and unit immutable; allow target changes without rewriting stored measurements.
 
 Binary logging continues to dual-write legacy bitmasks and activity records. Quantitative and duration tracking reuse activity schema v1: values accumulate in the existing daily record, timer values are stored in seconds, and the legacy completion bitmask is mirrored only when the daily target has been reached. The per-habit calendar can mark and undo a planned rest day using the existing `skipped` activity status; quantitative and duration dates instead expose their measured progress and a date-specific logging action. Forgiving analytics are derived locally from activity records and schedules; they award proportional credit for measured partial activity, exclude planned rest days, and report recovery without rewriting history or changing existing streak calculations.
 
