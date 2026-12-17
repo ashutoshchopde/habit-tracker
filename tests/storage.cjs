@@ -288,8 +288,12 @@ async function main(){
     const fallbackPage=await context.newPage();
     await fallbackPage.addInitScript(()=>{
       Object.defineProperty(window,'indexedDB',{configurable:true,value:undefined});
-      localStorage.setItem('ht:test:fallback-record','fallback private note');
-      localStorage.setItem('unrelated-app:key','leave this other app alone');
+      if(!localStorage.getItem('ht:test:fallback-record')){
+        localStorage.setItem('ht:test:fallback-record','fallback private note');
+      }
+      if(!localStorage.getItem('unrelated-app:key')){
+        localStorage.setItem('unrelated-app:key','leave this other app alone');
+      }
     });
     await fallbackPage.goto(origin,{waitUntil:'networkidle'});
     await fallbackPage.evaluate(()=>window.HabitAppReady);
