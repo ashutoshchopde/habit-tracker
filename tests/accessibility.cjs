@@ -201,6 +201,40 @@ async function main() {
     await page.keyboard.press('Escape');
     await waitForActiveTodayWindow(page);
 
+    await page.evaluate(() => {
+      window.__HT_TEST_API__.showAppAlert(
+        'A backup could not be created.',
+        {title:'Backup failed'}
+      );
+    });
+    const alertSheet = page.getByRole('alertdialog',{name:'Backup failed'});
+    await alertSheet.waitFor();
+    await audit(page,'App alert sheet (dark theme)');
+    await page.keyboard.press('Escape');
+
+    await page.evaluate(() => {
+      window.__HT_TEST_API__.showAppConfirm(
+        'Delete the selected habit and its history?',
+        {title:'Delete habit?',confirmLabel:'Delete',cancelLabel:'Keep habit',destructive:true}
+      );
+    });
+    const confirmSheet = page.getByRole('dialog',{name:'Delete habit?'});
+    await confirmSheet.waitFor();
+    await audit(page,'Destructive confirmation sheet (dark theme)');
+    await page.getByRole('button',{name:'Keep habit',exact:true}).click();
+
+    await page.evaluate(() => {
+      window.__HT_TEST_API__.showAppPrompt(
+        'Enter the password for this encrypted export.',
+        {title:'Encrypted backup',inputType:'password',inputLabel:'Password',confirmLabel:'Unlock'}
+      );
+    });
+    const passwordSheet = page.getByRole('dialog',{name:'Encrypted backup'});
+    await passwordSheet.waitFor();
+    await audit(page,'Password prompt sheet (dark theme)');
+    await page.keyboard.press('Escape');
+
+
     await habitRow.getByText('Automated accessibility sample', { exact: true }).click();
     await page.getByRole('dialog').waitFor();
     await audit(page, 'Habit detail dialog (dark theme)');

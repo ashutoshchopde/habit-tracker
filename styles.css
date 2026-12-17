@@ -412,6 +412,83 @@ body{
 
 .modal{ position:fixed;inset:0;z-index:50; display:flex;align-items:flex-end;justify-content:center; }
 .modal.hidden{display:none}
+
+/* App-owned system sheets use the browser's modal top layer. This keeps them
+   above an existing editor/backup sheet while preserving native focus scope. */
+.system-dialog{
+  position:fixed;inset:auto 0 0;margin:0 auto;
+  width:min(100%,540px);max-width:540px;min-width:0;
+  max-height:min(88dvh,740px);overflow-y:auto;overscroll-behavior:contain;
+  padding:18px 20px calc(20px + env(safe-area-inset-bottom));
+  border:1px solid var(--sep);border-bottom:0;border-radius:22px 22px 0 0;
+  background:var(--card);color:var(--text);
+  box-shadow:0 -18px 52px rgba(0,0,0,.22);
+}
+.system-dialog:not([open]){display:none}
+.system-dialog[open]{display:block;animation:systemDialogUp .22s cubic-bezier(.2,.8,.2,1)}
+.system-dialog::backdrop{
+  background:rgba(0,0,0,.42);
+  backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
+}
+@keyframes systemDialogUp{
+  from{transform:translateY(28px);opacity:.55}
+  to{transform:translateY(0);opacity:1}
+}
+.system-dialog-grabber{
+  width:36px;height:5px;margin:0 auto 18px;border-radius:999px;
+  background:var(--muted);opacity:.42;
+}
+.system-dialog-title{
+  margin:0;color:var(--text);font-size:var(--type-title-2);
+  font-weight:700;line-height:1.2;overflow-wrap:anywhere;
+}
+.system-dialog-message{
+  margin:12px 0 18px;color:var(--text);font-size:var(--type-body);
+  line-height:1.45;white-space:pre-line;overflow-wrap:anywhere;
+}
+.system-dialog-field{display:flex;flex-direction:column;gap:6px;margin:12px 0 18px}
+.system-dialog-label{
+  margin:0 2px;color:var(--text);font-size:var(--type-footnote);
+  font-weight:650;text-transform:none;letter-spacing:0;
+}
+.system-dialog-input{
+  display:block;width:100%;min-width:0;min-height:48px;padding:12px 14px;
+  border:1px solid var(--sep);border-radius:12px;background:var(--fill);
+  color:var(--text);font:inherit;font-size:var(--type-body);
+}
+.system-dialog-input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.system-dialog-actions{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;
+  margin-top:18px;
+}
+.system-dialog[data-kind="alert"] .system-dialog-actions{grid-template-columns:1fr}
+.system-dialog-button{
+  display:flex;align-items:center;justify-content:center;min-width:0;min-height:48px;
+  padding:12px 14px;border:1px solid transparent;border-radius:12px;
+  font:inherit;font-size:var(--type-body);font-weight:650;text-align:center;
+  cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+}
+.system-dialog-primary{background:var(--blue);color:var(--blue-foreground,#fff)}
+.system-dialog-primary.danger{background:var(--fill);border-color:var(--red);color:var(--red)}
+.system-dialog-secondary{background:var(--fill);border-color:var(--sep);color:var(--text)}
+.system-dialog-button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.system-dialog-button:active{transform:scale(.98)}
+@media(min-width:640px){
+  .system-dialog{
+    inset:50% auto auto 50%;transform:translate(-50%,-50%);
+    border:1px solid var(--sep);border-radius:20px;
+    padding:24px;box-shadow:0 22px 70px rgba(0,0,0,.24);
+  }
+  .system-dialog[open]{animation:systemDialogCenter .18s ease-out}
+}
+@keyframes systemDialogCenter{
+  from{transform:translate(-50%,calc(-50% + 12px));opacity:.6}
+  to{transform:translate(-50%,-50%);opacity:1}
+}
+@media(prefers-reduced-motion:reduce){
+  .system-dialog[open]{animation:none}
+  .system-dialog-button{transition:none}
+}
 .modal-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.4)}
 .modal-sheet{
   position:relative;width:100%;max-width:540px;

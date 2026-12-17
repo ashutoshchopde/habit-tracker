@@ -10,7 +10,7 @@ const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
-const APP_VERSION = 20;
+const APP_VERSION = 21;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
@@ -940,7 +940,121 @@ function hideModal(){
   if (_focusRestore && _focusRestore.isConnected && typeof _focusRestore.focus === 'function') _focusRestore.focus();
   _focusRestore = null;
 }
+function showAppDialog(options = {}){
+  const dialog = document.getElementById('system-dialog');
+  if (!dialog || typeof dialog.showModal !== 'function'){
+    return Promise.reject(new Error('Accessible in-app dialogs are not supported by this browser.'));
+  }
+  if (dialog.open) return Promise.reject(new Error('An in-app dialog is already open.'));
+
+  const kind = options.kind === 'confirm' || options.kind === 'prompt' ? options.kind : 'alert';
+  const titleText = String(options.title || (kind === 'alert' ? 'Notice' : kind === 'confirm' ? 'Confirm action' : 'Enter a value'));
+  const messageText = String(options.message ?? '');
+  const title = el('h2',{id:'system-dialog-title',class:'system-dialog-title'},titleText);
+  const message = el('p',{id:'system-dialog-message',class:'system-dialog-message'},messageText);
+  const content = [
+    el('div',{class:'system-dialog-grabber','aria-hidden':'true'}),
+    title,
+    message
+  ];
+
+  dialog.dataset.kind = kind;
+  dialog.setAttribute('role',kind === 'alert' ? 'alertdialog' : 'dialog');
+  dialog.setAttribute('aria-modal','true');
+  dialog.setAttribute('aria-labelledby','system-dialog-title');
+  dialog.setAttribute('aria-describedby','system-dialog-message');
+
+  let promptInput = null;
+  if (kind === 'prompt'){
+    const inputType = options.inputType === 'password' ? 'password' : 'text';
+    const inputLabel = String(options.inputLabel || (inputType === 'password' ? 'Password' : 'Value'));
+    const label = el('label',{class:'system-dialog-label',for:'system-dialog-input'},inputLabel);
+    promptInput = el('input',{
+      id:'system-dialog-input',
+      class:'system-dialog-input',
+      type:inputType,
+      value:options.value == null ? '' : String(options.value),
+      placeholder:String(options.placeholder || ''),
+      autocomplete:inputType === 'password' ? 'current-password' : 'off',
+      spellcheck:'false'
+    });
+    content.push(el('div',{class:'system-dialog-field'},label,promptInput));
+  }
+
+  const actions = el('div',{class:'system-dialog-actions'});
+  let cancelButton = null;
+  const confirmLabel = String(options.confirmLabel || (kind === 'alert' ? 'OK' : 'Continue'));
+  const cancelLabel = String(options.cancelLabel || 'Cancel');
+  const actionButton = el('button',{
+    type:'button',
+    class:'system-dialog-button system-dialog-primary' +
+      (options.destructive ? ' danger' : '')
+  },confirmLabel);
+
+  if (kind !== 'alert'){
+    cancelButton = el('button',{
+      type:'button',
+      class:'system-dialog-button system-dialog-secondary'
+    },cancelLabel);
+    actions.appendChild(cancelButton);
+  }
+  actions.appendChild(actionButton);
+  content.push(actions);
+  dialog.replaceChildren(...content);
+
+  return new Promise(resolve => {
+    const returnFocus = document.activeElement;
+    let settled = false;
+    const cancelValue = kind === 'prompt' ? null : false;
+
+    const finish = value => {
+      if (settled) return;
+      settled = true;
+      dialog.removeEventListener('cancel',onCancel);
+      if (dialog.open) dialog.close();
+      if (returnFocus && returnFocus.isConnected && typeof returnFocus.focus === 'function'){
+        returnFocus.focus({preventScroll:true});
+      }
+      resolve(value);
+    };
+    const onCancel = event => {
+      event.preventDefault();
+      finish(cancelValue);
+    };
+    dialog.addEventListener('cancel',onCancel);
+    actionButton.addEventListener('click',() => {
+      finish(kind === 'confirm' ? true : kind === 'prompt' ? promptInput.value : undefined);
+    });
+    if (cancelButton){
+      cancelButton.addEventListener('click',() => finish(cancelValue));
+    }
+    if (promptInput){
+      promptInput.addEventListener('keydown',event => {
+        if (event.key === 'Enter'){
+          event.preventDefault();
+          finish(promptInput.value);
+        }
+      });
+    }
+
+    dialog.showModal();
+    if (promptInput) promptInput.focus();
+    else if (options.destructive && cancelButton) cancelButton.focus();
+    else actionButton.focus();
+  });
+}
+function showAppAlert(message, options = {}){
+  return showAppDialog({...options,kind:'alert',message});
+}
+function showAppConfirm(message, options = {}){
+  return showAppDialog({...options,kind:'confirm',message});
+}
+function showAppPrompt(message, options = {}){
+  return showAppDialog({...options,kind:'prompt',message});
+}
 function handleModalKeydown(e){
+  const systemDialog = document.getElementById('system-dialog');
+  if (systemDialog && systemDialog.open) return;
   const m = document.getElementById('modal');
   if (!m || m.classList.contains('hidden')) return;
   if (e.key === 'Escape'){
@@ -1249,7 +1363,7 @@ function applyImport(clean){
     for (const [k, v] of Object.entries(snapshot)) localStorage.setItem(k, v);
     loadMeta();
     render();
-    alert('Import failed: ' + (err.message || 'storage error') + '. Your existing data was restored.');
+    void showAppAlert('Import failed: ' + (err.message || 'storage error') + '. Your existing data was restored.',{title:'Import failed'});
   }
 }
 
@@ -1344,7 +1458,7 @@ function openExportSheet(){
       render();
     } catch (e) {
       saveEncrypted.disabled = false;
-      alert('Encryption failed.');
+      await showAppAlert('Encryption failed.',{title:'Encryption failed'});
     }
   };
   c.appendChild(saveEncrypted);
@@ -1359,26 +1473,39 @@ function importData(){
   input.type = 'file'; input.accept = 'application/json';
   input.addEventListener('change', async () => {
     const file = input.files[0]; if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { alert('File too large (max 2MB).'); return; }
+    if (file.size > 2 * 1024 * 1024){
+      await showAppAlert('File too large (max 2MB).',{title:'File too large'});
+      return;
+    }
     const reader = new FileReader();
     reader.onload = async () => {
       try {
         let parsed = JSON.parse(reader.result);
         if (parsed.encrypted){
-          const pass = prompt('Encrypted backup. Enter password:');
+          const pass = await showAppPrompt('Enter the password used to encrypt this backup.',{
+            title:'Encrypted backup',inputType:'password',inputLabel:'Password',confirmLabel:'Unlock',cancelLabel:'Cancel'
+          });
           if (!pass) return;
           try { parsed = JSON.parse(await decryptData(parsed, pass)); }
-          catch (e) { alert('Incorrect password or corrupt file.'); return; }
+          catch (e){
+            await showAppAlert('Incorrect password or corrupt file.',{title:'Unable to unlock backup'});
+            return;
+          }
         }
         const clean = sanitizeImport(parsed);
         if (!clean) throw new Error('Invalid file format');
-        if (!confirm('Replace all current data with the imported file?')) return;
+        const replaceCurrent = await showAppConfirm('Replace all current data with the imported file?',{
+          title:'Replace data?',confirmLabel:'Replace',cancelLabel:'Keep current data',destructive:true
+        });
+        if (!replaceCurrent) return;
         if (!autoBackup()) {
-          alert('A safety backup could not be created. Import was cancelled to protect your current data.');
+          await showAppAlert('A safety backup could not be created. Import was cancelled to protect your current data.',{title:'Import cancelled'});
           return;
         }
         applyImport(clean);
-      } catch (e) { alert('Import failed: ' + e.message); }
+      } catch (e){
+        await showAppAlert('Import failed: ' + e.message,{title:'Import failed'});
+      }
     };
     reader.readAsText(file);
   });
@@ -3849,8 +3976,11 @@ function openHabitForm(habit){
     actions.appendChild(archive);
 
     const del = el('button', { class: 'btn danger', type: 'button' }, 'Delete');
-    del.onclick = () => {
-      if (!confirm('Delete all history?')) return;
+    del.onclick = async () => {
+      const shouldDelete = await showAppConfirm('Delete all history?',{
+        title:'Delete habit?',confirmLabel:'Delete',cancelLabel:'Keep habit',destructive:true
+      });
+      if (!shouldDelete) return;
       state.habits = state.habits.filter(x => x.id !== draft.id);
       for (const key of Object.keys(localStorage)){
         if (key.startsWith(DATA_PREFIX + draft.id + ':') || key.startsWith(NOTE_PREFIX + draft.id + ':')) {
@@ -4286,11 +4416,14 @@ function openThemePresetPicker(){
 function importThemeJSON(){
   const input = document.createElement('input');
   input.type = 'file'; input.accept = 'application/json';
-  input.addEventListener('change', () => {
+  input.addEventListener('change', async () => {
     const file = input.files[0]; if (!file) return;
-    if (file.size > 50 * 1024) { alert('Theme file too large (max 50KB).'); return; }
+    if (file.size > 50 * 1024){
+      await showAppAlert('Theme file too large (max 50KB).',{title:'Theme file too large'});
+      return;
+    }
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         const parsed = JSON.parse(reader.result);
         const clean = validateTheme(parsed);
@@ -4302,7 +4435,9 @@ function importThemeJSON(){
         injectThemeStyle('custom');
         hideModal(); render();
         showToast(`Theme "${clean.name}" applied`);
-      } catch (e) { alert('Theme import failed: ' + e.message); }
+      } catch (e){
+        await showAppAlert('Theme import failed: ' + e.message,{title:'Theme import failed'});
+      }
     };
     reader.readAsText(file);
   });
@@ -4455,8 +4590,11 @@ function openAccentPicker(){
   const custom = el('div', { class: 'accent-custom' });
   const input = el('input', { type: 'text', placeholder: '#007AFF', value: displayed, maxlength: '7' });
   const apply = el('button', { class: 'btn', type: 'button', style: 'width:auto;margin:0;padding:10px 20px' }, 'Apply');
-  apply.onclick = () => {
-    if (!/^#[0-9A-Fa-f]{6}$/.test(input.value)){ alert('Use #RRGGBB'); return; }
+  apply.onclick = async () => {
+    if (!/^#[0-9A-Fa-f]{6}$/.test(input.value)){
+      await showAppAlert('Use #RRGGBB',{title:'Invalid accent color'});
+      return;
+    }
     applyAccent(input.value); hideModal(); render();
   };
   custom.appendChild(input); custom.appendChild(apply);
@@ -4550,16 +4688,20 @@ function formatBackupSize(bytes){
   if (bytes < 1024) return bytes + ' B';
   return (bytes / 1024).toFixed(1) + ' KB';
 }
-function restoreAutoBackupSlot(key, label){
+async function restoreAutoBackupSlot(key, label){
   const snapshot = inspectAutoBackupSlot(key, label);
   if (!snapshot.valid || !snapshot.clean){
     showToast(snapshot.available ? 'This snapshot is damaged and cannot be restored' : 'No snapshot available');
     return false;
   }
   const description = snapshot.habitCount + ' habits, ' + snapshot.completionMonths + ' completion months and ' + snapshot.noteCount + ' notes';
-  if (!confirm('Overwrite current data with ' + label.toLowerCase() + '?\nSnapshot contains ' + description + '. A safety snapshot of your current data will be created first.')) return false;
+  const shouldRestore = await showAppConfirm(
+    'Overwrite current data with ' + label.toLowerCase() + '? Snapshot contains ' + description + '. A safety snapshot of your current data will be created first.',
+    {title:'Restore snapshot?',confirmLabel:'Restore',cancelLabel:'Keep current data',destructive:true}
+  );
+  if (!shouldRestore) return false;
   if (!autoBackup()){
-    alert('A safety backup could not be created. Restore was cancelled to protect your current data.');
+    await showAppAlert('A safety backup could not be created. Restore was cancelled to protect your current data.',{title:'Restore cancelled'});
     return false;
   }
   hideModal();
@@ -4592,7 +4734,7 @@ function restoreAutoBackup(){
       card.appendChild(el('div', { class:'backup-snapshot-detail' },
         slot.completionMonths + ' completion months · ' + slot.noteCount + ' daily notes · ' + formatBackupSize(slot.sizeBytes)));
       const restore = el('button', { class:'btn secondary backup-restore-btn', type:'button' }, 'Restore ' + slot.label.toLowerCase());
-      restore.onclick = () => restoreAutoBackupSlot(slot.key, slot.label);
+      restore.onclick = async () => { await restoreAutoBackupSlot(slot.key, slot.label); };
       card.appendChild(restore);
     } else {
       card.appendChild(el('div', { class:'backup-snapshot-detail' },
@@ -4603,8 +4745,13 @@ function restoreAutoBackup(){
   showModal();
 }
 
-function loadSampleData(){
-  if (state.habits.length > 0 && !confirm('Add sample habits on top of your existing ones?')) return;
+async function loadSampleData(){
+  if (state.habits.length > 0){
+    const addSamples = await showAppConfirm('Add sample habits on top of your existing ones?',{
+      title:'Add sample habits?',confirmLabel:'Add sample habits',cancelLabel:'Cancel'
+    });
+    if (!addSamples) return;
+  }
   const today = todayDate();
   const samples = [
     { name: 'Drink water', icon: '💧', color: '#00C7BE', type: 'daily', timeOfDay: 'anytime' },
@@ -4829,7 +4976,8 @@ if (window.__HT_TEST__ === true) {
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
     noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
-    showToast, isScheduledOn, expectedForMonth, expectedForWeek, completedInMonth,
+    showToast, showAppAlert, showAppConfirm, showAppPrompt,
+    isScheduledOn, expectedForMonth, expectedForWeek, completedInMonth,
     countDoneInRange, statusFor, pctFor, computeStreaks,
     sanitizeHabit, sanitizeImport, applyImport, collectExportSnapshot, csvCell, icsEscape,
     icsFold, rruleFor, validateTheme, buildThemeStyle,
