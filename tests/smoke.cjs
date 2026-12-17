@@ -87,25 +87,13 @@ async function main() {
 
     // First launch: the app shell and starter habits should render.
     await page.goto(origin, { waitUntil: 'networkidle' });
-    const storageBoot = await page.evaluate(async () => {
-      let bootError = null;
-      try { await window.HabitAppReady; }
-      catch (error) { bootError = {name:error.name,message:error.message,stack:error.stack}; }
-      const initializationError = window.HabitStorage.initializationError;
-      return {
-        appReady:!bootError,
-        bootError,
-        backend:window.HabitStorage.backend,
-        error:initializationError
-          ? {name:initializationError.name,message:initializationError.message,stack:initializationError.stack}
-          : null
-      };
-    });
-    console.log('[storage boot]',JSON.stringify(storageBoot));
-    assert.equal(storageBoot.appReady,true,
-      'the app must finish booting before smoke tests: ' + JSON.stringify(storageBoot));
-    assert.equal(storageBoot.backend,'indexeddb',
-      'the production smoke-test profile must start with IndexedDB: ' + JSON.stringify(storageBoot));
+    await page.evaluate(() => window.HabitAppReady);
+    // This browser suite deliberately enables the localStorage test adapter for
+    // deterministic UI and quota-failure scenarios. tests/storage.cjs separately
+    // verifies the production IndexedDB backend in a non-test browser context.
+    const testStorageBackend = await page.evaluate(() => window.HabitStorage.backend);
+    assert.equal(testStorageBackend,'localstorage-test',
+      'the UI regression harness must use its deterministic test storage adapter');
     await page.getByRole('heading', { name: 'Today' }).waitFor();
     assert.equal(await page.locator('#view .large-title').isVisible(), true,
       'Each tab must render its large title in the scrollable content');
