@@ -87,14 +87,23 @@ async function main() {
 
     // First launch: the app shell and starter habits should render.
     await page.goto(origin, { waitUntil: 'networkidle' });
-    await page.evaluate(() => window.HabitAppReady);
-    const storageBoot = await page.evaluate(() => ({
-      backend:window.HabitStorage.backend,
-      error:window.HabitStorage.initializationError
-        ? {name:window.HabitStorage.initializationError.name,message:window.HabitStorage.initializationError.message}
-        : null
-    }));
+    const storageBoot = await page.evaluate(async () => {
+      let bootError = null;
+      try { await window.HabitAppReady; }
+      catch (error) { bootError = {name:error.name,message:error.message,stack:error.stack}; }
+      const initializationError = window.HabitStorage.initializationError;
+      return {
+        appReady:!bootError,
+        bootError,
+        backend:window.HabitStorage.backend,
+        error:initializationError
+          ? {name:initializationError.name,message:initializationError.message,stack:initializationError.stack}
+          : null
+      };
+    });
     console.log('[storage boot]',JSON.stringify(storageBoot));
+    assert.equal(storageBoot.appReady,true,
+      'the app must finish booting before smoke tests: ' + JSON.stringify(storageBoot));
     assert.equal(storageBoot.backend,'indexeddb',
       'the production smoke-test profile must start with IndexedDB: ' + JSON.stringify(storageBoot));
     await page.getByRole('heading', { name: 'Today' }).waitFor();
