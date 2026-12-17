@@ -49,9 +49,11 @@
     function openDatabase(){
       return new Promise((resolve,reject) => {
         let request;
+        let settled = false;
         try {
           request = indexedDBApi.open(config.databaseName || DATABASE_NAME,DATABASE_VERSION);
         } catch (error) {
+          settled = true;
           reject(error);
           return;
         }
@@ -61,9 +63,30 @@
             db.createObjectStore(RECORDS_STORE,{keyPath:'key'});
           }
         };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error || new Error('Could not open IndexedDB'));
-        request.onblocked = () => reject(new Error('Habit storage is blocked by another open tab. Close older app tabs and retry.'));
+        request.onsuccess = () => {
+          const openedDatabase = request.result;
+          // A blocked request can still complete after initialize() has already
+          // switched to its fallback backend. Close that late connection so it
+          // cannot keep a future schema upgrade blocked.
+          if (settled){
+            if (openedDatabase && typeof openedDatabase.close === 'function'){
+              openedDatabase.close();
+            }
+            return;
+          }
+          settled = true;
+          resolve(openedDatabase);
+        };
+        request.onerror = () => {
+          if (settled) return;
+          settled = true;
+          reject(request.error || new Error('Could not open IndexedDB'));
+        };
+        request.onblocked = () => {
+          if (settled) return;
+          settled = true;
+          reject(new Error('Habit storage is blocked by another open tab. Close older app tabs and retry.'));
+        };
       });
     }
 
