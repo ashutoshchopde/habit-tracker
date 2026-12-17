@@ -1606,6 +1606,40 @@ test('AES-GCM encrypted backup round-trips and rejects wrong passwords', async (
   await assert.rejects(() => call('decryptData', encrypted, 'wrong password'));
 });
 
+test('fresh theme bootstrap preferences override stale IndexedDB theme metadata', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalCache = localStorage.getItem('ht:theme:v1');
+    api.setState({...originalState,theme:'light',accentColor:'#34C759',themePreset:'default',customTheme:null});
+    localStorage.setItem('ht:theme:v1',JSON.stringify({
+      theme:'dark',
+      accentColor:'#123ABC',
+      themePreset:'nord',
+      customTheme:null
+    }));
+    const loaded = api.loadThemeBootstrapSettings();
+    const state = api.getState();
+    const savedCache = JSON.parse(localStorage.getItem('ht:theme:v1'));
+    api.setState(originalState);
+    if (originalCache === null) localStorage.removeItem('ht:theme:v1');
+    else localStorage.setItem('ht:theme:v1',originalCache);
+    return {
+      loaded,
+      theme:state.theme,
+      accentColor:state.accentColor,
+      themePreset:state.themePreset,
+      savedCache
+    };
+  });
+  assert.equal(result.loaded,true);
+  assert.equal(result.theme,'dark','the synchronous theme cache must win over older persisted metadata at startup');
+  assert.equal(result.accentColor,'#123ABC');
+  assert.equal(result.themePreset,'nord');
+  assert.equal(result.savedCache.theme,'dark');
+  assert.equal(result.savedCache.accentColor,'#123ABC');
+});
+
 test('local metadata persists and reloads sanitized values', async () => {
   await page.evaluate(() => localStorage.clear());
   await page.evaluate(() => window.__HT_TEST_API__.setState({
