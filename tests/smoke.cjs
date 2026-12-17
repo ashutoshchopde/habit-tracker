@@ -1063,7 +1063,7 @@ async function main() {
     await encryptedRestoredHabit.waitFor();
     assert.equal(await encryptedRestoredHabit.getAttribute('aria-pressed'), 'true');
 
-    // CSV export includes completed habit history and safely quotes text fields.
+    // CSV export includes completed and measured history, with safely quoted text fields.
     await page.locator('#tabs [data-view="settings"]').click();
     const csvDownloadPromise = page.waitForEvent('download');
     await page.getByText('Export CSV', { exact: true }).click();
@@ -1071,7 +1071,7 @@ async function main() {
     const csvPath = '/tmp/habit-tracker-e2e.csv';
     await csvDownload.saveAs(csvPath);
     const csvText = require('node:fs').readFileSync(csvPath, 'utf8');
-    assert.ok(csvText.startsWith('Date,Habit,Status,Note,TimeOfDay\n'), 'CSV should start with the expected header and newline');
+    assert.ok(csvText.startsWith('Date,Habit,Status,Actual,Target,Unit,Note,TimeOfDay\n'), 'CSV should include measured value, target, and unit columns');
     assert.match(csvText, /"Evening journaling","Done"/);
 
     // Habit management: edit a habit, persist the change, then delete it with confirmation.
