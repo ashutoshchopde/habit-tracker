@@ -87,7 +87,7 @@ body{
 
 #topbar{
   position:sticky;top:0;z-index:5;
-  display:grid;grid-template-columns:44px minmax(0,1fr) 44px;
+  display:grid;grid-template-columns:46px minmax(0,1fr) 46px;
   align-items:center;gap:8px;
   min-height:calc(56px + env(safe-area-inset-top));
   padding:calc(env(safe-area-inset-top) + 6px) calc(var(--content-inset) + env(safe-area-inset-right)) 6px calc(var(--content-inset) + env(safe-area-inset-left));
@@ -100,7 +100,7 @@ body{
     -webkit-backdrop-filter:saturate(180%) blur(20px);
   }
 }
-.topbar-leading{width:44px;height:44px;}
+.topbar-leading{width:46px;height:46px;}
 #topbar .topbar-title{
   margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   color:var(--text);font-size:var(--type-headline);font-weight:600;line-height:1.2;
@@ -108,7 +108,7 @@ body{
 }
 #topbar.is-scrolled .topbar-title{opacity:1;}
 .toolbar-add{
-  display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;
+  display:grid;place-items:center;width:46px;height:46px;min-width:46px;min-height:46px;
   padding:0;border:0;border-radius:50%;background:var(--blue);color:var(--blue-foreground,#fff);
   cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
   transition:transform .12s ease,background-color .12s ease;
