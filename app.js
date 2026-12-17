@@ -2961,30 +2961,15 @@ function renderInsights(view, active, today){
 
 /* ---------- yearly consistency analytics ---------- */
 function computeYearActivity(active, year, today){
-  const days = [];
-  const total = daysInMonth(year, 0) + Array.from({ length: 11 }, (_, i) => daysInMonth(year, i + 1)).reduce((sum, n) => sum + n, 0);
-  let totalScheduled = 0, totalDone = 0, activeDays = 0;
-  for (let index = 0; index < total; index++){
-    const date = new Date(year, 0, index + 1);
-    const future = date > today;
-    let scheduled = 0, done = 0;
-    if (!future){
-      for (const h of active){
-        if (!isScheduledOn(h, date)) continue;
-        scheduled++;
-        if (isCompletedOnDate(h,date)) done++;
-      }
-    }
-    const rate = scheduled ? done / scheduled : 0;
-    const level = rate >= 1 && scheduled ? 4 : rate >= 0.75 ? 3 : rate >= 0.5 ? 2 : rate > 0 ? 1 : 0;
-    if (scheduled){ totalScheduled += scheduled; totalDone += done; }
-    if (done > 0) activeDays++;
-    days.push({ date, scheduled, done, rate, level, future });
-  }
-  return {
-    year, days, totalScheduled, totalDone, activeDays,
-    completionRate: totalScheduled ? Math.round(totalDone / totalScheduled * 100) : 0
-  };
+  const summary = window.CalendarHistoryModel.summarizeHistoryRange(
+    active,
+    new Date(year,0,1),
+    new Date(year,11,31),
+    today,
+    {isScheduledOn,isCompletedOnDate},
+    {excludeFuture:true,levelThresholds:[1,0.75,0.5]}
+  );
+  return {year,...summary};
 }
 
 function renderYearHeatmap(view, active, today){
@@ -3477,19 +3462,32 @@ function renderMonthlyActivity(view,active,today){
     heatmapState.m = today.getMonth();
   }
   const y = heatmapState.y, m = heatmapState.m;
+  const monthGrid = window.CalendarHistoryModel.buildMonthGrid(y,m,state.weekStart);
+  const history = window.CalendarHistoryModel.summarizeHistoryRange(
+    active,
+    new Date(y,m,1),
+    new Date(y,m,monthGrid.daysInMonth),
+    today,
+    {isScheduledOn,isCompletedOnDate},
+    {levelThresholds:[1,0.66,0.33]}
+  );
   view.appendChild(el('div',{class:'section-header'},
     formatDate(new Date(y,m,1),{month:'long',year:'numeric'})));
   const card = el('div',{class:'heatmap-card'});
   const nav = el('div',{class:'heatmap-header'});
   const prev = el('button',{class:'heatmap-nav',type:'button','aria-label':'Previous month'},icon('chevron-left'));
   prev.onclick = () => {
-    const d = new Date(y,m-1,1);
-    heatmapState.y = d.getFullYear(); heatmapState.m = d.getMonth(); render();
+    const previous = window.CalendarHistoryModel.normalizeMonth(y,m,-1);
+    heatmapState.y = previous.year;
+    heatmapState.m = previous.month;
+    render();
   };
   const next = el('button',{class:'heatmap-nav',type:'button','aria-label':'Next month'},icon('chevron-right'));
   next.onclick = () => {
-    const d = new Date(y,m+1,1);
-    heatmapState.y = d.getFullYear(); heatmapState.m = d.getMonth(); render();
+    const following = window.CalendarHistoryModel.normalizeMonth(y,m,1);
+    heatmapState.y = following.year;
+    heatmapState.m = following.month;
+    render();
   };
   nav.appendChild(prev);
   nav.appendChild(el('div',{class:'heatmap-title'},
@@ -3501,29 +3499,15 @@ function renderMonthlyActivity(view,active,today){
   const grid = el('div',{class:'heatmap-grid',role:'group','aria-label':monthLabel + ' daily completion heatmap'});
   getWeekdayLabels(state.weekStart,'narrow')
     .forEach(d => grid.appendChild(el('div',{class:'heatmap-dow'},d)));
-  const first = new Date(y,m,1);
-  let offset = first.getDay() - state.weekStart;
-  if (offset < 0) offset += 7;
-  for (let i=0;i<offset;i++) grid.appendChild(el('div',{class:'heatmap-day empty'}));
-  const dim = daysInMonth(y,m);
-  for (let d=1;d<=dim;d++){
-    const date = new Date(y,m,d);
-    let scheduled = 0, done = 0;
-    for (const h of active){
-      if (isScheduledOn(h,date)){
-        scheduled++;
-        if (isCompletedOnDate(h,date)) done++;
-      }
-    }
-    let level = 0;
-    if (scheduled > 0 && done > 0){
-      const rate = done / scheduled;
-      level = done >= scheduled ? 4 : rate >= .66 ? 3 : rate >= .33 ? 2 : 1;
-    }
+  for(let index=0;index<monthGrid.leadingEmptyCells;index++){
+    grid.appendChild(el('div',{class:'heatmap-day empty'}));
+  }
+  for(const day of history.days){
+    const date = day.date;
     grid.appendChild(el('div',{
-      class:'heatmap-day' + (date > today ? ' future' : '') + (isSameDay(date,today) ? ' today' : ''),
-      'data-level':String(level)
-    },String(d)));
+      class:'heatmap-day' + (day.future ? ' future' : '') + (isSameDay(date,today) ? ' today' : ''),
+      'data-level':String(day.level)
+    },String(date.getDate())));
   }
   card.appendChild(grid);
   view.appendChild(card);
@@ -3869,9 +3853,9 @@ function openCalendar(habitId){
 
     const nav = el('div', { style: 'display:flex;align-items:center;gap:8px;margin-top:16px' });
     const prev = el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Previous month' }, icon('chevron-left'));
-    prev.onclick = () => { m--; if (m < 0){ m = 11; y--; } selectedDate = new Date(y, m, 1); draw(); };
+    prev.onclick = () => { const previous = window.CalendarHistoryModel.normalizeMonth(y,m,-1); y = previous.year; m = previous.month; selectedDate = new Date(y,m,1); draw(); };
     const next = el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Next month' }, icon('chevron-right'));
-    next.onclick = () => { m++; if (m > 11){ m = 0; y++; } selectedDate = new Date(y, m, 1); draw(); };
+    next.onclick = () => { const following = window.CalendarHistoryModel.normalizeMonth(y,m,1); y = following.year; m = following.month; selectedDate = new Date(y,m,1); draw(); };
     nav.appendChild(prev);
     nav.appendChild(el('div', { style: 'flex:1;text-align:center;font-weight:600' },
       formatDate(new Date(y,m,1),{month:'long',year:'numeric'})));
@@ -3881,13 +3865,15 @@ function openCalendar(habitId){
     const monthLabel = formatDate(new Date(y,m,1),{month:'long',year:'numeric'});
     const grid = el('div', { class:'cal', role:'group', 'aria-label': h.name + ' completion calendar, ' + monthLabel });
     getWeekdayLabels(state.weekStart,'narrow').forEach(d => grid.appendChild(el('div', { class:'dow' },d)));
-    let off = new Date(y, m, 1).getDay() - state.weekStart; if (off < 0) off += 7;
-    for (let i = 0; i < off; i++) grid.appendChild(el('div', { class: 'day empty' }));
-    const dim = daysInMonth(y, m);
+    const monthGrid = window.CalendarHistoryModel.buildMonthGrid(y,m,state.weekStart);
+    for(let index=0;index<monthGrid.leadingEmptyCells;index++){
+      grid.appendChild(el('div',{class:'day empty'}));
+    }
     const goalEventsForMonth = h.goalDirection === 'break' || h.goalDirection === 'reduce'
       ? goalStore.listForHabit(h.id) : [];
-    for (let d = 1; d <= dim; d++){
-      const date = new Date(y, m, d);
+    for (const monthDay of monthGrid.days){
+      const d = monthDay.day;
+      const date = monthDay.date;
       const dateKey = formatLocalDate(date);
       const goalEventsOnDate = goalEventsForMonth.filter(event => event.date === dateKey);
       const activityRecord = getActivityRecordForDate(h,date);
@@ -3905,42 +3891,33 @@ function openCalendar(habitId){
           : formatTrackingAmount(trackedProgress.current,'quantitative') + ' of ' +
             formatTrackingAmount(trackedProgress.target,'quantitative') + ' ' + h.unit)
         : '';
-      const stateLabel = h.goalDirection === 'break'
-        ? [goalEventsOnDate.length ? goalEventsOnDate.length + ' occurrence(s)' : 'lapse-free day']
-        : h.goalDirection === 'reduce'
-          ? [goalEventsOnDate.length ? goalEventsOnDate.length + ' usage record(s)' : 'no usage logged']
-          : [restDay ? 'rest day' : trackedProgress && trackedProgress.current > 0
-            ? (trackedProgress.complete ? 'completed' : 'partial progress') + ', ' + progressDescription
-            : done ? 'completed' : 'not completed'];
-      if (hasNote) stateLabel.push('has a note');
-      if (!scheduled) stateLabel.push('not scheduled for this habit');
-      if (date > today) stateLabel.push('future date');
-      if (isSelected) stateLabel.push('selected');
+      const dayState = window.CalendarHistoryModel.describeCalendarDay({
+        goalDirection:h.goalDirection,
+        trackingType:h.trackingType,
+        goalEventCount:goalEventsOnDate.length,
+        trackedProgress:trackedProgress,
+        progressDescription:progressDescription,
+        done:done,
+        restDay:restDay,
+        hasNote:hasNote,
+        scheduled:scheduled,
+        future:date > today,
+        today:isSameDay(date,today),
+        selected:isSelected
+      });
       const cell = el('button', {
         type:'button',
-        class: 'day' +
-          (done ? ' done' : '') +
-          (h.goalDirection === 'break' && goalEventsOnDate.length ? ' lapse' : '') +
-          (h.goalDirection === 'reduce' && goalEventsOnDate.length ? ' measured' : '') +
-          (trackedProgress && trackedProgress.current > 0 && !done ? ' partial' : '') +
-          (restDay ? ' rest-day' : '') +
-          (date > today ? ' future' : '') +
-          (!scheduled ? ' off' : '') +
-          (isSameDay(date, today) ? ' today' : '') +
-          (hasNote ? ' has-note' : '') +
-          (isSelected ? ' sel' : ''),
-        style: done ? 'background:' + h.color : '',
-        disabled: date > today || !scheduled,
-        'aria-label': dateLabel + ', ' + stateLabel.join(', '),
-        'aria-current': isSameDay(date, today) ? 'date' : null
-      }, String(d));
-      if (!cell.disabled){
+        class:dayState.className,
+        style:done ? 'background:' + h.color : '',
+        disabled:dayState.disabled,
+        'aria-label':dateLabel + ', ' + dayState.stateLabels.join(', '),
+        'aria-current':dayState.ariaCurrent
+      },String(d));
+      if (!dayState.disabled){
         cell.onclick = () => {
           // Selecting a rest day or measured-habit date must never create
           // a binary completion as a side effect of opening its detail.
-          if ((!h.goalDirection || h.goalDirection === 'build') && !restDay && !['quantitative','timer'].includes(h.trackingType)) {
-            toggleDay(h.id, date);
-          }
+          if (dayState.canToggleCompletion) toggleDay(h.id,date);
           selectedDate = date;
           draw();
         };
