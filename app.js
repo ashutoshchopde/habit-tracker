@@ -107,6 +107,7 @@ let weekReviewOffset = 0;
 let _monthCache = new Map();
 let _lastDayKey = '';
 let _focusRestore = null;
+let _modalViewportCleanup = null;
 let _moreExpanded = false;
 let _doneExpanded = false;
 let todaySearchQuery = '';
@@ -398,14 +399,42 @@ function refreshAccessibleAccent(){
     root.style.removeProperty('--blue-foreground');
   }
 }
+function themeSurfaceColor(mode){
+  const root = document.documentElement;
+  const previous = root.getAttribute('data-theme');
+  root.setAttribute('data-theme', mode);
+  const color = getComputedStyle(root).getPropertyValue('--bg').trim();
+  if (previous === null) root.removeAttribute('data-theme');
+  else root.setAttribute('data-theme', previous);
+  return color || (mode === 'dark' ? '#000000' : '#F2F2F7');
+}
+function syncThemeColor(){
+  const tags = Array.from(document.querySelectorAll('meta[name="theme-color"]'));
+  if (!tags.length) return;
+  const lightMeta = tags.find(tag => (tag.getAttribute('media') || '').includes('light')) || tags[0];
+  const darkMeta = tags.find(tag => (tag.getAttribute('media') || '').includes('dark')) || tags[1] || tags[0];
+  const preference = state.theme || 'system';
+  if (preference === 'system' && lightMeta !== darkMeta){
+    lightMeta.setAttribute('content', themeSurfaceColor('light'));
+    lightMeta.setAttribute('media', '(prefers-color-scheme: light)');
+    darkMeta.setAttribute('content', themeSurfaceColor('dark'));
+    darkMeta.setAttribute('media', '(prefers-color-scheme: dark)');
+    return;
+  }
+  const resolved = resolveTheme(preference);
+  const activeMeta = resolved === 'dark' ? darkMeta : lightMeta;
+  const inactiveMeta = resolved === 'dark' ? lightMeta : darkMeta;
+  activeMeta.setAttribute('content', themeSurfaceColor(resolved));
+  activeMeta.removeAttribute('media');
+  if (inactiveMeta !== activeMeta) inactiveMeta.setAttribute('media', 'not all');
+}
 function applyTheme(pref){
   state.theme = pref || 'system';
   saveMeta();
   const resolved = resolveTheme(state.theme);
   document.documentElement.setAttribute('data-theme', resolved);
   refreshAccessibleAccent();
-  const tc = document.querySelector('meta[name="theme-color"]');
-  if (tc) tc.setAttribute('content', resolved === 'dark' ? '#000000' : '#F2F2F7');
+  syncThemeColor();
 }
 function applyAccent(color){
   state.accentColor = migrateAccent(color);
@@ -908,6 +937,42 @@ function getModalFocusable(m){
     getComputedStyle(node).visibility !== 'hidden'
   );
 }
+function startModalViewportTracking(){
+  if (_modalViewportCleanup) return;
+  const modal = document.getElementById('modal');
+  const root = document.documentElement;
+  const viewport = window.visualViewport;
+  const sync = () => {
+    if (!viewport) return;
+    root.style.setProperty('--vv-height', viewport.height + 'px');
+    root.style.setProperty('--vv-offset-top', viewport.offsetTop + 'px');
+  };
+  const onFocusIn = event => {
+    const activeEl = event.target;
+    if (!modal.contains(activeEl) || typeof activeEl.scrollIntoView !== 'function') return;
+    requestAnimationFrame(() => {
+      if (!modal.classList.contains('hidden') && activeEl.isConnected) {
+        activeEl.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  };
+  if (viewport){
+    sync();
+    viewport.addEventListener('resize', sync);
+    viewport.addEventListener('scroll', sync);
+  }
+  modal.addEventListener('focusin', onFocusIn);
+  _modalViewportCleanup = () => {
+    if (viewport){
+      viewport.removeEventListener('resize', sync);
+      viewport.removeEventListener('scroll', sync);
+    }
+    modal.removeEventListener('focusin', onFocusIn);
+    root.style.removeProperty('--vv-height');
+    root.style.removeProperty('--vv-offset-top');
+    _modalViewportCleanup = null;
+  };
+}
 function showModal(initialFocusSelector){
   const m = document.getElementById('modal');
   const dialog = m.querySelector('.modal-sheet');
@@ -924,6 +989,7 @@ function showModal(initialFocusSelector){
   }
   m.classList.remove('hidden');
   m.setAttribute('aria-hidden', 'false');
+  startModalViewportTracking();
   const focusable = getModalFocusable(m);
   const preferred = initialFocusSelector ? m.querySelector(initialFocusSelector) : null;
   const first = preferred && focusable.includes(preferred) ? preferred : focusable[0];
@@ -935,6 +1001,7 @@ function showModal(initialFocusSelector){
 }
 function hideModal(){
   const m = document.getElementById('modal');
+  if (_modalViewportCleanup) _modalViewportCleanup();
   m.classList.add('hidden');
   m.setAttribute('aria-hidden', 'true');
   if (_focusRestore && _focusRestore.isConnected && typeof _focusRestore.focus === 'function') _focusRestore.focus();
@@ -1161,7 +1228,7 @@ function fireConfetti(){
   const canvas = document.getElementById('confetti-canvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
-  canvas.style.display = 'block';
+  canvas.classList.add('is-active');
   canvas.width = window.innerWidth; canvas.height = window.innerHeight;
   const colors = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55'];
   const particles = [];
@@ -1186,7 +1253,7 @@ function fireConfetti(){
     }
     frames++;
     if (alive > 0 && frames < 200) requestAnimationFrame(tick);
-    else { canvas.style.display = 'none'; ctx.clearRect(0, 0, canvas.width, canvas.height); }
+    else { canvas.classList.remove('is-active'); ctx.clearRect(0, 0, canvas.width, canvas.height); }
   }
   tick();
 }
@@ -4349,6 +4416,7 @@ function applyThemePreset(presetId){
   }
   saveMeta();
   injectThemeStyle(presetId);
+  syncThemeColor();
   render();
 }
 function openThemePresetPicker(){
@@ -4928,6 +4996,7 @@ function init(){
   applyTheme(state.theme || 'system');
   applyAccent(state.accentColor);
   injectThemeStyle(state.themePreset || 'default');
+  syncThemeColor();
   checkAutoBackup();
 
   const params = new URLSearchParams(window.location.search);
