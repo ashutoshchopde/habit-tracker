@@ -278,11 +278,58 @@ async function main(){
     await page.evaluate(async()=>{
       await window.HabitStorage.applyBatch({
         setEntries:[],
-        removeKeys:['integration:protected','ht:test:protected-record']
+        removeKeys:['integration:protected','ht:test:protected-record','ht:test:cross-tab']
       });
       await window.HabitStorage.flush();
     });
-    console.log('IndexedDB storage and encrypted-vault integration passed.');
+
+    // Simulate a browser without IndexedDB: the namespaced localStorage fallback
+    // must encrypt app records while preserving unrelated same-origin data.
+    const fallbackPage=await context.newPage();
+    await fallbackPage.addInitScript(()=>{
+      Object.defineProperty(window,'indexedDB',{configurable:true,value:undefined});
+      localStorage.setItem('ht:test:fallback-record','fallback private note');
+      localStorage.setItem('unrelated-app:key','leave this other app alone');
+    });
+    await fallbackPage.goto(origin,{waitUntil:'networkidle'});
+    await fallbackPage.evaluate(()=>window.HabitAppReady);
+    assert.equal(await fallbackPage.evaluate(()=>window.HabitStorage.backend),'localstorage');
+    const fallbackEnable=await fallbackPage.evaluate(async()=>{
+      await window.HabitStorage.enableEncryption('strong fallback device passphrase');
+      await window.HabitStorage.flush();
+      return {
+        enabled:window.HabitStorage.isVaultEnabled,
+        value:window.HabitStorage.getItem('ht:test:fallback-record'),
+        raw:localStorage.getItem('ht:test:fallback-record'),
+        unrelated:localStorage.getItem('unrelated-app:key'),
+        marker:JSON.parse(localStorage.getItem('ht:__vault_meta:v1')||'null')
+      };
+    });
+    assert.equal(fallbackEnable.enabled,true);
+    assert.equal(fallbackEnable.value,'fallback private note');
+    assert.match(fallbackEnable.raw,/"__htVaultRecord":1/);
+    assert.equal(fallbackEnable.raw.includes('fallback private note'),false);
+    assert.equal(fallbackEnable.unrelated,'leave this other app alone');
+    assert.equal(fallbackEnable.marker.backend,'localstorage');
+    await fallbackPage.reload({waitUntil:'networkidle'});
+    await fallbackPage.locator('#vault-unlock').waitFor({state:'visible'});
+    await fallbackPage.locator('#vault-unlock-passphrase').fill('wrong fallback passphrase');
+    await fallbackPage.getByRole('button',{name:'Unlock Habit Tracker'}).click();
+    await fallbackPage.locator('#vault-unlock-error').filter({hasText:'Incorrect passphrase'}).waitFor();
+    await fallbackPage.locator('#vault-unlock-passphrase').fill('strong fallback device passphrase');
+    await fallbackPage.getByRole('button',{name:'Unlock Habit Tracker'}).click();
+    await fallbackPage.evaluate(()=>window.HabitAppReady);
+    assert.equal(await fallbackPage.evaluate(()=>window.HabitStorage.getItem('ht:test:fallback-record')),
+      'fallback private note');
+    await fallbackPage.evaluate(async()=>{
+      await window.HabitStorage.clear();
+      await window.HabitStorage.flush();
+    });
+    assert.equal(await fallbackPage.evaluate(()=>localStorage.getItem('unrelated-app:key')),
+      'leave this other app alone',
+      'The localStorage fallback clear operation must not erase other same-origin applications');
+    await fallbackPage.close();
+    console.log('IndexedDB and localStorage encrypted-vault integrations passed.');
   } finally {
     if (browser) await browser.close();
     server.kill('SIGTERM');
