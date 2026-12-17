@@ -4136,14 +4136,12 @@ function openTrackingEntry(habitId,date){
 function openHabitForm(habit){
   _focusRestore = document.activeElement;
   const isEdit = !!habit;
-  const draft = habit ? { ...habit, specificDays: habit.specificDays ? [...habit.specificDays] : [] } : {
-    id: newId(),
-    name: '', color: COLORS[state.habits.length % COLORS.length], type: 'daily',
-    order: state.habits.reduce((mx, h) => Math.max(mx, h.order), -1) + 1,
-    archived: false, icon: '', startDate: formatLocalDate(new Date()), paused: false,
-    customTarget: 4, specificDays: [1,2,3,4,5], timeOfDay: 'anytime', category: 'Personal',
-    trackingType:'binary',targetValue:null,unit:'',goalDirection:'build',limitPeriod:'daily',limitValue:null
-  };
+  const draft = window.HabitFormModel.createDraft(habit,{
+    id:newId(),
+    color:COLORS[state.habits.length % COLORS.length],
+    order:state.habits.reduce((mx,h) => Math.max(mx,h.order),-1) + 1,
+    startDate:formatLocalDate(new Date())
+  });
 
   const QUICK_ICONS = ['📚','💪','💧','🧘','🏃','🍎','📝','🌱'];
   const c = document.getElementById('modal-content');
@@ -4756,75 +4754,51 @@ function openHabitForm(habit){
   if (startPanel) c.appendChild(startPanel);
 
   function saveHabit(){
-    if (!nameInput.value.trim()) return;
-    draft.name = sanitizeName(nameInput.value);
-    draft.category = sanitizeCategory(categorySelect.value);
-    draft.type = select.value;
-    if (isEdit){
-      const rawDate = startInput.value;
-      if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) draft.startDate = rawDate;
-    } else {
-      draft.startDate = formatLocalDate(new Date());
-    }
-    if (draft.type === 'custom_week') {
-      draft.customTarget = Math.max(1, Math.min(7, parseInt(targetInput.value, 10) || 1));
-    }
-    const selectedGoalDirection = goalDirectionSelect.value;
-    draft.goalDirection = selectedGoalDirection;
-    const sloTarget = Number(sloTargetInput.value);
-    if (selectedGoalDirection === 'build' && (!Number.isFinite(sloTarget) || sloTarget < 50 || sloTarget > 100)){
-      showToast('Set an SLO objective between 50% and 100%');
-      sloTargetInput.focus();
-      return;
-    }
-    draft.sloTarget = Number.isFinite(sloTarget) ? sloTarget : 80;
-    draft.limitPeriod = limitPeriodSelect.value === 'weekly' ? 'weekly' : 'daily';
-    if (selectedGoalDirection === 'reduce'){
-      const limitValue = Number(limitValueInput.value);
-      if (!Number.isFinite(limitValue) || limitValue <= 0 || limitValue > 1000000000){
+    const prepared = window.HabitFormModel.prepareSave({
+      draft,
+      name:nameInput.value,
+      category:categorySelect.value,
+      scheduleType:select.value,
+      isEdit,
+      startDate:startInput ? startInput.value : '',
+      today:formatLocalDate(new Date()),
+      customTarget:targetInput.value,
+      goalDirection:goalDirectionSelect.value,
+      sloTarget:sloTargetInput.value,
+      limitPeriod:limitPeriodSelect.value,
+      limitValue:limitValueInput.value,
+      trackingType:trackingTypeSelect.value,
+      trackingTarget:trackingTargetInput.value,
+      trackingUnit:trackingUnitInput.value
+    },{sanitizeName,sanitizeCategory});
+
+    if (!prepared.valid){
+      if (prepared.error === 'invalid-slo'){
+        showToast('Set an SLO objective between 50% and 100%');
+        sloTargetInput.focus();
+      } else if (prepared.error === 'invalid-limit'){
         showToast('Enter a valid daily or weekly maximum');
         limitValueInput.focus();
-        return;
-      }
-      draft.limitValue = limitValue;
-    } else {
-      draft.limitValue = null;
-    }
-    const selectedTrackingType = trackingTypeSelect.value;
-    if (selectedTrackingType === 'binary'){
-      Object.assign(draft,{trackingType:'binary',targetValue:null,unit:''});
-    } else {
-      const rawTarget = Number(trackingTargetInput.value);
-      const trackingUnit = trackingUnitInput.value.trim();
-      const targetValue = selectedTrackingType === 'timer'
-        ? Math.round(rawTarget * 60) : rawTarget;
-      if (!Number.isFinite(rawTarget) || rawTarget <= 0 ||
-          (selectedTrackingType === 'timer' && (!Number.isFinite(targetValue) || targetValue < 1 || targetValue > 86400)) ||
-          (selectedTrackingType === 'quantitative' && (!Number.isFinite(targetValue) || targetValue > 1000000000))){
-        showToast(selectedTrackingType === 'timer'
+      } else if (prepared.error === 'invalid-tracking-target'){
+        showToast(trackingTypeSelect.value === 'timer'
           ? 'Enter a duration target between 0.1 and 1,440 minutes'
           : 'Enter a quantity target greater than zero');
         trackingTargetInput.focus();
-        return;
-      }
-      if (selectedTrackingType === 'quantitative' &&
-          !/^[\p{L}\p{N}µμ%.\/_-]{1,24}$/u.test(trackingUnit)){
+      } else if (prepared.error === 'invalid-tracking-unit'){
         showToast('Enter a valid unit, such as ml, pages or steps');
         trackingUnitInput.focus();
-        return;
+      } else if (prepared.error === 'no-specific-days'){
+        showToast('Pick at least one day');
+      } else if (prepared.error === 'invalid-tracking-type'){
+        showToast('Select a valid tracking type');
+        trackingTypeSelect.focus();
       }
-      Object.assign(draft,{
-        trackingType:selectedTrackingType,
-        targetValue:targetValue,
-        unit:selectedTrackingType === 'timer' ? 'seconds' : trackingUnit
-      });
-    }
-    if (draft.type === 'specific_days' && (!draft.specificDays || draft.specificDays.length === 0)){
-      showToast('Pick at least one day');
       return;
     }
-    if (isEdit) state.habits[state.habits.findIndex(x => x.id === draft.id)] = draft;
-    else state.habits.push(draft);
+
+    const savedDraft = prepared.draft;
+    if (isEdit) state.habits[state.habits.findIndex(x => x.id === savedDraft.id)] = savedDraft;
+    else state.habits.push(savedDraft);
     saveMeta();
     hideModal();
     render();
