@@ -1,4 +1,4 @@
-const CACHE = 'habit-tracker-v52';
+const CACHE = 'habit-tracker-v53';
 const NAVIGATION_TIMEOUT_MS = 1800;
 const ASSETS = [
   './',
@@ -15,6 +15,7 @@ const ASSETS = [
   './backup-store.js',
   './backup-inspector.js',
   './backup-crypto.js',
+  './habit-form-model.js',
   './app.js',
   './manifest.json',
   './icon.svg',
