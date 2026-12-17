@@ -28,6 +28,8 @@
     const unit = typeof input.unit === 'string' && /^[\p{L}\p{N}µμ%.\/_-]{1,24}$/u.test(input.unit)
       ? input.unit : '';
     const period = input.limitPeriod === 'weekly' ? 'weekly' : 'daily';
+    const sloTarget = Number.isFinite(input.sloTarget) && input.sloTarget >= 50 && input.sloTarget <= 100
+      ? input.sloTarget : 80;
     const limit = Number.isFinite(input.limitValue) && input.limitValue > 0 &&
       input.limitValue <= 1000000000 ? input.limitValue : null;
     return {
@@ -36,7 +38,8 @@
       targetValue: trackingType === 'binary' ? null : targetValue,
       unit: trackingType === 'binary' ? '' : (trackingType === 'timer' ? 'seconds' : unit),
       limitPeriod: period,
-      limitValue: direction === 'reduce' ? limit : null
+      limitValue: direction === 'reduce' ? limit : null,
+      sloTarget: sloTarget
     };
   }
   function sanitizeEvent(value, habitId) {
