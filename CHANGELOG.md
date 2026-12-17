@@ -8,6 +8,7 @@ All notable project changes are documented here.
 - Per-habit quick-log favourites for measured habits, with local persistence, a four-favourite limit, accessible removal controls, and no progress write until a favourite is selected.
 - Scroll-edge fades on the main PWA content area that track the actual top/bottom scroll position.
 - Explicit rolling SLO guidance that defines the last seven complete days, excludes today and rest/unscheduled dates, and explains error budget versus consecutive streaks.
+- Personal Reliability Overview separates SLO attainment, remaining error budget, and current/best consecutive streaks into distinct metrics.
 - Per-habit quantitative and duration tracking with validated daily targets, additive progress logging, partial/completed states, and a compact Today progress indicator. Duration is entered in minutes and stored as seconds.
 - Subtle, preference- and capability-guarded haptic feedback when marking or undoing a planned rest day.
 - Native keyboard-operable overdue-backup action button with preserved warning styling and export-sheet behavior.
