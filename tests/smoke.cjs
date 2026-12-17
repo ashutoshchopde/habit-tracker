@@ -673,7 +673,7 @@ async function main() {
     assert.match(reliabilityMetrics[1],/Error budget/i);
     assert.match(reliabilityMetrics[1],/0 of 1/);
     assert.match(reliabilityMetrics[2],/Streak/i);
-    assert.match(reliabilityMetrics[2],/1 current/);
+    assert.match(reliabilityMetrics[2],/2 current/);
     assert.match(reliabilityMetrics[2],/4 best/);
     await uiRegressionPage.close();
 
