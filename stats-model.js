@@ -322,6 +322,7 @@
         target=typeof settings.expectedForWeek==='function'
           ? Math.max(0,Math.floor(settings.expectedForWeek(habit,weekStart))) : 1;
       }
+      if(habit.paused) target=0;
       let availableDays=0;
       let completedDays=0;
       const habitStart=typeof habit.startDate==='string'
