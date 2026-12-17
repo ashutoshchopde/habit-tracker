@@ -1591,3 +1591,8 @@ input.settings-switch{width:51px;height:31px;min-width:51px;min-height:31px;flex
   color:var(--muted);
   font-variant-numeric:tabular-nums;
 }
+
+.stats-sre-rows{display:grid;gap:10px;margin-top:12px}
+.stats-sre-row{display:grid;gap:3px;padding:10px 0;border-top:1px solid var(--line)}
+.stats-sre-row strong{font-size:var(--type-body);font-weight:650}
+.stats-sre-row span{font-size:var(--type-caption-1);color:var(--muted);line-height:1.45}
