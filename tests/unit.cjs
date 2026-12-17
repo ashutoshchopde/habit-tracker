@@ -1177,6 +1177,53 @@ test('backup inspection validates both snapshots and reports a safe preview', as
     'A snapshot that would lose records during sanitization must not be presented as restorable');
 });
 
+test('Backup Center guides users to the previous verified snapshot when latest is corrupt', async () => {
+  const previousSnapshot = {
+    meta:{habits:[habit({id:'previous-recovery'})],theme:'system',weekStart:1},
+    data:{'ht:d:previous-recovery:2025-01':'3'},
+    notes:{},
+    activities:{}
+  };
+  const result = await page.evaluate(validSnapshot => {
+    const api = window.__HT_TEST_API__;
+    const constants = api.constants;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalStorage = Object.fromEntries(
+      Object.keys(localStorage).map(key => [key,localStorage.getItem(key)])
+    );
+    try {
+      localStorage.clear();
+      localStorage.setItem(constants.AUTOBACKUP_1, '{damaged json');
+      localStorage.setItem(constants.AUTOBACKUP_2, JSON.stringify(validSnapshot));
+      api.restoreAutoBackup();
+      const cards = [...document.querySelectorAll('#modal-content .backup-snapshot-card')];
+      const latest = cards.find(card => card.querySelector('.backup-snapshot-title')?.textContent === 'Latest snapshot');
+      const previous = cards.find(card => card.querySelector('.backup-snapshot-title')?.textContent === 'Previous snapshot');
+      return {
+        notice:document.querySelector('#modal-content .backup-recovery-notice')?.textContent.trim() || null,
+        latestState:latest?.querySelector('.backup-snapshot-state')?.textContent.trim() || null,
+        latestRestoreButtons:latest?.querySelectorAll('.backup-restore-btn').length ?? -1,
+        previousState:previous?.querySelector('.backup-snapshot-state')?.textContent.trim() || null,
+        previousRestoreButton:previous?.querySelector('.backup-restore-btn')?.textContent.trim() || null
+      };
+    } finally {
+      const done = [...document.querySelectorAll('#modal-content button')]
+        .find(button => button.textContent.trim() === 'Done');
+      if (done) done.click();
+      localStorage.clear();
+      for (const [key,value] of Object.entries(originalStorage)) localStorage.setItem(key,value);
+      api.setState(originalState);
+      api.resetMonthCache();
+    }
+  }, previousSnapshot);
+  assert.equal(result.latestState,'Needs attention');
+  assert.equal(result.latestRestoreButtons,0,'a corrupt latest snapshot must not be offered for restore');
+  assert.equal(result.previousState,'Verified','the previous snapshot should remain available as a recovery point');
+  assert.equal(result.previousRestoreButton,'Restore previous snapshot');
+  assert.match(result.notice || '',/latest snapshot could not be verified/i,
+    'Backup Center should explain why the previous verified snapshot is the recovery option');
+});
+
 test('backup health reports local habit, history, notes, snapshots and approximate size', async () => {
   const constants = await page.evaluate(() => window.__HT_TEST_API__.constants);
   await page.evaluate(c => {
