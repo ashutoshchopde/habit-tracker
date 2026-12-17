@@ -1681,12 +1681,16 @@ function listLegacyLocalAppKeys(){
       const key=window.localStorage.key(index);
       if(key && key.startsWith('ht:')) keys.push(key);
     }
-  }catch(error){}
-  return keys;
+    return keys;
+  }catch(error){
+    return null;
+  }
 }
 function removeLegacyLocalAppKeys(matches){
+  const keys=listLegacyLocalAppKeys();
+  if(!keys) return false;
   try{
-    for(const key of listLegacyLocalAppKeys()){
+    for(const key of keys){
       if(matches(key)) window.localStorage.removeItem(key);
     }
     return true;
