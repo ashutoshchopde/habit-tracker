@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 17 December 2026  
-> **Baseline main commit at this checkpoint:** `421594026df85a91a6e4b51f54554c99588582b6`
+> **Baseline main commit at this checkpoint:** `736f756c0205d9021aba23c4fc2a23cc51c19f65`
 
 ## 1. What we are creating
 
@@ -206,6 +206,7 @@ At the latest main commit above, the following work is merged into `main`:
 - PR #87 — atomic import/restore rollback when local storage writes fail partway through.
 - PR #88 — clear the obsolete auto-backup failure warning after a subsequent snapshot is successfully persisted.
 - PR #90 — Backup Center recovery guidance for a damaged/missing latest snapshot when the previous snapshot is verified; the user explicitly chooses the previous snapshot and current data is safety-backed up before restore.
+- PR #91 — browser regression coverage proving import and restore cancel before replacing data when a quota error prevents the required safety backup.
 
 PRs #44 and #45 were closed as superseded after their documentation work was rebuilt in PR #52. Issues #28, #30, and #56 are closed.
 
