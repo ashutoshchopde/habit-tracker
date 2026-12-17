@@ -615,6 +615,172 @@ async function main() {
       'Trends disclosures must appear in the requested Category, Weekly, Monthly, Yearly order');
     await uiRegressionPage.close();
 
+
+    // Apple-aligned PWA interaction regressions for UI/UX Phases 1–3.
+    const phasePage = await browser.newPage({
+      viewport:{width:390,height:844},
+      deviceScaleFactor:2,
+      isMobile:true,
+      hasTouch:true
+    });
+    await phasePage.addInitScript(() => { window.__HT_TEST__ = true; });
+    await phasePage.goto(origin,{waitUntil:'networkidle'});
+    await phasePage.getByRole('heading',{name:'Today'}).waitFor();
+
+    const progressRing = phasePage.locator('#today-progress-card .today-progress-ring');
+    assert.equal(await progressRing.count(),1,
+      'Today should expose a glanceable circular progress ring');
+    assert.equal(await progressRing.getAttribute('role'),'progressbar');
+    assert.ok(Number(await progressRing.getAttribute('aria-valuenow'))>=0);
+
+    // The floating tab bar hides on downward scrolling and returns on upward scrolling.
+    const scrollRoot = phasePage.locator('#view');
+    await scrollRoot.evaluate(node=>{
+      node.style.flex='none';
+      node.style.height='220px';
+      node.style.maxHeight='220px';
+      node.scrollTop=160;
+      node.dispatchEvent(new Event('scroll'));
+    });
+    await phasePage.waitForFunction(()=>document.querySelector('#tabs')?.classList.contains('is-minimized'));
+    await scrollRoot.evaluate(node=>{
+      node.scrollTop=60;
+      node.dispatchEvent(new Event('scroll'));
+    });
+    await phasePage.waitForFunction(()=>!document.querySelector('#tabs')?.classList.contains('is-minimized'));
+    await phasePage.reload({waitUntil:'networkidle'});
+    await phasePage.getByRole('heading',{name:'Today'}).waitFor();
+
+    // Create a real Health habit so the semantic category treatment is tested in rendered content.
+    await phasePage.getByRole('button',{name:'Add habit'}).click();
+    await phasePage.locator('#habit-form-name').fill('Phase UI Health habit');
+    await phasePage.locator('#habit-summary-category').click();
+    await phasePage.locator('#habit-form-category').selectOption('Health');
+    await phasePage.locator('.habit-form-header').getByRole('button',{name:'Save'}).click();
+    await waitForActiveTodayWindow(phasePage);
+
+    await phasePage.locator('#tabs [data-view="stats"]').click();
+    await phasePage.locator('#stats-tab-trends').click();
+    await phasePage.locator('[data-stats-toggle="categories"]').click();
+    const healthMark = phasePage.locator('.category-mark[data-category="Health"]').first();
+    await healthMark.waitFor();
+    const categoryStyle = await healthMark.evaluate(node=>({
+      background:getComputedStyle(node).backgroundColor,
+      color:getComputedStyle(node).color
+    }));
+    assert.notEqual(categoryStyle.background,'rgba(0, 0, 0, 0)',
+      'Category markers must use a semantic category surface, not remain transparent');
+    assert.ok(categoryStyle.background && categoryStyle.color,
+      'Category markers must retain readable foreground and background colors');
+
+    // Monthly and yearly heatmap cells are touch-sized buttons with an activity detail panel.
+    await phasePage.locator('[data-stats-toggle="monthly"]').click();
+    const monthlyCell = phasePage.locator('.heatmap-day:not(.future):not(.empty)').first();
+    await monthlyCell.waitFor();
+    assert.equal(await monthlyCell.evaluate(node=>node.tagName),'BUTTON',
+      'Monthly heatmap dates must be interactive buttons');
+    const monthlyTarget = await monthlyCell.evaluate(node=>{
+      const rect=node.getBoundingClientRect();
+      return {width:rect.width,height:rect.height};
+    });
+    assert.ok(monthlyTarget.width>=44 && monthlyTarget.height>=44,
+      'Monthly heatmap date controls must preserve 44x44 touch targets: '+JSON.stringify(monthlyTarget));
+    await monthlyCell.click();
+    await phasePage.locator('#monthly-heatmap-day-details').waitFor();
+    assert.match(await phasePage.locator('#monthly-heatmap-day-details').innerText(),/scheduled|No habits/i);
+
+    await phasePage.locator('[data-stats-toggle="yearly"]').click();
+    const yearlyCell = phasePage.locator('.year-day:not(.future):not(.empty)').first();
+    await yearlyCell.waitFor();
+    assert.equal(await yearlyCell.evaluate(node=>node.tagName),'BUTTON',
+      'Yearly 7×52 heatmap dates must be individually selectable');
+    const yearlyTarget = await yearlyCell.evaluate(node=>{
+      const rect=node.getBoundingClientRect();
+      return {width:rect.width,height:rect.height};
+    });
+    assert.ok(yearlyTarget.width>=44 && yearlyTarget.height>=44,
+      'Yearly heatmap touch targets must be at least 44x44: '+JSON.stringify(yearlyTarget));
+    await yearlyCell.click();
+    await phasePage.locator('#year-heatmap-day-details').waitFor();
+
+    // The habit detail sheet presents current and longest streaks as a primary metric.
+    await phasePage.locator('#tabs [data-view="today"]').click();
+    await waitForActiveTodayWindow(phasePage);
+    const healthRow = phasePage.locator('.today-slide.active [data-habit-id]').filter({hasText:'Phase UI Health habit'});
+    await healthRow.locator('.habit-open').click();
+    await phasePage.locator('.habit-streak-summary').waitFor();
+    assert.match(await phasePage.locator('.habit-streak-summary').innerText(),/Current streak/i);
+    assert.match(await phasePage.locator('.habit-streak-summary').innerText(),/Longest streak/i);
+    await phasePage.locator('.habit-streak-summary').waitFor({state:'visible'});
+    await phasePage.locator('.sheet-header').getByRole('button',{name:'Done'}).click();
+
+    // Quantitative/timer logging offers target-derived quick-add presets without removing manual entry.
+    const quickLogSeed = await phasePage.evaluate(()=>{
+      const api=window.__HT_TEST_API__;
+      const today=api.formatLocalDate(new Date());
+      const habit={
+        id:'phase-quick-log',name:'Phase quick log',category:'Learning',color:'#B7CDE3',
+        type:'daily',order:999,archived:false,paused:false,startDate:today,
+        specificDays:[0,1,2,3,4,5,6],customTarget:4,timeOfDay:'anytime',
+        goalDirection:'build',trackingType:'quantitative',targetValue:100,unit:'pages'
+      };
+      const current=api.getState();
+      current.habits.push(habit);
+      api.setState(current);
+      api.openTrackingEntry(habit.id,today);
+      return {id:habit.id,today};
+    });
+    const quickPresets = phasePage.locator('.quick-log-presets [data-quick-log-preset]');
+    assert.equal(await quickPresets.count(),3,
+      'Measured habits should expose quarter, half and full-target quick additions');
+    await quickPresets.filter({has:phasePage.getByText('½ target',{exact:true})}).click();
+    const quickValue = await phasePage.evaluate(({id,date})=>
+      window.__HT_TEST_API__.activityStore.get(id,date)?.value ?? null,quickLogSeed);
+    assert.equal(quickValue,50,'The half-target preset must record half the configured quantitative target');
+
+    // Add/Edit Habit opens as a medium detent and provides an accessible expand/collapse control.
+    await phasePage.getByRole('button',{name:'Add habit'}).click();
+    const sheet = phasePage.locator('#modal .modal-sheet.has-detents');
+    await sheet.waitFor();
+    assert.equal(await sheet.getAttribute('data-sheet-detent'),'medium');
+    const detentToggle = phasePage.getByRole('button',{name:'Expand sheet'});
+    await detentToggle.waitFor();
+    assert.equal(await detentToggle.getAttribute('aria-expanded'),'false');
+    await detentToggle.click();
+    assert.equal(await sheet.getAttribute('data-sheet-detent'),'large');
+    assert.equal(await detentToggle.getAttribute('aria-expanded'),'true');
+    await phasePage.getByRole('button',{name:'Collapse sheet'}).click();
+    assert.equal(await sheet.getAttribute('data-sheet-detent'),'medium');
+    await phasePage.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
+
+    // A native WKWebView haptics bridge is preferred when present; browser vibration remains the fallback.
+    const bridgeHaptics = await phasePage.evaluate(()=>{
+      const calls=[];
+      Object.defineProperty(window,'webkit',{configurable:true,value:{
+        messageHandlers:{habitHaptics:{postMessage:value=>calls.push(value)}}
+      }});
+      window.__HT_TEST_API__.getState().hapticsEnabled=true;
+      const supported=window.__HT_TEST_API__.supportsHaptics();
+      const fired=window.__HT_TEST_API__.haptic(8);
+      return {supported,fired,calls};
+    });
+    assert.equal(bridgeHaptics.supported,true,'The app should recognize an available native haptics bridge');
+    assert.equal(bridgeHaptics.fired,true,'Native haptic bridge interaction should be reported as handled');
+    assert.equal(bridgeHaptics.calls.length,1,'One user action should produce one native haptic message');
+
+    // Primary actions use capsule geometry; this does not turn content cards into glass surfaces.
+    const primaryButtonStyle = await phasePage.evaluate(()=>{
+      const sample=document.createElement('button');
+      sample.className='btn primary';
+      document.body.appendChild(sample);
+      const style=getComputedStyle(sample);
+      const result={radius:style.borderRadius,background:style.backgroundColor};
+      sample.remove();
+      return result;
+    });
+    assert.match(primaryButtonStyle.radius,/999/,'Primary actions should use full capsule corners');
+    await phasePage.close();
+
     // Dialogs expose a name, receive initial focus, trap Tab, and restore focus on Escape.
     await page.getByRole('button', { name:'Add habit' }).click();
     const dialog = page.locator('.modal-sheet');
