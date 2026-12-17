@@ -798,7 +798,7 @@ test('quantitative and timer progress accumulates safely and completes only at t
         completedAt:null,createdAt:timestamp,updatedAt:timestamp,reason:'Rest day'
       });
       const rejectedSkipped = api.recordTrackedProgress(quantity.id,date,10);
-      const skippedProgress = api.getTrackingProgress(quantity,date);
+      const skippedProgress = api.getTrackingProgress(quantity,new Date());
       return {
         quantityFirst,quantitySecond,quantityExtra,quantityRecord,quantityMask,
         timerFirst,timerSecond,timerRecord,timerMask,rejectedZero,rejectedOverflow,
