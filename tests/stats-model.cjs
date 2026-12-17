@@ -1,0 +1,252 @@
+'use strict';
+
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+
+const sandbox={window:{}};
+const source=fs.readFileSync(path.join(__dirname,'..','stats-model.js'),'utf8');
+vm.runInNewContext(source,sandbox,{filename:'stats-model.js'});
+const model=sandbox.window.StatsModel;
+const plain=value=>JSON.parse(JSON.stringify(value));
+
+
+test('weekly review calculates per-day and recurring targets with a bounded cutoff',()=>{
+  const active=[
+    {id:'daily',name:'Daily',category:'Health',type:'daily',startDate:'2025-01-06'},
+    {id:'weekdays',name:'Weekdays',category:'Work',type:'weekdays',startDate:'2025-01-08'},
+    {id:'weekly',name:'Weekly',category:'Learning',type:'weekly',startDate:'2025-01-01'},
+    {id:'future',name:'Future weekly',category:'Other',type:'weekly',startDate:'2025-01-10'}
+  ];
+  const done={
+    daily:['2025-01-06','2025-01-08'],
+    weekdays:['2025-01-08'],
+    weekly:['2025-01-07']
+  };
+  const selectors={
+    isScheduledOn:(habit,date)=>{
+      if(date<new Date(habit.startDate+'T00:00:00') || habit.paused) return false;
+      if(habit.type==='weekdays') return date.getDay()>=1 && date.getDay()<=5;
+      return true;
+    },
+    expectedForWeek:(habit)=>habit.type==='weekly'?1:0,
+    countDoneInRange:(habit,start,end)=>{
+      const dates=done[habit.id]||[];
+      let count=0;
+      const cursor=new Date(start);
+      while(cursor<=end){
+        const key=cursor.getFullYear()+'-'+String(cursor.getMonth()+1).padStart(2,'0')+'-'+String(cursor.getDate()).padStart(2,'0');
+        if(dates.includes(key)) count++;
+        cursor.setDate(cursor.getDate()+1);
+      }
+      return count;
+    },
+    isCompletedOnDate:(habit,date)=>{
+      const key=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
+      return (done[habit.id]||[]).includes(key);
+    },
+    sanitizeCategory:value=>value||'Personal',
+    getWeekStart:date=>{
+      const start=new Date(date);
+      start.setDate(start.getDate()-((start.getDay()+6)%7));
+      start.setHours(0,0,0,0);
+      return start;
+    }
+  };
+  const result=model.computeWeekReview(
+    active,new Date(2025,0,6),new Date(2025,0,8),selectors
+  );
+  assert.equal(result.isCurrentWeek,true);
+  assert.equal(result.totalExpected,5);
+  assert.equal(result.totalCompleted,4);
+  assert.equal(result.completionRate,80);
+  assert.equal(result.activeDays,3);
+  assert.deepEqual(plain(result.habits.map(h=>[h.name,h.expected,h.completed])),[
+    ['Daily',3,2],['Weekdays',1,1],['Weekly',1,1],['Future weekly',0,0]
+  ]);
+  assert.equal(result.cutoff.getDate(),8);
+});
+
+test('weekly review handles completed weeks, paused habits and zero-sample weeks',()=>{
+  const active=[
+    {id:'daily',name:'Daily',type:'daily',startDate:'2025-01-06'},
+    {id:'paused',name:'Paused',type:'daily',startDate:'2025-01-01',paused:true}
+  ];
+  const selectors={
+    isScheduledOn:(habit,date)=>!habit.paused && date>=new Date(habit.startDate+'T00:00:00'),
+    expectedForWeek:()=>7,
+    countDoneInRange:(habit)=>habit.id==='daily'?5:0,
+    isCompletedOnDate:()=>false,
+    sanitizeCategory:()=> 'Personal',
+    getWeekStart:date=>new Date(date.getFullYear(),date.getMonth(),date.getDate()-((date.getDay()+6)%7))
+  };
+  const result=model.computeWeekReview(active,new Date(2025,0,6),new Date(2025,0,13),selectors);
+  assert.equal(result.isCurrentWeek,false);
+  assert.equal(result.totalExpected,7);
+  assert.equal(result.totalCompleted,5);
+  assert.equal(result.completionRate,71);
+  assert.equal(result.habits.find(h=>h.name==='Paused').expected,0);
+
+  const empty=model.computeWeekReview([],new Date(2025,0,6),new Date(2025,0,8),selectors);
+  assert.equal(empty.totalExpected,0);
+  assert.equal(empty.completionRate,0);
+  assert.equal(empty.activeDays,0);
+});
+
+test('best-day insight applies its 90-day window, sample threshold and stable weekday tie handling',()=>{
+  const today=new Date(2026,11,17);
+  const habits=[{id:'a'}];
+  const count={scheduled:0,completed:0};
+  const selectors={
+    isScheduledOn:(_habit,date)=>{if(date.getDay()===4) count.scheduled++;return date.getDay()===4;},
+    isCompletedOnDate:()=>{count.completed++;return true;}
+  };
+  const best=model.computeBestDayOfWeek(habits,today,selectors);
+  assert.deepEqual(plain(best),{dayIndex:4,rate:100});
+  assert.equal(count.scheduled,13,'the current Thursday and the prior 12 Thursdays fall within 91 inclusive dates');
+  assert.equal(model.computeBestDayOfWeek([],today,selectors),null);
+});
+
+test('best-day and consistency insights return null when minimum sample is unavailable',()=>{
+  const today=new Date(2026,11,17);
+  const selectors={
+    isScheduledOn:()=>true,
+    isCompletedOnDate:()=>true,
+    countDoneInRange:()=>3
+  };
+  assert.equal(model.computeBestDayOfWeek([{id:'one'}],today,selectors,{lookbackDays:6}),null);
+  assert.equal(model.computeMostConsistent([{id:'one'},{id:'two'}],today,{
+    isScheduledOn:()=>true,
+    countDoneInRange:()=>3
+  },{lookbackDays:6}),null);
+});
+
+test('most-consistent insight ranks habits by actual scheduled completion rate',()=>{
+  const today=new Date(2026,11,17);
+  const active=[
+    {id:'low',name:'Low'},
+    {id:'high',name:'High'},
+    {id:'middle',name:'Middle'}
+  ];
+  const selectors={
+    isScheduledOn:()=>true,
+    countDoneInRange:habit=>({low:40,high:80,middle:60}[habit.id])
+  };
+  assert.deepEqual(plain(model.computeMostConsistent(active,today,selectors)),{
+    name:'High',pct:88,c:80,s:91
+  });
+});
+
+test('stats ranking keeps original habits untouched and handles missing weekly metrics',()=>{
+  const active=[
+    {id:'b',name:'Bravo'},
+    {id:'a',name:'Alpha'},
+    {id:'c',name:'Charlie'}
+  ];
+  const review={habits:[
+    {id:'a',completionRate:90},
+    {id:'b',completionRate:40},
+    {id:'c',completionRate:null}
+  ]};
+  const name=model.rankHabits(active,review,'name');
+  const attention=model.rankHabits(active,review,'attention');
+  const highest=model.rankHabits(active,review,'highest');
+  assert.deepEqual(plain(name.habits.map(h=>h.id)),['a','b','c']);
+  assert.deepEqual(plain(attention.habits.map(h=>h.id)),['b','a','c']);
+  assert.deepEqual(plain(highest.habits.map(h=>h.id)),['a','b','c']);
+  assert.equal(attention.statsById.get('a').completionRate,90);
+  assert.deepEqual(plain(active.map(h=>h.id)),['b','a','c']);
+});
+
+test('Reduce period starts respect daily, configured week start and month/year boundaries',()=>{
+  assert.equal(model.getReducePeriodStart(new Date(2026,0,1),'daily',1),'2026-01-01');
+  assert.equal(model.getReducePeriodStart(new Date(2026,0,4),'weekly',1),'2025-12-29');
+  assert.equal(model.getReducePeriodStart(new Date(2026,0,4),'weekly',0),'2026-01-04');
+  assert.equal(model.getReducePeriodStart(new Date(2026,11,31),'weekly',1),'2026-12-28');
+});
+
+test('Reduce usage totals only measurements inside the selected period and converts timer seconds to minutes',()=>{
+  const habitValue={id:'reduce',goalDirection:'reduce',trackingType:'quantitative',limitPeriod:'daily',limitValue:30};
+  const events=[
+    {kind:'measurement',date:'2026-12-16',value:100,durationSeconds:null},
+    {kind:'occurrence',date:'2026-12-17',value:null,durationSeconds:null},
+    {kind:'measurement',date:'2026-12-17',value:12,durationSeconds:null},
+    {kind:'measurement',date:'2026-12-17',value:8,durationSeconds:null},
+    {kind:'measurement',date:'2026-12-18',value:500,durationSeconds:null}
+  ];
+  const usage=model.summarizeReduceUsage(habitValue,new Date(2026,11,17),events,1);
+  assert.deepEqual(plain(usage),{
+    start:'2026-12-17',total:20,limit:30,remaining:10,withinLimit:true,percent:67,events:2
+  });
+
+  const timer=model.summarizeReduceUsage({
+    ...habitValue,trackingType:'timer',limitValue:30
+  },new Date(2026,11,17),[
+    {kind:'measurement',date:'2026-12-17',value:null,durationSeconds:900},
+    {kind:'measurement',date:'2026-12-17',value:null,durationSeconds:600}
+  ],1);
+  assert.equal(timer.total,25);
+  assert.equal(timer.remaining,5);
+  assert.equal(timer.percent,83);
+});
+
+test('Build SLO attainment and error budget use completed scheduled opportunities',()=>{
+  const dates=['2026-12-10','2026-12-11','2026-12-14','2026-12-15'];
+  const completed=new Set(dates);
+  const selectors={
+    isScheduledOn:(_habit,date)=>date.getDay()>=1 && date.getDay()<=5,
+    isRestDay:(_habit,date)=>false,
+    isCompletedOnDate:(_habit,date)=>{
+      const key=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
+      return completed.has(key);
+    }
+  };
+  const metrics=model.computeReliabilityMetrics({
+    goalDirection:'build',sloTarget:80,type:'weekdays',startDate:'2026-01-01'
+  },new Date(2026,11,17),selectors);
+  assert.deepEqual(plain(metrics),{
+    direction:'build',eligible:5,completed:4,attainment:80,sloTarget:80,
+    allowedFailures:1,missed:1,errorBudgetRemaining:0,errorBudgetUsedPercent:100
+  });
+});
+
+test('Break reliability metrics compute current streak, best recovery and rolling occurrence counts',()=>{
+  const events=[
+    {id:'later',date:'2026-12-09',kind:'occurrence'},
+    {id:'earlier',date:'2026-12-05',kind:'occurrence'},
+    {id:'other',date:'2026-12-12',kind:'measurement'}
+  ];
+  const originalOrder=events.map(event=>event.id);
+  const metrics=model.computeReliabilityMetrics({
+    goalDirection:'break',startDate:'2026-12-01'
+  },new Date(2026,11,17),{events});
+  assert.deepEqual(plain(metrics),{
+    direction:'break',currentStreak:8,bestRecoveryStreak:8,
+    occurrences7d:0,occurrences30d:2,lastOccurrence:'2026-12-09'
+  });
+  assert.deepEqual(events.map(event=>event.id),originalOrder,
+    'reliability calculation must not reorder the caller-owned event array');
+});
+
+test('Break reliability ignores future events in rolling counts and clamps current lapse-free days',()=>{
+  const metrics=model.computeReliabilityMetrics({
+    goalDirection:'break',startDate:'2026-12-01'
+  },new Date(2026,11,17),{
+    events:[{date:'2026-12-20',kind:'occurrence'}]
+  });
+  assert.equal(metrics.currentStreak,0);
+  assert.equal(metrics.occurrences7d,0);
+  assert.equal(metrics.occurrences30d,0);
+});
+
+test('missing selectors and invalid reliability inputs fail with descriptive errors',()=>{
+  assert.throws(()=>model.computeWeekReview([],new Date(),new Date(),{}),/Weekly review requires/);
+  assert.throws(()=>model.computeBestDayOfWeek([],new Date(),{}),/Best-day insight requires/);
+  assert.throws(()=>model.computeMostConsistent([],new Date(),{}),/Most-consistent insight requires/);
+  assert.throws(()=>model.computeReliabilityMetrics(null,new Date(),{}),/require a habit/);
+  assert.throws(()=>model.computeReliabilityMetrics({
+    goalDirection:'build'
+  },new Date(),{}),/Build reliability metrics require/);
+});

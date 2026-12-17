@@ -2889,49 +2889,19 @@ function openQuickBackfill(active, yest){
 }
 
 /* ---------- insights ---------- */
-function computeBestDayOfWeek(active, today){
-  const dayStats = Array(7).fill(null).map(() => ({ scheduled: 0, done: 0 }));
-  const start = new Date(today); start.setDate(start.getDate() - 90);
-  const d = new Date(start);
-  while (d <= today){
-    const wd = d.getDay();
-    for (const h of active){
-      if (isScheduledOn(h, d)){
-        dayStats[wd].scheduled++;
-        if (isCompletedOnDate(h,d)) dayStats[wd].done++;
-      }
-    }
-    d.setDate(d.getDate() + 1);
-  }
-  let best = -1, bestRate = 0;
-  for (let i = 0; i < 7; i++){
-    if (dayStats[i].scheduled < 8) continue;
-    const rate = dayStats[i].done / dayStats[i].scheduled;
-    if (rate > bestRate){ bestRate = rate; best = i; }
-  }
-  if (best === -1) return null;
-  const days = getWeekdayLabels(0,'long');
-  return { day: days[best], rate: Math.round(bestRate * 100) };
+function computeBestDayOfWeek(active,today){
+  const result = window.StatsModel.computeBestDayOfWeek(
+    active,today,{isScheduledOn,isCompletedOnDate}
+  );
+  return result ? {
+    day:getWeekdayLabels(0,'long')[result.dayIndex],
+    rate:result.rate
+  } : null;
 }
-
-function computeMostConsistent(active, today){
-  if (active.length < 2) return null;
-  const start = new Date(today); start.setDate(start.getDate() - 90);
-  let best = null;
-  for (const h of active){
-    const c = countDoneInRange(h, start, today);
-    let s = 0;
-    const d = new Date(start);
-    while (d <= today){
-      if (isScheduledOn(h, d)) s++;
-      d.setDate(d.getDate() + 1);
-    }
-    if (s < 8) continue;
-    const rate = c / s;
-    if (!best || rate > best.rate) best = { habit: h, rate, c, s };
-  }
-  if (!best) return null;
-  return { name: best.habit.name, pct: Math.round(best.rate * 100), c: best.c, s: best.s };
+function computeMostConsistent(active,today){
+  return window.StatsModel.computeMostConsistent(
+    active,today,{isScheduledOn,countDoneInRange}
+  );
 }
 
 function renderInsights(view, active, today){
@@ -3030,67 +3000,15 @@ function renderYearHeatmap(view, active, today){
 }
 
 /* ---------- weekly review ---------- */
-function computeWeekReview(active, weekStart, today){
-  const start = new Date(weekStart);
-  start.setHours(0,0,0,0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 6);
-  const cutoff = today < end ? new Date(today) : end;
-  cutoff.setHours(0,0,0,0);
-  let totalExpected = 0, totalCompleted = 0;
-  const dayKeys = new Set();
-  const habits = [];
-
-  for (const h of active){
-    const perDaySchedule = ['daily','weekdays','weekend','specific_days'].includes(h.type);
-    let expected = 0;
-    if (perDaySchedule){
-      const cursor = new Date(start);
-      while (cursor <= cutoff){
-        if (isScheduledOn(h, cursor)) expected++;
-        cursor.setDate(cursor.getDate() + 1);
-      }
-    } else {
-      const habitStart = new Date(h.startDate + 'T00:00:00');
-      expected = !h.paused && habitStart <= cutoff ? expectedForWeek(h, start) : 0;
-    }
-    const rawCompleted = countDoneInRange(h, start, cutoff);
-    const completed = expected > 0 ? Math.min(expected, rawCompleted) : 0;
-    totalExpected += expected;
-    totalCompleted += completed;
-
-    if (expected > 0){
-      const cursor = new Date(start);
-      while (cursor <= cutoff){
-        if (isScheduledOn(h, cursor) && isCompletedOnDate(h,cursor)){
-          dayKeys.add(formatLocalDate(cursor));
-        }
-        cursor.setDate(cursor.getDate() + 1);
-      }
-    }
-    habits.push({
-      id:h.id,
-      name:h.name,
-      category:sanitizeCategory(h.category),
-      expected,
-      completed,
-      completionRate:expected ? Math.round(completed / expected * 100) : null,
-      paused:!!h.paused
-    });
-  }
-
-  const isCurrentWeek = start.getTime() === getWeekStart(today).getTime();
-  return {
-    start,
-    end,
-    cutoff,
-    isCurrentWeek,
-    totalExpected,
-    totalCompleted,
-    completionRate:totalExpected ? Math.round(totalCompleted / totalExpected * 100) : 0,
-    activeDays:dayKeys.size,
-    habits
-  };
+function computeWeekReview(active,weekStart,today){
+  return window.StatsModel.computeWeekReview(active,weekStart,today,{
+    isScheduledOn,
+    expectedForWeek,
+    countDoneInRange,
+    isCompletedOnDate,
+    sanitizeCategory,
+    getWeekStart
+  });
 }
 
 function renderWeeklyReview(view, active, today){
@@ -3281,21 +3199,9 @@ function statsHabitRow(h,stats){
   return row;
 }
 function rankedStatsHabits(active,review,sort){
-  const statsById = new Map(review.habits.map(item => [item.id,item]));
-  const habits = active.slice();
-  habits.sort((a,b) => {
-    const sa = statsById.get(a.id), sb = statsById.get(b.id);
-    if (sort === 'name') return a.name.localeCompare(b.name);
-    if (sa.completionRate == null && sb.completionRate != null) return 1;
-    if (sb.completionRate == null && sa.completionRate != null) return -1;
-    if (sa.completionRate == null && sb.completionRate == null) return a.name.localeCompare(b.name);
-    const diff = sort === 'highest'
-      ? sb.completionRate - sa.completionRate
-      : sa.completionRate - sb.completionRate;
-    return diff || a.name.localeCompare(b.name);
-  });
-  return { habits,statsById };
+  return window.StatsModel.rankHabits(active,review,sort);
 }
+
 function renderStatsHabitRows(container,habits,statsById,emptyMessage){
   container.replaceChildren();
   if (!habits.length){
@@ -3661,73 +3567,29 @@ async function logReduceMeasurement(habit){
     return false;
   }
 }
-function getReducePeriodStart(date, period){
-  const local = new Date(date.getFullYear(),date.getMonth(),date.getDate());
-  if (period === 'daily') return formatLocalDate(local);
-  const day = local.getDay();
-  const weekStart = Number.isInteger(state.weekStart) ? state.weekStart : 1;
-  local.setDate(local.getDate() - ((day - weekStart + 7) % 7));
-  return formatLocalDate(local);
+function getReducePeriodStart(date,period){
+  return window.StatsModel.getReducePeriodStart(date,period,state.weekStart);
 }
 function getReduceUsage(habit,date){
-  const start = getReducePeriodStart(date,habit.limitPeriod);
-  const end = formatLocalDate(date);
-  const events = goalStore.listForHabit(habit.id).filter(event =>
-    event.kind === 'measurement' && event.date >= start && event.date <= end);
-  const total = events.reduce((sum,event) => sum + (event.durationSeconds !== null
-    ? event.durationSeconds : (event.value || 0)),0);
-  const limit = Number.isFinite(habit.limitValue) ? habit.limitValue : 0;
-  const comparableTotal = habit.trackingType === 'timer' ? total / 60 : total;
-  return {start:start,total:comparableTotal,limit:limit,remaining:Math.max(0,limit-comparableTotal),
-    withinLimit:limit > 0 && comparableTotal <= limit,
-    percent:limit > 0 ? Math.min(100,Math.round(comparableTotal/limit*100)) : 0,
-    events:events.length};
+  return window.StatsModel.summarizeReduceUsage(
+    habit,date,goalStore.listForHabit(habit.id),state.weekStart
+  );
 }
 
 function getSreReliabilityMetrics(habit,today){
   const direction = habit && habit.goalDirection ? habit.goalDirection : 'build';
-  if (direction === 'break'){
-    const events = goalStore.listForHabit(habit.id).filter(event => event.kind === 'occurrence');
-    const todayKey = formatLocalDate(today);
-    const last = events.length ? events[events.length - 1] : null;
-    const daysBetween = (a,b) => Math.max(0,Math.floor((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000));
-    const currentStreak = last ? daysBetween(last.date,todayKey) : Math.max(0,daysBetween(habit.startDate,todayKey));
-    let bestRecoveryStreak = currentStreak;
-    for (let i=1;i<events.length;i++) bestRecoveryStreak = Math.max(bestRecoveryStreak,daysBetween(events[i-1].date,events[i].date)-1);
-    const sevenDaysAgo = new Date(today.getFullYear(),today.getMonth(),today.getDate()-6);
-    const thirtyDaysAgo = new Date(today.getFullYear(),today.getMonth(),today.getDate()-29);
-    const sevenKey = formatLocalDate(sevenDaysAgo), thirtyKey = formatLocalDate(thirtyDaysAgo);
-    return {
-      direction:direction,currentStreak:currentStreak,bestRecoveryStreak:bestRecoveryStreak,
-      occurrences7d:events.filter(event=>event.date>=sevenKey && event.date<=todayKey).length,
-      occurrences30d:events.filter(event=>event.date>=thirtyKey && event.date<=todayKey).length,
-      lastOccurrence:last ? last.date : null
-    };
-  }
-  if (direction === 'reduce'){
-    const usage = getReduceUsage(habit,today);
-    return {direction:direction,usage:usage,adherent:usage.withinLimit};
-  }
-  const end = new Date(today.getFullYear(),today.getMonth(),today.getDate()-1);
-  const start = new Date(end);
-  start.setDate(start.getDate()-6);
-  let eligible = 0, completed = 0;
-  for (let offset=0;offset<7;offset++){
-    const date = new Date(start.getFullYear(),start.getMonth(),start.getDate()+offset);
-    if (!isScheduledOn(habit,date) || isRestDay(habit,date)) continue;
-    eligible++;
-    if (isCompletedOnDate(habit,date)) completed++;
-  }
-  const sloTarget = Number.isFinite(habit.sloTarget) ? habit.sloTarget : 80;
-  const missed = Math.max(0,eligible-completed);
-  const allowedFailures = Math.floor(eligible*(100-sloTarget)/100);
-  return {
-    direction:'build',eligible:eligible,completed:completed,attainment:eligible ? Math.round(completed/eligible*100) : null,
-    sloTarget:sloTarget,allowedFailures:allowedFailures,missed:missed,
-    errorBudgetRemaining:Math.max(0,allowedFailures-missed),
-    errorBudgetUsedPercent:allowedFailures ? Math.min(100,Math.round(missed/allowedFailures*100)) : (missed ? 100 : 0)
+  const context = {
+    weekStart:state.weekStart,
+    isScheduledOn,
+    isRestDay,
+    isCompletedOnDate
   };
+  if(direction==='break' || direction==='reduce'){
+    context.events = goalStore.listForHabit(habit.id);
+  }
+  return window.StatsModel.computeReliabilityMetrics(habit,today,context);
 }
+
 function renderSreReliabilityOverview(view,habits,today){
   const section = el('section',{class:'stats-welcome-card',style:'margin-top:16px'});
   section.appendChild(el('strong',{},'Personal reliability overview'));
