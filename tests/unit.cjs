@@ -1368,6 +1368,7 @@ test('bottom sheet tracks visualViewport and scrolls focused controls into view'
   await page.evaluate(() => {
     const input = document.getElementById('habit-form-name');
     input.scrollIntoView = () => { window.__modalFocusScrolled = true; };
+    input.blur();
     input.focus();
   });
   await page.waitForFunction(() => window.__modalFocusScrolled === true);
