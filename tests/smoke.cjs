@@ -1345,21 +1345,20 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v42')) {
-        throw new Error(`Expected the updated habit-tracker-v42 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v43')) {
+        throw new Error(`Expected the updated habit-tracker-v43 cache, found: ${cacheNames.join(', ')}`);
       }
-      if (cacheNames.some(name => name === 'habit-tracker-v24' ||
-          name === 'habit-tracker-v25' || name === 'habit-tracker-v27' ||
-          name === 'habit-tracker-v29' || name === 'habit-tracker-v30' ||
-          name === 'habit-tracker-v31' || name === 'habit-tracker-v32' || name === 'habit-tracker-v33' ||
-          name === 'habit-tracker-v34' || name === 'habit-tracker-v35' || name === 'habit-tracker-v36' || name === 'habit-tracker-v37' || name === 'habit-tracker-v38' || name === 'habit-tracker-v39' || name === 'habit-tracker-v40' || name === 'habit-tracker-v41')) {
-        throw new Error('Previous Habit Tracker caches should be removed when v42 activates');
+      const previousHabitCaches = cacheNames.filter(name =>
+        /^habit-tracker-v\d+$/.test(name) && name !== 'habit-tracker-v43'
+      );
+      if (previousHabitCaches.length) {
+        throw new Error('Previous Habit Tracker caches should be removed when v43 activates: ' + previousHabitCaches.join(', '));
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v42');
-      for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
+      const cache = await caches.open('habit-tracker-v43');
+      for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
       localStorage.setItem('offline-smoke-marker', 'persisted');
@@ -1397,10 +1396,13 @@ async function main() {
     await uxPage.getByRole('navigation').waitFor();
     assert.equal(await uxPage.locator('#btnAdd').getAttribute('aria-label'), 'Add habit');
     for (const [view, label] of [['today', 'Today'], ['stats', 'Stats'], ['settings', 'Settings']]) {
-      assert.equal(
-        await uxPage.locator(`#tabs [data-view="${view}"]`).getAttribute('aria-label'),
-        label
-      );
+      const tab = uxPage.locator(`#tabs [data-view="${view}"]`);
+      assert.equal(await tab.getAttribute('aria-label'), null,
+        view + ' tab should use its visible text as its single accessible name');
+      assert.equal((await tab.innerText()).trim(), label,
+        view + ' tab should retain its visible label');
+      assert.equal(await uxPage.getByRole('button', { name:label, exact:true }).count(), 1,
+        view + ' tab should remain discoverable by its visible accessible name');
     }
 
     // Keyboard users can reach and activate the primary navigation.
@@ -1411,8 +1413,8 @@ async function main() {
     await uxPage.locator('#tabs [data-view="today"]').focus();
     await uxPage.keyboard.press('Tab');
     assert.equal(
-      await uxPage.evaluate(() => document.activeElement.getAttribute('aria-label')),
-      'Stats'
+      await uxPage.evaluate(() => document.activeElement.getAttribute('data-view')),
+      'stats'
     );
     await uxPage.keyboard.press('Enter');
     await uxPage.getByRole('heading', { name: 'Stats' }).waitFor();

@@ -1,0 +1,198 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const zlib = require('node:zlib');
+
+const root = path.resolve(__dirname, '..');
+const read = name => fs.readFileSync(path.join(root, name), 'utf8');
+const html = read('index.html');
+const manifest = JSON.parse(read('manifest.json'));
+const sw = read('sw.js');
+const contrastCss = read('a11y-contrast.css');
+
+function pngInfo(filename){
+  const data = fs.readFileSync(path.join(root, filename));
+  assert.deepEqual(data.subarray(0, 8), Buffer.from([137,80,78,71,13,10,26,10]), filename + ' must be a PNG');
+  const info = {
+    width:data.readUInt32BE(16),
+    height:data.readUInt32BE(20),
+    bitDepth:data[24],
+    colorType:data[25],
+    hasTransparencyChunk:false,
+    palette:null,
+    imageData:[]
+  };
+  let offset = 8;
+  while (offset < data.length){
+    const length = data.readUInt32BE(offset);
+    const type = data.toString('ascii', offset + 4, offset + 8);
+    const body = data.subarray(offset + 8, offset + 8 + length);
+    if (type === 'tRNS') info.hasTransparencyChunk = true;
+    if (type === 'PLTE') info.palette = body;
+    if (type === 'IDAT') info.imageData.push(body);
+    offset += 12 + length;
+    if (type === 'IEND') break;
+  }
+  if (info.colorType === 3 && info.bitDepth === 4 && info.palette && info.imageData.length){
+    const raw = zlib.inflateSync(Buffer.concat(info.imageData));
+    const rowBytes = Math.ceil(info.width / 2);
+    const whitePixels = [];
+    for (let y = 0; y < info.height; y++){
+      const row = y * (rowBytes + 1);
+      assert.equal(raw[row], 0, 'generated icons use unfiltered scanlines for deterministic auditing');
+      for (let x = 0; x < info.width; x++){
+        const packed = raw[row + 1 + Math.floor(x / 2)];
+        const index = x % 2 === 0 ? packed >> 4 : packed & 15;
+        if (index === 15) whitePixels.push([x,y]);
+      }
+    }
+    info.whitePixels = whitePixels;
+  }
+  return info;
+}
+
+function referencedLocalAssets(){
+  const assets = new Set(['./index.html']);
+  const add = source => {
+    if (!source || /^(?:[a-z]+:|#|\/\/)/i.test(source)) return;
+    const clean = source.split(/[?#]/,1)[0];
+    if (!clean || clean === './' || clean.endsWith('/')) return;
+    assets.add(clean.startsWith('./') ? clean : './' + clean.replace(/^\//,''));
+  };
+  for (const match of html.matchAll(/<(?:script|link)\b[^>]*(?:src|href)="([^"]+)"/gi)) add(match[1]);
+  for (const icon of manifest.icons || []) add(icon.src);
+  for (const shortcut of manifest.shortcuts || []){
+    add(shortcut.url);
+    for (const icon of shortcut.icons || []) add(icon.src);
+  }
+  return assets;
+}
+
+test('theme-color starts with separate light and dark system defaults', () => {
+  const tags = [...html.matchAll(/<meta\s+name="theme-color"[^>]*>/gi)].map(match => match[0]);
+  assert.equal(tags.length, 2, 'provide one meta theme color for each system appearance');
+  assert.ok(tags.some(tag => /content="#F2F2F7"/.test(tag) && /media="\(prefers-color-scheme:\s*light\)"/.test(tag)));
+  assert.ok(tags.some(tag => /content="#000000"/.test(tag) && /media="\(prefers-color-scheme:\s*dark\)"/.test(tag)));
+  assert.equal(manifest.theme_color, '#F2F2F7', 'installed Android chrome uses the default app surface');
+});
+
+test('PWA manifest declares opaque 192/512 PNG icons and a maskable safe-area icon', () => {
+  const icons = manifest.icons || [];
+  const specs = [
+    ['icon-192.png','192x192','any',192],
+    ['icon-512.png','512x512','any',512],
+    ['icon-512-maskable.png','512x512','maskable',512]
+  ];
+  for (const [src,size,purpose,dimension] of specs){
+    const declared = icons.find(icon => icon.src === src);
+    assert.ok(declared, 'manifest must declare ' + src);
+    assert.equal(declared.sizes,size);
+    assert.equal(declared.purpose,purpose);
+    const info = pngInfo(src);
+    assert.equal(info.width,dimension,src + ' width');
+    assert.equal(info.height,dimension,src + ' height');
+    assert.ok(![4,6].includes(info.colorType) && !info.hasTransparencyChunk,
+      src + ' must be fully opaque');
+  }
+  const maskable = pngInfo('icon-512-maskable.png');
+  assert.ok(maskable.whitePixels && maskable.whitePixels.length > 0,
+    'maskable icon must contain visible white foreground artwork');
+  const safeRadius = maskable.width * 0.4;
+  for (const [x,y] of maskable.whitePixels){
+    const radius = Math.hypot(x - maskable.width / 2, y - maskable.height / 2);
+    assert.ok(radius <= safeRadius,
+      'maskable foreground artwork must remain inside the central 80% safe circle');
+  }
+  const legacy = pngInfo('icon-180.png');
+  assert.equal(legacy.colorType,2,'the iOS touch icon must use RGB rather than RGBA');
+  assert.equal(legacy.hasTransparencyChunk,false,'the iOS touch icon must not contain transparency');
+});
+
+test('service-worker precache covers every local HTML and manifest dependency', () => {
+  const match = sw.match(/const ASSETS\s*=\s*\[([\s\S]*?)\];/);
+  assert.ok(match,'service worker must declare a static ASSETS list');
+  const cached = new Set([...match[1].matchAll(/['"]([^'"]+)['"]/g)].map(item => item[1]));
+  const missing = [...referencedLocalAssets()].filter(asset => !cached.has(asset));
+  assert.deepEqual(missing,[], 'all local app-shell resources must be included in sw.js ASSETS');
+});
+
+test('service-worker navigation races network against a bounded timeout', async () => {
+  const listeners = {};
+  const cachedIndex = { source:'cached-index' };
+  let configuredTimeout = null;
+  const self = {
+    location:{origin:'https://habit.test'},
+    addEventListener:(name,handler) => { listeners[name] = handler; },
+    skipWaiting:async () => {},
+    clients:{claim:async () => {}}
+  };
+  const cache = { match:async () => cachedIndex, put:async () => {} };
+  const caches = {
+    open:async () => cache,
+    keys:async () => [],
+    delete:async () => true
+  };
+  const neverCompletes = new Promise(() => {});
+  vm.runInNewContext(sw,{
+    self,caches,URL,Promise,
+    fetch:() => neverCompletes,
+    setTimeout:(callback,ms) => {
+      configuredTimeout = ms;
+      Promise.resolve().then(callback);
+      return 1;
+    },
+    clearTimeout:() => {}
+  });
+  assert.equal(typeof listeners.fetch,'function','service worker must register a fetch handler');
+  let responsePromise;
+  listeners.fetch({
+    request:{method:'GET',url:'https://habit.test/',mode:'navigate'},
+    waitUntil:() => {},
+    respondWith:promise => { responsePromise = promise; }
+  });
+  const response = await responsePromise;
+  assert.equal(configuredTimeout,1800,'navigation network wait must be capped at 1.8 seconds');
+  assert.equal(response,cachedIndex,'cached app shell must win when navigation network is slow');
+});
+
+test('bottom sheet sizing follows visualViewport and scrolls focused controls into view', () => {
+  assert.match(read('app.js'),/visualViewport/);
+  assert.match(read('app.js'),/scrollIntoView\(\{\s*block:\s*['"]nearest['"]/);
+  assert.match(read('styles.css'),/--vv-height/);
+  assert.match(read('styles.css'),/--vv-offset-top/);
+  assert.match(read('styles.css'),/max-height:\s*min\(90dvh,\s*calc\(var\(--vv-height/);
+});
+
+test('theme-color is synchronized to the active computed theme surface', () => {
+  const app = read('app.js');
+  assert.match(app,/function syncThemeColor\(/);
+  assert.match(app,/getComputedStyle\(document\.documentElement\)/);
+  assert.match(app,/applyThemePreset\(presetId\)[\s\S]{0,600}syncThemeColor\(/);
+});
+
+test('navigation and dialog controls keep a single accessible name', () => {
+  const tabs = [...html.matchAll(/<button\s+data-view="[^"]+"[^>]*>/g)].map(match => match[0]);
+  assert.equal(tabs.length,3,'Today, Stats and Settings tabs must exist');
+  for (const tab of tabs) assert.doesNotMatch(tab,/\baria-label=/,
+    'visible tab text must provide the accessible name without a duplicate aria-label');
+  assert.match(html,/class="modal-sheet"\s+role="dialog"\s+aria-modal="true"\s+aria-label="Dialog"/);
+});
+
+test('high contrast preference strengthens muted text and separators', () => {
+  assert.match(contrastCss,/@media\s*\(prefers-contrast:\s*more\)/);
+  assert.match(contrastCss,/--muted\s*:/);
+  assert.match(contrastCss,/--sep\s*:/);
+  assert.match(contrastCss,/border-color:\s*var\(--sep\)/);
+});
+
+test('confetti canvas presentation is controlled by a stylesheet class', () => {
+  assert.match(html,/<canvas\s+id="confetti-canvas"\s+aria-hidden="true"><\/canvas>/);
+  const css = read('styles.css');
+  assert.match(css,/#confetti-canvas\.is-active\s*\{[^}]*display:\s*block/);
+  assert.match(read('app.js'),/canvas\.classList\.add\(['"]is-active['"]\)/);
+  assert.match(read('app.js'),/canvas\.classList\.remove\(['"]is-active['"]\)/);
+});

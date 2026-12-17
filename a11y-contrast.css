@@ -20,3 +20,30 @@
 .today-progress-count {
   color: var(--today-progress-count-color, var(--green));
 }
+
+
+/* Respect platform high-contrast preferences with stronger text and boundaries. */
+@media (prefers-contrast: more){
+  :root,
+  :root[data-theme="light"]{
+    --muted:#4A4A50;
+    --sep:rgba(60,60,67,.48);
+  }
+  :root[data-theme="dark"]{
+    --muted:#C2C2C8;
+    --sep:rgba(235,235,245,.58);
+  }
+  .grouped,
+  .grouped-row,
+  .habit-card,
+  .stat-card,
+  .card{
+    border-color:var(--sep)!important;
+  }
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible{
+    outline-width:3px;
+  }
+}
