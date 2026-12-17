@@ -75,8 +75,11 @@ test('Application records use the IndexedDB adapter; localStorage is limited to 
   assert.match(app,/window\.HabitStorage\.getItem\(META_KEY\)/);
   assert.match(app,/window\.HabitStorage\.setItem\(META_KEY/);
   assert.match(app,/window\.localStorage\.setItem\(THEME_CACHE_KEY/);
-  assert.doesNotMatch(app,/window\.localStorage\.getItem\(/,
-    'application data must not be read from localStorage');
+  assert.match(app,/window\.localStorage\.getItem\(THEME_CACHE_KEY\)/);
+  const localStorageReadKeys = [...app.matchAll(/(?:window\.)?localStorage\.getItem\(([^)]*)\)/g)]
+    .map(match => match[1].trim());
+  assert.deepEqual(localStorageReadKeys,['THEME_CACHE_KEY'],
+    'Only the small, validated theme bootstrap cache may be read from localStorage');
   assert.match(app,/window\.addEventListener\('habitstorageerror'/);
 });
 
