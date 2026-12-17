@@ -32,7 +32,7 @@ The following capabilities are present in the current product and should be pres
 - Daily, weekday, weekend, weekly, fortnightly, custom-frequency, and specific-day schedules.
 - Time-of-day groups: Morning, Afternoon, Evening, and Any time.
 - Categories: Health, Fitness, Learning, Work, Mindfulness, Personal, and Other.
-- Starter habit packs, custom icons, colours, and themes.
+- Starter habit packs, custom icons, colours, and themes. New habits default to a coordinated muted pastel palette; saved colours remain unchanged.
 - Today view with date navigation, a daily progress bar, collapsible search/category filters, swipeable Morning/Afternoon/Evening panels, Anytime availability, pending-task carryover, and seven-day activity dots.
 - Streak tracking, milestones, optional grace, and daily notes.
 
@@ -207,12 +207,13 @@ At the latest main commit above, the following work is merged into `main`:
 - PR #88 — clear the obsolete auto-backup failure warning after a subsequent snapshot is successfully persisted.
 - PR #90 — Backup Center recovery guidance for a damaged/missing latest snapshot when the previous snapshot is verified; the user explicitly chooses the previous snapshot and current data is safety-backed up before restore.
 - PR #91 — browser regression coverage proving import and restore cancel before replacing data when a quota error prevents the required safety backup.
+- PR #92 — ten-year legacy migration and 1,200-entry-per-section export/import coverage; import limits raised to 5,000 valid entries per history section with explicit overflow rejection; new habits now use a muted pastel colour palette while existing colours are preserved.
 
 PRs #44 and #45 were closed as superseded after their documentation work was rebuilt in PR #52. Issues #28, #30, and #56 are closed.
 
 The shared browser smoke suite runs on Chromium and Playwright WebKit using Playwright 1.66.0. Chromium is exercised in the required `lint` job and browser-compatibility matrix; WebKit is exercised in the browser-compatibility matrix as the Safari-engine signal. The strict axe-core 4.14.1 audit runs in the required `lint` job and covers representative empty/filled Today, Add Habit, habit-detail, Stats, and Settings states in the default light/dark modes, plus Today and Settings across each built-in preset in both appearances. Unit tests enforce contrast thresholds for built-in theme tokens and accent foregrounds. Contrast failures are blocking. User-imported custom theme text/accent tokens are adjusted at render time without rewriting saved theme data, but impossible combinations of background/card surfaces still require manual review. Passing automated checks is not a formal WCAG certification or a substitute for native assistive-technology testing.
 
-The change in PR #90 advances `APP_VERSION` from 24 to 25 and the service-worker cache from `habit-tracker-v43` to `habit-tracker-v44`. The iPhone HIG rollout Phases 1–5 are merged in PRs #77–#81. PRs #82–#90 add the checkpoint, PWA reliability, RTL readiness, optional Apple system text sizing, locale-aware dates, atomic import rollback, backup-warning recovery, and explicit corrupt-snapshot recovery guidance. These changes preserve the existing local storage schema, habit schedule/completion semantics, backup/import/export formats, and privacy/offline architecture. Increment the cache when changing cached application assets; increment the app version when shipped application behavior changes. The remaining Phase 6 is physical-device VoiceOver and TalkBack validation tracked in issue #58; automated axe and Playwright checks are not substitutes for those sessions.
+The change in PR #90 advances `APP_VERSION` from 24 to 25 and the service-worker cache from `habit-tracker-v43` to `habit-tracker-v44`. PR #92 advances `APP_VERSION` from 25 to 26 and the service-worker cache from `habit-tracker-v44` to `habit-tracker-v45`; the import file-size limit remains 2 MB while each history section accepts up to 5,000 valid entries and reports overflow instead of truncating. The iPhone HIG rollout Phases 1–5 are merged in PRs #77–#81. PRs #82–#90 add the checkpoint, PWA reliability, RTL readiness, optional Apple system text sizing, locale-aware dates, atomic import rollback, backup-warning recovery, and explicit corrupt-snapshot recovery guidance. These changes preserve the existing local storage schema, habit schedule/completion semantics, backup/import/export formats, and privacy/offline architecture. Increment the cache when changing cached application assets; increment the app version when shipped application behavior changes. The remaining Phase 6 is physical-device VoiceOver and TalkBack validation tracked in issue #58; automated axe and Playwright checks are not substitutes for those sessions.
 
 ## 9. Recommended next priorities
 
@@ -230,7 +231,7 @@ The iPhone HIG rollout Phases 1–5 are complete and merged in PRs #77–#81. Ph
 
 ### Priority 2 — Data recovery and long-term reliability
 
-PR #87 now protects import/restore from mid-write storage failures, PR #88 clears a stale backup warning after recovery, and PR #90 guides users to a verified previous snapshot when the latest is corrupt without silently restoring it. Continue exercising backup rotation, failed safety-copy behavior, JSON import validation, large histories, and migration from older stored data. Every fix must demonstrate that existing habits and completion history are preserved.
+PR #87 protects import/restore from mid-write storage failures, PR #88 clears a stale backup warning after recovery, PR #90 guides users to a verified previous snapshot when the latest is corrupt, and PR #91 verifies cancellation when the safety copy cannot be written. PR #92 adds automated coverage for ten-year legacy migration and 1,200-entry-per-section export/import round trips, with a 5,000-entry per-section import ceiling and explicit overflow rejection. Continue exercising backup rotation and recovery on realistic browser storage; every fix must demonstrate that existing habits, notes, and completion history are preserved.
 
 ### Priority 3 — Product usability
 
