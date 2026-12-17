@@ -5,6 +5,14 @@ All notable project changes are documented here.
 ## [Unreleased]
 
 ### Added
+- Privacy-complete JSON backups now include Trends disclosure preferences and quick-log favourites; import validates/restores them and clears stale app-namespaced keys.
+- Settings now offers explicit, confirmed app-data erasure; deleting one habit also removes its note/activity/goal history and clears old automatic restore points before attempting a fresh snapshot.
+- GDPR and Canadian privacy engineering control matrix with jurisdiction-specific operational follow-up requirements and limitations.
+
+### Security
+- New encrypted exports use versioned PBKDF2-HMAC-SHA-256 at 600,000 iterations with a 12-character minimum password; legacy 100,000-iteration encrypted exports remain supported.
+- Added a no-referrer policy, expanded local-data erasure to legacy namespaced localStorage keys, and made import clean stale local browser copies when IndexedDB is the active backend.
+- Added required GDPR/PIPEDA/provincial privacy-control regression tests to CI.
 - Per-habit quick-log favourites for measured habits, with local persistence, a four-favourite limit, accessible removal controls, and no progress write until a favourite is selected.
 - Scroll-edge fades on the main PWA content area that track the actual top/bottom scroll position.
 - Explicit rolling SLO guidance that defines the last seven complete days, excludes today and rest/unscheduled dates, and explains error budget versus consecutive streaks.
