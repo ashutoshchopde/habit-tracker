@@ -253,6 +253,7 @@
         const decrypted=new Map();
         for(const record of records){
           if(!record || typeof record.key!=='string' || record.key===VAULT_META_KEY) continue;
+          if(metadata.backend==='localstorage' && !record.key.startsWith('ht:')) continue;
           decrypted.set(record.key,await decryptVaultValue(record.value,key,record.key));
         }
         return {key,metadata,decrypted};
