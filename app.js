@@ -6228,6 +6228,49 @@ if (window.__HT_TEST__ === true) {
   };
 }
 
+function setupVaultUnlockRecovery(screen){
+  const trigger=document.getElementById('vault-reset-trigger');
+  const panel=document.getElementById('vault-reset-confirm');
+  const cancel=document.getElementById('vault-reset-cancel');
+  const confirm=document.getElementById('vault-reset-confirm-button');
+  const error=document.getElementById('vault-reset-error');
+  if(!trigger || !panel || !cancel || !confirm || !error) return;
+  trigger.hidden=false;
+  panel.hidden=true;
+  error.textContent='';
+  trigger.onclick=()=>{
+    trigger.hidden=true;
+    panel.hidden=false;
+    cancel.focus();
+  };
+  cancel.onclick=()=>{
+    panel.hidden=true;
+    trigger.hidden=false;
+    trigger.focus();
+  };
+  confirm.onclick=async()=>{
+    const approved=window.confirm(
+      'Final confirmation: permanently erase all Habit Tracker protected data in this browser profile? You will need a separate backup to restore it.'
+    );
+    if(!approved) return;
+    confirm.disabled=true;
+    error.textContent='Erasing protected app data…';
+    try{
+      await window.HabitStorage.discardLockedVaultData();
+      screen.hidden=true;
+      document.getElementById('app')?.removeAttribute('inert');
+      document.getElementById('modal')?.removeAttribute('inert');
+      document.getElementById('system-dialog')?.removeAttribute('inert');
+      window.location.reload();
+    }catch(cause){
+      error.textContent=cause && cause.message
+        ? cause.message
+        : 'Protected data could not be erased. The app has not opened an unprotected copy.';
+      confirm.disabled=false;
+    }
+  };
+}
+
 function requestVaultPassphrase(errorMessage=''){
   const screen=document.getElementById('vault-unlock');
   const form=document.getElementById('vault-unlock-form');
@@ -6236,6 +6279,7 @@ function requestVaultPassphrase(errorMessage=''){
   if(!screen || !form || !input || !error){
     return Promise.reject(new Error('The device-vault unlock interface is unavailable.'));
   }
+  setupVaultUnlockRecovery(screen);
   screen.hidden=false;
   document.getElementById('app')?.setAttribute('inert','');
   document.getElementById('modal')?.setAttribute('inert','');
@@ -6316,7 +6360,6 @@ function setupVaultAutoLock(){
     }
     reset();
   });
-  window.addEventListener('habitvaultstatechange',()=>window.location.reload());
   window.addEventListener('pagehide',()=>{if(timer) clearTimeout(timer);},{once:true});
   reset();
 }
@@ -6411,6 +6454,10 @@ function openDeviceDataProtection(){
 }
 
 function bootApplication(){
+  window.addEventListener('habitvaultstatechange',()=>window.location.reload());
+  window.addEventListener('storage',event=>{
+    if(event && event.key==='ht:__vault_meta:v1') window.location.reload();
+  });
   window.addEventListener('habitstorageerror',() => {
     showToast('Could not save changes. Check available device storage and retry.');
   });
