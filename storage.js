@@ -4,6 +4,11 @@
   const DATABASE_NAME = 'habit-tracker-data';
   const DATABASE_VERSION = 1;
   const RECORDS_STORE = 'records';
+  const VAULT_META_KEY = 'ht:__vault_meta:v1';
+  const VAULT_VERSION = 1;
+  const VAULT_KDF = 'PBKDF2-HMAC-SHA-256';
+  const VAULT_ITERATIONS = 600000;
+  const VAULT_CHECK_TEXT = 'habit-tracker-local-vault-check:v1';
 
   function quotaError(message){
     const error = new Error(message || 'The device storage quota was exceeded.');
@@ -30,6 +35,9 @@
     let initializationError = null;
     let quotaLimit = null;
     let mutationSequence = 0;
+    let vaultEnabled = false;
+    let vaultKey = null;
+    let vaultMetadata = null;
 
     function ensureReady(){
       if (!initialized) throw new Error('Habit storage has not been initialized');
@@ -122,6 +130,150 @@
       });
     }
 
+    function vaultError(code,message){
+      const error = new Error(message);
+      error.code = code;
+      error.name = 'VaultError';
+      return error;
+    }
+
+    function parseVaultMetadata(raw){
+      if(typeof raw!=='string' || !raw) return null;
+      let metadata;
+      try { metadata=JSON.parse(raw); } catch (_) { return null; }
+      if(!metadata || metadata.enabled!==true || metadata.version!==VAULT_VERSION ||
+          metadata.kdf!==VAULT_KDF || metadata.iterations!==VAULT_ITERATIONS ||
+          !['indexeddb','localstorage'].includes(metadata.backend) ||
+          typeof metadata.salt!=='string' || !metadata.check ||
+          typeof metadata.check.iv!=='string' || typeof metadata.check.data!=='string'){
+        return null;
+      }
+      return metadata;
+    }
+
+    function vaultCrypto(){
+      const cryptoApi=global.HabitBackupCrypto;
+      if(!global.crypto?.subtle || !cryptoApi ||
+          typeof cryptoApi.deriveKey!=='function' ||
+          typeof cryptoApi.u8ToB64!=='function' ||
+          typeof cryptoApi.b64ToU8!=='function'){
+        throw vaultError('VAULT_UNSUPPORTED','This browser cannot provide the cryptography required for device data protection.');
+      }
+      return cryptoApi;
+    }
+
+    async function deriveVaultKey(passphrase,salt){
+      if(typeof passphrase!=='string' || passphrase.length<12){
+        throw new TypeError('Use a device-vault passphrase with at least 12 characters.');
+      }
+      return vaultCrypto().deriveKey(passphrase,salt,VAULT_ITERATIONS);
+    }
+
+    function vaultAdditionalData(recordKey){
+      return new TextEncoder().encode('habit-tracker-vault:v1:'+recordKey);
+    }
+
+    async function encryptVaultValue(value,key,recordKey){
+      const cryptoApi=vaultCrypto();
+      const iv=global.crypto.getRandomValues(new Uint8Array(12));
+      const encrypted=await global.crypto.subtle.encrypt({
+        name:'AES-GCM',iv,additionalData:vaultAdditionalData(recordKey)
+      },key,new TextEncoder().encode(String(value)));
+      return JSON.stringify({
+        __htVaultRecord:VAULT_VERSION,
+        iv:cryptoApi.u8ToB64(iv),
+        data:cryptoApi.u8ToB64(new Uint8Array(encrypted))
+      });
+    }
+
+    async function decryptVaultValue(value,key,recordKey){
+      const cryptoApi=vaultCrypto();
+      let envelope;
+      try { envelope=JSON.parse(value); } catch (_) {
+        throw vaultError('VAULT_CORRUPT','Protected browser data is malformed.');
+      }
+      if(!envelope || envelope.__htVaultRecord!==VAULT_VERSION ||
+          typeof envelope.iv!=='string' || typeof envelope.data!=='string'){
+        throw vaultError('VAULT_CORRUPT','Protected browser data is incomplete.');
+      }
+      try {
+        const plaintext=await global.crypto.subtle.decrypt({
+          name:'AES-GCM',
+          iv:cryptoApi.b64ToU8(envelope.iv),
+          additionalData:vaultAdditionalData(recordKey)
+        },key,cryptoApi.b64ToU8(envelope.data));
+        return new TextDecoder().decode(plaintext);
+      } catch (_) {
+        throw vaultError('VAULT_CORRUPT','Protected browser data failed its integrity check.');
+      }
+    }
+
+    async function createVaultMetadata(passphrase,storageBackend){
+      const cryptoApi=vaultCrypto();
+      const salt=global.crypto.getRandomValues(new Uint8Array(16));
+      const key=await deriveVaultKey(passphrase,salt);
+      const iv=global.crypto.getRandomValues(new Uint8Array(12));
+      const check=await global.crypto.subtle.encrypt({
+        name:'AES-GCM',iv,additionalData:vaultAdditionalData('__vault_check__')
+      },key,new TextEncoder().encode(VAULT_CHECK_TEXT));
+      return {
+        key,
+        metadata:{
+          enabled:true,
+          version:VAULT_VERSION,
+          kdf:VAULT_KDF,
+          iterations:VAULT_ITERATIONS,
+          backend:storageBackend,
+          salt:cryptoApi.u8ToB64(salt),
+          check:{
+            iv:cryptoApi.u8ToB64(iv),
+            data:cryptoApi.u8ToB64(new Uint8Array(check))
+          },
+          updatedAt:new Date().toISOString()
+        }
+      };
+    }
+
+    async function unlockVaultRecords(records,passphrase){
+      const cryptoApi=vaultCrypto();
+      const metadataRecord=records.find(record=>record && record.key===VAULT_META_KEY);
+      const metadata=parseVaultMetadata(metadataRecord && metadataRecord.value);
+      if(!metadata) throw vaultError('VAULT_METADATA_INVALID','The device-vault metadata is missing or invalid.');
+      if(typeof passphrase!=='string' || !passphrase){
+        throw vaultError('VAULT_UNLOCK_REQUIRED','Enter your device-vault passphrase to unlock this data.');
+      }
+      try {
+        const key=await deriveVaultKey(passphrase,cryptoApi.b64ToU8(metadata.salt));
+        const check=await global.crypto.subtle.decrypt({
+          name:'AES-GCM',
+          iv:cryptoApi.b64ToU8(metadata.check.iv),
+          additionalData:vaultAdditionalData('__vault_check__')
+        },key,cryptoApi.b64ToU8(metadata.check.data));
+        if(new TextDecoder().decode(check)!==VAULT_CHECK_TEXT) throw new Error('Vault verification failed');
+        const decrypted=new Map();
+        for(const record of records){
+          if(!record || typeof record.key!=='string' || record.key===VAULT_META_KEY) continue;
+          decrypted.set(record.key,await decryptVaultValue(record.value,key,record.key));
+        }
+        return {key,metadata,decrypted};
+      } catch (error) {
+        if(error && error.code==='VAULT_CORRUPT') throw error;
+        throw vaultError('VAULT_UNLOCK_FAILED','That passphrase could not unlock this device’s protected data. Your saved data has not been changed.');
+      }
+    }
+
+    function readRecord(key){
+      return new Promise((resolve,reject)=>{
+        let transaction;
+        try { transaction=database.transaction(RECORDS_STORE,'readonly'); }
+        catch(error){ reject(error); return; }
+        const request=transaction.objectStore(RECORDS_STORE).get(key);
+        request.onsuccess=()=>resolve(request.result || null);
+        request.onerror=()=>reject(request.error || new Error('Could not read protected storage metadata'));
+        transaction.onabort=()=>reject(transaction.error || new Error('Could not read protected storage metadata'));
+      });
+    }
+
     function startCrossTabSync(){
       if (backend !== 'indexeddb' || broadcastChannel) return;
       const Channel = Object.prototype.hasOwnProperty.call(config,'BroadcastChannel')
@@ -131,7 +283,15 @@
         broadcastChannel = new Channel('habit-tracker-storage:' + (config.databaseName || DATABASE_NAME));
         broadcastChannel.onmessage = event => {
           const message = event && event.data;
-          if (!message || message.type !== 'mutations' || !Array.isArray(message.operations)) return;
+          if(!message) return;
+          if(message.type==='vault-state-changed'){
+            if(typeof global.dispatchEvent==='function' && typeof global.CustomEvent==='function'){
+              global.dispatchEvent(new CustomEvent('habitvaultstatechange'));
+            }
+            return;
+          }
+          if (message.type !== 'mutations' || !Array.isArray(message.operations)) return;
+          Promise.resolve().then(async()=>{
           for (const operation of message.operations){
             if (!operation || typeof operation.key !== 'string'){
               if (operation && operation.type === 'clear'){
@@ -141,22 +301,48 @@
               continue;
             }
             if (operation.type === 'delete') cache.delete(operation.key);
-            else if (operation.type === 'put' && typeof operation.value === 'string') cache.set(operation.key,operation.value);
+            else if (operation.type === 'put' && typeof operation.value === 'string'){
+              const value=vaultEnabled
+                ? await decryptVaultValue(operation.value,vaultKey,operation.key)
+                : operation.value;
+              cache.set(operation.key,value);
+            }
             nextVersion(operation.key);
           }
           if (typeof global.CustomEvent === 'function'){
             global.dispatchEvent(new CustomEvent('habitstoragechange',{detail:{source:'remote',operations:message.operations}}));
           }
+          }).catch(error=>{
+            lastWriteError=error;
+            if(typeof global.CustomEvent==='function'){
+              global.dispatchEvent(new CustomEvent('habitstorageerror',{detail:{name:error.name,message:error.message}}));
+            }
+          });
         };
       } catch (_) {
         broadcastChannel = null;
       }
     }
 
+    async function encodePersistedOperations(operations){
+      if(!vaultEnabled) return operations;
+      const encoded=[];
+      for(const operation of operations){
+        if(operation.type==='put' && operation.key!==VAULT_META_KEY &&
+            (backend==='indexeddb' || operation.key.startsWith('ht:'))){
+          encoded.push({...operation,value:await encryptVaultValue(operation.value,vaultKey,operation.key)});
+        }else{
+          encoded.push(operation);
+        }
+      }
+      return encoded;
+    }
+
     async function persistAndBroadcast(operations){
-      await persistOperations(operations);
+      const persistedOperations=await encodePersistedOperations(operations);
+      await persistOperations(persistedOperations);
       if (broadcastChannel){
-        try { broadcastChannel.postMessage({type:'mutations',operations}); } catch (_) {}
+        try { broadcastChannel.postMessage({type:'mutations',operations:persistedOperations}); } catch (_) {}
       }
     }
 
