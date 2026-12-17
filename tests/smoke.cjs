@@ -86,7 +86,22 @@ async function main() {
     });
 
     // First launch: the app shell and starter habits should render.
+    const failedRequests = [];
+    page.on('requestfailed',request => {
+      failedRequests.push(request.url() + ': ' + (request.failure()?.errorText || 'request failed'));
+    });
     await page.goto(origin, { waitUntil: 'networkidle' });
+    const startupState = await page.evaluate(() => ({
+      settingsModel:typeof window.SettingsModel,
+      appReady:window.HabitAppReady instanceof Promise,
+      scripts:Array.from(document.scripts).map(script=>script.src).filter(Boolean)
+    }));
+    assert.equal(startupState.settingsModel,'object',
+      'The settings preferences model must load before app.js. Page errors: ' +
+      pageErrors.join(' | ') + '. Failed requests: ' + failedRequests.join(' | '));
+    assert.equal(startupState.appReady,true,
+      'The app bootstrap must start after the model scripts load. State: ' +
+      JSON.stringify(startupState) + '. Page errors: ' + pageErrors.join(' | '));
     await page.evaluate(() => window.HabitAppReady);
     // This browser suite deliberately enables the localStorage test adapter for
     // deterministic UI and quota-failure scenarios. tests/storage.cjs separately
@@ -1446,11 +1461,11 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v57')) {
-        throw new Error(`Expected the updated habit-tracker-v57 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v58')) {
+        throw new Error(`Expected the updated habit-tracker-v58 cache, found: ${cacheNames.join(', ')}`);
       }
       const previousHabitCaches = cacheNames.filter(name =>
-        /^habit-tracker-v\d+$/.test(name) && name !== 'habit-tracker-v57'
+        /^habit-tracker-v\d+$/.test(name) && name !== 'habit-tracker-v58'
       );
       if (previousHabitCaches.length) {
         throw new Error('Previous Habit Tracker caches should be removed when v55 activates: ' + previousHabitCaches.join(', '));
@@ -1458,8 +1473,8 @@ async function main() {
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v57');
-      for (const asset of ['./index.html', './styles.css', './today-model.js', './habit-form-model.js', './calendar-history-model.js', './stats-model.js', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
+      const cache = await caches.open('habit-tracker-v58');
+      for (const asset of ['./index.html', './styles.css', './today-model.js', './habit-form-model.js', './calendar-history-model.js', './stats-model.js', './settings-model.js', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
       localStorage.setItem('offline-smoke-marker', 'persisted');

@@ -38,14 +38,7 @@ const TIME_OF_DAY_BY_VALUE = Object.freeze(Object.fromEntries(
 ));
 const SLOT_ORDER = TIME_OF_DAY_OPTIONS.map(option => option.value);
 const TRACKING_TYPES = ['binary','quantitative','timer'];
-const TEXT_SIZE_OPTIONS = Object.freeze([
-  { value:'standard', label:'Standard (100%)', percent:100 },
-  { value:'large', label:'Large (125%)', percent:125 },
-  { value:'larger', label:'Larger (150%)', percent:150 },
-  { value:'extra-large', label:'Extra large (200%)', percent:200 },
-  { value:'maximum', label:'Maximum (325%)', percent:325 }
-]);
-const TEXT_SIZE_MODES = Object.freeze(['manual','system']);
+const {TEXT_SIZE_OPTIONS,TEXT_SIZE_MODES} = window.SettingsModel;
 const STARTER_TEMPLATES = [
   { name:'Drink water', icon:'💧', color:'#00C7BE', type:'daily' },
   { name:'Read 10 pages', icon:'📚', color:'#FF9500', type:'daily' },
@@ -170,23 +163,23 @@ const {
 
 /* ---------- helpers ---------- */
 function sanitizeColor(c) { return (typeof c === 'string' && /^#[0-9A-Fa-f]{6}$/.test(c)) ? c : COLORS[0]; }
-function migrateAccent(raw) {
-  if (typeof raw === 'string' && /^#[0-9A-Fa-f]{6}$/.test(raw) && raw.toLowerCase() !== '#007aff') return raw;
-  return '';
+function migrateAccent(raw){
+  return window.SettingsModel.migrateAccent(raw);
 }
 function sanitizeTextSize(value){
-  return TEXT_SIZE_OPTIONS.some(option => option.value === value) ? value : 'standard';
+  return window.SettingsModel.sanitizeTextSize(value);
 }
 function textSizeOption(value){
-  return TEXT_SIZE_OPTIONS.find(option => option.value === sanitizeTextSize(value)) || TEXT_SIZE_OPTIONS[0];
+  return window.SettingsModel.textSizeOption(value);
 }
 function sanitizeTextSizeMode(value){
-  return TEXT_SIZE_MODES.includes(value) ? value : 'manual';
+  return window.SettingsModel.sanitizeTextSizeMode(value);
 }
 function supportsSystemTextSize(){
   return Boolean(window.CSS && typeof window.CSS.supports === 'function' &&
     window.CSS.supports('font','-apple-system-body'));
 }
+
 function sanitizeName(s) {
   if (typeof s !== 'string') return '';
   return s.replace(/[\x00-\x1F\x7F-\x9F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
@@ -261,44 +254,28 @@ function loadMeta(){
     if (!raw) return;
     const parsed = JSON.parse(raw);
     if (!parsed || !Array.isArray(parsed.habits)) return;
-    const themeSettings = sanitizeThemeSettings(parsed.themePreset, parsed.customTheme);
+    const themeSettings = sanitizeThemeSettings(parsed.themePreset,parsed.customTheme);
     const themeSettingsChanged = parsed.themePreset !== themeSettings.themePreset ||
       JSON.stringify(parsed.customTheme == null ? null : parsed.customTheme) !== JSON.stringify(themeSettings.customTheme);
+    const preferences = window.SettingsModel.sanitizeAppPreferences(
+      parsed,themeSettings,sanitizeName
+    );
     state = {
-      version: APP_VERSION,
-      habits: parsed.habits.map(migrateHabit).filter(Boolean),
-      userName: typeof parsed.userName === 'string' ? sanitizeName(parsed.userName) : '',
-      theme: ['system','light','dark'].includes(parsed.theme) ? parsed.theme : 'system',
-      weekStart: [0,1].includes(parsed.weekStart) ? parsed.weekStart : 1,
-      lastBackupAt: typeof parsed.lastBackupAt === 'number' ? parsed.lastBackupAt : null,
-      accentColor: migrateAccent(parsed.accentColor),
-      graceEnabled: !!parsed.graceEnabled,
-      graceUsed: sanitizeGraceUsed(parsed.graceUsed),
-      activityMigrationVersion: Number.isInteger(parsed.activityMigrationVersion) && parsed.activityMigrationVersion >= 1 ? 1 : 0,
-      themePreset: themeSettings.themePreset,
-      customTheme: themeSettings.customTheme,
-      textSize: sanitizeTextSize(parsed.textSize),
-      textSizeMode: sanitizeTextSizeMode(parsed.textSizeMode),
-      hapticsEnabled: parsed.hapticsEnabled !== false
+      version:APP_VERSION,
+      habits:parsed.habits.map(migrateHabit).filter(Boolean),
+      ...preferences
     };
-    // Persist the sanitized representation so unsafe or obsolete theme values
-    // are not repeatedly loaded from window.HabitStorage on subsequent launches.
+    // Persist invalid or obsolete theme values once so they are not repeatedly
+    // normalized on every launch.
     if (themeSettingsChanged) saveMeta();
-  } catch(e) { console.warn('meta load failed', e); }
-}
-function sanitizeGraceUsed(obj) {
-  if (!obj || typeof obj !== 'object') return {};
-  const out = {};
-  let count = 0;
-  for (const [k] of Object.entries(obj)) {
-    if (count >= 300) break;
-    if (typeof k === 'string' && /^\d{4}-\d{1,2}-\d{1,2}$/.test(k)) {
-      out[k] = true;
-      count++;
-    }
+  } catch(error) {
+    console.warn('meta load failed',error);
   }
-  return out;
 }
+function sanitizeGraceUsed(obj){
+  return window.SettingsModel.sanitizeGraceUsed(obj);
+}
+
 function sanitizeCategory(value){ return HABIT_CATEGORIES.includes(value) ? value : 'Personal'; }
 function sanitizeTrackingConfig(h){
   const trackingType = TRACKING_TYPES.includes(h && h.trackingType) ? h.trackingType : 'binary';
@@ -351,28 +328,29 @@ function migrateHabit(h, i){
   return h;
 }
 function saveThemeBootstrapSettings(){
-  const settings = {theme:state.theme || 'system',accentColor:state.accentColor || '',themePreset:state.themePreset || 'default',customTheme:state.customTheme || null};
-  try { window.localStorage.setItem(THEME_CACHE_KEY,JSON.stringify(settings)); } catch (error) {}
+  const settings = window.SettingsModel.themeBootstrapSnapshot(state);
+  try { window.localStorage.setItem(THEME_CACHE_KEY,JSON.stringify(settings)); } catch(error) {}
 }
 function loadThemeBootstrapSettings(){
   try {
     const raw = window.localStorage.getItem(THEME_CACHE_KEY);
     if (!raw) return false;
-    const preferences = JSON.parse(raw);
-    if (!preferences || typeof preferences !== 'object' || Array.isArray(preferences)) return false;
-    state.theme = ['system','light','dark'].includes(preferences.theme) ? preferences.theme : 'system';
-    state.accentColor = migrateAccent(preferences.accentColor);
-    const themeSettings = sanitizeThemeSettings(preferences.themePreset,preferences.customTheme);
-    state.themePreset = themeSettings.themePreset;
-    state.customTheme = themeSettings.customTheme;
-    // Rewrite invalid bootstrap values immediately; this cache is read before
-    // IndexedDB-backed metadata on every fresh document load.
+    const preferences = window.SettingsModel.sanitizeThemeBootstrap(
+      JSON.parse(raw),window.HABIT_THEMES
+    );
+    if (!preferences) return false;
+    state.theme = preferences.theme;
+    state.accentColor = preferences.accentColor;
+    state.themePreset = preferences.themePreset;
+    state.customTheme = preferences.customTheme;
+    // Rewrite invalid bootstrap values before IndexedDB-backed metadata loads.
     saveThemeBootstrapSettings();
     return true;
-  } catch (error) {
+  } catch(error) {
     return false;
   }
 }
+
 function saveMeta(){
   for (const h of state.habits){
     if (h && typeof h === 'object') {
@@ -439,8 +417,9 @@ function syncActivityCompletion(habit, date, completed, completionSlot){
 
 /* ---------- theme ---------- */
 function resolveTheme(pref){
-  if (pref === 'light' || pref === 'dark') return pref;
-  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  const prefersDark = Boolean(window.matchMedia &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches);
+  return window.SettingsModel.resolveTheme(pref,prefersDark);
 }
 function applyTextSize(value, mode = state.textSizeMode){
   const selected = sanitizeTextSize(value);
@@ -3083,28 +3062,17 @@ function renderWeeklyReview(view, active, today){
 }
 
 /* ---------- stats ---------- */
-const STATS_DISCLOSURE_KEYS = ['monthly','yearly','weekly','categories'];
+const STATS_DISCLOSURE_KEYS = window.SettingsModel.STATS_DISCLOSURE_KEYS;
 
 function loadStatsPreferences(){
-  const defaults = {
-    monthlyCollapsed:true,
-    yearlyCollapsed:true,
-    weeklyCollapsed:true,
-    categoriesCollapsed:true,
-    sort:'attention'
-  };
   try {
     const parsed = JSON.parse(window.HabitStorage.getItem(STATS_PREFERENCES_KEY) || '{}');
-    for (const key of STATS_DISCLOSURE_KEYS){
-      const prop = key + 'Collapsed';
-      if (typeof parsed[prop] === 'boolean') defaults[prop] = parsed[prop];
-    }
-    if (['attention','highest','name'].includes(parsed.sort)) defaults.sort = parsed.sort;
-  } catch (e) {
-    // Invalid display preferences are non-critical; use the compact defaults.
+    statsPreferences = window.SettingsModel.sanitizeStatsPreferences(parsed);
+  } catch(error) {
+    statsPreferences = window.SettingsModel.defaultStatsPreferences();
   }
-  statsPreferences = defaults;
 }
+
 function saveStatsPreferences(){
   try { window.HabitStorage.setItem(STATS_PREFERENCES_KEY, JSON.stringify(statsPreferences)); }
   catch (e) { console.warn('Stats preferences could not be saved', e); }
@@ -4926,93 +4894,21 @@ function openIOSInstallGuide(){
 }
 
 /* ---------- theme preset picker + validation + import ---------- */
-const THEME_HEX = /^#[0-9A-Fa-f]{6}$/;
-const THEME_ALPHA = /^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*(?:0?\.\d+|0|1)\s*)?\)$/;
-const THEME_COLOR_KEYS = ['bg','card','text','muted','blue','green','orange','red'];
-const THEME_ALPHA_KEYS = ['sep','fill','tabbar-bg'];
-
-function sanitizeThemeSettings(presetId, customTheme){
-  const requested = typeof presetId === 'string' ? presetId : 'default';
-  if (requested === 'default') return { themePreset: 'default', customTheme: null };
-  if (requested === 'custom'){
-    const validated = validateTheme(customTheme);
-    return validated
-      ? { themePreset: 'custom', customTheme: validated }
-      : { themePreset: 'default', customTheme: null };
-  }
-  const presets = window.HABIT_THEMES;
-  if (presets && Object.prototype.hasOwnProperty.call(presets, requested)){
-    return { themePreset: requested, customTheme: null };
-  }
-  return { themePreset: 'default', customTheme: null };
+function sanitizeThemeSettings(presetId,customTheme){
+  return window.SettingsModel.sanitizeThemeSettings(
+    presetId,customTheme,window.HABIT_THEMES
+  );
 }
-
 function validateTheme(raw){
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  if (typeof raw.name !== 'string' || !raw.name.trim() || raw.name.length > 40) return null;
-  if (!raw.light || !raw.dark || typeof raw.light !== 'object' || typeof raw.dark !== 'object' ||
-      Array.isArray(raw.light) || Array.isArray(raw.dark)) return null;
-  const out = { name: raw.name.trim(), light: {}, dark: {} };
-  for (const mode of ['light', 'dark']){
-    for (const k of THEME_COLOR_KEYS){
-      const v = raw[mode][k];
-      if (v !== undefined && (typeof v !== 'string' || !THEME_HEX.test(v))) return null;
-      if (v !== undefined) out[mode][k] = v;
-    }
-    for (const k of THEME_ALPHA_KEYS){
-      const v = raw[mode][k];
-      if (v !== undefined && (typeof v !== 'string' ||
-          (!THEME_HEX.test(v) && !THEME_ALPHA.test(v)))) return null;
-      if (v !== undefined) out[mode][k] = v;
-    }
-    const gc = raw[mode].gradColors;
-    if (gc !== undefined){
-      if (!Array.isArray(gc) || gc.length < 2 || gc.length > 4) return null;
-      if (!gc.every(c => typeof c === 'string' && THEME_HEX.test(c))) return null;
-      out[mode].gradColors = [...gc];
-    }
-    if (Object.keys(out[mode]).length === 0) return null;
-  }
-  return out;
+  return window.SettingsModel.validateTheme(raw);
 }
 function buildThemeStyle(theme){
-  const css = [];
-  for (const mode of ['light', 'dark']){
-    const p = theme[mode]; if (!p) continue;
-    const rules = [];
-    const defaultSurfaces = mode === 'dark' ? ['#000000','#1C1C1E'] : ['#F2F2F7','#FFFFFF'];
-    const surfaces = [
-      THEME_HEX.test(p.bg || '') ? p.bg : defaultSurfaces[0],
-      THEME_HEX.test(p.card || '') ? p.card : defaultSurfaces[1]
-    ];
-    const contrastMinimum = { text:4.5, muted:4.5, blue:4.6, green:4.6, orange:3.2, red:4.5 };
-    for (const k of THEME_COLOR_KEYS.concat(THEME_ALPHA_KEYS)){
-      if (!p[k]) continue;
-      const value = contrastMinimum[k]
-        ? contrastSafeColor(p[k], surfaces, contrastMinimum[k])
-        : p[k];
-      rules.push(`--${k}:${value};`);
-    }
-    // Accent tokens are used as foreground text and solid control fills.
-    // Derive their foregrounds from the adjusted fill values.
-    const visibleBlue = p.blue ? contrastSafeColor(p.blue, surfaces, contrastMinimum.blue) : null;
-    const visibleGreen = p.green ? contrastSafeColor(p.green, surfaces, contrastMinimum.green) : null;
-    if (visibleBlue) rules.push(`--blue-foreground:${contrastTextColor(visibleBlue)};`);
-    if (visibleGreen){
-      rules.push(`--green-foreground:${contrastTextColor(visibleGreen)};`);
-      rules.push(`--today-progress-count-color:${visibleGreen};`);
-    }
-    if (p.gradColors && p.gradColors.length >= 2){
-      const stops = p.gradColors.map((c, i) =>
-        c + ' ' + Math.round(i * 100 / (p.gradColors.length - 1)) + '%').join(',');
-      rules.push(`--grad:linear-gradient(135deg,${stops});`);
-    }
-    if (rules.length){
-      css.push(':root' + (mode === 'dark' ? '[data-theme="dark"]' : '[data-theme="light"]') + '{' + rules.join('') + '}');
-    }
-  }
-  return css.join('\n');
+  return window.SettingsModel.buildThemeStyle(theme,{
+    contrastSafeColor,
+    contrastTextColor
+  });
 }
+
 function injectThemeStyle(presetId){
   let style = document.getElementById('theme-override');
   if (!style){
