@@ -4030,8 +4030,13 @@ function readQuickLogFavorites(){
     return {};
   }
 }
-function getQuickLogFavorites(habitId,trackingType){
-  const values=readQuickLogFavorites()[habitId];
+function quickLogFavoriteScopeKey(habitId,trackingType,unit){
+  const scope=trackingType==='timer' ? 'timer-seconds' : 'quantity-'+String(unit || 'units');
+  return String(habitId)+'::'+scope;
+}
+function getQuickLogFavorites(habitId,trackingType,unit){
+  const key=quickLogFavoriteScopeKey(habitId,trackingType,unit);
+  const values=readQuickLogFavorites()[key];
   if(!Array.isArray(values)) return [];
   const maximum=trackingType==='timer' ? 86400 : 1000000000;
   return values.filter(value=>Number.isFinite(value) && value>0 && value<=maximum)
@@ -4043,14 +4048,15 @@ async function persistQuickLogFavorites(map){
   // preference has committed and the storage layer has not rolled it back.
   await window.HabitStorage.flush();
 }
-async function addQuickLogFavorite(habitId,amount,trackingType){
+async function addQuickLogFavorite(habitId,amount,trackingType,unit){
   const maximum=trackingType==='timer' ? 86400 : 1000000000;
   if(!Number.isFinite(amount) || amount<=0 || amount>maximum) return 'invalid';
+  const key=quickLogFavoriteScopeKey(habitId,trackingType,unit);
   const map=readQuickLogFavorites();
-  const values=getQuickLogFavorites(habitId,trackingType);
+  const values=getQuickLogFavorites(habitId,trackingType,unit);
   if(values.some(value=>Math.abs(value-amount)<0.000001)) return 'duplicate';
   if(values.length>=MAX_QUICK_LOG_FAVORITES) return 'limit';
-  map[habitId]=[...values,amount];
+  map[key]=[...values,amount];
   try{
     await persistQuickLogFavorites(map);
     return 'saved';
@@ -4058,10 +4064,11 @@ async function addQuickLogFavorite(habitId,amount,trackingType){
     return 'storage-error';
   }
 }
-async function removeQuickLogFavorite(habitId,amount,trackingType){
+async function removeQuickLogFavorite(habitId,amount,trackingType,unit){
+  const key=quickLogFavoriteScopeKey(habitId,trackingType,unit);
   const map=readQuickLogFavorites();
-  const values=getQuickLogFavorites(habitId,trackingType);
-  map[habitId]=values.filter(value=>Math.abs(value-amount)>=0.000001);
+  const values=getQuickLogFavorites(habitId,trackingType,unit);
+  map[key]=values.filter(value=>Math.abs(value-amount)>=0.000001);
   try{
     await persistQuickLogFavorites(map);
     return true;
@@ -4126,7 +4133,7 @@ function openTrackingEntry(habitId,date){
   }
   function renderFavoriteSection(){
     favoriteSection.replaceChildren();
-    const favorites=getQuickLogFavorites(habitId,habit.trackingType);
+    const favorites=getQuickLogFavorites(habitId,habit.trackingType,habit.unit);
     favoriteSection.hidden=favorites.length===0;
     if(!favorites.length) return;
     favoriteSection.appendChild(el('span',{class:'quick-log-heading'},'Your favourites'));
@@ -4147,7 +4154,7 @@ function openTrackingEntry(habitId,date){
         'aria-label':'Remove favourite '+displayAmount
       },'×');
       remove.onclick=async()=>{
-        const removed=await removeQuickLogFavorite(habitId,amount,habit.trackingType);
+        const removed=await removeQuickLogFavorite(habitId,amount,habit.trackingType,habit.unit);
         if(!removed){
           showToast('Favourite could not be removed. Check available storage.');
           return;
@@ -4195,7 +4202,7 @@ function openTrackingEntry(habitId,date){
       return;
     }
     saveFavoriteButton.disabled=true;
-    const result=await addQuickLogFavorite(habitId,increment,habit.trackingType);
+    const result=await addQuickLogFavorite(habitId,increment,habit.trackingType,habit.unit);
     saveFavoriteButton.disabled=false;
     if(result==='saved'){
       renderFavoriteSection();
