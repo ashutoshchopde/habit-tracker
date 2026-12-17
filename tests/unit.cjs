@@ -1334,14 +1334,14 @@ test('theme-color follows the resolved appearance and selected theme preset surf
     const root = document.documentElement;
     const tags = [...document.querySelectorAll('meta[name="theme-color"]')];
     api.applyTheme('dark');
-    const defaultDark = tags.find(tag => !tag.media || tag.media === 'not all')?.content;
+    const defaultDark = tags.find(tag => !tag.media)?.content;
     api.applyTheme('light');
     api.applyThemePreset('nord');
     const lightExpected = getComputedStyle(root).getPropertyValue('--bg').trim();
-    const lightActual = tags.find(tag => !tag.media || tag.media === 'not all')?.content;
+    const lightActual = tags.find(tag => !tag.media)?.content;
     api.applyTheme('dark');
     const darkExpected = getComputedStyle(root).getPropertyValue('--bg').trim();
-    const darkActual = tags.find(tag => !tag.media || tag.media === 'not all')?.content;
+    const darkActual = tags.find(tag => !tag.media)?.content;
     api.applyThemePreset('default');
     api.applyTheme('system');
     return { defaultDark, lightExpected, lightActual, darkExpected, darkActual };
