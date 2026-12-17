@@ -4458,6 +4458,7 @@ function openHabitForm(habit){
         dayButton.setAttribute('aria-pressed', String(isSelected));
       });
       updateSummary();
+      updateSloExplanation();
     };
     dayBtns.push(button);
     daysWrap.appendChild(button);
@@ -4474,11 +4475,13 @@ function openHabitForm(habit){
     daysLabel.hidden = !isSpecific;
     daysWrap.hidden = !isSpecific;
     updateSummary();
+    updateSloExplanation();
   }
   select.onchange = updateScheduleUI;
   targetInput.oninput = () => {
     draft.customTarget = Math.max(1, Math.min(7, parseInt(targetInput.value, 10) || 1));
     updateSummary();
+    updateSloExplanation();
   };
 
 
