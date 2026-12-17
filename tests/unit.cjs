@@ -1776,7 +1776,7 @@ test('backup rotation respects a storage-wide quota and recovers when space is r
     localStorage.setItem(c.AUTOBACKUP_1, oldLatest);
     localStorage.setItem(c.AUTOBACKUP_2, oldPrevious);
     localStorage.setItem('quota:filler', 'x'.repeat(1200));
-    const snapshot = JSON.stringify({meta:api.getState(),data:{},notes:{},activities:{}});
+    const snapshot = JSON.stringify({meta:api.getState(),data:{},notes:{},activities:{},goalEvents:{}});
     const bytes = storage => Object.keys(storage).reduce((total,key) =>
       total + (key.length + storage.getItem(key).length) * 2, 0);
     const projectedAfterLatest = bytes(localStorage) -
