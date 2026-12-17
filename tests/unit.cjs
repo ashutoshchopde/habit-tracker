@@ -3015,6 +3015,7 @@ test('goal event history survives export and validated import without changing B
       startDate:'2026-01-01',specificDays:[1,2,3,4,5]
     },0);
     const restored = clean.goalEvents['ht:g:sre-break:2026-12'];
+    api.goalStore.remove('sre-break','sre-event','2026-12-17');
     api.setState(originalState);
     return {goalDirection:clean.meta.habits[0].goalDirection,restored,legacyDirection:legacy.goalDirection};
   });
