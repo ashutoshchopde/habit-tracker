@@ -1,4 +1,4 @@
-const CACHE = 'habit-tracker-v43';
+const CACHE = 'habit-tracker-v44';
 const NAVIGATION_TIMEOUT_MS = 1800;
 const ASSETS = [
   './',
