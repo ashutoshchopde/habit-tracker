@@ -568,6 +568,8 @@ async function main() {
       await uiRegressionPage.locator('#habit-form-name').fill(name);
       await uiRegressionPage.locator('#habit-summary-tracking').click();
       await uiRegressionPage.locator('#habit-form-goal-direction').selectOption(direction);
+      assert.equal(await uiRegressionPage.locator('#habit-form-slo-help').isHidden(),true,
+        direction+' habits must not display a Build-only SLO explanation');
       if(direction==='reduce') await uiRegressionPage.locator('#habit-form-limit-value').fill('3');
       await uiRegressionPage.locator('.habit-form-header').getByRole('button',{name:'Save'}).click();
       await waitForActiveTodayWindow(uiRegressionPage);

@@ -4193,6 +4193,8 @@ function openHabitForm(habit){
     const isBuild = goalDirectionSelect.value === 'build';
     sloTargetLabel.hidden = !isBuild;
     sloTargetInput.hidden = !isBuild;
+    sloHelp.hidden = !isBuild;
+    sloExample.hidden = !isBuild;
     limitPeriodLabel.hidden = !isReduce;
     limitPeriodSelect.hidden = !isReduce;
     limitValueLabel.hidden = !isReduce;
