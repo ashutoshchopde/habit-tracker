@@ -789,9 +789,21 @@ test('quantitative and timer progress accumulates safely and completes only at t
 
       const rejectedZero = api.recordTrackedProgress(timer.id,date,0);
       const rejectedOverflow = api.recordTrackedProgress(timer.id,date,86401);
+      const rejectedTiny = api.recordTrackedProgress(quantity.id,date,0.001);
+      const invalidDate = api.recordTrackedProgress(quantity.id,'2026-02-30',10);
+      const timestamp = new Date().toISOString();
+      api.activityStore.set({
+        habitId:quantity.id,date,schemaVersion:api.constants.APP_VERSION >= 0
+          ? window.HabitActivityStore.SCHEMA_VERSION : 1,
+        status:'skipped',source:'app',value:null,durationSeconds:null,
+        completedAt:null,createdAt:timestamp,updatedAt:timestamp,reason:'Rest day'
+      });
+      const rejectedSkipped = api.recordTrackedProgress(quantity.id,date,10);
+      const skippedProgress = api.getTrackingProgress(quantity,date);
       return {
         quantityFirst,quantitySecond,quantityExtra,quantityRecord,quantityMask,
-        timerFirst,timerSecond,timerRecord,timerMask,rejectedZero,rejectedOverflow
+        timerFirst,timerSecond,timerRecord,timerMask,rejectedZero,rejectedOverflow,
+        rejectedTiny,invalidDate,rejectedSkipped,skippedProgress
       };
     } finally {
       localStorage.clear();
@@ -815,6 +827,11 @@ test('quantitative and timer progress accumulates safely and completes only at t
   assert.equal(result.timerMask,1,'reaching a timer target should mirror completion to legacy history');
   assert.equal(result.rejectedZero,null);
   assert.equal(result.rejectedOverflow,null,'duration entries must not exceed 24 hours per day');
+  assert.equal(result.rejectedTiny,null,'quantity increments below the precision of the stored value must be rejected');
+  assert.equal(result.invalidDate,null,'impossible calendar dates must be rejected');
+  assert.equal(result.rejectedSkipped,null,'planned rest days must reject measured progress');
+  assert.equal(result.skippedProgress.current,0);
+  assert.equal(result.skippedProgress.complete,false,'a rest day must override a legacy completion bit');
 });
 
 test('JSON import sanitizes and preserves activity buckets and tracking configuration', async () => {
