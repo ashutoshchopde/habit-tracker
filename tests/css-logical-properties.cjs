@@ -40,6 +40,9 @@ test('core navigation and controls have explicit logical inline positioning', ()
   assert.match(css,/\.modal\s*\{[^}]*inset-inline\s*:/s);
   assert.match(css,/\.settings-section-header\s*\{[^}]*padding-inline\s*:/s);
   assert.match(css,/\.backup-banner\s*\{[^}]*text-align\s*:\s*start\s*;/s);
+  assert.match(css,/:root\[dir=\"rtl\"\]\s*\{[^}]*--safe-area-inline-start\s*:\s*env\(safe-area-inset-right\)/s);
+  assert.match(css,/:root\[dir=\"rtl\"\]\s*\.settings-switch:checked::before\s*\{[^}]*translateX\(-20px\)/s);
+  assert.match(css,/:root\[dir=\"rtl\"\]\s*select\s*\{[^}]*background-position:left/s);
 });
 
 test('compact calendar spacing and row metadata use logical margins', () => {
