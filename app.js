@@ -6336,14 +6336,14 @@ function openDeviceDataProtection(){
   c.appendChild(el('p',{class:'habit-meta'},
     'This protects stored records against offline inspection of the browser database. It does not protect data while the app is unlocked from malicious same-origin scripts, browser extensions, malware or someone using the unlocked device.'));
   c.appendChild(el('p',{class:'habit-meta'},
-    'Before enabling, save a separate encrypted JSON backup. Use at least 12 characters. The app does not store or recover this passphrase; if you lose it, the protected local data cannot be unlocked.'));
+    'Before enabling, save a separate encrypted JSON backup. Use at least 12 characters; a memorable passphrase made from four or more random words is stronger than a short predictable password. The app does not store or recover this passphrase; if you lose it, the protected local data cannot be unlocked.'));
   const password=el('input',{
     id:'device-vault-passphrase',type:'password',autocomplete:'new-password',
     placeholder:'At least 12 characters',minLength:12,maxLength:256,required:true
   });
   const confirm=el('input',{
     id:'device-vault-passphrase-confirm',type:'password',autocomplete:'new-password',
-    placeholder:'Confirm passphrase',required:true
+    placeholder:'Confirm passphrase',minLength:12,maxLength:256,required:true
   });
   const status=el('p',{id:'device-vault-status',class:'habit-meta','aria-live':'polite'});
   const action=el('button',{
