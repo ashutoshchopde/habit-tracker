@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 17 December 2026  
-> **Latest main checkpoint:** `8dc72e1d1cb4b67047d0f047a472d923afaa6786`
+> **Latest main checkpoint:** `c1a8b9d0c08768fc8017b679a9f9886ced76793a`
 
 ## 1. What we are creating
 
@@ -66,7 +66,7 @@ The app is intentionally a static, client-side PWA. There is no application serv
 | Forgiving calculations | `forgiving-analytics.js` (pure local calculation engine) |
 | Themes | `theme.js`, `themes.js`, `styles.css` |
 | Starter habit collections | `packs.js` |
-| Persistent habit data | Browser `localStorage`: metadata, legacy bitmasks, notes, and versioned activity buckets |
+| Persistent habit data | Browser IndexedDB via `storage.js` (with a localStorage compatibility fallback if IndexedDB is unavailable); app-owned keys use the `ht:` namespace |
 | Encrypted exports | Web Crypto API (PBKDF2 key derivation + AES-GCM) |
 | Offline capability | `sw.js` service worker and Cache Storage |
 | Install metadata | `manifest.json` |
@@ -75,7 +75,7 @@ The app is intentionally a static, client-side PWA. There is no application serv
 
 ### Important data-safety constraints
 
-The application uses namespaced local-storage records, including metadata, legacy completion bitmasks (`ht:d:`), notes, versioned monthly activity buckets (`ht:a:`), and rotating automatic-backup entries. See [Activity Data Model](activity-data-model.md). Do not casually rename or remove storage keys.
+The production storage adapter persists namespaced records in IndexedDB. It may fall back to localStorage only when IndexedDB cannot be initialized; theme bootstrap settings also use a small localStorage entry. Names include metadata, legacy completion bitmasks (`ht:d:`), notes (`ht:n:`), versioned monthly activity (`ht:a:`), goal events (`ht:g:`), preferences, and rotating automatic-backup entries. Data is local to the browser profile but is not encrypted at rest by this app. See [Activity Data Model](activity-data-model.md) and [Storage Architecture](storage-architecture.md). Do not casually rename or remove storage keys.
 
 When changing stored data:
 
@@ -98,6 +98,8 @@ Do not introduce an account, backend database, cloud sync, analytics, or third-p
 - Keep Content Security Policy restrictions and service-worker same-origin boundaries intact.
 - Treat imports, custom themes, filenames, and exported CSV values as untrusted data.
 - Preserve CSV formula-injection defenses and encrypted-export behavior.
+- Keep privacy controls accurate: the app does not upload habit content to an app backend, but the GitHub Pages host may process normal request metadata. JSON export must cover user-created preferences and quick-log favourites; per-habit and full-app erasure must also remove app-managed snapshots. Explain that downloaded/shared export copies are outside local erasure scope.
+- New encrypted backups use the current Web Crypto KDF parameters; retain explicitly versioned legacy decryption and never accept arbitrary attacker-selected PBKDF2 work factors.
 - Keep the normal CI workflow token read-only and retain pinned GitHub Actions references.
 - Preserve keyboard navigation, accessible names, dialog focus trapping/restoration, selected-state announcements, and visible focus.
 - The service worker is intended for same-origin GET resources. Do not broaden it to arbitrary origins.
@@ -220,7 +222,7 @@ PRs #44 and #45 were closed as superseded after their documentation work was reb
 
 The shared browser smoke suite runs on Chromium and Playwright WebKit using Playwright 1.66.0. Chromium is exercised in the required `lint` job and browser-compatibility matrix; WebKit is exercised in the browser-compatibility matrix as the Safari-engine signal. The strict axe-core 4.14.1 audit runs in the required `lint` job and covers representative empty/filled Today, Add Habit, habit-detail, Stats, and Settings states in the default light/dark modes, plus Today and Settings across each built-in preset in both appearances. Unit tests enforce contrast thresholds for built-in theme tokens and accent foregrounds. Contrast failures are blocking. User-imported custom theme text/accent tokens are adjusted at render time without rewriting saved theme data, but impossible combinations of background/card surfaces still require manual review. Passing automated checks is not a formal WCAG certification or a substitute for native assistive-technology testing.
 
-PR #90 advanced `APP_VERSION` from 24 to 25 and the service-worker cache from `habit-tracker-v43` to `habit-tracker-v44`. PR #92 advanced `APP_VERSION` from 25 to 26 and the cache from `habit-tracker-v44` to `habit-tracker-v45`. Quantitative/duration tracking subsequently advanced the app version to 27; later UI releases advanced the service-worker cache to `habit-tracker-v59`. The main branch immediately before PR #121 therefore uses `APP_VERSION` 27 and `habit-tracker-v59`. PR #121 proposes `APP_VERSION` 28 and `habit-tracker-v60`, adding per-habit quick-log favourites, scroll-edge fades, broader reduced-motion handling, schedule-aware rolling SLO calculations, live schedule-specific SLO examples, and separate SLO/error-budget/streak metrics in the Personal Reliability Overview. It also strengthens individual Trends disclosure expand/collapse coverage while preserving the order Category Insights, Weekly review, Monthly Activity, Yearly Activity. These changes preserve existing habit/activity records and JSON backup formats. The iPhone HIG rollout Phases 1–5 are merged in PRs #77–#81; PRs #82–#120 add PWA reliability, accessibility, backup recovery, data integrity, and UI refinements. Increment the cache when changing cached application assets; increment the app version when shipped application behavior changes. Physical-device VoiceOver and TalkBack validation remains outstanding and is tracked in reopened issue #58; automated axe and Playwright checks are not substitutes for those sessions.
+The latest main commit before this security branch is the PR #121 merge `c1a8b9d0c08768fc8017b679a9f9886ced76793a`, with `APP_VERSION` 28 and service-worker cache `habit-tracker-v60`. PR #121 completed the remaining PWA Phase 2/3 work: per-habit quick-log favourites, scroll-edge fades, reduced-motion handling, schedule-aware rolling SLO calculations, schedule-specific SLO explanation, and separate SLO/error-budget/streak metrics. It also verified Trends disclosure ordering and persisted individual expansion states. The current security hardening branch proposes `APP_VERSION` 29 and service-worker cache `habit-tracker-v61`, with a versioned 600,000-iteration PBKDF2-HMAC-SHA-256 default for new encrypted exports (legacy 100,000-iteration backups remain readable), more complete JSON portability for preferences/favourites, explicit in-app app-data erasure, and complete single-habit erasure that refreshes automatic snapshots. It adds regression tests for GDPR/PIPEDA/provincial privacy engineering controls; these tests do not certify legal compliance. The iPhone HIG rollout Phases 1–5 are merged in PRs #77–#81; physical-device VoiceOver and TalkBack validation remains outstanding in reopened issue #58. Increment the cache when changing cached application assets; increment the app version when shipped application behavior changes.
 
 ## 9. Recommended next priorities
 
