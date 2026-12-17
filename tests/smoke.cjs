@@ -553,14 +553,47 @@ async function main() {
     await uiRegressionPage.getByRole('button',{name:'Add habit'}).click();
     await uiRegressionPage.locator('#habit-summary-tracking').click();
     await uiRegressionPage.locator('#habit-form-slo-help').waitFor();
-    assert.match(await uiRegressionPage.locator('#habit-form-slo-help').innerText(),/minimum completion rate/i,
-      'The SLO field must explain that the percentage is a minimum scheduled-completion rate');
-    assert.match(await uiRegressionPage.locator('#habit-form-slo-example').innerText(),/6 of 7/i,
+    const sloHelpText = await uiRegressionPage.locator('#habit-form-slo-help').innerText();
+    assert.match(sloHelpText,/last seven complete days/i,
+      'The SLO field must name the seven complete-day measurement window');
+    assert.match(sloHelpText,/today is excluded/i,
+      'The SLO field must clarify that today is not part of the calculation');
+    assert.match(sloHelpText,/rest days/i,
+      'The SLO field must explain that recorded rest days are excluded');
+    assert.match(sloHelpText,/error budget/i,
+      'The SLO field must define the error budget');
+    assert.match(sloHelpText,/independent of streaks/i,
+      'The SLO field must state that streaks are a separate metric');
+    const dailySloExample = await uiRegressionPage.locator('#habit-form-slo-example').innerText();
+    assert.match(dailySloExample,/6 of 7/i,
       'A daily 80% SLO must explain the whole-opportunity threshold (6 of 7)');
+    assert.match(dailySloExample,/error budget of 1/i,
+      'A daily 80% SLO must explain its one-miss error budget');
     await uiRegressionPage.locator('#habit-summary-schedule').click();
     await uiRegressionPage.locator('#habit-form-schedule').selectOption('weekdays');
-    assert.match(await uiRegressionPage.locator('#habit-form-slo-example').innerText(),/4 of 5/i,
+    const weekdaySloExample = await uiRegressionPage.locator('#habit-form-slo-example').innerText();
+    assert.match(weekdaySloExample,/4 of 5/i,
       'The SLO example must update when the schedule changes');
+    assert.match(weekdaySloExample,/error budget of 1/i,
+      'A weekday 80% SLO must expose its schedule-specific error budget');
+    await uiRegressionPage.locator('#habit-form-schedule').selectOption('custom_week');
+    await uiRegressionPage.locator('#habit-form-target').fill('5');
+    const customWeekSloExample = await uiRegressionPage.locator('#habit-form-slo-example').innerText();
+    assert.match(customWeekSloExample,/4 of 5/i,
+      'Changing a custom weekly target must refresh the SLO opportunity count');
+    assert.match(customWeekSloExample,/error budget of 1/i,
+      'Changing a custom weekly target must refresh its permitted-miss budget');
+    await uiRegressionPage.locator('#habit-form-schedule').selectOption('specific_days');
+    await uiRegressionPage.locator('.day-seg [aria-label="Friday"]').click();
+    const specificDaysSloExample = await uiRegressionPage.locator('#habit-form-slo-example').innerText();
+    assert.match(specificDaysSloExample,/4 of 4/i,
+      'Changing an individual scheduled day must refresh the SLO example');
+    await uiRegressionPage.locator('#habit-form-schedule').selectOption('weekly');
+    const weeklySloExample = await uiRegressionPage.locator('#habit-form-slo-example').innerText();
+    assert.match(weeklySloExample,/1 of 1/i,
+      'A 1×/week habit has one SLO opportunity in seven days');
+    assert.match(weeklySloExample,/error budget of 0/i,
+      'A 1×/week 80% SLO does not round up to a whole missed opportunity');
     await uiRegressionPage.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
 
     async function createGoalHabit(name,direction){
@@ -613,6 +646,47 @@ async function main() {
     );
     assert.deepEqual(trendsOrder,['categories','weekly','monthly','yearly'],
       'Trends disclosures must appear in the requested Category, Weekly, Monthly, Yearly order');
+
+    // Personal Reliability Overview keeps SLO, error budget and streak as separate signals.
+    await uiRegressionPage.evaluate(()=>{
+      const api=window.__HT_TEST_API__;
+      const today=new Date();
+      today.setHours(0,0,0,0);
+      const habit={
+        id:api.newId(),name:'Overview reliability example',color:'#B7CDE3',
+        type:'daily',order:999,archived:false,paused:false,
+        startDate:'2026-01-01',specificDays:[0,1,2,3,4,5,6],
+        timeOfDay:'anytime',category:'Learning',goalDirection:'build',
+        sloTarget:80,trackingType:'binary',targetValue:null,unit:''
+      };
+      const current=api.getState();
+      api.setState({...current,habits:[...current.habits,habit]});
+      for(let offset=7;offset>=1;offset--){
+        if(offset===3) continue; // One miss breaks the streak but remains within the 80% SLO budget.
+        const date=new Date(today);
+        date.setDate(date.getDate()-offset);
+        const key=api.formatLocalDate(date);
+        api.activityStore.set({
+          habitId:habit.id,date:key,schemaVersion:1,status:'completed',source:'app',
+          value:null,durationSeconds:null,completedAt:null,createdAt:null,
+          updatedAt:new Date().toISOString(),reason:null
+        });
+      }
+    });
+    await uiRegressionPage.locator('#stats-tab-overview').click();
+    const reliabilityRow=uiRegressionPage.locator('.stats-sre-row')
+      .filter({hasText:'Overview reliability example'});
+    await reliabilityRow.waitFor();
+    assert.equal(await reliabilityRow.locator('.stats-sre-metric').count(),3,
+      'Build reliability overview must render SLO, error budget and streak as three distinct metrics');
+    const reliabilityMetrics=await reliabilityRow.locator('.stats-sre-metric').allInnerTexts();
+    assert.match(reliabilityMetrics[0],/SLO attainment/i);
+    assert.match(reliabilityMetrics[0],/86%/);
+    assert.match(reliabilityMetrics[1],/Error budget/i);
+    assert.match(reliabilityMetrics[1],/0 of 1/);
+    assert.match(reliabilityMetrics[2],/Streak/i);
+    assert.match(reliabilityMetrics[2],/2 current/);
+    assert.match(reliabilityMetrics[2],/4 best/);
     await uiRegressionPage.close();
 
 
@@ -654,6 +728,47 @@ async function main() {
       node.dispatchEvent(new Event('scroll'));
     });
     await phasePage.waitForFunction(()=>!document.querySelector('#tabs')?.classList.contains('is-minimized'));
+
+    // Scroll-edge fades communicate when the main content can scroll in either direction.
+    const scrollEdgeStates = await scrollRoot.evaluate(async node=>{
+      const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+      node.scrollTop=0;
+      node.dispatchEvent(new Event('scroll'));
+      await frame();
+      const spacer=document.createElement('div');
+      spacer.style.height='1200px';
+      node.appendChild(spacer);
+      await frame(); // MutationObserver must reveal the bottom fade without a scroll event.
+      const top={before:node.classList.contains('has-scroll-before'),after:node.classList.contains('has-scroll-after')};
+      node.scrollTop=100;
+      node.dispatchEvent(new Event('scroll'));
+      await frame();
+      const middle={before:node.classList.contains('has-scroll-before'),after:node.classList.contains('has-scroll-after')};
+      node.scrollTop=node.scrollHeight;
+      node.dispatchEvent(new Event('scroll'));
+      await frame();
+      const bottom={before:node.classList.contains('has-scroll-before'),after:node.classList.contains('has-scroll-after')};
+      spacer.remove();node.scrollTop=0;
+      node.dispatchEvent(new Event('scroll'));
+      await frame();
+      return {top,middle,bottom};
+    });
+    assert.deepEqual(scrollEdgeStates,{
+      top:{before:false,after:true},
+      middle:{before:true,after:true},
+      bottom:{before:true,after:false}
+    },'Scroll-edge fade states must follow the actual scroll position');
+
+    await phasePage.emulateMedia({reducedMotion:'reduce'});
+    const reducedMotionStyle=await phasePage.locator('.grouped-row').first().evaluate(node=>({
+      transition:getComputedStyle(node).transitionDuration,
+      animation:getComputedStyle(node).animationDuration
+    }));
+    assert.ok(parseFloat(reducedMotionStyle.transition)<0.001,
+      'Reduced motion must suppress nonessential transition timing');
+    assert.ok(parseFloat(reducedMotionStyle.animation)<0.001,
+      'Reduced motion must suppress nonessential animation timing');
+    await phasePage.emulateMedia({reducedMotion:'no-preference'});
     await phasePage.reload({waitUntil:'networkidle'});
     await phasePage.getByRole('heading',{name:'Today'}).waitFor();
 
@@ -755,6 +870,56 @@ async function main() {
     const quickPresets = phasePage.locator('.quick-log-presets [data-quick-log-preset]');
     assert.equal(await quickPresets.count(),3,
       'Measured habits should expose quarter, half and full-target quick additions');
+
+    // A user can save a custom quick-log amount as a favourite without logging it immediately.
+    await phasePage.locator('#habit-progress-amount').fill('25');
+    await phasePage.getByRole('button',{name:'Save entered amount as favourite'}).click();
+    const savedFavorite = phasePage.locator('[data-quick-log-favorite]');
+    await savedFavorite.waitFor();
+    assert.equal(await savedFavorite.count(),1,'A custom amount should appear as a saved quick-log favourite');
+    const favoriteBeforeLogging = await phasePage.evaluate(({id,today})=>
+      window.__HT_TEST_API__.activityStore.get(id,today) ?? null,quickLogSeed);
+    assert.equal(favoriteBeforeLogging,null,'Saving a favourite must not record habit progress');
+    await phasePage.locator('.sheet-header').getByRole('button',{name:'Cancel'}).click();
+
+    // Favourites must not be mislabelled when a habit's measurement unit changes.
+    await phasePage.evaluate(({id,today})=>{
+      const api=window.__HT_TEST_API__;
+      const current=api.getState();
+      current.habits.find(habit=>habit.id===id).unit='kilometres';
+      api.setState(current);
+      api.openTrackingEntry(id,today);
+    },quickLogSeed);
+    assert.equal(await phasePage.locator('[data-quick-log-favorite]').count(),0,
+      'A favourite saved in pages must not be presented as kilometres');
+    await phasePage.locator('.sheet-header').getByRole('button',{name:'Cancel'}).click();
+    await phasePage.evaluate(({id,today})=>{
+      const api=window.__HT_TEST_API__;
+      const current=api.getState();
+      current.habits.find(habit=>habit.id===id).unit='pages';
+      api.setState(current);
+      api.openTrackingEntry(id,today);
+    },quickLogSeed);
+    const reopenedFavorite = phasePage.locator('[data-quick-log-favorite]');
+    await reopenedFavorite.waitFor();
+    await reopenedFavorite.click();
+    const favoriteValue = await phasePage.evaluate(({id,today})=>
+      window.__HT_TEST_API__.activityStore.get(id,today)?.value ?? null,quickLogSeed);
+    assert.equal(favoriteValue,25,'Selecting a saved favourite must add its saved amount');
+
+    await phasePage.evaluate(({id,today})=>
+      window.__HT_TEST_API__.openTrackingEntry(id,today),quickLogSeed);
+    await phasePage.locator('[data-remove-quick-log-favorite]').click();
+    assert.equal(await phasePage.locator('[data-quick-log-favorite]').count(),0,
+      'A saved quick-log favourite must be removable');
+    await phasePage.locator('.sheet-header').getByRole('button',{name:'Cancel'}).click();
+
+    await phasePage.evaluate(({id,today})=>{
+      const api=window.__HT_TEST_API__;
+      const record=api.activityStore.get(id,today);
+      if(record) api.activityStore.remove(id,today);
+      api.openTrackingEntry(id,today);
+    },quickLogSeed);
     await quickPresets.filter({has:phasePage.getByText('½ target',{exact:true})}).click();
     const quickValue = await phasePage.evaluate(({id,today})=>
       window.__HT_TEST_API__.activityStore.get(id,today)?.value ?? null,quickLogSeed);
@@ -778,6 +943,23 @@ async function main() {
     assert.equal(await sheet.getAttribute('data-sheet-detent'),'medium');
     assert.equal(await detentToggle.getAttribute('aria-label'),'Expand sheet');
     await phasePage.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
+
+    // Browser vibration is used only when available and haptics are enabled.
+    const browserHaptics = await phasePage.evaluate(()=>{
+      const calls=[];
+      Object.defineProperty(navigator,'vibrate',{configurable:true,value:duration=>{calls.push(duration);return true;}});
+      delete window.webkit;
+      window.__HT_TEST_API__.getState().hapticsEnabled=true;
+      const supported=window.__HT_TEST_API__.supportsHaptics();
+      const fired=window.__HT_TEST_API__.haptic(12);
+      window.__HT_TEST_API__.getState().hapticsEnabled=false;
+      const disabled=window.__HT_TEST_API__.haptic(12);
+      return {supported,fired,disabled,calls};
+    });
+    assert.equal(browserHaptics.supported,true,'Browser vibration capability should be detected when present');
+    assert.equal(browserHaptics.fired,true,'Enabled browser haptics should report success');
+    assert.equal(browserHaptics.disabled,false,'Disabled haptics must not trigger the browser capability');
+    assert.deepEqual(browserHaptics.calls,[12],'One interaction should request one bounded vibration');
 
     // A native WKWebView haptics bridge is preferred when present; browser vibration remains the fallback.
     const bridgeHaptics = await phasePage.evaluate(()=>{
@@ -1182,6 +1364,21 @@ async function main() {
     for (const section of ['monthly','yearly','weekly','categories']) {
       assert.equal(await page.locator('#stats-' + section + '-content').getAttribute('hidden'), '');
       assert.equal(await page.locator('[data-stats-toggle="' + section + '"]').getAttribute('aria-expanded'), 'false');
+    }
+    // Each disclosure must independently open and close without changing its siblings.
+    for (const section of ['categories','weekly','monthly','yearly']) {
+      const toggle=page.locator('[data-stats-toggle="' + section + '"]');
+      const content=page.locator('#stats-' + section + '-content');
+      await toggle.click();
+      assert.equal(await toggle.getAttribute('aria-expanded'),'true',
+        section+' disclosure must expose its expanded state');
+      assert.equal(await content.getAttribute('hidden'),null,
+        section+' disclosure content must become visible');
+      await toggle.click();
+      assert.equal(await toggle.getAttribute('aria-expanded'),'false',
+        section+' disclosure must return to its collapsed state');
+      assert.equal(await content.getAttribute('hidden'),'',
+        section+' disclosure content must be hidden again');
     }
     await page.getByRole('button', { name:'Expand all' }).click();
     await page.locator('.heatmap-grid[role="group"]').waitFor();
@@ -1767,11 +1964,11 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v59')) {
-        throw new Error(`Expected the updated habit-tracker-v59 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v60')) {
+        throw new Error(`Expected the updated habit-tracker-v60 cache, found: ${cacheNames.join(', ')}`);
       }
       const previousHabitCaches = cacheNames.filter(name =>
-        /^habit-tracker-v\d+$/.test(name) && name !== 'habit-tracker-v59'
+        /^habit-tracker-v\d+$/.test(name) && name !== 'habit-tracker-v60'
       );
       if (previousHabitCaches.length) {
         throw new Error('Previous Habit Tracker caches should be removed when v59 activates: ' + previousHabitCaches.join(', '));
@@ -1779,7 +1976,7 @@ async function main() {
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v59');
+      const cache = await caches.open('habit-tracker-v60');
       for (const asset of ['./index.html', './styles.css', './today-model.js', './habit-form-model.js', './calendar-history-model.js', './stats-model.js', './settings-model.js', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }

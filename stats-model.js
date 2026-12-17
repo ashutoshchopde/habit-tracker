@@ -304,11 +304,47 @@
     start.setDate(start.getDate()-6);
     let eligible=0;
     let completed=0;
-    for(let offset=0;offset<7;offset++){
-      const date=new Date(start.getFullYear(),start.getMonth(),start.getDate()+offset);
-      if(!settings.isScheduledOn(habit,date) || settings.isRestDay(habit,date)) continue;
-      eligible++;
-      if(settings.isCompletedOnDate(habit,date)) completed++;
+    const weeklyFrequency=['weekly','biweekly','triweekly','custom_week','fortnightly'].includes(habit.type);
+    if(weeklyFrequency){
+      // Frequency-based habits have a target count per seven-day window, not
+      // one opportunity per calendar day. This keeps SLO semantics aligned
+      // with the weekly review and the schedule-specific form preview.
+      let target=1;
+      if(habit.type==='biweekly') target=2;
+      else if(habit.type==='triweekly') target=3;
+      else if(habit.type==='custom_week'){
+        const configured=Number.parseInt(habit.customTarget,10);
+        target=Number.isFinite(configured) ? Math.max(1,Math.min(7,configured)) : 1;
+      } else if(habit.type==='fortnightly'){
+        const midpoint=new Date(start.getFullYear(),start.getMonth(),start.getDate()+3);
+        const weekStart=typeof settings.getWeekStart==='function'
+          ? settings.getWeekStart(midpoint) : midpoint;
+        target=typeof settings.expectedForWeek==='function'
+          ? Math.max(0,Math.floor(settings.expectedForWeek(habit,weekStart))) : 1;
+      }
+      if(habit.paused) target=0;
+      let availableDays=0;
+      let completedDays=0;
+      const habitStart=typeof habit.startDate==='string'
+        ? new Date(habit.startDate+'T00:00:00') : null;
+      for(let offset=0;offset<7;offset++){
+        const date=new Date(start.getFullYear(),start.getMonth(),start.getDate()+offset);
+        if(habitStart && date<habitStart) continue;
+        if(settings.isRestDay(habit,date)) continue;
+        availableDays++;
+        if(settings.isCompletedOnDate(habit,date)) completedDays++;
+      }
+      // Rest days remove calendar days that could be used for a completion,
+      // but do not each consume an entire weekly-frequency target.
+      eligible=Math.min(target,availableDays);
+      completed=Math.min(eligible,completedDays);
+    } else {
+      for(let offset=0;offset<7;offset++){
+        const date=new Date(start.getFullYear(),start.getMonth(),start.getDate()+offset);
+        if(!settings.isScheduledOn(habit,date) || settings.isRestDay(habit,date)) continue;
+        eligible++;
+        if(settings.isCompletedOnDate(habit,date)) completed++;
+      }
     }
     const sloSummary=summarizeSloObjective(
       eligible,Number.isFinite(habit.sloTarget) ? habit.sloTarget : 80

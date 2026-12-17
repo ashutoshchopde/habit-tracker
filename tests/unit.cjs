@@ -3411,6 +3411,84 @@ test('Build SLO attainment and error budget use completed scheduled opportunitie
   assert.equal(result.errorBudgetUsedPercent,100);
 });
 
+test('rolling SLO counts weekly-frequency targets as opportunities rather than calendar days', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const habit = {
+      id:'weekly-slo-target',goalDirection:'build',sloTarget:80,type:'weekly',
+      startDate:'2026-01-01',trackingType:'binary'
+    };
+    api.activityStore.set({
+      habitId:habit.id,date:'2026-12-10',schemaVersion:1,status:'skipped',source:'app',
+      value:null,durationSeconds:null,completedAt:null,createdAt:null,
+      updatedAt:'2026-12-17T08:00:00.000Z',reason:'planned rest'
+    });
+    api.activityStore.set({
+      habitId:habit.id,date:'2026-12-14',schemaVersion:1,status:'completed',source:'app',
+      value:null,durationSeconds:null,completedAt:null,createdAt:null,
+      updatedAt:'2026-12-17T08:00:00.000Z',reason:null
+    });
+    const metrics = api.getSreReliabilityMetrics(habit,new Date(2026,11,17));
+    api.activityStore.remove(habit.id,'2026-12-10');
+    api.activityStore.remove(habit.id,'2026-12-14');
+    return metrics;
+  });
+  assert.equal(result.eligible,1,
+    'A 1×/week habit has one opportunity in the seven-day SLO window, not seven daily opportunities');
+  assert.equal(result.completed,1);
+  assert.equal(result.attainment,100);
+  assert.equal(result.allowedFailures,0);
+  assert.equal(result.errorBudgetRemaining,0);
+});
+
+test('paused weekly-frequency habits have no active SLO opportunities', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const habit = {
+      id:'paused-weekly-slo',goalDirection:'build',sloTarget:80,type:'weekly',
+      startDate:'2026-01-01',paused:true,trackingType:'binary'
+    };
+    api.activityStore.set({
+      habitId:habit.id,date:'2026-12-14',schemaVersion:1,status:'completed',source:'app',
+      value:null,durationSeconds:null,completedAt:null,createdAt:null,
+      updatedAt:'2026-12-17T08:00:00.000Z',reason:null
+    });
+    const metrics = api.getSreReliabilityMetrics(habit,new Date(2026,11,17));
+    api.activityStore.remove(habit.id,'2026-12-14');
+    return metrics;
+  });
+  assert.equal(result.eligible,0,'Paused weekly habits must not accrue scheduled opportunities');
+  assert.equal(result.completed,0,'Paused weekly habits must not accrue completions');
+  assert.equal(result.attainment,null);
+});
+
+test('rolling SLO excludes today and recorded rest days from scheduled opportunities', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const habit = {
+      id:'rolling-slo-window',goalDirection:'build',sloTarget:80,type:'weekdays',
+      startDate:'2026-01-01',specificDays:[1,2,3,4,5],trackingType:'binary'
+    };
+    const records = [
+      {date:'2026-12-10',status:'skipped'},
+      {date:'2026-12-11',status:'completed'},
+      {date:'2026-12-14',status:'completed'},
+      {date:'2026-12-17',status:'completed'}
+    ];
+    records.forEach(record=>api.activityStore.set({
+      habitId:habit.id,date:record.date,schemaVersion:1,status:record.status,source:'app',
+      value:null,durationSeconds:null,completedAt:null,createdAt:null,
+      updatedAt:'2026-12-17T08:00:00.000Z',reason:null
+    }));
+    const metrics = api.getSreReliabilityMetrics(habit,new Date(2026,11,17));
+    records.forEach(record=>api.activityStore.remove(habit.id,record.date));
+    return metrics;
+  });
+  assert.equal(result.eligible,4,'The recorded rest day must not consume an SLO opportunity');
+  assert.equal(result.completed,2,'Today must be excluded even when it has a completion');
+  assert.equal(result.attainment,50);
+});
+
 test('Break reliability metrics preserve current and best recovery streaks', async () => {
   const result = await page.evaluate(() => {
     const api = window.__HT_TEST_API__;
