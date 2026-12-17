@@ -1605,7 +1605,12 @@ function sanitizeImport(parsed){
   };
 }
 async function applyImport(clean){
-  const isAppDataKey = key => key.startsWith('ht:');
+  // Keep the safety restore points produced immediately before import. Only
+  // replace the current personal datasets/preferences; never evict the only
+  // recovery copy as part of the same restore operation.
+  const isAppDataKey = key => key === META_KEY || key === STATS_PREFERENCES_KEY ||
+    key === QUICK_LOG_FAVORITES_KEY || key.startsWith(DATA_PREFIX) ||
+    key.startsWith(NOTE_PREFIX) || key.startsWith(ACTIVITY_PREFIX) || key.startsWith(GOAL_PREFIX);
   const removeKeys = window.HabitStorage.keys().filter(isAppDataKey);
   const setEntries = [
     [META_KEY,JSON.stringify(clean.meta)],
@@ -1621,7 +1626,7 @@ async function applyImport(clean){
     // cannot be committed because of quota, validation or transaction errors.
     await window.HabitStorage.applyBatch({setEntries,removeKeys});
     const legacyCleanupComplete = window.HabitStorage.backend !== 'indexeddb' ||
-      removeLegacyLocalAppKeys(() => true);
+      removeLegacyLocalAppKeys(isAppDataKey);
     state = clean.meta;
     statsPreferences = clean.preferences.stats;
     saveThemeBootstrapSettings();
