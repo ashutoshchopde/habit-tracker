@@ -1405,6 +1405,28 @@ async function main() {
         view + ' tab should remain discoverable by its visible accessible name');
     }
 
+    // Logical inline positioning must map to the opposite physical edge in RTL.
+    const rtlLayout = await uxPage.evaluate(() => {
+      const root = document.documentElement;
+      const tabs = document.getElementById('tabs');
+      const previousDir = root.getAttribute('dir');
+      const previousStart = tabs.style.insetInlineStart;
+      const previousEnd = tabs.style.insetInlineEnd;
+      tabs.style.insetInlineStart = '7px';
+      tabs.style.insetInlineEnd = '19px';
+      root.setAttribute('dir','ltr');
+      const ltr = { left:getComputedStyle(tabs).left, right:getComputedStyle(tabs).right };
+      root.setAttribute('dir','rtl');
+      const rtl = { left:getComputedStyle(tabs).left, right:getComputedStyle(tabs).right };
+      if (previousDir === null) root.removeAttribute('dir');
+      else root.setAttribute('dir',previousDir);
+      tabs.style.insetInlineStart = previousStart;
+      tabs.style.insetInlineEnd = previousEnd;
+      return {ltr,rtl};
+    });
+    assert.deepEqual(rtlLayout,{ltr:{left:'7px',right:'19px'},rtl:{left:'19px',right:'7px'}},
+      'logical inline positioning should mirror correctly when the document direction changes');
+
     // Keyboard users can reach and activate the primary navigation.
     await uxPage.keyboard.press('Tab');
     assert.equal(await uxPage.evaluate(() => document.activeElement.id), 'btnAdd');
