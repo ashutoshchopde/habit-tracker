@@ -1552,7 +1552,7 @@ function sanitizeImport(parsed){
   let goalEventCount = 0;
   if (parsed.goalEvents && typeof parsed.goalEvents === 'object' && !Array.isArray(parsed.goalEvents)){
     for (const [k, v] of Object.entries(parsed.goalEvents)){
-      const match = k.match(/^ht:g:([A-Za-z0-9_-]{1,64}):(\\d{4})-(\\d{2})$/);
+      const match = k.match(/^ht:g:([A-Za-z0-9_-]{1,64}):(\d{4})-(\d{2})$/);
       if (!match || !validIds.has(match[1])) continue;
       const month = match[2] + '-' + match[3];
       if (Number(match[3]) < 1 || Number(match[3]) > 12 || typeof v !== 'string') throw new Error('Invalid goal event bucket');
@@ -1643,6 +1643,7 @@ function collectExportSnapshot(){
     if (k.startsWith(DATA_PREFIX)) data.data[k] = localStorage.getItem(k);
     if (k.startsWith(NOTE_PREFIX)) data.notes[k] = localStorage.getItem(k);
     if (k.startsWith(ACTIVITY_PREFIX)) data.activities[k] = localStorage.getItem(k);
+    if (k.startsWith(GOAL_PREFIX)) data.goalEvents[k] = localStorage.getItem(k);
   }
   return data;
 }
