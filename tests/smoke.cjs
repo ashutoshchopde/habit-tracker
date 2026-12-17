@@ -628,6 +628,7 @@ async function main() {
     await phasePage.getByRole('heading',{name:'Today'}).waitFor();
 
     const progressRing = phasePage.locator('#today-progress-card .today-progress-ring');
+    await progressRing.waitFor({state:'attached'});
     assert.equal(await progressRing.count(),1,
       'Today should expose a glanceable circular progress ring');
     assert.equal(await progressRing.getAttribute('role'),'progressbar');
