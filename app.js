@@ -3724,7 +3724,8 @@ function getReducePeriodStart(date, period){
   const local = new Date(date.getFullYear(),date.getMonth(),date.getDate());
   if (period === 'daily') return formatLocalDate(local);
   const day = local.getDay();
-  local.setDate(local.getDate() - ((day + 6) % 7));
+  const weekStart = Number.isInteger(state.weekStart) ? state.weekStart : 1;
+  local.setDate(local.getDate() - ((day - weekStart + 7) % 7));
   return formatLocalDate(local);
 }
 function getReduceUsage(habit,date){
