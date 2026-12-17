@@ -47,8 +47,13 @@ async function main(){
       legacyMetaStillLocal:localStorage.getItem('ht:meta:v1')
     }));
     assert.equal(initial.backend,'indexeddb','production pages must use IndexedDB as the primary backend');
-    assert.equal(initial.meta,null,'the new backend must not silently import localStorage habit data');
-    assert.ok(initial.legacyMetaStillLocal,'the test fixture should prove old localStorage data was not consumed');
+    const storedMeta = initial.meta ? JSON.parse(initial.meta) : null;
+    assert.ok(storedMeta,'the app may seed an empty metadata record on first launch');
+    assert.deepEqual(storedMeta.habits,[],
+      'legacy habits in localStorage must not be imported into a fresh IndexedDB database');
+    assert.ok(initial.legacyMetaStillLocal,'the old localStorage record should remain untouched rather than migrated or deleted');
+    assert.match(initial.legacyMetaStillLocal,/Legacy habit/,
+      'the fixture must still contain the legacy habit name after startup');
 
     const write = await page.evaluate(async () => {
       await window.HabitStorage.applyBatch({
