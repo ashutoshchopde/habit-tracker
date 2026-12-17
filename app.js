@@ -3610,14 +3610,25 @@ function openCalendar(habitId){
     const dim = daysInMonth(y, m);
     for (let d = 1; d <= dim; d++){
       const date = new Date(y, m, d);
-      const done = getBit(loadMonth(h.id, y, m), d - 1) === 1;
+      const activityRecord = getActivityRecordForDate(h,date);
+      const trackedProgress = getTrackingProgress(h,date);
+      const done = trackedProgress ? trackedProgress.complete : isCompletedOnDate(h,date);
       const hasNote = !!localStorage.getItem(noteKey(h.id, formatLocalDate(date)));
       const isSelected = isSameDay(date, selectedDate);
       const scheduled = isScheduledOn(h, date);
-      const activityRecord = getActivityRecordForDate(h,date);
       const restDay = !!activityRecord && activityRecord.status === 'skipped';
       const dateLabel = formatDate(date,{weekday:'long',year:'numeric',month:'long',day:'numeric'});
-      const stateLabel = [done ? 'completed' : restDay ? 'rest day' : 'not completed'];
+      const progressDescription = trackedProgress
+        ? (h.trackingType === 'timer'
+          ? formatTrackingAmount(trackedProgress.current,'timer') + ' of ' +
+            formatTrackingAmount(trackedProgress.target,'timer') + ' minutes'
+          : formatTrackingAmount(trackedProgress.current,'quantitative') + ' of ' +
+            formatTrackingAmount(trackedProgress.target,'quantitative') + ' ' + h.unit)
+        : '';
+      const stateLabel = [restDay ? 'rest day' :
+        trackedProgress && trackedProgress.current > 0
+          ? (trackedProgress.complete ? 'completed' : 'partial progress') + ', ' + progressDescription
+          : done ? 'completed' : 'not completed'];
       if (hasNote) stateLabel.push('has a note');
       if (!scheduled) stateLabel.push('not scheduled for this habit');
       if (date > today) stateLabel.push('future date');
@@ -3626,6 +3637,7 @@ function openCalendar(habitId){
         type:'button',
         class: 'day' +
           (done ? ' done' : '') +
+          (trackedProgress && trackedProgress.current > 0 && !done ? ' partial' : '') +
           (restDay ? ' rest-day' : '') +
           (date > today ? ' future' : '') +
           (!scheduled ? ' off' : '') +
@@ -3639,8 +3651,11 @@ function openCalendar(habitId){
       }, String(d));
       if (!cell.disabled){
         cell.onclick = () => {
-          // Selecting a planned rest day must not convert it into a completion.
-          if (!restDay) toggleDay(h.id, date);
+          // Selecting a rest day or measured-habit date must never create
+          // a binary completion as a side effect of opening its detail.
+          if (!restDay && !['quantitative','timer'].includes(h.trackingType)) {
+            toggleDay(h.id, date);
+          }
           selectedDate = date;
           draw();
         };
@@ -3673,10 +3688,26 @@ function openCalendar(habitId){
     c.appendChild(saveNoteBtn);
 
     const selectedRecord = getActivityRecordForDate(h,selectedDate);
+    const selectedProgress = getTrackingProgress(h,selectedDate);
+    if (selectedProgress && isScheduledOn(h,selectedDate) && selectedDate <= today){
+      const progressText = h.trackingType === 'timer'
+        ? formatTrackingAmount(selectedProgress.current,'timer') + ' / ' +
+          formatTrackingAmount(selectedProgress.target,'timer') + ' minutes'
+        : formatTrackingAmount(selectedProgress.current,'quantitative') + ' / ' +
+          formatTrackingAmount(selectedProgress.target,'quantitative') + ' ' + h.unit;
+      c.appendChild(el('div',{class:'habit-tracking-entry-summary'},
+        el('strong',{},'Daily measured progress'),
+        el('span',{},progressText + (selectedProgress.complete ? ' · Goal reached' : ''))
+      ));
+      const logProgressButton = el('button',{
+        class:'btn secondary',type:'button',style:'margin-top:10px;width:100%'
+      },'Log progress');
+      logProgressButton.onclick = () => openTrackingEntry(h.id,selectedDate);
+      c.appendChild(logProgressButton);
+    }
     const isRestDay = !!selectedRecord && selectedRecord.status === 'skipped' &&
       selectedRecord.reason === 'Rest day';
-    const selectedDone = getBit(loadMonth(h.id,selectedDate.getFullYear(),selectedDate.getMonth()),
-      selectedDate.getDate()-1) === 1;
+    const selectedDone = isCompletedOnDate(h,selectedDate);
     if (isScheduledOn(h,selectedDate) && selectedDate <= today &&
         (!selectedRecord || isRestDay) && !selectedDone){
       const restButton = el('button',{
