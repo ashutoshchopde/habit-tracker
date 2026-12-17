@@ -2810,11 +2810,32 @@ function openQuickBackfill(active, yest){
   ));
   const g = el('div', { class: 'grouped', style: 'margin:0' });
   active.filter(h => isScheduledOn(h, yest) && !isRestDay(h,yest)).forEach(h => {
-    const done = getBit(loadMonth(h.id, y, m), idx) === 1;
-    const row = el('div', { class: 'grouped-row' }, makeAvatar(h, true),
-      el('div', { class: 'habit-main' }, el('div', { class: 'habit-name' }, h.name)));
+    const row = el('div', { class: 'grouped-row' }, makeAvatar(h, true));
+    const main = el('div',{class:'habit-main'},el('div',{class:'habit-name'},h.name));
+    if (['quantitative','timer'].includes(h.trackingType)){
+      const progress = getTrackingProgress(h,yest);
+      const detail = h.trackingType === 'timer'
+        ? formatTrackingAmount(progress.current,'timer') + ' / ' +
+          formatTrackingAmount(progress.target,'timer') + ' min'
+        : formatTrackingAmount(progress.current,'quantitative') + ' / ' +
+          formatTrackingAmount(progress.target,'quantitative') + ' ' + h.unit;
+      main.appendChild(el('div',{class:'habit-tracking-detail'},detail));
+      row.appendChild(main);
+      const log = el('button',{
+        class:'btn secondary',type:'button',
+        'aria-label':'Log ' + h.name + ' progress'
+      },'Log progress');
+      log.onclick = () => openTrackingEntry(h.id,yest);
+      row.appendChild(log);
+      g.appendChild(row);
+      return;
+    }
+    row.appendChild(main);
+    const done = isCompletedOnDate(h,yest);
     const check = el('button', { class: 'check' + (done ? ' on' : ''), type: 'button',
-      style: done ? `background:${h.color};border-color:${h.color}` : `border-color:${h.color}` });
+      style: done ? `background:${h.color};border-color:${h.color}` : `border-color:${h.color}`,
+      'aria-label':done ? 'Mark ' + h.name + ' not done' : 'Mark ' + h.name + ' done',
+      'aria-pressed':String(done) });
     if (done) check.appendChild(checkmarkSvg(contrastTextColor(h.color)));
     /* Inline toggle — flip the checkbox in place instead of re-opening the
        modal, which previously re-attached listeners on every tap. */
@@ -2825,6 +2846,7 @@ function openQuickBackfill(active, yest){
       syncActivityCompletion(h, yest, !isDone);
       haptic(8);
       check.classList.toggle('on', !isDone);
+      check.setAttribute('aria-pressed',String(!isDone));
       check.style.background = !isDone ? h.color : '';
       check.style.borderColor = h.color;
       check.replaceChildren();
