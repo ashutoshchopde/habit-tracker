@@ -1095,7 +1095,17 @@ async function main() {
     const managementContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const managementPage = await managementContext.newPage();
     const managementErrors = [];
+    const managementConsole = [];
+    const managementRequests = [];
     managementPage.on('pageerror', error => managementErrors.push(error.message));
+    managementPage.on('console', message => {
+      if (message.type() === 'error' || message.type() === 'warning') {
+        managementConsole.push(message.type() + ': ' + message.text());
+      }
+    });
+    managementPage.on('requestfailed', request => {
+      managementRequests.push(request.url() + ': ' + request.failure()?.errorText);
+    });
     await managementPage.goto(origin, { waitUntil: 'networkidle' });
     const managementBoot = await managementPage.evaluate(async () => {
       const result = await Promise.race([
@@ -1109,10 +1119,12 @@ async function main() {
         readyType:typeof window.HabitAppReady,
         backend:window.HabitStorage.backend,
         initializationError:error ? {name:error.name,message:error.message} : null,
-        viewText:document.getElementById('view')?.innerText || null
+        viewText:document.getElementById('view')?.innerText || null,
+        scripts:[...document.scripts].map(script => script.src),
+        resources:performance.getEntriesByType('resource').map(entry => entry.name).filter(url => /app\.js|storage\.js|index\.html/.test(url))
       };
     });
-    console.log('[production management boot]',JSON.stringify(managementBoot));
+    console.log('[production management boot]',JSON.stringify({boot:managementBoot,pageErrors:managementErrors,console:managementConsole,requestFailures:managementRequests}));
     assert.equal(managementBoot.result,'ready',
       'a fresh production context must finish IndexedDB initialization: ' + JSON.stringify(managementBoot));
     assert.equal(managementBoot.backend,'indexeddb',
