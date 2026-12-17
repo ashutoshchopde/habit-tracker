@@ -37,6 +37,7 @@ function validInput(overrides = {}) {
     scheduleType: 'daily',
     isEdit: false,
     startDate: '',
+    today: '2026-12-17',
     customTarget: '4',
     goalDirection: 'build',
     sloTarget: '80',
@@ -50,7 +51,7 @@ function validInput(overrides = {}) {
 }
 
 const sanitizers = {
-  sanitizeName: value => String(value).trim().replace(/\\s+/g, ' ').slice(0, 40),
+  sanitizeName: value => String(value).trim().replace(/\s+/g, ' ').slice(0, 40),
   sanitizeCategory: value => ['Health', 'Fitness', 'Learning', 'Work', 'Mindfulness', 'Personal', 'Other'].includes(value)
     ? value : 'Personal'
 };
