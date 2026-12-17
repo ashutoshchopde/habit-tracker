@@ -332,7 +332,9 @@
     }
 
     const api = Object.freeze({
-      get length(){ ensureReady(); return cache.size; },
+      // Domain stores validate the Storage interface while app.js is loading,
+      // before IndexedDB hydration begins. The cache size is safe to inspect early.
+      get length(){ return cache.size; },
       get backend(){ return backend; },
       get persistenceError(){ return lastWriteError; },
       get initializationError(){ return initializationError; },
