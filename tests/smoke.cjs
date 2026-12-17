@@ -2242,6 +2242,18 @@ async function main() {
     assert.equal(targetEditState.complete,false,
       'Raising a target must recompute progress without rewriting its historical measurement');
     assert.equal(targetEditState.ratio,0.8);
+    const targetEditCompletions = await formPage.evaluate(habitId => {
+      const habit = window.__HT_TEST_API__.getState().habits.find(item => item.id === habitId);
+      const today = new Date();
+      return {
+        daily:window.__HT_TEST_API__.countDoneInRange(habit,today,today),
+        monthly:window.__HT_TEST_API__.completedInMonth(habit,today.getFullYear(),today.getMonth())
+      };
+    },waterSaved.id);
+    assert.equal(targetEditCompletions.daily,0,
+      'Daily completion counts must respect the edited target');
+    assert.equal(targetEditCompletions.monthly,0,
+      'Monthly completion counts must respect the edited target');
 
     await formPage.getByRole('button',{name:'Add habit'}).click();
     trackingModal = formPage.locator('#modal-content');
