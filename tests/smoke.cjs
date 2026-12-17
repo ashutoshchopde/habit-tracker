@@ -2172,6 +2172,78 @@ async function main() {
     customSaved = await savedHabit('Custom weekly QA');
     assert.equal(customSaved.customTarget, 2, 'Edited custom weekly target should survive reload');
 
+    // Measurable habits expose their configuration in Add/Edit and accumulate daily progress.
+    await formPage.getByRole('button', { name:'Add habit' }).click();
+    let trackingModal = formPage.locator('#modal-content');
+    await trackingModal.getByRole('textbox',{name:'Name',exact:true}).fill('Water');
+    await trackingModal.locator('#habit-summary-tracking').click();
+    await trackingModal.getByRole('combobox',{name:'Tracking type',exact:true}).selectOption('quantitative');
+    await trackingModal.getByRole('spinbutton',{name:'Daily target',exact:true}).fill('2000');
+    await trackingModal.getByRole('textbox',{name:'Unit',exact:true}).fill('ml');
+    await trackingModal.getByRole('button',{name:'Save',exact:true}).click();
+
+    let waterSaved = await savedHabit('Water');
+    assert.equal(waterSaved.trackingType,'quantitative');
+    assert.equal(waterSaved.targetValue,2000);
+    assert.equal(waterSaved.unit,'ml');
+    let waterRow = habitRow('Water');
+    await waterRow.getByRole('button',{name:'Log Water progress'}).click();
+    await formPage.locator('#habit-progress-amount').fill('500');
+    await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
+    let waterRecord = await formPage.evaluate(habitId => {
+      const date = new Date();
+      const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
+      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
+    },waterSaved.id);
+    assert.equal(waterRecord.status,'partial');
+    assert.equal(waterRecord.value,500);
+    await habitRow('Water').getByRole('button',{name:'Log Water progress'}).click();
+    await formPage.locator('#habit-progress-amount').fill('1500');
+    await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
+    waterRecord = await formPage.evaluate(habitId => {
+      const date = new Date();
+      const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
+      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
+    },waterSaved.id);
+    assert.equal(waterRecord.status,'completed');
+    assert.equal(waterRecord.value,2000);
+    await formPage.reload({waitUntil:'networkidle'});
+    waterSaved = await savedHabit('Water');
+    assert.equal(waterSaved.targetValue,2000,'Quantitative targets must survive reload');
+
+    await formPage.getByRole('button',{name:'Add habit'}).click();
+    trackingModal = formPage.locator('#modal-content');
+    await trackingModal.getByRole('textbox',{name:'Name',exact:true}).fill('Meditation');
+    await trackingModal.locator('#habit-summary-tracking').click();
+    await trackingModal.getByRole('combobox',{name:'Tracking type',exact:true}).selectOption('timer');
+    await trackingModal.getByRole('spinbutton',{name:'Daily target',exact:true}).fill('20');
+    await trackingModal.getByRole('button',{name:'Save',exact:true}).click();
+    const timerSaved = await savedHabit('Meditation');
+    assert.equal(timerSaved.trackingType,'timer');
+    assert.equal(timerSaved.targetValue,1200,'Timer targets are persisted as seconds');
+    assert.equal(timerSaved.unit,'seconds');
+
+    await habitRow('Meditation').getByRole('button',{name:'Log Meditation progress'}).click();
+    await formPage.locator('#habit-progress-amount').fill('7.5');
+    await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
+    let timerRecord = await formPage.evaluate(habitId => {
+      const date = new Date();
+      const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
+      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
+    },timerSaved.id);
+    assert.equal(timerRecord.status,'partial');
+    assert.equal(timerRecord.durationSeconds,450,'Duration input is converted from minutes to seconds');
+    await habitRow('Meditation').getByRole('button',{name:'Log Meditation progress'}).click();
+    await formPage.locator('#habit-progress-amount').fill('12.5');
+    await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
+    timerRecord = await formPage.evaluate(habitId => {
+      const date = new Date();
+      const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
+      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
+    },timerSaved.id);
+    assert.equal(timerRecord.status,'completed');
+    assert.equal(timerRecord.durationSeconds,1200);
+
     assert.deepEqual(formErrors, [], `Unexpected habit form browser errors: ${formErrors.join('; ')}`);
     await formContext.close();
 
