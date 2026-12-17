@@ -94,6 +94,8 @@ test('GDPR and Canadian privacy disclosures accurately explain storage, hosting 
   assert.match(privacy,/Erase all data/i);
   assert.match(privacy,/downloaded|exported copies/i);
   assert.match(privacy,/no analytics|no third-party tracking/i);
+  assert.match(privacy,/not encrypted at rest/i,
+    'the in-app notice must not imply browser records are encrypted at rest');
   assert.doesNotMatch(privacy,/100k iterations/i,
     'the privacy disclosure must describe the current backup cryptography');
   assert.match(securityPolicy,/IndexedDB/);
