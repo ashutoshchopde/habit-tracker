@@ -718,18 +718,21 @@ async function main() {
     await phasePage.waitForFunction(()=>!document.querySelector('#tabs')?.classList.contains('is-minimized'));
 
     // Scroll-edge fades communicate when the main content can scroll in either direction.
-    const scrollEdgeStates = await scrollRoot.evaluate(node=>{
+    const scrollEdgeStates = await scrollRoot.evaluate(async node=>{
+      const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
       const spacer=document.createElement('div');
       spacer.style.height='1200px';
       node.appendChild(spacer);
-      const update=()=>node.dispatchEvent(new Event('scroll'));
-      node.scrollTop=0;update();
+      await frame();
       const top={before:node.classList.contains('has-scroll-before'),after:node.classList.contains('has-scroll-after')};
-      node.scrollTop=100;update();
+      node.scrollTop=100;
+      await frame();
       const middle={before:node.classList.contains('has-scroll-before'),after:node.classList.contains('has-scroll-after')};
-      node.scrollTop=node.scrollHeight;update();
+      node.scrollTop=node.scrollHeight;
+      await frame();
       const bottom={before:node.classList.contains('has-scroll-before'),after:node.classList.contains('has-scroll-after')};
-      spacer.remove();node.scrollTop=0;update();
+      spacer.remove();node.scrollTop=0;
+      await frame();
       return {top,middle,bottom};
     });
     assert.deepEqual(scrollEdgeStates,{
