@@ -1261,6 +1261,15 @@ async function main() {
     await importAlertMessage.waitFor();
     assert.match(await importAlertMessage.innerText(),/Import failed/);
     await importAlert.getByRole('button',{name:'OK',exact:true}).click();
+    // Restore the scroll-responsive floating tab bar before navigating.
+    await page.locator('#view').evaluate(node=>{
+      node.scrollTop=0;
+      node.dispatchEvent(new Event('scroll'));
+    });
+    await page.waitForFunction(()=>{
+      const tabs=document.getElementById('tabs');
+      return tabs && !tabs.classList.contains('is-minimized');
+    });
     await page.locator('#tabs [data-view="today"]').click();
     await restoredHabit.waitFor();
     assert.equal(await restoredHabit.getAttribute('aria-pressed'), 'true');
