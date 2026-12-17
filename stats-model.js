@@ -322,20 +322,20 @@
         target=typeof settings.expectedForWeek==='function'
           ? Math.max(0,Math.floor(settings.expectedForWeek(habit,weekStart))) : 1;
       }
-      let restDays=0;
+      let availableDays=0;
       let completedDays=0;
       const habitStart=typeof habit.startDate==='string'
         ? new Date(habit.startDate+'T00:00:00') : null;
       for(let offset=0;offset<7;offset++){
         const date=new Date(start.getFullYear(),start.getMonth(),start.getDate()+offset);
         if(habitStart && date<habitStart) continue;
-        if(settings.isRestDay(habit,date)){
-          restDays++;
-          continue;
-        }
+        if(settings.isRestDay(habit,date)) continue;
+        availableDays++;
         if(settings.isCompletedOnDate(habit,date)) completedDays++;
       }
-      eligible=Math.max(0,target-restDays);
+      // Rest days remove calendar days that could be used for a completion,
+      // but do not each consume an entire weekly-frequency target.
+      eligible=Math.min(target,availableDays);
       completed=Math.min(eligible,completedDays);
     } else {
       for(let offset=0;offset<7;offset++){
