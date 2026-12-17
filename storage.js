@@ -762,6 +762,45 @@
       return keys;
     }
 
+    async function discardLockedVaultData(){
+      const status=await getVaultStatus();
+      if(!status.enabled && !status.unavailable){
+        throw new Error('There is no protected device vault to erase.');
+      }
+      if(status.backend==='indexeddb' || database){
+        if(!database){
+          database=await openDatabase();
+        }
+        await new Promise((resolve,reject)=>{
+          let transaction;
+          try { transaction=database.transaction(RECORDS_STORE,'readwrite'); }
+          catch(error){ reject(error); return; }
+          transaction.objectStore(RECORDS_STORE).clear();
+          transaction.oncomplete=resolve;
+          transaction.onerror=()=>reject(transaction.error || new Error('Could not erase protected IndexedDB records'));
+          transaction.onabort=()=>reject(transaction.error || new Error('Protected data erasure was cancelled by the browser'));
+        });
+      }
+      if(fallback){
+        const keys=[];
+        for(let index=0;index<fallback.length;index++){
+          const key=fallback.key(index);
+          if(key && key.startsWith('ht:')) keys.push(key);
+        }
+        for(const key of keys) fallback.removeItem(key);
+      }
+      for(const key of cache.keys()) nextVersion(key);
+      cache.clear();
+      vaultEnabled=false;
+      vaultKey=null;
+      vaultMetadata=null;
+      lastWriteError=null;
+      if(broadcastChannel){
+        try { broadcastChannel.postMessage({type:'vault-state-changed'}); } catch (_) {}
+      }
+      return true;
+    }
+
     async function enableEncryption(passphrase){
       ensureReady();
       if(vaultEnabled) throw new Error('Device data protection is already enabled.');
@@ -895,7 +934,7 @@
         return Number.isInteger(index) && index >= 0 ? (all[index] === undefined ? null : all[index]) : null;
       },
       keys,getItem,setItem,removeItem,clear,initialize,flush,applyBatch,usedBytes,close,
-      getVaultStatus,enableEncryption,changeVaultPassphrase,disableEncryption,
+      getVaultStatus,enableEncryption,changeVaultPassphrase,disableEncryption,discardLockedVaultData,
       get isVaultEnabled(){ return vaultEnabled; },
       setQuotaForTests: testMode ? setQuotaForTests : undefined
     });
@@ -928,6 +967,11 @@
       async enableEncryption(){ throw new Error('Device-vault encryption is unavailable in the localStorage test adapter.'); },
       async changeVaultPassphrase(){ throw new Error('Device-vault encryption is unavailable in the localStorage test adapter.'); },
       async disableEncryption(){ return true; },
+      async discardLockedVaultData(){
+        const keys=api.keys().filter(key=>key.startsWith('ht:'));
+        for(const key of keys) storage.removeItem(key);
+        return true;
+      },
       flush(){ return Promise.resolve(); },
       usedBytes(){
         let bytes = 0;
