@@ -186,6 +186,11 @@ test('Encrypted device-vault storage authenticates each record and never persist
   assert.match(storage,/getRandomValues\(new Uint8Array\(12\)\)/);
   assert.match(storage,/getRandomValues\(new Uint8Array\(16\)\)/);
   assert.match(storage,/additionalData:vaultAdditionalData\(recordKey\)/);
+  assert.match(storage,/VAULT_CHECK_TEXT\+': '\+storageBackend/,
+    'the selected storage backend must be authenticated by the vault check record');
+  assert.match(storage,/salt.length!==16/);
+  assert.match(storage,/checkIv.length!==12/);
+  assert.match(storage,/iv.length!==12/);
   assert.match(storage,/decryptVaultValue\(record\.value,key,record\.key\)/);
   assert.match(storage,/VAULT_UNLOCK_FAILED/);
   assert.match(storage,/VAULT_CORRUPT/);
