@@ -14,7 +14,7 @@ const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
 const QUICK_LOG_FAVORITES_KEY = 'ht:quick_log_favorites:v1';
 const MAX_QUICK_LOG_FAVORITES = 4;
 const THEME_CACHE_KEY = 'ht:theme:v1';
-const APP_VERSION = 30;
+const APP_VERSION = 31;
 const TOAST_DURATION_MS = 3000;
 const MAX_IMPORT_ENTRIES = 5000;
 
