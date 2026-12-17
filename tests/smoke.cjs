@@ -2301,6 +2301,10 @@ async function main() {
     },timerSaved.id);
     assert.equal(timerRecord.status,'partial');
     assert.equal(timerRecord.durationSeconds,450,'Duration input is converted from minutes to seconds');
+    while (await formPage.locator('.toast').count()){
+      await formPage.locator('.toast').last()
+        .getByRole('button',{name:'Dismiss notification'}).click();
+    }
     await habitRow('Meditation').getByRole('button',{name:'Log Meditation progress'}).click();
     await formPage.locator('#habit-progress-amount').fill('12.5');
     await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
