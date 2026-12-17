@@ -1573,6 +1573,123 @@ test('auto-backup reports failure without overwriting prior snapshots and succes
   assert.equal(await call('autoBackup'), true);
 });
 
+test('backup rotation respects a storage-wide quota and recovers when space is released', async () => {
+  const constants = await page.evaluate(() => window.__HT_TEST_API__.constants);
+  const setup = await page.evaluate(c => {
+    const api = window.__HT_TEST_API__;
+    localStorage.clear();
+    const nextState = JSON.parse(JSON.stringify(api.getState()));
+    nextState.habits = [{"id":"quota-habit","name":"Read","type":"daily","color":"#B7CDE3","icon":"📚","order":0,"archived":false,"paused":false,"startDate":"2025-01-01","customTarget":4,"specificDays":[1,2,3,4,5],"timeOfDay":"anytime","category":"Learning"}];
+    api.setState(nextState);
+    const oldLatest = 'old-latest-snapshot';
+    const oldPrevious = 'old-previous-snapshot';
+    localStorage.setItem(c.AUTOBACKUP_1, oldLatest);
+    localStorage.setItem(c.AUTOBACKUP_2, oldPrevious);
+    localStorage.setItem('quota:filler', 'x'.repeat(1200));
+    const snapshot = JSON.stringify({meta:api.getState(),data:{},notes:{},activities:{}});
+    const bytes = storage => Object.keys(storage).reduce((total,key) =>
+      total + (key.length + storage.getItem(key).length) * 2, 0);
+    const projectedAfterLatest = bytes(localStorage) -
+      (c.AUTOBACKUP_1.length + oldLatest.length) * 2 +
+      (c.AUTOBACKUP_1.length + snapshot.length) * 2;
+    const rotationGrowth = (c.AUTOBACKUP_2.length + oldLatest.length) * 2 -
+      (c.AUTOBACKUP_2.length + oldPrevious.length) * 2;
+    window.__quotaOriginalSetItem = Storage.prototype.setItem;
+    window.__quotaLimit = projectedAfterLatest + rotationGrowth - 1;
+    Storage.prototype.setItem = function(key,value) {
+      const replacement = String(value);
+      let used = 0;
+      for (let i=0;i<this.length;i++) {
+        const existingKey = this.key(i);
+        if (existingKey !== String(key)) {
+          used += (existingKey.length + this.getItem(existingKey).length) * 2;
+        }
+      }
+      const nextUsed = used + (String(key).length + replacement.length) * 2;
+      if (nextUsed > window.__quotaLimit) {
+        throw new DOMException('The quota has been exceeded.','QuotaExceededError');
+      }
+      return window.__quotaOriginalSetItem.call(this,key,replacement);
+    };
+    return {oldLatest,oldPrevious,snapshotBytes:snapshot.length,limit:window.__quotaLimit};
+  }, constants);
+
+  assert.equal(await call('autoBackup'), true,
+    'writing the latest snapshot should succeed even when best-effort rotation is blocked');
+  const first = await page.evaluate(c => ({
+    latest:localStorage.getItem(c.AUTOBACKUP_1),
+    previous:localStorage.getItem(c.AUTOBACKUP_2),
+    failed:localStorage.getItem(c.BACKUP_FAILED_FLAG)
+  }), constants);
+  assert.notEqual(first.latest, setup.oldLatest);
+  assert.equal(JSON.parse(first.latest).meta.habits[0].id,'quota-habit');
+  assert.equal(first.previous,setup.oldPrevious,
+    'a quota failure during rotation must preserve the existing previous snapshot');
+  assert.equal(first.failed,null,
+    'best-effort rotation failure must not mark a successfully written latest snapshot as failed');
+
+  await page.evaluate(() => {
+    localStorage.removeItem('quota:filler');
+  });
+  assert.equal(await call('autoBackup'), true,
+    'backup rotation should recover after storage capacity is released');
+  const recovered = await page.evaluate(c => ({
+    latest:localStorage.getItem(c.AUTOBACKUP_1),
+    previous:localStorage.getItem(c.AUTOBACKUP_2)
+  }), constants);
+  assert.equal(JSON.parse(recovered.latest).meta.habits[0].id,'quota-habit');
+  assert.equal(recovered.previous,first.latest,
+    'the recovered rotation should move the formerly latest verified snapshot to previous');
+  await page.evaluate(() => {
+    Storage.prototype.setItem = window.__quotaOriginalSetItem;
+    delete window.__quotaOriginalSetItem;
+    delete window.__quotaLimit;
+  });
+});
+
+test('a full storage quota leaves both existing backup snapshots untouched', async () => {
+  const constants = await page.evaluate(() => window.__HT_TEST_API__.constants);
+  const original = await page.evaluate(c => {
+    const api = window.__HT_TEST_API__;
+    localStorage.clear();
+    const nextState = JSON.parse(JSON.stringify(api.getState()));
+    nextState.habits = [{"id":"quota-preserve","name":"Journal","type":"daily","color":"#B9D0B0","icon":"✍️","order":0,"archived":false,"paused":false,"startDate":"2025-01-01","customTarget":4,"specificDays":[1,2,3,4,5],"timeOfDay":"evening","category":"Personal"}];
+    api.setState(nextState);
+    localStorage.setItem(c.AUTOBACKUP_1,'verified-latest');
+    localStorage.setItem(c.AUTOBACKUP_2,'verified-previous');
+    localStorage.setItem('quota:filler','x'.repeat(2000));
+    const used = Object.keys(localStorage).reduce((total,key) =>
+      total + (key.length + localStorage.getItem(key).length) * 2,0);
+    window.__quotaOriginalSetItem = Storage.prototype.setItem;
+    window.__quotaLimit = used;
+    Storage.prototype.setItem = function(key,value) {
+      let total = 0;
+      for(let i=0;i<this.length;i++){
+        const existingKey=this.key(i);
+        if(existingKey!==String(key)) total+=(existingKey.length+this.getItem(existingKey).length)*2;
+      }
+      total+=(String(key).length+String(value).length)*2;
+      if(total>window.__quotaLimit) throw new DOMException('Quota exceeded','QuotaExceededError');
+      return window.__quotaOriginalSetItem.call(this,key,value);
+    };
+    return {latest:localStorage.getItem(c.AUTOBACKUP_1),previous:localStorage.getItem(c.AUTOBACKUP_2)};
+  }, constants);
+  assert.equal(await call('autoBackup'),false);
+  const after = await page.evaluate(c => ({
+    latest:localStorage.getItem(c.AUTOBACKUP_1),
+    previous:localStorage.getItem(c.AUTOBACKUP_2),
+    failed:localStorage.getItem(c.BACKUP_FAILED_FLAG)
+  }), constants);
+  assert.equal(after.latest,original.latest);
+  assert.equal(after.previous,original.previous);
+  assert.equal(after.failed,'1');
+  await page.evaluate(() => {
+    Storage.prototype.setItem = window.__quotaOriginalSetItem;
+    delete window.__quotaOriginalSetItem;
+    delete window.__quotaLimit;
+  });
+});
+
 test('automatic and JSON export backups retain validated activity buckets', async () => {
   const constants = await page.evaluate(() => window.__HT_TEST_API__.constants);
   await page.evaluate(c => {
