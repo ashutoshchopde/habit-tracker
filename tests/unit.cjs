@@ -62,6 +62,70 @@ const habit = (overrides = {}) => ({
   timeOfDay: 'anytime', ...overrides
 });
 
+async function installLocalStorageQuota(limitBytes) {
+  return page.evaluate(limit => {
+    if (window.__htStorageQuotaControl) throw new Error('Storage quota simulation is already installed');
+    const originalSetItem = Storage.prototype.setItem;
+    const control = { originalSetItem, limitBytes:limit };
+    window.__htStorageQuotaControl = control;
+    const usedBytes = () => {
+      let used = 0;
+      for (let index = 0; index < localStorage.length; index++) {
+        const key = localStorage.key(index);
+        const value = localStorage.getItem(key) || '';
+        used += (key.length + value.length) * 2;
+      }
+      return used;
+    };
+    control.usedBytes = usedBytes;
+    Storage.prototype.setItem = function(key,value) {
+      if (this !== localStorage) return originalSetItem.call(this,key,value);
+      const name = String(key);
+      const nextValue = String(value);
+      const previousValue = localStorage.getItem(name);
+      const previousBytes = previousValue === null ? 0 : (name.length + previousValue.length) * 2;
+      const nextBytes = (name.length + nextValue.length) * 2;
+      const projectedBytes = usedBytes() - previousBytes + nextBytes;
+      if (projectedBytes > control.limitBytes) {
+        throw new DOMException('Simulated localStorage quota exceeded','QuotaExceededError');
+      }
+      return originalSetItem.call(this,name,nextValue);
+    };
+    return {usedBytes:usedBytes(),limitBytes:control.limitBytes};
+  },limitBytes);
+}
+
+async function setLocalStorageQuota(limitBytes) {
+  return page.evaluate(limit => {
+    const control = window.__htStorageQuotaControl;
+    if (!control) throw new Error('Storage quota simulation is not installed');
+    control.limitBytes = limit;
+    return {usedBytes:control.usedBytes(),limitBytes:control.limitBytes};
+  },limitBytes);
+}
+
+async function restoreQuotaTestFixture(fixture) {
+  await page.evaluate(({originalState,originalStorage}) => {
+    const control = window.__htStorageQuotaControl;
+    if (control) Storage.prototype.setItem = control.originalSetItem;
+    delete window.__htStorageQuotaControl;
+    const nativeSetItem = Storage.prototype.setItem;
+    localStorage.clear();
+    for (const [key,value] of Object.entries(originalStorage)) nativeSetItem.call(localStorage,key,value);
+    const api = window.__HT_TEST_API__;
+    api.setState(originalState);
+    api.resetMonthCache();
+  },fixture);
+  await page.reload({waitUntil:'networkidle'});
+}
+
+function habitForQuota(id,name){
+  return {
+    id,name,type:'daily',color:'#B7CDE3',icon:'📚',order:0,archived:false,paused:false,
+    startDate:'2025-01-01',customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+  };
+}
+
 function linearRgbChannel(channel){
   const value = Number(channel) / 255;
   return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
@@ -1509,6 +1573,322 @@ test('rotating auto-backups retain previous snapshot', async () => {
   });
   assert.notEqual(slot1, null);
   assert.equal(slot2, 'newer-snapshot');
+});
+
+test('byte-quota pressure preserves both backups and retries rotation after space is released', async () => {
+  const fixture = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const c = api.constants;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]));
+    localStorage.clear();
+    const currentHabit = habitForQuota('quota-backup-current','Current routine');
+    api.setState({...api.getState(),habits:[currentHabit],userName:'Current profile',activityMigrationVersion:1});
+    api.saveMeta();
+    localStorage.setItem('ht:d:quota-backup-current:2025-01','5');
+    localStorage.setItem('ht:n:quota-backup-current:2025-01-03','A note that must be included in the safety copy');
+    const timestamp = '2025-01-03T10:00:00.000Z';
+    api.activityStore.set({
+      habitId:currentHabit.id,date:'2025-01-03',schemaVersion:1,status:'completed',source:'app',
+      value:null,durationSeconds:null,completedAt:timestamp,createdAt:timestamp,updatedAt:timestamp,reason:null
+    });
+    const priorLatest = JSON.stringify({meta:{...api.getState(),userName:'Prior latest'},data:{},notes:{},activities:{}});
+    const priorPrevious = JSON.stringify({meta:{...api.getState(),userName:'Prior previous'},data:{},notes:{},activities:{}});
+    localStorage.setItem(c.AUTOBACKUP_1,priorLatest);
+    localStorage.setItem(c.AUTOBACKUP_2,priorPrevious);
+    localStorage.setItem(c.AUTOBACKUP_TIME,'1234');
+    const data = {meta:api.getState(),data:{},notes:{},activities:{}};
+    for (const key of Object.keys(localStorage)){
+      if (key.startsWith(c.DATA_PREFIX)) data.data[key] = localStorage.getItem(key);
+      if (key.startsWith(c.NOTE_PREFIX)) data.notes[key] = localStorage.getItem(key);
+      if (key.startsWith(c.ACTIVITY_PREFIX)) data.activities[key] = localStorage.getItem(key);
+    }
+    const expectedLatest = JSON.stringify(data);
+    let usedBytes = 0;
+    for (let index = 0; index < localStorage.length; index++){
+      const key = localStorage.key(index);
+      usedBytes += (key.length + (localStorage.getItem(key) || '').length) * 2;
+    }
+    return {
+      originalState,originalStorage,priorLatest,priorPrevious,expectedLatest,usedBytes,
+      replacementGrowthBytes:(expectedLatest.length-priorLatest.length)*2
+    };
+  });
+  assert.ok(fixture.replacementGrowthBytes > 40,
+    'fixture must require more storage than the reserved space for the failure marker');
+
+  try {
+    const quota = await installLocalStorageQuota(fixture.usedBytes + 40);
+    assert.ok(quota.usedBytes <= quota.limitBytes);
+    assert.equal(await call('autoBackup'),false,
+      'a real storage-wide byte limit must reject the latest-snapshot replacement');
+
+    const failed = await page.evaluate(c => ({
+      latest:localStorage.getItem(c.AUTOBACKUP_1),
+      previous:localStorage.getItem(c.AUTOBACKUP_2),
+      timestamp:localStorage.getItem(c.AUTOBACKUP_TIME),
+      failureFlag:localStorage.getItem(c.BACKUP_FAILED_FLAG),
+      usedBytes:window.__htStorageQuotaControl.usedBytes()
+    }),api.constants);
+    assert.equal(failed.latest,fixture.priorLatest,'latest snapshot must remain unchanged when the replacement fails');
+    assert.equal(failed.previous,fixture.priorPrevious,'previous snapshot must remain unchanged when the replacement fails');
+    assert.equal(failed.timestamp,'1234','failed latest writes must not advance the backup timestamp');
+    assert.equal(failed.failureFlag,'1','the remaining quota should allow the failure marker to be recorded');
+    assert.ok(failed.usedBytes <= fixture.usedBytes + 40,'the failure marker must respect the storage-wide quota');
+
+    await setLocalStorageQuota(failed.usedBytes + 20000);
+    assert.equal(await call('autoBackup'),true,'the same backup should succeed once storage headroom is restored');
+    const recovered = await page.evaluate(c => {
+      const api = window.__HT_TEST_API__;
+      const latestRaw = localStorage.getItem(c.AUTOBACKUP_1);
+      const previousRaw = localStorage.getItem(c.AUTOBACKUP_2);
+      const latest = latestRaw && JSON.parse(latestRaw);
+      return {
+        latestRaw,previousRaw,
+        latestValid:api.inspectAutoBackupSlot(c.AUTOBACKUP_1,'Latest snapshot').valid,
+        previousValid:api.inspectAutoBackupSlot(c.AUTOBACKUP_2,'Previous snapshot').valid,
+        savedMask:latest?.data?.['ht:d:quota-backup-current:2025-01'],
+        savedNote:latest?.notes?.['ht:n:quota-backup-current:2025-01-03'],
+        savedActivity:latest?.activities?.['ht:a:quota-backup-current:2025-01'] || null,
+        timestamp:Number(localStorage.getItem(c.AUTOBACKUP_TIME)),
+        failureFlag:localStorage.getItem(c.BACKUP_FAILED_FLAG)
+      };
+    },api.constants);
+    assert.equal(recovered.latestRaw,fixture.expectedLatest,'recovered latest snapshot should contain the exact current payload');
+    assert.equal(recovered.previousRaw,fixture.priorLatest,'rotation should move the former latest snapshot to the previous slot');
+    assert.equal(recovered.latestValid,true);
+    assert.equal(recovered.previousValid,true);
+    assert.equal(recovered.savedMask,'5');
+    assert.equal(recovered.savedNote,'A note that must be included in the safety copy');
+    assert.ok(recovered.savedActivity,'the activity bucket must be included in the safety copy');
+    assert.ok(recovered.timestamp > 1234,'successful recovery should refresh the backup timestamp');
+    assert.equal(recovered.failureFlag,null,'successful backup recovery should clear the failure marker');
+  } finally {
+    await restoreQuotaTestFixture(fixture);
+  }
+});
+
+test('quota pressure during previous-slot rotation preserves the new latest and older verified backup', async () => {
+  const fixture = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const c = api.constants;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]));
+    localStorage.clear();
+    const currentHabit = habitForQuota('quota-rotation-current','Current routine');
+    api.setState({...api.getState(),habits:[currentHabit],userName:'Current profile',activityMigrationVersion:1});
+    api.saveMeta();
+    localStorage.setItem('ht:d:quota-rotation-current:2025-01','3');
+    localStorage.setItem('ht:n:quota-rotation-current:2025-01-02','Current note');
+    const previousRaw = JSON.stringify({meta:{...api.getState(),userName:'Older verified'},data:{},notes:{},activities:{}});
+    const latestRaw = JSON.stringify({
+      meta:{...api.getState(),userName:'Large prior latest'},
+      data:{},
+      notes:{'ht:n:quota-rotation-current:2024-01-01':'L'.repeat(2400)},
+      activities:{}
+    });
+    localStorage.setItem(c.AUTOBACKUP_1,latestRaw);
+    localStorage.setItem(c.AUTOBACKUP_2,previousRaw);
+    localStorage.setItem(c.AUTOBACKUP_TIME,'1234');
+    const data = {meta:api.getState(),data:{},notes:{},activities:{}};
+    for (const key of Object.keys(localStorage)){
+      if (key.startsWith(c.DATA_PREFIX)) data.data[key] = localStorage.getItem(key);
+      if (key.startsWith(c.NOTE_PREFIX)) data.notes[key] = localStorage.getItem(key);
+      if (key.startsWith(c.ACTIVITY_PREFIX)) data.activities[key] = localStorage.getItem(key);
+    }
+    const currentRaw = JSON.stringify(data);
+    let usedBytes = 0;
+    for (let index = 0; index < localStorage.length; index++){
+      const key = localStorage.key(index);
+      usedBytes += (key.length + (localStorage.getItem(key) || '').length) * 2;
+    }
+    const limitBytes = usedBytes + 100;
+    const firstWriteBytes = usedBytes - (c.AUTOBACKUP_1.length + latestRaw.length) * 2 +
+      (c.AUTOBACKUP_1.length + currentRaw.length) * 2;
+    const rotatedBytes = firstWriteBytes - (c.AUTOBACKUP_2.length + previousRaw.length) * 2 +
+      (c.AUTOBACKUP_2.length + latestRaw.length) * 2;
+    return {
+      originalState,originalStorage,latestRaw,previousRaw,currentRaw,usedBytes,limitBytes,firstWriteBytes,rotatedBytes
+    };
+  });
+  assert.ok(fixture.firstWriteBytes <= fixture.limitBytes,
+    'the latest-slot replacement must fit within the simulated quota');
+  assert.ok(fixture.rotatedBytes > fixture.limitBytes,
+    'moving the larger old latest snapshot into the smaller previous slot must exceed quota');
+
+  try {
+    await installLocalStorageQuota(fixture.limitBytes);
+    assert.equal(await call('autoBackup'),true,
+      'saving the latest current-state snapshot should succeed even if previous-slot rotation cannot fit');
+    const afterPressure = await page.evaluate(c => ({
+      latest:localStorage.getItem(c.AUTOBACKUP_1),
+      previous:localStorage.getItem(c.AUTOBACKUP_2),
+      timestamp:Number(localStorage.getItem(c.AUTOBACKUP_TIME)),
+      failureFlag:localStorage.getItem(c.BACKUP_FAILED_FLAG),
+      latestValid:window.__HT_TEST_API__.inspectAutoBackupSlot(c.AUTOBACKUP_1,'Latest snapshot').valid,
+      previousValid:window.__HT_TEST_API__.inspectAutoBackupSlot(c.AUTOBACKUP_2,'Previous snapshot').valid
+    }),api.constants);
+    assert.equal(afterPressure.latest,fixture.currentRaw,'the newly saved latest snapshot must be intact');
+    assert.equal(afterPressure.previous,fixture.previousRaw,
+      'a failed best-effort rotation must not overwrite the older verified snapshot');
+    assert.ok(afterPressure.timestamp > 1234);
+    assert.equal(afterPressure.failureFlag,null,
+      'the latest safety snapshot succeeded, so only the optional rotation was deferred');
+    assert.equal(afterPressure.latestValid,true);
+    assert.equal(afterPressure.previousValid,true);
+
+    await setLocalStorageQuota(fixture.limitBytes + 10000);
+    assert.equal(await call('autoBackup'),true,'rotation should recover after additional storage becomes available');
+    const afterRecovery = await page.evaluate(c => ({
+      latest:localStorage.getItem(c.AUTOBACKUP_1),
+      previous:localStorage.getItem(c.AUTOBACKUP_2),
+      latestValid:window.__HT_TEST_API__.inspectAutoBackupSlot(c.AUTOBACKUP_1,'Latest snapshot').valid,
+      previousValid:window.__HT_TEST_API__.inspectAutoBackupSlot(c.AUTOBACKUP_2,'Previous snapshot').valid
+    }),api.constants);
+    assert.equal(afterRecovery.latest,fixture.currentRaw);
+    assert.equal(afterRecovery.previous,fixture.currentRaw,
+      'the next rotation should complete without losing the latest safety point');
+    assert.equal(afterRecovery.latestValid,true);
+    assert.equal(afterRecovery.previousValid,true);
+  } finally {
+    await restoreQuotaTestFixture(fixture);
+  }
+});
+
+test('verified restore can be retried successfully after quota pressure is released', async () => {
+  const fixture = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const c = api.constants;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]));
+    localStorage.clear();
+    const currentHabit = habitForQuota('quota-restore-current','Current routine');
+    api.setState({...api.getState(),habits:[currentHabit],userName:'Current profile',activityMigrationVersion:1});
+    api.saveMeta();
+    localStorage.setItem('ht:d:quota-restore-current:2025-01','3');
+    localStorage.setItem('ht:n:quota-restore-current:2025-01-01','Current note: ' + 'C'.repeat(800));
+    const currentTimestamp = '2025-01-01T08:00:00.000Z';
+    api.activityStore.set({
+      habitId:currentHabit.id,date:'2025-01-01',schemaVersion:1,status:'completed',source:'app',
+      value:null,durationSeconds:null,completedAt:currentTimestamp,createdAt:currentTimestamp,
+      updatedAt:currentTimestamp,reason:null
+    });
+    const restoredHabit = habitForQuota('quota-restore-target','Restored routine');
+    const restoredTimestamp = '2025-05-02T08:00:00.000Z';
+    const activityBucket = JSON.stringify({schemaVersion:1,days:{'2':{
+      schemaVersion:1,status:'completed',source:'import',value:null,durationSeconds:null,
+      completedAt:restoredTimestamp,createdAt:restoredTimestamp,updatedAt:restoredTimestamp,reason:null
+    }}});
+    const targetRaw = JSON.stringify({
+      meta:{...api.getState(),habits:[restoredHabit],userName:'Recovered profile',activityMigrationVersion:1},
+      data:{'ht:d:quota-restore-target:2025-05':'1'},
+      notes:{'ht:n:quota-restore-target:2025-05-02':'Recovered note'},
+      activities:{'ht:a:quota-restore-target:2025-05':activityBucket}
+    });
+    const previousRaw = JSON.stringify({meta:{...api.getState(),userName:'Older restore point'},data:{},notes:{},activities:{}});
+    localStorage.setItem(c.AUTOBACKUP_1,targetRaw);
+    localStorage.setItem(c.AUTOBACKUP_2,previousRaw);
+    localStorage.setItem(c.AUTOBACKUP_TIME,'1234');
+    let usedBytes = 0;
+    for (let index = 0; index < localStorage.length; index++){
+      const key = localStorage.key(index);
+      usedBytes += (key.length + (localStorage.getItem(key) || '').length) * 2;
+    }
+    const currentRaw = JSON.stringify({
+      meta:api.getState(),
+      data:{'ht:d:quota-restore-current:2025-01':'3'},
+      notes:{'ht:n:quota-restore-current:2025-01-01':'Current note: ' + 'C'.repeat(800)},
+      activities:{'ht:a:quota-restore-current:2025-01':JSON.stringify({schemaVersion:1,days:{'1':{
+        schemaVersion:1,status:'completed',source:'app',value:null,durationSeconds:null,
+        completedAt:currentTimestamp,createdAt:currentTimestamp,updatedAt:currentTimestamp,reason:null
+      }}})}
+    });
+    return {
+      originalState,originalStorage,targetRaw,previousRaw,currentRaw,usedBytes,
+      replacementGrowthBytes:(currentRaw.length-targetRaw.length)*2
+    };
+  });
+  assert.ok(fixture.replacementGrowthBytes > 40,
+    'the current data should exceed the target snapshot enough to trigger the simulated quota failure');
+
+  try {
+    await installLocalStorageQuota(fixture.usedBytes + 40);
+    await page.evaluate(() => {
+      const api = window.__HT_TEST_API__;
+      api.restoreAutoBackup();
+      window.__pendingQuotaRestore = api.restoreAutoBackupSlot(
+        api.constants.AUTOBACKUP_1,'Latest snapshot'
+      );
+    });
+    const firstConfirm = page.getByRole('dialog',{name:'Restore snapshot?'});
+    await firstConfirm.waitFor();
+    await firstConfirm.getByRole('button',{name:'Restore',exact:true}).click();
+    const cancelled = page.getByRole('alertdialog',{name:'Restore cancelled'});
+    await cancelled.waitFor();
+    const firstState = await page.evaluate(c => ({
+      userName:window.__HT_TEST_API__.getState().userName,
+      habitIds:window.__HT_TEST_API__.getState().habits.map(h => h.id),
+      completion:localStorage.getItem('ht:d:quota-restore-current:2025-01'),
+      note:localStorage.getItem('ht:n:quota-restore-current:2025-01-01'),
+      latest:localStorage.getItem(c.AUTOBACKUP_1),
+      previous:localStorage.getItem(c.AUTOBACKUP_2),
+      failureFlag:localStorage.getItem(c.BACKUP_FAILED_FLAG),
+      backupCenterVisible:!document.getElementById('modal').classList.contains('hidden')
+    }),api.constants);
+    assert.match(await cancelled.locator('.system-dialog-message').innerText(),/safety backup could not be created.*Restore was cancelled/i);
+    assert.equal(firstState.userName,'Current profile');
+    assert.deepEqual(firstState.habitIds,['quota-restore-current']);
+    assert.equal(firstState.completion,'3');
+    assert.equal(firstState.note,'Current note: ' + 'C'.repeat(800));
+    assert.equal(firstState.latest,fixture.targetRaw);
+    assert.equal(firstState.previous,fixture.previousRaw);
+    assert.equal(firstState.failureFlag,'1');
+    assert.equal(firstState.backupCenterVisible,true);
+
+    await cancelled.getByRole('button',{name:'OK'}).click();
+    await setLocalStorageQuota(fixture.usedBytes + 30000);
+    await page.evaluate(() => {
+      window.__pendingQuotaRestoreAfterRecovery = window.__HT_TEST_API__.restoreAutoBackupSlot(
+        window.__HT_TEST_API__.constants.AUTOBACKUP_1,'Latest snapshot'
+      );
+    });
+    const retryConfirm = page.getByRole('dialog',{name:'Restore snapshot?'});
+    await retryConfirm.waitFor();
+    await retryConfirm.getByRole('button',{name:'Restore',exact:true}).click();
+    const restored = await page.evaluate(() => window.__pendingQuotaRestoreAfterRecovery);
+    assert.equal(restored,true,'restore should succeed after the browser storage quota is raised');
+    const after = await page.evaluate(c => {
+      const api = window.__HT_TEST_API__;
+      const latest = api.inspectAutoBackupSlot(c.AUTOBACKUP_1,'Latest snapshot');
+      const previous = api.inspectAutoBackupSlot(c.AUTOBACKUP_2,'Previous snapshot');
+      const activity = api.activityStore.get('quota-restore-target','2025-05-02');
+      return {
+        userName:api.getState().userName,
+        habitIds:api.getState().habits.map(h => h.id),
+        completion:localStorage.getItem('ht:d:quota-restore-target:2025-05'),
+        note:localStorage.getItem('ht:n:quota-restore-target:2025-05-02'),
+        activity:activity && {status:activity.status,source:activity.source},
+        oldCompletion:localStorage.getItem('ht:d:quota-restore-current:2025-01'),
+        latestValid:latest.valid,previousValid:previous.valid,
+        latestUserName:latest.clean?.meta.userName,
+        previousUserName:previous.clean?.meta.userName,
+        latestCompletion:latest.clean?.data?.['ht:d:quota-restore-current:2025-01']
+      };
+    },api.constants);
+    assert.equal(after.userName,'Recovered profile');
+    assert.deepEqual(after.habitIds,['quota-restore-target']);
+    assert.equal(after.completion,'1');
+    assert.equal(after.note,'Recovered note');
+    assert.deepEqual(after.activity,{status:'completed',source:'import'});
+    assert.equal(after.oldCompletion,null,'the replaced current data should no longer be active');
+    assert.equal(after.latestValid,true);
+    assert.equal(after.previousValid,true);
+    assert.equal(after.latestUserName,'Current profile','the pre-restore state must remain recoverable as the fresh safety backup');
+    assert.equal(after.previousUserName,'Recovered profile','the source snapshot should remain available in the previous slot');
+    assert.equal(after.latestCompletion,'3','the safety backup must retain the current completion history');
+  } finally {
+    await restoreQuotaTestFixture(fixture);
+  }
 });
 
 
