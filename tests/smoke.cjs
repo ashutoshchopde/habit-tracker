@@ -2884,6 +2884,111 @@ async function main() {
     assert.equal(timerRecord.status,'completed');
     assert.equal(timerRecord.durationSeconds,1200);
 
+    // GDPR access/portability: the JSON snapshot must include app preferences and quick-log favourites.
+    const portability = await formPage.evaluate(async habitId=>{
+      const api=window.__HT_TEST_API__;
+      const storage=window.HabitStorage;
+      const stats={
+        categoriesCollapsed:false,weeklyCollapsed:true,monthlyCollapsed:false,
+        yearlyCollapsed:true,sort:'name'
+      };
+      const favoriteKey=habitId+'::quantity-ml';
+      storage.setItem('ht:stats_preferences:v1',JSON.stringify(stats));
+      storage.setItem('ht:quick_log_favorites:v1',JSON.stringify({
+        [favoriteKey]:[250,500,750,1000,1250,-10,'invalid'],
+        'untrusted-habit::quantity-ml':[999]
+      }));
+      await storage.flush();
+      api.loadStatsPreferences();
+      const snapshot=api.collectExportSnapshot();
+      const clean=api.sanitizeImport(snapshot);
+      // Applying an imported snapshot must replace stale local preferences.
+      storage.setItem('ht:stats_preferences:v1',JSON.stringify({sort:'attention'}));
+      storage.setItem('ht:quick_log_favorites:v1',JSON.stringify({}));
+      await api.applyImport(clean);
+      api.loadStatsPreferences();
+      return {
+        exportedStats:snapshot.preferences.stats,
+        exportedFavorites:snapshot.preferences.quickLogFavorites,
+        restoredStats:JSON.parse(storage.getItem('ht:stats_preferences:v1')),
+        restoredFavorites:JSON.parse(storage.getItem('ht:quick_log_favorites:v1')),
+        cleanFavorites:clean.preferences.quickLogFavorites
+      };
+    },waterSaved.id);
+    assert.equal(portability.exportedStats.monthlyCollapsed,false,
+      'JSON export must include Trends disclosure preferences');
+    assert.equal(portability.exportedStats.sort,'name');
+    assert.deepEqual(portability.exportedFavorites[waterSaved.id+'::quantity-ml'],[250,500,750,1000],
+      'JSON export must keep only the first four valid quick-log favourites for a known measured habit');
+    assert.deepEqual(portability.restoredStats,portability.exportedStats,
+      'Import must restore user preferences rather than leave stale preferences behind');
+    assert.deepEqual(portability.restoredFavorites,portability.exportedFavorites,
+      'Import must restore saved quick-log favourites');
+    assert.deepEqual(portability.cleanFavorites,portability.exportedFavorites,
+      'The import sanitizer must discard invalid favourites and unknown habit scopes');
+
+    // A single-habit erasure removes all namespaced history and updates both automatic restore points.
+    const deletion = await formPage.evaluate(async habitId=>{
+      const api=window.__HT_TEST_API__;
+      const storage=window.HabitStorage;
+      const today=api.formatLocalDate(new Date());
+      const month=today.slice(0,7);
+      storage.setItem('ht:n:'+habitId+':'+today,'single-habit-private-note');
+      storage.setItem('ht:g:'+habitId+':'+month,'single-habit-private-goal-event');
+      storage.setItem('ht:d:'+habitId+':'+month,'f');
+      storage.setItem('ht:autobackup_1',JSON.stringify({meta:{habits:[{id:habitId,name:'Water'}]}}));
+      storage.setItem('ht:autobackup_2',JSON.stringify({meta:{habits:[{id:habitId,name:'Water'}]}}));
+      storage.setItem('ht:backup_failed','1');
+      await storage.flush();
+      const deleted=await api.deleteHabitAndHistory(habitId);
+      const keys=storage.keys();
+      const latestRaw=storage.getItem('ht:autobackup_1');
+      const latest=latestRaw ? JSON.parse(latestRaw) : null;
+      return {
+        deleted,
+        stillInState:api.getState().habits.some(habit=>habit.id===habitId),
+        recordKeys:keys.filter(key=>
+          key.startsWith('ht:d:'+habitId+':') || key.startsWith('ht:n:'+habitId+':') ||
+          key.startsWith('ht:a:'+habitId+':') || key.startsWith('ht:g:'+habitId+':')
+        ),
+        favorites:JSON.parse(storage.getItem('ht:quick_log_favorites:v1') || '{}'),
+        previous:storage.getItem('ht:autobackup_2'),
+        failedMarker:storage.getItem('ht:backup_failed'),
+        snapshotContainsDeletedHabit:JSON.stringify(latest).includes(habitId) ||
+          JSON.stringify(latest).includes('Water')
+      };
+    },waterSaved.id);
+    assert.equal(deletion.deleted,true,'A habit should be deletable after all its local records have been prepared for erasure');
+    assert.equal(deletion.stillInState,false,'Deleted habit must no longer exist in the app metadata');
+    assert.deepEqual(deletion.recordKeys,[],'Deletion must remove completion, note, activity and goal-event records');
+    assert.equal(Object.keys(deletion.favorites).some(key=>key.startsWith(waterSaved.id+'::')),false,
+      'Deletion must remove the habit’s quick-log favourites');
+    assert.equal(deletion.previous,null,'An older automatic snapshot must not retain deleted habit data');
+    assert.equal(deletion.failedMarker,null);
+    assert.equal(deletion.snapshotContainsDeletedHabit,false,
+      'The refreshed latest automatic snapshot must not contain the deleted habit');
+
+    // Full data erasure is user-confirmed, namespaced, and does not clear unrelated origin storage.
+    await formPage.locator('#tabs [data-view="settings"]').click();
+    const eraseAction=formPage.getByRole('button',{name:/Erase all data on this device/});
+    await eraseAction.click();
+    let eraseDialog=formPage.getByRole('dialog',{name:'Erase all data?'});
+    await eraseDialog.getByRole('button',{name:'Keep my data',exact:true}).click();
+    assert.ok(await formPage.evaluate(()=>window.__HT_TEST_API__.getState().habits.length)>0,
+      'Cancelling full erasure must leave user data unchanged');
+    await eraseAction.click();
+    eraseDialog=formPage.getByRole('dialog',{name:'Erase all data?'});
+    await eraseDialog.getByRole('button',{name:'Erase all data',exact:true}).click();
+    await formPage.waitForFunction(()=>window.__HT_TEST_API__.getState().habits.length===0);
+    const erasedState=await formPage.evaluate(()=>({
+      habits:window.__HT_TEST_API__.getState().habits.length,
+      appKeys:window.HabitStorage.keys().filter(key=>key.startsWith('ht:')),
+      themeBootstrap:window.localStorage.getItem('ht:theme:v1')
+    }));
+    assert.equal(erasedState.habits,0);
+    assert.deepEqual(erasedState.appKeys,[],'Full erasure must remove all app-namespaced browser records and restore points');
+    assert.equal(erasedState.themeBootstrap,null,'Full erasure must clear the legacy theme bootstrap copy');
+
     assert.deepEqual(formErrors, [], `Unexpected habit form browser errors: ${formErrors.join('; ')}`);
     await formContext.close();
 
