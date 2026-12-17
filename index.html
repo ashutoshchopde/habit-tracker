@@ -67,7 +67,17 @@
       <p id="vault-unlock-error" class="vault-unlock-error" role="alert" aria-live="polite"></p>
       <button class="btn primary" type="submit">Unlock Habit Tracker</button>
     </form>
-    <p class="vault-unlock-footnote">Forgotten passphrases cannot be reset. Restore from a separate backup if you lose access.</p>
+    <button id="vault-reset-trigger" class="vault-unlock-reset" type="button">Forgot your passphrase?</button>
+    <section id="vault-reset-confirm" class="vault-reset-confirm" hidden aria-labelledby="vault-reset-title">
+      <h3 id="vault-reset-title">Erase protected data?</h3>
+      <p>This permanently deletes Habit Tracker records from this browser profile without decrypting them. It cannot be undone. You can then import a separate JSON backup. Downloaded backups are not affected.</p>
+      <p id="vault-reset-error" class="vault-unlock-error" role="alert" aria-live="polite"></p>
+      <div class="vault-reset-actions">
+        <button id="vault-reset-cancel" class="btn secondary" type="button">Keep protected data</button>
+        <button id="vault-reset-confirm-button" class="btn danger" type="button">Erase this device</button>
+      </div>
+    </section>
+    <p class="vault-unlock-footnote">Forgotten passphrases cannot be reset. Keep a separate encrypted JSON backup.</p>
   </div>
 </section>
 
