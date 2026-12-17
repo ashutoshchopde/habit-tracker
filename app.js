@@ -1767,6 +1767,9 @@ async function eraseAllAppData(){
     // storage are origin-shared; never clear unrelated same-origin apps.
     const appKeys=window.HabitStorage.keys().filter(key=>key.startsWith('ht:'));
     await window.HabitStorage.applyBatch({setEntries:[],removeKeys:appKeys});
+    if(window.HabitStorage.isVaultEnabled){
+      await window.HabitStorage.disableEncryption();
+    }
     if(!removeLegacyLocalAppKeys(()=>true)) return false;
     window.localStorage.removeItem(THEME_CACHE_KEY);
     await window.HabitStorage.flush();
