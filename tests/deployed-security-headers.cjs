@@ -30,7 +30,7 @@ async function main(){
   const html=await response.text();
   const findings=[];
   const cspHeader=response.headers.get('content-security-policy') || '';
-  const cspMetaMatch=html.match(/<meta\\s+http-equiv=["']Content-Security-Policy["']\\s+content="([^"]+)"/i);
+  const cspMetaMatch=html.match(/<meta\s+http-equiv=["']Content-Security-Policy["']\s+content="([^"]+)"/i);
   const cspMeta=cspMetaMatch ? cspMetaMatch[1] : '';
   const csp=cspHeader || cspMeta;
   if(!csp){
