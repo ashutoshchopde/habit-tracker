@@ -90,7 +90,7 @@ No schema migration was needed: all records continue to use activity schema v1. 
 
 ## Personal reliability goals — schema v1 extension
 
-Goal direction is independent of measurement type. Existing habits default to `goalDirection: "build"`; supported directions are `build`, `break`, and `reduce`. Measurement remains `binary`, `quantitative`, or `timer`. Reduce goals may additionally define a daily or weekly `limitValue`.
+Goal direction is independent of measurement type. Existing habits default to `goalDirection: "build"`; supported directions are `build`, `break`, and `reduce`. Measurement remains `binary`, `quantitative`, or `timer`. Build goals may define an SLO objective (`sloTarget`, 50–100%, default 80%). Reduce goals may additionally define a daily or weekly `limitValue`.
 
 Break occurrences and Reduce measurements are stored separately from daily completion and planned rest-day records:
 
