@@ -2907,12 +2907,16 @@ async function main() {
       storage.setItem('ht:quick_log_favorites:v1',JSON.stringify({}));
       await api.applyImport(clean);
       api.loadStatsPreferences();
+      const automaticBackupSaved=await api.autoBackup();
+      const automaticSnapshot=JSON.parse(storage.getItem('ht:autobackup_1'));
       return {
         exportedStats:snapshot.preferences.stats,
         exportedFavorites:snapshot.preferences.quickLogFavorites,
         restoredStats:JSON.parse(storage.getItem('ht:stats_preferences:v1')),
         restoredFavorites:JSON.parse(storage.getItem('ht:quick_log_favorites:v1')),
-        cleanFavorites:clean.preferences.quickLogFavorites
+        cleanFavorites:clean.preferences.quickLogFavorites,
+        automaticBackupSaved,
+        automaticSnapshotPreferences:automaticSnapshot.preferences
       };
     },waterSaved.id);
     assert.equal(portability.exportedStats.monthlyCollapsed,false,
@@ -2926,6 +2930,10 @@ async function main() {
       'Import must restore saved quick-log favourites');
     assert.deepEqual(portability.cleanFavorites,portability.exportedFavorites,
       'The import sanitizer must discard invalid favourites and unknown habit scopes');
+    assert.equal(portability.automaticBackupSaved,true,
+      'Automatic backup should save after imported records are durable');
+    assert.deepEqual(portability.automaticSnapshotPreferences.quickLogFavorites,portability.exportedFavorites,
+      'Automatic snapshots must retain quick-log favourites and disclosure preferences');
 
     // A single-habit erasure removes all namespaced history and updates both automatic restore points.
     const deletion = await formPage.evaluate(async habitId=>{
