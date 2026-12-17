@@ -726,6 +726,50 @@ test('failed import rolls back metadata, completions, notes and activity records
   assert.equal(result.partialNoteRemoved,true);
 });
 
+test('successful import returns true only after replacement data is applied', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [
+      key,localStorage.getItem(key)
+    ]));
+    const originalSetItem = Storage.prototype.setItem;
+    try {
+      localStorage.clear();
+      const incoming = {
+        id:'incoming-success',name:'Imported habit',type:'daily',color:'#007AFF',icon:'📝',
+        order:0,archived:false,paused:false,startDate:'2025-02-01',
+        customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+      };
+      const clean = api.sanitizeImport({
+        meta:{...originalState,habits:[incoming],theme:'dark',weekStart:0},
+        data:{'ht:d:incoming-success:2025-02':'1'},
+        notes:{'ht:n:incoming-success:2025-02-02':'Imported note'}
+      });
+      const applied = api.applyImport(clean);
+      return {
+        applied,
+        habitId:api.getState().habits[0] && api.getState().habits[0].id,
+        theme:api.getState().theme,
+        weekStart:api.getState().weekStart,
+        completion:localStorage.getItem('ht:d:incoming-success:2025-02'),
+        note:localStorage.getItem('ht:n:incoming-success:2025-02-02')
+      };
+    } finally {
+      localStorage.clear();
+      for (const [key,value] of Object.entries(originalStorage)) originalSetItem.call(localStorage,key,value);
+      api.setState(originalState);
+    }
+  });
+  await page.reload({waitUntil:'networkidle'});
+  assert.equal(result.applied,true);
+  assert.equal(result.habitId,'incoming-success');
+  assert.equal(result.theme,'dark');
+  assert.equal(result.weekStart,0);
+  assert.equal(result.completion,'1');
+  assert.equal(result.note,'Imported note');
+});
+
 test('JSON import validation filters unknown ids, invalid habits and malformed records', async () => {
   const clean = await call('sanitizeImport', {
     meta: { habits:[habit(),{name:' '},{...habit(),id:'bad id'}], theme:'dark', userName:'Ash' },
