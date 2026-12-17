@@ -12,9 +12,6 @@ vm.runInNewContext(source,sandbox,{filename:'stats-model.js'});
 const model=sandbox.window.StatsModel;
 const plain=value=>JSON.parse(JSON.stringify(value));
 
-function weekday(date){
-  return date.getDay();
-}
 
 test('weekly review calculates per-day and recurring targets with a bounded cutoff',()=>{
   const active=[
@@ -216,19 +213,21 @@ test('Build SLO attainment and error budget use completed scheduled opportunitie
 });
 
 test('Break reliability metrics compute current streak, best recovery and rolling occurrence counts',()=>{
+  const events=[
+    {id:'later',date:'2026-12-09',kind:'occurrence'},
+    {id:'earlier',date:'2026-12-05',kind:'occurrence'},
+    {id:'other',date:'2026-12-12',kind:'measurement'}
+  ];
+  const originalOrder=events.map(event=>event.id);
   const metrics=model.computeReliabilityMetrics({
     goalDirection:'break',startDate:'2026-12-01'
-  },new Date(2026,11,17),{
-    events:[
-      {id:'later',date:'2026-12-09',kind:'occurrence'},
-      {id:'earlier',date:'2026-12-05',kind:'occurrence'},
-      {id:'other',date:'2026-12-12',kind:'measurement'}
-    ]
-  });
+  },new Date(2026,11,17),{events});
   assert.deepEqual(plain(metrics),{
     direction:'break',currentStreak:8,bestRecoveryStreak:8,
     occurrences7d:0,occurrences30d:2,lastOccurrence:'2026-12-09'
   });
+  assert.deepEqual(events.map(event=>event.id),originalOrder,
+    'reliability calculation must not reorder the caller-owned event array');
 });
 
 test('Break reliability ignores future events in rolling counts and clamps current lapse-free days',()=>{
