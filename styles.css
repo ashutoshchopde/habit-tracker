@@ -950,7 +950,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 .year-day[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--blue)}
 .year-day[aria-pressed="true"] .year-day-marker{transform:scale(1.25)}
 .year-day:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
-.year-day:disabled{cursor:default;opacity:.55}
+.year-day:disabled{cursor:default;opacity:1}
 .year-day.empty{visibility:hidden;pointer-events:none}
 .year-day.future .year-day-marker{border:1px dashed var(--muted);background:var(--card)}
 .year-day-legend{width:11px;height:11px;border-radius:3px;background:var(--fill);display:block}
