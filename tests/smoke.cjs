@@ -730,7 +730,7 @@ async function main() {
       const api=window.__HT_TEST_API__;
       const today=api.formatLocalDate(new Date());
       const habit={
-        id:'phase-quick-log',name:'Phase quick log',category:'Learning',color:'#B7CDE3',
+        id:api.newId(),name:'Phase quick log',category:'Learning',color:'#B7CDE3',
         type:'daily',order:999,archived:false,paused:false,startDate:today,
         specificDays:[0,1,2,3,4,5,6],customTarget:4,timeOfDay:'anytime',
         goalDirection:'build',trackingType:'quantitative',targetValue:100,unit:'pages'
