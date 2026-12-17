@@ -186,11 +186,13 @@ test('progress summary rejects missing selectors instead of silently miscounting
 test('completion toggle plan sets and clears only the selected day bit',()=>{
   const date = new Date(2026,11,17);
   const habitValue = habit('toggle','Read');
+  const calls = [];
   const selectors = {
-    isScheduledOn:()=>true,
-    isCompletedOnDate:()=>false,
-    readMonthMask:()=>5,
+    isScheduledOn:()=>{ calls.push('schedule'); return true; },
+    isCompletedOnDate:()=>{ calls.push('completion'); return false; },
+    readMonthMask:()=>{ calls.push('read'); return 5; },
     setBit:(mask,index,value)=>{
+      calls.push('bit');
       const bit = 1 << index;
       return value ? (mask | bit) >>> 0 : (mask & ~bit) >>> 0;
     }
@@ -200,6 +202,8 @@ test('completion toggle plan sets and clears only the selected day bit',()=>{
     year:2026,month:11,dayIndex:16,wasDone:false,completed:true,
     nextMask:(5 | (1 << 16)) >>> 0
   });
+  assert.deepEqual(calls,['schedule','read','completion','bit'],
+    'The planner must preserve the original validation, storage-read, completion-check, then bit-update order');
 
   const completedSelectors = {
     ...selectors,
