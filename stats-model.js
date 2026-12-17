@@ -1,0 +1,322 @@
+(function(global){
+  'use strict';
+
+  const DAY_MS = 86400000;
+
+  function cloneLocalDate(value,label){
+    const date = value instanceof Date ? new Date(value.getTime()) : new Date(value);
+    if (!Number.isFinite(date.getTime())){
+      throw new TypeError((label || 'Date') + ' must be valid');
+    }
+    date.setHours(0,0,0,0);
+    return date;
+  }
+
+  function formatLocalDate(date){
+    const value = cloneLocalDate(date);
+    return value.getFullYear() + '-' +
+      String(value.getMonth()+1).padStart(2,'0') + '-' +
+      String(value.getDate()).padStart(2,'0');
+  }
+
+  function daysBetweenDateKeys(start,end){
+    if (typeof start !== 'string' || typeof end !== 'string' ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(start) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(end)) return 0;
+    const from = Date.parse(start + 'T00:00:00Z');
+    const to = Date.parse(end + 'T00:00:00Z');
+    if (!Number.isFinite(from) || !Number.isFinite(to)) return 0;
+    return Math.max(0,Math.floor((to-from)/DAY_MS));
+  }
+
+  function requireSelectors(selectors,names,message){
+    if (!selectors || names.some(name=>typeof selectors[name] !== 'function')){
+      throw new TypeError(message);
+    }
+  }
+
+  function computeWeekReview(active,weekStart,today,selectors){
+    requireSelectors(selectors,[
+      'isScheduledOn','expectedForWeek','countDoneInRange',
+      'isCompletedOnDate','sanitizeCategory','getWeekStart'
+    ],'Weekly review requires schedule, completion, expected-count, and category selectors');
+    const start = cloneLocalDate(weekStart,'Week start');
+    const currentDate = cloneLocalDate(today,'Today');
+    const end = new Date(start);
+    end.setDate(end.getDate()+6);
+    const cutoff = currentDate < end ? new Date(currentDate) : new Date(end);
+    let totalExpected = 0;
+    let totalCompleted = 0;
+    const dayKeys = new Set();
+    const habits = [];
+
+    for (const habit of (Array.isArray(active) ? active : [])){
+      const perDaySchedule = ['daily','weekdays','weekend','specific_days'].includes(habit.type);
+      let expected = 0;
+      if (perDaySchedule){
+        const cursor = new Date(start);
+        while (cursor <= cutoff){
+          if (selectors.isScheduledOn(habit,cursor)) expected++;
+          cursor.setDate(cursor.getDate()+1);
+        }
+      } else {
+        const habitStart = new Date(habit.startDate + 'T00:00:00');
+        expected = !habit.paused && habitStart <= cutoff
+          ? selectors.expectedForWeek(habit,start) : 0;
+      }
+      const rawCompleted = selectors.countDoneInRange(habit,start,cutoff);
+      const completed = expected > 0 ? Math.min(expected,rawCompleted) : 0;
+      totalExpected += expected;
+      totalCompleted += completed;
+
+      if (expected > 0){
+        const cursor = new Date(start);
+        while (cursor <= cutoff){
+          if (selectors.isScheduledOn(habit,cursor) &&
+              selectors.isCompletedOnDate(habit,cursor)){
+            dayKeys.add(formatLocalDate(cursor));
+          }
+          cursor.setDate(cursor.getDate()+1);
+        }
+      }
+      habits.push({
+        id:habit.id,
+        name:habit.name,
+        category:selectors.sanitizeCategory(habit.category),
+        expected,
+        completed,
+        completionRate:expected ? Math.round(completed/expected*100) : null,
+        paused:!!habit.paused
+      });
+    }
+
+    const currentWeekStart = cloneLocalDate(selectors.getWeekStart(currentDate),'Current week start');
+    return {
+      start,
+      end,
+      cutoff,
+      isCurrentWeek:start.getTime() === currentWeekStart.getTime(),
+      totalExpected,
+      totalCompleted,
+      completionRate:totalExpected ? Math.round(totalCompleted/totalExpected*100) : 0,
+      activeDays:dayKeys.size,
+      habits
+    };
+  }
+
+  function computeBestDayOfWeek(active,today,selectors,options){
+    requireSelectors(selectors,['isScheduledOn','isCompletedOnDate'],
+      'Best-day insight requires scheduling and completion selectors');
+    const settings = options && typeof options === 'object' ? options : {};
+    const lookbackDays = Number.isInteger(settings.lookbackDays) && settings.lookbackDays >= 0
+      ? settings.lookbackDays : 90;
+    const minimumSamples = Number.isInteger(settings.minimumSamples) && settings.minimumSamples >= 1
+      ? settings.minimumSamples : 8;
+    const currentDate = cloneLocalDate(today,'Today');
+    const start = new Date(currentDate);
+    start.setDate(start.getDate()-lookbackDays);
+    const dayStats = Array.from({length:7},()=>({scheduled:0,done:0}));
+    const cursor = new Date(start);
+    const list = Array.isArray(active) ? active : [];
+    while(cursor<=currentDate){
+      const weekday = cursor.getDay();
+      for(const habit of list){
+        if(!selectors.isScheduledOn(habit,cursor)) continue;
+        dayStats[weekday].scheduled++;
+        if(selectors.isCompletedOnDate(habit,cursor)) dayStats[weekday].done++;
+      }
+      cursor.setDate(cursor.getDate()+1);
+    }
+    let bestDayIndex = -1;
+    let bestRate = 0;
+    for(let weekday=0;weekday<7;weekday++){
+      if(dayStats[weekday].scheduled<minimumSamples) continue;
+      const rate=dayStats[weekday].done/dayStats[weekday].scheduled;
+      if(rate>bestRate){
+        bestRate=rate;
+        bestDayIndex=weekday;
+      }
+    }
+    return bestDayIndex<0 ? null : {
+      dayIndex:bestDayIndex,
+      rate:Math.round(bestRate*100)
+    };
+  }
+
+  function computeMostConsistent(active,today,selectors,options){
+    requireSelectors(selectors,['isScheduledOn','countDoneInRange'],
+      'Most-consistent insight requires scheduling and completion-count selectors');
+    const list = Array.isArray(active) ? active : [];
+    if(list.length<2) return null;
+    const settings = options && typeof options === 'object' ? options : {};
+    const lookbackDays = Number.isInteger(settings.lookbackDays) && settings.lookbackDays >= 0
+      ? settings.lookbackDays : 90;
+    const minimumSamples = Number.isInteger(settings.minimumSamples) && settings.minimumSamples >= 1
+      ? settings.minimumSamples : 8;
+    const currentDate = cloneLocalDate(today,'Today');
+    const start = new Date(currentDate);
+    start.setDate(start.getDate()-lookbackDays);
+    let best = null;
+    for(const habit of list){
+      const completed = selectors.countDoneInRange(habit,start,currentDate);
+      let scheduled = 0;
+      const cursor = new Date(start);
+      while(cursor<=currentDate){
+        if(selectors.isScheduledOn(habit,cursor)) scheduled++;
+        cursor.setDate(cursor.getDate()+1);
+      }
+      if(scheduled<minimumSamples) continue;
+      const rate=completed/scheduled;
+      if(!best || rate>best.rate) best={habit,rate,completed,scheduled};
+    }
+    return best ? {
+      name:best.habit.name,
+      pct:Math.round(best.rate*100),
+      c:best.completed,
+      s:best.scheduled
+    } : null;
+  }
+
+  function rankHabits(active,review,sort){
+    const statsById = new Map((review && Array.isArray(review.habits) ? review.habits : [])
+      .map(item=>[item.id,item]));
+    const habits = (Array.isArray(active) ? active : []).slice();
+    habits.sort((a,b)=>{
+      const statsA=statsById.get(a.id), statsB=statsById.get(b.id);
+      if(sort==='name') return a.name.localeCompare(b.name);
+      if(statsA.completionRate==null && statsB.completionRate!=null) return 1;
+      if(statsB.completionRate==null && statsA.completionRate!=null) return -1;
+      if(statsA.completionRate==null && statsB.completionRate==null){
+        return a.name.localeCompare(b.name);
+      }
+      const difference=sort==='highest'
+        ? statsB.completionRate-statsA.completionRate
+        : statsA.completionRate-statsB.completionRate;
+      return difference || a.name.localeCompare(b.name);
+    });
+    return {habits,statsById};
+  }
+
+  function getReducePeriodStart(date,period,weekStart){
+    const local=cloneLocalDate(date,'Usage date');
+    if(period==='daily') return formatLocalDate(local);
+    const startDay=Number.isInteger(weekStart) && weekStart>=0 && weekStart<=6
+      ? weekStart : 1;
+    const day=local.getDay();
+    local.setDate(local.getDate()-((day-startDay+7)%7));
+    return formatLocalDate(local);
+  }
+
+  function summarizeReduceUsage(habit,date,events,weekStart){
+    if(!habit || !Number.isFinite(date instanceof Date ? date.getTime() : new Date(date).getTime())){
+      throw new TypeError('Reduce usage requires a habit and valid date');
+    }
+    const start=getReducePeriodStart(date,habit.limitPeriod,weekStart);
+    const end=formatLocalDate(date);
+    const matched=(Array.isArray(events) ? events : []).filter(event=>
+      event && event.kind==='measurement' && event.date>=start && event.date<=end
+    );
+    const total=matched.reduce((sum,event)=>sum+(event.durationSeconds!==null
+      ? event.durationSeconds : (event.value||0)),0);
+    const limit=Number.isFinite(habit.limitValue) ? habit.limitValue : 0;
+    const comparableTotal=habit.trackingType==='timer' ? total/60 : total;
+    return {
+      start,
+      total:comparableTotal,
+      limit,
+      remaining:Math.max(0,limit-comparableTotal),
+      withinLimit:limit>0 && comparableTotal<=limit,
+      percent:limit>0 ? Math.min(100,Math.round(comparableTotal/limit*100)) : 0,
+      events:matched.length
+    };
+  }
+
+  function computeReliabilityMetrics(habit,today,context){
+    if(!habit || typeof habit!=='object') throw new TypeError('Reliability metrics require a habit');
+    const settings=context && typeof context==='object' ? context : {};
+    const direction=habit.goalDirection || 'build';
+    const currentDate=cloneLocalDate(today,'Today');
+    const todayKey=formatLocalDate(currentDate);
+
+    if(direction==='break'){
+      const events=(Array.isArray(settings.events) ? settings.events : [])
+        .filter(event=>event && event.kind==='occurrence' && typeof event.date==='string')
+        .slice()
+        .sort((a,b)=>a.date.localeCompare(b.date) ||
+          String(a.createdAt||'').localeCompare(String(b.createdAt||'')) ||
+          String(a.id||'').localeCompare(String(b.id||'')));
+      const last=events.length ? events[events.length-1] : null;
+      const currentStreak=last
+        ? daysBetweenDateKeys(last.date,todayKey)
+        : daysBetweenDateKeys(habit.startDate,todayKey);
+      let bestRecoveryStreak=currentStreak;
+      for(let index=1;index<events.length;index++){
+        bestRecoveryStreak=Math.max(bestRecoveryStreak,
+          daysBetweenDateKeys(events[index-1].date,events[index].date)-1);
+      }
+      const sevenDaysAgo=new Date(currentDate);
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate()-6);
+      const thirtyDaysAgo=new Date(currentDate);
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate()-29);
+      const sevenKey=formatLocalDate(sevenDaysAgo);
+      const thirtyKey=formatLocalDate(thirtyDaysAgo);
+      return {
+        direction,
+        currentStreak,
+        bestRecoveryStreak,
+        occurrences7d:events.filter(event=>event.date>=sevenKey && event.date<=todayKey).length,
+        occurrences30d:events.filter(event=>event.date>=thirtyKey && event.date<=todayKey).length,
+        lastOccurrence:last ? last.date : null
+      };
+    }
+
+    if(direction==='reduce'){
+      const usage=summarizeReduceUsage(habit,currentDate,settings.events,settings.weekStart);
+      return {direction,usage,adherent:usage.withinLimit};
+    }
+
+    if(typeof settings.isScheduledOn!=='function' ||
+        typeof settings.isRestDay!=='function' ||
+        typeof settings.isCompletedOnDate!=='function'){
+      throw new TypeError('Build reliability metrics require schedule, rest-day, and completion selectors');
+    }
+    const end=new Date(currentDate);
+    end.setDate(end.getDate()-1);
+    const start=new Date(end);
+    start.setDate(start.getDate()-6);
+    let eligible=0;
+    let completed=0;
+    for(let offset=0;offset<7;offset++){
+      const date=new Date(start.getFullYear(),start.getMonth(),start.getDate()+offset);
+      if(!settings.isScheduledOn(habit,date) || settings.isRestDay(habit,date)) continue;
+      eligible++;
+      if(settings.isCompletedOnDate(habit,date)) completed++;
+    }
+    const sloTarget=Number.isFinite(habit.sloTarget) ? habit.sloTarget : 80;
+    const missed=Math.max(0,eligible-completed);
+    const allowedFailures=Math.floor(eligible*(100-sloTarget)/100);
+    return {
+      direction:'build',
+      eligible,
+      completed,
+      attainment:eligible ? Math.round(completed/eligible*100) : null,
+      sloTarget,
+      allowedFailures,
+      missed,
+      errorBudgetRemaining:Math.max(0,allowedFailures-missed),
+      errorBudgetUsedPercent:allowedFailures
+        ? Math.min(100,Math.round(missed/allowedFailures*100))
+        : (missed ? 100 : 0)
+    };
+  }
+
+  global.StatsModel=Object.freeze({
+    computeWeekReview,
+    computeBestDayOfWeek,
+    computeMostConsistent,
+    rankHabits,
+    getReducePeriodStart,
+    summarizeReduceUsage,
+    computeReliabilityMetrics
+  });
+})(typeof window!=='undefined' ? window : globalThis);
