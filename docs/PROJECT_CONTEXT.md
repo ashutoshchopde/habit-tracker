@@ -208,6 +208,7 @@ At the latest main commit above, the following work is merged into `main`:
 - PR #90 — Backup Center recovery guidance for a damaged/missing latest snapshot when the previous snapshot is verified; the user explicitly chooses the previous snapshot and current data is safety-backed up before restore.
 - PR #91 — browser regression coverage proving import and restore cancel before replacing data when a quota error prevents the required safety backup.
 - PR #92 — ten-year legacy migration and 1,200-entry-per-section export/import coverage; import limits raised to 5,000 valid entries per history section with explicit overflow rejection; new habits now use a muted pastel colour palette while existing colours are preserved.
+- PR #93 — storage-wide byte-quota regression coverage for failed latest-snapshot writes, partial rotation, and successful restore retry after storage capacity is released; no runtime or cache changes.
 
 PRs #44 and #45 were closed as superseded after their documentation work was rebuilt in PR #52. Issues #28, #30, and #56 are closed.
 
@@ -231,7 +232,7 @@ The iPhone HIG rollout Phases 1–5 are complete and merged in PRs #77–#81. Ph
 
 ### Priority 2 — Data recovery and long-term reliability
 
-PR #87 protects import/restore from mid-write storage failures, PR #88 clears a stale backup warning after recovery, PR #90 guides users to a verified previous snapshot when the latest is corrupt, and PR #91 verifies cancellation when the safety copy cannot be written. PR #92 adds automated coverage for ten-year legacy migration and 1,200-entry-per-section export/import round trips, with a 5,000-entry per-section import ceiling and explicit overflow rejection. Continue exercising backup rotation and recovery on realistic browser storage; every fix must demonstrate that existing habits, notes, and completion history are preserved.
+PR #87 protects import/restore from mid-write storage failures, PR #88 clears a stale backup warning after recovery, PR #90 guides users to a verified previous snapshot when the latest is corrupt, and PR #91 verifies cancellation when the safety copy cannot be written. PR #92 adds automated coverage for ten-year legacy migration and 1,200-entry-per-section export/import round trips, with a 5,000-entry per-section import ceiling and explicit overflow rejection. PR #93 adds a byte-accounted localStorage quota simulator covering latest-snapshot write failure, best-effort previous-slot rotation under pressure, and restore retry after capacity is released. Continue testing on actual browsers/devices with accumulated user data; every fix must demonstrate that existing habits, notes, and completion history are preserved.
 
 ### Priority 3 — Product usability
 
