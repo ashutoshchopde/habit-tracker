@@ -72,8 +72,9 @@ async function main(){
   for(const [name,passed] of policyChecks){
     if(!passed) throw new Error('Deployed CSP is missing required directive: '+name);
   }
-  const referrer=response.headers.get('referrer-policy') || metaContent(html,'referrer');
-  if(!referrer || !/no-referrer/i.test(referrer)){
+  const referrerHeader=response.headers.get('referrer-policy') || '';
+  const referrerMeta=metaContent(html,'referrer');
+  if(!/no-referrer/i.test(referrerHeader) && !/no-referrer/i.test(referrerMeta)){
     throw new Error('The deployed site does not enforce the expected no-referrer policy.');
   }
   console.log('Deployed URL:',response.url);
