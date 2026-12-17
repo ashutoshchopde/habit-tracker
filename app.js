@@ -356,7 +356,7 @@ function migrateHabit(h, i){
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(h.startDate)) h.startDate = formatLocalDate(new Date());
   Object.assign(h, sanitizeTrackingConfig(h));
-  Object.assign(h, HabitGoalStore.sanitizeGoalConfig(h));
+  Object.assign(h, window.HabitGoalStore.sanitizeGoalConfig(h));
   return h;
 }
 function saveMeta(){
@@ -364,7 +364,7 @@ function saveMeta(){
     if (h && typeof h === 'object') {
       h.category = sanitizeCategory(h.category);
       Object.assign(h, sanitizeTrackingConfig(h));
-      Object.assign(h, HabitGoalStore.sanitizeGoalConfig(h));
+      Object.assign(h, window.HabitGoalStore.sanitizeGoalConfig(h));
     }
   }
   localStorage.setItem(META_KEY, JSON.stringify(state));
@@ -1491,7 +1491,7 @@ function sanitizeHabit(h, i){
     icon: (typeof h.icon === 'string') ? h.icon.slice(0, 12) : '',
     order: Number.isFinite(h.order) ? h.order : i,
     ...sanitizeTrackingConfig(h),
-    ...HabitGoalStore.sanitizeGoalConfig(h),
+    ...window.HabitGoalStore.sanitizeGoalConfig(h),
     archived: !!h.archived,
     paused: !!h.paused,
     startDate: (typeof h.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.startDate))
