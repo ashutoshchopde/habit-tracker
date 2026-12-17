@@ -304,6 +304,10 @@
               }
               continue;
             }
+            if(operation.key===VAULT_META_KEY){
+              nextVersion(operation.key);
+              continue;
+            }
             if (operation.type === 'delete') cache.delete(operation.key);
             else if (operation.type === 'put' && typeof operation.value === 'string'){
               const value=vaultEnabled
@@ -633,6 +637,7 @@
     function setItem(key,value){
       ensureReady();
       const name = String(key), next = String(value);
+      if(name===VAULT_META_KEY) throw new Error('The reserved device-vault metadata key cannot be changed through the app storage API.');
       const hadPrevious = cache.has(name);
       const previous = cache.get(name);
       const version = nextVersion(name);
@@ -649,6 +654,7 @@
     function removeItem(key){
       ensureReady();
       const name = String(key);
+      if(name===VAULT_META_KEY) throw new Error('The reserved device-vault metadata key cannot be removed through the app storage API.');
       if (!cache.has(name)) return;
       const previous = cache.get(name);
       const version = nextVersion(name);
@@ -664,15 +670,29 @@
     function clear(){
       ensureReady();
       const previous = new Map(cache);
-      for (const key of cache.keys()) nextVersion(key);
-      cache.clear();
-      const operations=[{type:'clear'}];
-      if(vaultEnabled && vaultMetadata){
-        operations.push({type:'put',key:VAULT_META_KEY,value:JSON.stringify(vaultMetadata)});
+      let operations;
+      let keysToClear;
+      if(backend==='localstorage'){
+        // The fallback backend is origin-shared. Only clear this app's records;
+        // preserve unrelated same-origin keys and the reserved vault marker.
+        keysToClear=Array.from(cache.keys()).filter(key=>
+          key.startsWith('ht:') && key!==VAULT_META_KEY
+        );
+        operations=keysToClear.map(key=>({type:'delete',key}));
+      }else{
+        keysToClear=Array.from(cache.keys());
+        operations=[{type:'clear'}];
+        if(vaultEnabled && vaultMetadata){
+          operations.push({type:'put',key:VAULT_META_KEY,value:JSON.stringify(vaultMetadata)});
+        }
+      }
+      for(const key of keysToClear){
+        cache.delete(key);
+        nextVersion(key);
       }
       trackWrite(persistAndBroadcast(operations),() => {
-        for (const [key,value] of previous){
-          if (!cache.has(key)) cache.set(key,value);
+        for(const [key,value] of previous){
+          if(!cache.has(key)) cache.set(key,value);
           nextVersion(key);
         }
       });
