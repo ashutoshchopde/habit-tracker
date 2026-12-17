@@ -1459,10 +1459,19 @@ async function autoBackup(){
     const json = JSON.stringify(data);
     const previousLatest = window.HabitStorage.getItem(AUTOBACKUP_1);
     // The latest snapshot is the safety boundary; rotation of the older slot is best-effort.
-    await window.HabitStorage.applyBatch({
-      setEntries:[[AUTOBACKUP_1,json],[AUTOBACKUP_TIME,Date.now().toString()]],
-      removeKeys:[BACKUP_FAILED_FLAG]
-    });
+    await window.HabitStorage.applyBatch({setEntries:[[AUTOBACKUP_1,json]],removeKeys:[]});
+    // Timestamp and failure-marker maintenance must never invalidate a successful
+    // latest snapshot when the storage quota is tight.
+    try {
+      await window.HabitStorage.applyBatch({
+        setEntries:[[AUTOBACKUP_TIME,Date.now().toString()]],
+        removeKeys:[BACKUP_FAILED_FLAG]
+      });
+    } catch (metadataError) {
+      try {
+        await window.HabitStorage.applyBatch({setEntries:[],removeKeys:[BACKUP_FAILED_FLAG]});
+      } catch (flagError) {}
+    }
     if (previousLatest){
       try {
         await window.HabitStorage.applyBatch({setEntries:[[AUTOBACKUP_2,previousLatest]],removeKeys:[]});
