@@ -56,6 +56,21 @@
 </div>
 <dialog id="system-dialog" class="system-dialog" aria-modal="true"></dialog>
 <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+<section id="vault-unlock" class="vault-unlock" hidden aria-labelledby="vault-unlock-title">
+  <div class="vault-unlock-card" role="dialog" aria-modal="true" aria-describedby="vault-unlock-description">
+    <div class="vault-unlock-icon" aria-hidden="true">🔒</div>
+    <h2 id="vault-unlock-title">Unlock your protected habits</h2>
+    <p id="vault-unlock-description">This device’s Habit Tracker data is encrypted. Enter your device-vault passphrase to unlock it. Your passphrase is never sent to a server.</p>
+    <form id="vault-unlock-form">
+      <label for="vault-unlock-passphrase">Device-vault passphrase</label>
+      <input id="vault-unlock-passphrase" type="password" autocomplete="current-password" required>
+      <p id="vault-unlock-error" class="vault-unlock-error" role="alert" aria-live="polite"></p>
+      <button class="btn primary" type="submit">Unlock Habit Tracker</button>
+    </form>
+    <p class="vault-unlock-footnote">Forgotten passphrases cannot be reset. Restore from a separate backup if you lose access.</p>
+  </div>
+</section>
+
 <script src="./packs.js"></script>
 <script src="./storage.js"></script>
 <script src="./activity-store.js"></script>
