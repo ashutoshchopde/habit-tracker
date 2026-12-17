@@ -811,7 +811,7 @@ async function main() {
 
     // A user can save a custom quick-log amount as a favourite without logging it immediately.
     await phasePage.locator('#habit-progress-amount').fill('25');
-    await phasePage.getByRole('button',{name:'Save as favourite'}).click();
+    await phasePage.getByRole('button',{name:'Save entered amount as favourite'}).click();
     const savedFavorite = phasePage.locator('[data-quick-log-favorite]');
     await savedFavorite.waitFor();
     assert.equal(await savedFavorite.count(),1,'A custom amount should appear as a saved quick-log favourite');
