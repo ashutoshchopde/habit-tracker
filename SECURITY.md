@@ -4,18 +4,19 @@
 
 Habit Tracker is a static, client-side Progressive Web App with no backend application server and no user accounts.
 
-- **Local habit data:** Habit records, completion history, notes, and preferences are stored in the browser's `localStorage` on the user's device. The app does not intentionally upload this data to a remote application service.
-- **Service-worker network activity:** The service worker makes same-origin requests. It uses a network-first strategy for page navigation, falls back to the cached app shell when the network is unavailable, and attempts to fetch same-origin app assets while serving cached copies when available. The app therefore does make network requests; it is not accurate to describe it as making zero network requests after installation or caching.
-- **No third-party tracking:** The application does not include analytics or third-party tracking scripts, and its Content Security Policy limits connections to the app's own origin (`connect-src 'self'`).
+- **Local habit data:** Production persistence uses an app-owned IndexedDB database in the browser. If IndexedDB cannot be opened, the storage adapter has a documented browser-`localStorage` fallback (and can degrade to memory if neither backend is available). Habit records, notes, preferences, quick-log favourites and automatic restore points remain client-side; the app does not send habit content to an application backend.
+- **Hosting metadata:** The PWA is a static site hosted on GitHub Pages. A browser must request pages and application assets from the host, and the hosting provider may process ordinary request/security metadata under its own service terms and privacy policy. The app's service worker also makes same-origin GET requests to refresh the app shell and assets. “No app backend receives habit records” is accurate; “the website makes no network requests” is not.
+- **No third-party tracking:** The application does not include analytics or third-party tracking scripts. Its Content Security Policy restricts executable scripts and connections to the app's own origin (`connect-src 'self'`); a `no-referrer` meta policy prevents outbound navigation from disclosing page paths/query strings as referrer data.
 - **Offline behavior:** Previously cached app resources can remain available offline. A network connection is needed to fetch or refresh resources that are not already cached.
-- **Encrypted backups:** JSON exports are plaintext unless the user chooses encryption. Optional encrypted exports use the Web Crypto API with AES-GCM (256-bit keys), with a key derived from the user's password using PBKDF2 and SHA-256 (100,000 iterations). The export uses a randomly generated 16-byte salt and 12-byte initialization vector. Passwords are not stored by the app and cannot be recovered by the maintainer.
-- **Import validation:** Imported JSON backups and custom themes are validated and sanitized before they are written to local storage.
+- **Encrypted backups:** JSON exports are plaintext unless the user chooses encryption. New encrypted exports use Web Crypto AES-GCM (256-bit keys) with PBKDF2-HMAC-SHA-256 at 600,000 iterations, a randomly generated 16-byte salt and 12-byte initialization vector. Versioned KDF parameters are validated against supported values. Pre-versioned exports created with 100,000 iterations remain readable for backwards compatibility. New encrypted-export passwords must contain at least 12 characters. Passwords are not stored by the app and cannot be recovered by the maintainer.
+- **Portability and erasure:** JSON export/import includes habit records, notes, activity and goal history, Trends disclosure preferences and quick-log favourites. Settings provides an explicit action to erase all `ht:`-namespaced local app records, preferences and restore points. Deleting one habit also removes its history and replaces automatic restore points so that deleted habit data is not retained in those app-managed backups. Files already downloaded, shared or copied outside the app must be deleted separately by the user.
+- **Import validation:** Imported JSON backups, preference values, quick-log favourites and custom themes are validated and sanitized before they are written to browser storage.
 
-The local-storage design reduces server-side exposure, but it does not protect data from someone or software with access to the user's browser profile or device. Users should protect their devices and keep encrypted backup passwords safe.
+Client-side storage reduces transmission of habit content to application services, but it does not protect records from someone or software with access to the browser profile or device. Browser storage is not encrypted at rest by this application. Users should protect their devices, keep encrypted-backup passwords safe, and delete external backup copies when no longer needed.
 
 ## Supported Versions
 
-Security fixes are applied to the latest version on the `main` branch.
+Security fixes are applied to the latest version on the `main` branch. Browser storage and exported files are within the user's control; the app cannot erase files downloaded, shared or backed up outside its origin.
 
 | Version | Supported |
 | ------- | --------- |
@@ -46,3 +47,10 @@ The workflow pins every third-party action to a full commit SHA, disables checko
 The active `main` ruleset requires pull requests, an approval, code-owner review, approval of the latest push, resolved review threads, signed commits, and the `lint` status check. The valid owner file is `.github/CODEOWNERS`. Keep the `lint` job name stable because it is the required status-check context.
 
 These automated checks reduce risk but are not proof that code is secure. Review new network access, browser storage, import/export paths, DOM sinks, permissions, and dependencies as part of each change. Do not add a Gitleaks allowlist entry simply to make a scan pass; verify false positives and keep any exception narrowly scoped and documented.
+
+
+## Privacy engineering controls and legal scope
+
+The project includes code-level regression tests for data minimisation by architecture, same-origin network boundaries, export/restore portability, in-app erasure, storage sanitisation, and backup encryption. These are engineering safeguards, **not a legal-compliance certification**. Applicability of the GDPR, PIPEDA, Alberta PIPA, British Columbia PIPA or Quebec's private-sector privacy law depends on the organisation, users, processing activity, territorial scope and hosting arrangements. See [the privacy and security control matrix](docs/PRIVACY_SECURITY_COMPLIANCE.md).
+
+Operational duties cannot be fulfilled by client-side tests alone. The site operator must determine the controller/organisation responsible for processing, publish an accurate privacy notice and contact route, document purposes and lawful authority where required, review GitHub Pages/hosting terms and cross-border handling, maintain an incident-response and breach-assessment process, and retain any required breach register. Do not interpret this repository's local-first architecture as an exemption from applicable privacy law.
