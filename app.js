@@ -958,6 +958,7 @@ function showAppDialog(options = {}){
     message
   ];
 
+  dialog.dataset.kind = kind;
   dialog.setAttribute('role',kind === 'alert' ? 'alertdialog' : 'dialog');
   dialog.setAttribute('aria-modal','true');
   dialog.setAttribute('aria-labelledby','system-dialog-title');
@@ -1013,9 +1014,7 @@ function showAppDialog(options = {}){
       dialog.removeEventListener('close',onUnexpectedClose);
       if (dialog.open) dialog.close();
       if (returnFocus && returnFocus.isConnected && typeof returnFocus.focus === 'function'){
-        requestAnimationFrame(() => {
-          if (returnFocus.isConnected) returnFocus.focus({preventScroll:true});
-        });
+        returnFocus.focus({preventScroll:true});
       }
       resolve(value);
     };
