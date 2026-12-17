@@ -253,7 +253,7 @@
         const decrypted=new Map();
         for(const record of records){
           if(!record || typeof record.key!=='string' || record.key===VAULT_META_KEY) continue;
-          if(metadata.backend==='localstorage' && !record.key.startsWith('ht:')) continue;
+          if(metadata.backend==='localstorage' && (!record.key.startsWith('ht:') || record.key==='ht:theme:v1')) continue;
           decrypted.set(record.key,await decryptVaultValue(record.value,key,record.key));
         }
         return {key,metadata,decrypted};
@@ -330,7 +330,7 @@
       const encoded=[];
       for(const operation of operations){
         if(operation.type==='put' && operation.key!==VAULT_META_KEY &&
-            (backend==='indexeddb' || operation.key.startsWith('ht:'))){
+            (backend==='indexeddb' || (operation.key.startsWith('ht:') && operation.key!=='ht:theme:v1'))){
           encoded.push({...operation,value:await encryptVaultValue(operation.value,vaultKey,operation.key)});
         }else{
           encoded.push(operation);
@@ -471,9 +471,16 @@
               : {enabled:true,unavailable:true,backend:'indexeddb'};
           }
           if(markerRaw){
-            return marker && marker.backend==='localstorage'
-              ? {enabled:true,unavailable:false,backend:'localstorage'}
-              : {enabled:true,unavailable:true,backend:'indexeddb'};
+            if(marker && marker.backend==='localstorage'){
+              return {enabled:true,unavailable:false,backend:'localstorage'};
+            }
+            if(marker && marker.backend==='indexeddb'){
+              // A readable IndexedDB database with no vault record means a
+              // previous disable operation committed before clearing its marker.
+              try { fallback.removeItem(VAULT_META_KEY); } catch (_) {}
+              return {enabled:false,unavailable:false,backend:'indexeddb'};
+            }
+            return {enabled:true,unavailable:true,backend:'indexeddb'};
           }
           return {enabled:false,unavailable:false,backend:'indexeddb'};
         }catch(_){
@@ -738,7 +745,7 @@
       const metadataValue=JSON.stringify(created.metadata);
       const operations=[];
       for(const [key,value] of cache.entries()){
-        if(backend==='indexeddb' || key.startsWith('ht:')){
+        if(backend==='indexeddb' || (key.startsWith('ht:') && key!=='ht:theme:v1')){
           operations.push({type:'put',key,value:await encryptVaultValue(value,created.key,key)});
         }
       }
@@ -773,7 +780,7 @@
       const metadataValue=JSON.stringify(created.metadata);
       const operations=[];
       for(const [key,value] of cache.entries()){
-        if(backend==='indexeddb' || key.startsWith('ht:')){
+        if(backend==='indexeddb' || (key.startsWith('ht:') && key!=='ht:theme:v1')){
           operations.push({type:'put',key,value:await encryptVaultValue(value,created.key,key)});
         }
       }
@@ -808,7 +815,7 @@
       await flush();
       const operations=[];
       for(const [key,value] of cache.entries()){
-        if(backend==='indexeddb' || key.startsWith('ht:')){
+        if(backend==='indexeddb' || (key.startsWith('ht:') && key!=='ht:theme:v1')){
           operations.push({type:'put',key,value});
         }
       }
@@ -816,15 +823,12 @@
       let previousMarker=null;
       if(backend==='indexeddb' && fallback){
         previousMarker=fallback.getItem(VAULT_META_KEY);
-        fallback.removeItem(VAULT_META_KEY);
       }
-      try{
-        await persistOperations(operations);
-      }catch(error){
-        if(backend==='indexeddb' && fallback && previousMarker!==null){
-          try { fallback.setItem(VAULT_META_KEY,previousMarker); } catch (_) {}
-        }
-        throw error;
+      await persistOperations(operations);
+      if(backend==='indexeddb' && fallback && previousMarker!==null){
+        // Clear the marker only after the unencrypted transaction commits.
+        // If a browser closes mid-transaction, the marker still fails closed.
+        fallback.removeItem(VAULT_META_KEY);
       }
       vaultEnabled=false;
       vaultKey=null;
