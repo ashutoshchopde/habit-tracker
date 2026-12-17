@@ -204,6 +204,40 @@ function newId() {
 function formatLocalDate(d) {
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
+const DATE_FORMATTER_CACHE = new Map();
+function formatDate(value, options = {}, locale){
+  const date = value instanceof Date ? value : new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  const cleanOptions = options && typeof options === 'object' && !Array.isArray(options) ? options : {};
+  const requestedLocale = typeof locale === 'string' && locale.trim() ? locale.trim() : undefined;
+  const cacheKey = JSON.stringify([requestedLocale || '',cleanOptions]);
+  let formatter = DATE_FORMATTER_CACHE.get(cacheKey);
+  if (!formatter){
+    try {
+      formatter = new Intl.DateTimeFormat(requestedLocale,cleanOptions);
+    } catch (error) {
+      // An invalid optional locale should never break the habit-tracking UI.
+      formatter = new Intl.DateTimeFormat(undefined,cleanOptions);
+    }
+    if (DATE_FORMATTER_CACHE.size >= 32){
+      DATE_FORMATTER_CACHE.delete(DATE_FORMATTER_CACHE.keys().next().value);
+    }
+    DATE_FORMATTER_CACHE.set(cacheKey,formatter);
+  }
+  return formatter.format(date);
+}
+function formatDateTime(value, locale){
+  return formatDate(value,{},locale);
+}
+function getWeekdayLabels(weekStart = state.weekStart, width = 'short', locale){
+  const firstDay = Number(weekStart) === 0 ? 0 : 1;
+  const style = ['long','short','narrow'].includes(width) ? width : 'short';
+  // 7 January 2024 is a Sunday; offset from it to avoid locale/time-zone drift.
+  return Array.from({length:7},(_,index) => {
+    const dayOfWeek = (firstDay + index) % 7;
+    return formatDate(new Date(2024,0,7 + dayOfWeek),{weekday:style},locale);
+  });
+}
 function todayDate() { const d = new Date(); d.setHours(0,0,0,0); return d; }
 function dayKey(d) { return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; }
 const isSameDay = (a,b) => a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
@@ -1997,7 +2031,7 @@ function renderTodayHeader(viewDate){
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const name = state.userName ? ', ' + state.userName : '';
-  const dateText = viewDate.toLocaleDateString(undefined,{
+  const dateText = formatDate(viewDate,{
     weekday:'long',day:'numeric',month:'long'
   });
   const datePrefix = todayDateOffset === 0 ? 'Today' : todayDateOffset === -1 ? 'Yesterday' : '';
@@ -2119,7 +2153,7 @@ function renderMiniWeekDots(h,refDate){
       stateKey = date < today ? 'missed' : 'pending';
       label = date < today ? 'Not completed' : 'Not yet completed';
     }
-    const dateLabel = date.toLocaleDateString(undefined,{month:'short',day:'numeric'});
+    const dateLabel = formatDate(date,{month:'short',day:'numeric'});
     wrap.appendChild(el('span',{
       class:'habit-dot ' + stateKey,
       role:'img',
@@ -2755,13 +2789,13 @@ function renderYearHeatmap(view, active, today){
   const layout = el('div', { class: 'year-grid-scroll', role: 'group', 'aria-label': year + ' daily completion heatmap', tabindex: '0' });
   const gridLayout = el('div', { class: 'year-grid-layout' });
   const labels = el('div', { class: 'year-weekday-labels', 'aria-hidden': 'true' });
-  const weekdayNames = state.weekStart === 1 ? ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] : ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const weekdayNames = getWeekdayLabels(state.weekStart,'short');
   [1,3,5].forEach(i => labels.appendChild(el('span', {}, weekdayNames[i])));
   const grid = el('div', { class: 'year-grid' });
   const firstOffset = (new Date(year, 0, 1).getDay() - state.weekStart + 7) % 7;
   for (let i = 0; i < firstOffset; i++) grid.appendChild(el('span', { class: 'year-day empty', 'aria-hidden': 'true' }));
   for (const day of activity.days){
-    const dateLabel = day.date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    const dateLabel = formatDate(day.date,{month:'short',day:'numeric',year:'numeric'});
     const detail = day.future ? 'Not yet reached' : day.done + ' of ' + day.scheduled + ' scheduled habits completed';
     grid.appendChild(el('span', {
       class: 'year-day' + (day.future ? ' future' : ''),
@@ -2850,8 +2884,8 @@ function renderWeeklyReview(view, active, today){
   const review = computeWeekReview(active, weekStart, today);
   const label = review.isCurrentWeek
     ? 'Week to date'
-    : review.start.toLocaleDateString(undefined, { month:'short', day:'numeric' }) +
-      ' – ' + review.end.toLocaleDateString(undefined, { month:'short', day:'numeric', year:'numeric' });
+    : formatDate(review.start,{month:'short',day:'numeric'}) +
+      ' – ' + formatDate(review.end,{month:'short',day:'numeric',year:'numeric'});
 
   const card = el('section', { class:'week-review-card', 'aria-label':'Weekly habit review' });
   const header = el('div', { class:'week-review-header' },
@@ -3214,7 +3248,7 @@ function renderMonthlyActivity(view,active,today){
   }
   const y = heatmapState.y, m = heatmapState.m;
   view.appendChild(el('div',{class:'section-header'},
-    new Date(y,m,1).toLocaleDateString(undefined,{month:'long',year:'numeric'})));
+    formatDate(new Date(y,m,1),{month:'long',year:'numeric'})));
   const card = el('div',{class:'heatmap-card'});
   const nav = el('div',{class:'heatmap-header'});
   const prev = el('button',{class:'heatmap-nav',type:'button','aria-label':'Previous month'},icon('chevron-left'));
@@ -3229,13 +3263,13 @@ function renderMonthlyActivity(view,active,today){
   };
   nav.appendChild(prev);
   nav.appendChild(el('div',{class:'heatmap-title'},
-    new Date(y,m,1).toLocaleDateString(undefined,{month:'long'})));
+    formatDate(new Date(y,m,1),{month:'long'})));
   nav.appendChild(next);
   card.appendChild(nav);
 
-  const monthLabel = new Date(y,m,1).toLocaleDateString(undefined,{month:'long',year:'numeric'});
+  const monthLabel = formatDate(new Date(y,m,1),{month:'long',year:'numeric'});
   const grid = el('div',{class:'heatmap-grid',role:'group','aria-label':monthLabel + ' daily completion heatmap'});
-  (state.weekStart === 1 ? ['M','T','W','T','F','S','S'] : ['S','M','T','W','T','F','S'])
+  getWeekdayLabels(state.weekStart,'narrow')
     .forEach(d => grid.appendChild(el('div',{class:'heatmap-dow'},d)));
   const first = new Date(y,m,1);
   let offset = first.getDay() - state.weekStart;
@@ -3312,8 +3346,9 @@ function renderStatsTrends(view,active,today){
   );
   view.appendChild(toolbar);
 
-  const monthSummary = new Date(heatmapState.y || today.getFullYear(),heatmapState.y ? heatmapState.m : today.getMonth(),1)
-    .toLocaleDateString(undefined,{month:'long',year:'numeric'});
+  const monthSummary = formatDate(
+    new Date(heatmapState.y || today.getFullYear(),heatmapState.y ? heatmapState.m : today.getMonth(),1),
+    {month:'long',year:'numeric'});
   appendStatsDisclosure(view,'monthly','Monthly activity',monthSummary,
     content => renderMonthlyActivity(content,active,today));
   appendStatsDisclosure(view,'yearly','Yearly activity',String(today.getFullYear() + yearHeatmapOffset),
@@ -3420,13 +3455,13 @@ function openCalendar(habitId){
     next.onclick = () => { m++; if (m > 11){ m = 0; y++; } selectedDate = new Date(y, m, 1); draw(); };
     nav.appendChild(prev);
     nav.appendChild(el('div', { style: 'flex:1;text-align:center;font-weight:600' },
-      new Date(y, m, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })));
+      formatDate(new Date(y,m,1),{month:'long',year:'numeric'})));
     nav.appendChild(next);
     c.appendChild(nav);
 
-    const monthLabel = new Date(y, m, 1).toLocaleDateString(undefined, { month:'long', year:'numeric' });
+    const monthLabel = formatDate(new Date(y,m,1),{month:'long',year:'numeric'});
     const grid = el('div', { class:'cal', role:'group', 'aria-label': h.name + ' completion calendar, ' + monthLabel });
-    (state.weekStart === 1 ? ['M','T','W','T','F','S','S'] : ['S','M','T','W','T','F','S']).forEach(d => grid.appendChild(el('div', { class: 'dow' }, d)));
+    getWeekdayLabels(state.weekStart,'narrow').forEach(d => grid.appendChild(el('div', { class:'dow' },d)));
     let off = new Date(y, m, 1).getDay() - state.weekStart; if (off < 0) off += 7;
     for (let i = 0; i < off; i++) grid.appendChild(el('div', { class: 'day empty' }));
     const dim = daysInMonth(y, m);
@@ -3438,7 +3473,7 @@ function openCalendar(habitId){
       const scheduled = isScheduledOn(h, date);
       const activityRecord = getActivityRecordForDate(h,date);
       const restDay = !!activityRecord && activityRecord.status === 'skipped';
-      const dateLabel = date.toLocaleDateString(undefined, { weekday:'long', year:'numeric', month:'long', day:'numeric' });
+      const dateLabel = formatDate(date,{weekday:'long',year:'numeric',month:'long',day:'numeric'});
       const stateLabel = [done ? 'completed' : restDay ? 'rest day' : 'not completed'];
       if (hasNote) stateLabel.push('has a note');
       if (!scheduled) stateLabel.push('not scheduled for this habit');
@@ -3475,7 +3510,7 @@ function openCalendar(habitId){
     const hasNote = !!localStorage.getItem(noteKey(h.id, dateStr));
     c.appendChild(el('div', { class: 'section-header', style: 'margin-top:20px' }, 'Daily Note'));
     c.appendChild(el('div', { class: 'habit-meta', style: 'margin-bottom:8px' },
-      `Note for ${selectedDate.toDateString()}${hasNote ? ' · saved' : ''}`));
+      `Note for ${formatDate(selectedDate,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}${hasNote ? ' · saved' : ''}`));
     const textarea = el('textarea', {
       rows: '2', placeholder: 'How did it go? Any blockers?',
       style: 'resize:none', 'aria-label': 'Daily note'
@@ -3958,7 +3993,7 @@ function openHabitForm(habit){
     if (!draft.startDate) return 'Start date';
     const parts = draft.startDate.split('-').map(Number);
     if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return 'Start date';
-    return new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString(undefined, {
+    return formatDate(new Date(parts[0],parts[1]-1,parts[2]),{
       month:'short',
       day:'numeric'
     });
@@ -4243,7 +4278,7 @@ function renderSettings(view){
   view.appendChild(el('div', { class: 'section-header' }, 'Backup health'));
   const backupHealth = getBackupHealth();
   const latestBackupLabel = backupHealth.latestBackupAt
-    ? new Date(backupHealth.latestBackupAt).toLocaleString()
+    ? formatDateTime(new Date(backupHealth.latestBackupAt))
     : 'No automatic snapshot recorded yet';
   const healthCard = el('div', { class:'backup-health-card' },
     el('div', { class:'backup-health-top' },
@@ -5130,7 +5165,7 @@ if (window.__HT_TEST__ === true) {
     },
     u8ToB64, b64ToU8, deriveKey, encryptData, decryptData,
     sanitizeColor, contrastTextColor, contrastSafeColor, colorContrastRatio, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate,
-    applyTheme, applyThemePreset, syncThemeColor, applyAccent, applyTextSize, sanitizeTextSize, sanitizeTextSizeMode, supportsSystemTextSize, refreshAccessibleAccent,
+    applyTheme, applyThemePreset, syncThemeColor, applyAccent, applyTextSize, sanitizeTextSize, sanitizeTextSizeMode, supportsSystemTextSize, formatDate, formatDateTime, getWeekdayLabels, refreshAccessibleAccent,
     supportsHaptics, haptic,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
