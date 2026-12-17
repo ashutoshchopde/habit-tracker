@@ -15,7 +15,7 @@
     const sanitize = typeof sanitizeCategory === 'function'
       ? sanitizeCategory
       : value => typeof value === 'string' && value.trim() ? value.trim() : 'Personal';
-    const selectedCategory = category === 'all' || category == null
+    const selectedCategory = category === 'all'
       ? 'all'
       : sanitize(category);
 
