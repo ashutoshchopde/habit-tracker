@@ -3083,6 +3083,45 @@ test('backup store commits the latest snapshot before best-effort rotation and p
   assert.equal(result.failedState.lastSavedAt,1700000000123);
 });
 
+test('blocked IndexedDB opens close a connection that succeeds after fallback', async () => {
+  const result = await page.evaluate(async () => {
+    let request = null;
+    let closeCount = 0;
+    const indexedDB = {
+      open(){
+        request = {result:null,error:null};
+        return request;
+      }
+    };
+    const storage = window.HabitStorageFactory.createIndexedDBStorage({
+      databaseName:'habit-tracker-blocked-open-test',
+      indexedDB,
+      fallback:null
+    });
+    const initialization = storage.initialize();
+    request.onblocked();
+    await initialization;
+
+    const lateDatabase = {
+      close(){ closeCount++; }
+    };
+    request.result = lateDatabase;
+    request.onsuccess();
+
+    return {
+      backend:storage.backend,
+      initializationError:storage.initializationError && storage.initializationError.message,
+      closeCount
+    };
+  });
+
+  assert.equal(result.backend,'memory',
+    'a blocked startup should complete through the configured fallback');
+  assert.match(result.initializationError,/blocked by another open tab/);
+  assert.equal(result.closeCount,1,
+    'the late database connection must be closed after fallback has already started');
+});
+
 test('IndexedDB storage persists batches across instances and ignores legacy localStorage data', async () => {
   const result = await page.evaluate(async () => {
     const factory = window.HabitStorageFactory;
