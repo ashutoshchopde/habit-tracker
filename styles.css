@@ -151,6 +151,24 @@ body{
 }
 .grouped-row:active{background:var(--fill)}
 .grouped-row.no-press:active{background:transparent}
+.picker-choice-group{min-width:0}
+button.picker-choice-row{
+  width:100%;min-width:0;
+  border:0;border-radius:0;
+  background:transparent;color:var(--text);
+  font:inherit;text-align:left;
+  appearance:none;-webkit-appearance:none;
+  cursor:pointer;touch-action:manipulation;
+}
+button.picker-choice-row[aria-pressed="true"]{
+  background:color-mix(in srgb,var(--blue) 7%,var(--card));
+}
+button.picker-choice-row:focus-visible{
+  z-index:1;outline:3px solid var(--blue);outline-offset:-3px;
+}
+button.picker-choice-row:active{background:var(--fill)}
+button.picker-choice-row > .habit-main{display:flex;flex-direction:column;gap:2px}
+.picker-choice-row > svg{width:20px;height:20px;flex:0 0 20px;color:var(--blue)}
 .settings-grouped{
   margin:0 16px 18px;border-radius:12px;background:var(--card);
   border:1px solid var(--sep);overflow:hidden;
@@ -626,6 +644,8 @@ select{
 .accent-grid { display: flex; gap: 10px; flex-wrap: wrap; padding: 8px 4px 12px; }
 .accent-swatch { width: 44px; height: 44px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; padding: 0; min-width: 44px; }
 .accent-swatch.sel { border-color: var(--text); }
+.accent-swatch:focus-visible{outline:3px solid var(--blue);outline-offset:3px;}
+.accent-custom-help{display:block;color:var(--muted);font-size:var(--type-footnote);line-height:1.4;}
 .accent-custom { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
 .accent-custom input { flex: 1; }
 
