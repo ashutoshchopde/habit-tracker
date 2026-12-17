@@ -166,6 +166,9 @@
       if(typeof passphrase!=='string' || passphrase.length<12){
         throw new TypeError('Use a device-vault passphrase with at least 12 characters.');
       }
+      if(new TextEncoder().encode(passphrase).length>1024){
+        throw new TypeError('Device-vault passphrases must be 1,024 UTF-8 bytes or fewer.');
+      }
       return vaultCrypto().deriveKey(passphrase,salt,VAULT_ITERATIONS);
     }
 
