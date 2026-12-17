@@ -404,7 +404,10 @@ test('locale-aware date formatting follows the requested locale without changing
       expectedDateOnly:new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric'}).format(date),
       invalid:window.__HT_TEST_API__.formatDate(new Date('invalid'),options,'en-US'),
       defaultLocale:window.__HT_TEST_API__.formatDate(date,options),
-      expectedDefault:new Intl.DateTimeFormat(navigator.language || undefined,options).format(date)
+      expectedDefault:new Intl.DateTimeFormat(navigator.language || undefined,options).format(date),
+      invalidLocale:window.__HT_TEST_API__.formatDate(date,options,'not_a_locale'),
+      defaultDateTime:window.__HT_TEST_API__.formatDateTime(date),
+      expectedDateTime:new Intl.DateTimeFormat(navigator.language || undefined).format(date)
     };
   });
   assert.equal(result.english,result.expectedEnglish);
@@ -415,6 +418,10 @@ test('locale-aware date formatting follows the requested locale without changing
   assert.equal(result.invalid,'','Invalid dates should not leak browser-specific Invalid Date text');
   assert.equal(result.defaultLocale,result.expectedDefault,
     'Date formatting without an explicit locale must follow the browser language');
+  assert.equal(result.invalidLocale,result.expectedDefault,
+    'An invalid optional locale must safely fall back to the browser language');
+  assert.equal(result.defaultDateTime,result.expectedDateTime,
+    'Date-time labels must use the browser language and time zone');
 });
 
 test('weekday labels respect the selected week start and browser locale', async () => {
