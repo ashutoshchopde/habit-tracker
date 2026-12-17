@@ -2211,6 +2211,25 @@ async function main() {
     waterSaved = await savedHabit('Water');
     assert.equal(waterSaved.targetValue,2000,'Quantitative targets must survive reload');
 
+    // Edit restores the selected tracking mode and target without rewriting activity history.
+    await habitRow('Water').locator('button.habit-open').click();
+    await formPage.locator('#modal-content').getByRole('button',{name:'Edit',exact:true}).click();
+    trackingModal = formPage.locator('#modal-content');
+    await trackingModal.locator('#habit-summary-tracking').click();
+    assert.equal(await trackingModal.getByRole('combobox',{name:'Tracking type',exact:true}).inputValue(),'quantitative');
+    assert.equal(await trackingModal.getByRole('spinbutton',{name:'Daily target',exact:true}).inputValue(),'2000');
+    assert.equal(await trackingModal.getByRole('textbox',{name:'Unit',exact:true}).inputValue(),'ml');
+    await trackingModal.getByRole('spinbutton',{name:'Daily target',exact:true}).fill('2500');
+    await trackingModal.getByRole('button',{name:'Save',exact:true}).click();
+    waterSaved = await savedHabit('Water');
+    assert.equal(waterSaved.targetValue,2500,'Editing a measurable habit should persist its new target');
+    waterRecord = await formPage.evaluate(habitId => {
+      const date = new Date();
+      const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
+      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
+    },waterSaved.id);
+    assert.equal(waterRecord.value,2000,'Changing a target must preserve the recorded daily amount');
+
     await formPage.getByRole('button',{name:'Add habit'}).click();
     trackingModal = formPage.locator('#modal-content');
     await trackingModal.getByRole('textbox',{name:'Name',exact:true}).fill('Meditation');
