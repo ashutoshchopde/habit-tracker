@@ -153,7 +153,7 @@ The service worker:
 
 The Content Security Policy restricts connections to the app's own origin. The application does not include analytics or third-party tracking.
 
-**Back up and erase your data:** browser storage is not permanent. Export JSON includes habits, notes, activity and goal history plus saved app preferences. Use Settings → Erase all data on this device to remove the app's local records and automatic restore points. That action cannot delete backup files already downloaded, shared or copied outside the app; remove those separately.
+**Protect, back up and erase your data:** live browser records are unencrypted by default. Settings → Device data protection can enable an optional passphrase-protected encrypted vault for app-owned records, with a five-minute inactivity/background auto-lock. Save a separate encrypted JSON backup first; a lost vault passphrase cannot be recovered. Browser storage is not permanent. Export JSON includes habits, notes, activity and goal history plus saved app preferences. Use Settings → Erase all data on this device to remove the app's local records and automatic restore points. That action cannot delete backup files already downloaded, shared or copied outside the app; remove those separately.
 
 ## Technology
 
