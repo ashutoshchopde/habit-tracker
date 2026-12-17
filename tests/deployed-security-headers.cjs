@@ -26,10 +26,10 @@ async function main(){
     try{
       const candidate=await fetch(SITE_URL,{redirect:'follow',signal:controller.signal});
       const body=await candidate.text();
-      const policyMatch=body.match(/<meta\\s+http-equiv=["']Content-Security-Policy["']\\s+content="([^"]+)"/i);
+      const policyMatch=body.match(/<meta\s+http-equiv=["']Content-Security-Policy["']\s+content="([^"]+)"/i);
       const policy=candidate.headers.get('content-security-policy') || (policyMatch && policyMatch[1]) || '';
       if(candidate.ok && candidate.url.startsWith('https://') &&
-          /frame-src\\s+'none'/i.test(policy)){
+          /frame-src\s+'none'/i.test(policy)){
         response=candidate;
         html=body;
         break;
