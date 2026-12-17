@@ -316,7 +316,7 @@ async function main() {
       'Settings must expose Streak Grace as an accessible native switch');
     assert.equal(await higPage.getByLabel('Week starts on', {exact:true}).count(),1,
       'Week Start must be available as an inline native selection control');
-    const themeDisclosure = higPage.locator('#view .settings-disclosure-row').filter({hasText:'Theme'});
+    const themeDisclosure = higPage.getByRole('button',{name:/^Theme /});
     assert.equal(await themeDisclosure.getAttribute('aria-label'),null,
       'Settings disclosure names must be derived from their visible title and value');
     assert.equal(await higPage.getByRole('button',{name:'Theme Default',exact:true}).count(),1,
@@ -1020,7 +1020,7 @@ async function main() {
     assert.equal(await managementPage.locator('html').getAttribute('data-theme'), 'dark');
 
     await managementPage.locator('#tabs [data-view="settings"]').click();
-    await managementPage.locator('#view .grouped-row').filter({ hasText: 'Theme' }).click();
+    await managementPage.getByRole('button',{name:/^Theme /}).click();
     const themeChoices = managementPage.getByRole('group',{name:'Theme choices'});
     await themeChoices.waitFor();
     const defaultThemeChoice = themeChoices.getByRole('button',{name:'Default',exact:true});
@@ -1038,7 +1038,7 @@ async function main() {
     await managementPage.reload({ waitUntil: 'networkidle' });
     assert.match(await managementPage.locator('#theme-override').textContent(), /#0D1117/);
     await managementPage.locator('#tabs [data-view="settings"]').click();
-    await managementPage.locator('#view .grouped-row').filter({hasText:'Theme'}).click();
+    await managementPage.getByRole('button',{name:/^Theme /}).click();
     const persistedThemeChoices = managementPage.getByRole('group',{name:'Theme choices'});
     await persistedThemeChoices.waitFor();
     assert.equal(await persistedThemeChoices.getByRole('button',{name:'GitHub',exact:true}).getAttribute('aria-pressed'),'true',
@@ -1155,7 +1155,7 @@ async function main() {
       light: { bg: '#F4F7FA', card: '#FFFFFF', text: '#1C2331', blue: '#123456' },
       dark: { bg: '#101820', card: '#1C2732', text: '#F5F7FA', blue: '#89ABCD' }
     };
-    await customizationPage.locator('#view .grouped-row').filter({ hasText: 'Theme' }).click();
+    await customizationPage.getByRole('button',{name:/^Theme /}).click();
     const themeChooserPromise = customizationPage.waitForEvent('filechooser');
     await customizationPage.getByRole('button', { name: 'Import theme JSON…' }).click();
     const themeChooser = await themeChooserPromise;
