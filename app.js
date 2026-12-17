@@ -2135,16 +2135,8 @@ function render(){
   }
 }
 
-function filterTodayHabits(habits, query = '', category = 'all'){
-  const term = String(query || '').trim().toLowerCase();
-  const selectedCategory = category === 'all' ? 'all' : sanitizeCategory(category);
-  return habits.filter(h => {
-    const habitCategory = sanitizeCategory(h.category);
-    if (selectedCategory !== 'all' && habitCategory !== selectedCategory) return false;
-    if (!term) return true;
-    return String(h.name || '').toLowerCase().includes(term) ||
-      habitCategory.toLowerCase().includes(term);
-  });
+function filterTodayHabits(habits,query = '',category = 'all'){
+  return window.TodayModel.filterHabits(habits,query,category,sanitizeCategory);
 }
 
 function rerenderTodayFilters(focusId, cursorPosition){
@@ -2159,9 +2151,7 @@ function rerenderTodayFilters(focusId, cursorPosition){
 
 /* ---------- today ---------- */
 function getTodayViewDate(){
-  const date = todayDate();
-  date.setDate(date.getDate() + todayDateOffset);
-  return date;
+  return window.TodayModel.getViewDate(todayDate(),todayDateOffset);
 }
 
 function isCompletedOnDate(habit,date){
@@ -2176,47 +2166,12 @@ function isCompletedOnDate(habit,date){
 }
 
 function buildTodayCarouselSlides(bySlot,isPending,completedInSlotFor){
-  const fixedSlotKeys = ['morning','afternoon','evening'];
-  const populatedSlots = fixedSlotKeys.filter(key =>
-    Array.isArray(bySlot[key]) && bySlot[key].length > 0
+  return window.TodayModel.buildCarouselSlides(
+    bySlot,
+    isPending,
+    completedInSlotFor,
+    TIME_OF_DAY_BY_VALUE
   );
-  const pending = typeof isPending === 'function' ? isPending : () => true;
-  const completionSlot = typeof completedInSlotFor === 'function'
-    ? completedInSlotFor : () => null;
-  const sortPendingFirst = rows => rows
-    .map((row,index) => ({row,index,pending:pending(row.habit)}))
-    .sort((a,b) => Number(b.pending)-Number(a.pending) || a.index-b.index)
-    .map(entry => entry.row);
-  const slideRows = (habits,carryovers = []) => sortPendingFirst([
-    ...habits.map(habit => ({habit})),
-    ...carryovers.map(item => ({habit:item.habit,carryoverLabel:item.label}))
-  ]);
-
-  if (!populatedSlots.length){
-    return bySlot.anytime && bySlot.anytime.length
-      ? [{key:'anytime',rows:slideRows(bySlot.anytime)}]
-      : [];
-  }
-
-  return populatedSlots.map(key => {
-    const slotIndex = fixedSlotKeys.indexOf(key);
-    const visibleAnytime = (bySlot.anytime || []).filter(habit => {
-      if (pending(habit)) return true;
-      const completedSlot = completionSlot(habit);
-      const completedIndex = fixedSlotKeys.indexOf(completedSlot);
-      // Legacy completions have no slot metadata; preserve their existing visibility.
-      return completedIndex < 0 || slotIndex <= completedIndex;
-    });
-    const carryovers = fixedSlotKeys
-      .slice(0,slotIndex)
-      .flatMap(previousSlot => (bySlot[previousSlot] || [])
-        .filter(pending)
-        .map(habit => ({habit,label:TIME_OF_DAY_BY_VALUE[previousSlot].label})));
-    return {
-      key,
-      rows:slideRows([...(bySlot[key] || []),...visibleAnytime],carryovers)
-    };
-  });
 }
 
 function renderTodayHeader(viewDate){
@@ -2285,30 +2240,32 @@ function renderTodayHeader(viewDate){
 }
 
 function renderTodayProgress(active,viewDate){
-  const scheduled = active.filter(h => isScheduledOn(h,viewDate) && !isRestDay(h,viewDate));
-  const completed = scheduled.filter(h => isCompletedOnDate(h,viewDate)).length;
-  const total = scheduled.length;
-  const remaining = Math.max(0,total-completed);
-  const percent = total ? Math.round(completed / total * 100) : 0;
+  const summary = window.TodayModel.summarizeProgress(
+    active,
+    viewDate,
+    isScheduledOn,
+    isRestDay,
+    isCompletedOnDate
+  );
   const title = todayDateOffset === 0 ? "Today's progress" : 'Daily progress';
-  const subtitle = total === 0 ? 'No habits scheduled for this day' :
-    remaining === 0 ? 'All scheduled habits completed!' :
-    remaining + ' habit' + (remaining === 1 ? '' : 's') + ' remaining';
+  const subtitle = summary.total === 0 ? 'No habits scheduled for this day' :
+    summary.remaining === 0 ? 'All scheduled habits completed!' :
+    summary.remaining + ' habit' + (summary.remaining === 1 ? '' : 's') + ' remaining';
 
   return el('section',{
     class:'today-progress-card',id:'today-progress-card','aria-label':'Daily progress'
   },
     el('div',{class:'today-progress-top'},
       el('span',{},title),
-      el('span',{class:'today-progress-count'},completed + ' / ' + total)
+      el('span',{class:'today-progress-count'},summary.completed + ' / ' + summary.total)
     ),
     el('div',{
       class:'today-progress-track',role:'progressbar',
       'aria-label':'Scheduled habits completed',
       'aria-valuemin':'0','aria-valuemax':'100',
-      'aria-valuenow':String(percent),
-      'aria-valuetext':completed + ' of ' + total + ' completed'
-    },el('div',{class:'today-progress-fill',style:'width:' + percent + '%'})),
+      'aria-valuenow':String(summary.percent),
+      'aria-valuetext':summary.completed + ' of ' + summary.total + ' completed'
+    },el('div',{class:'today-progress-fill',style:'width:' + summary.percent + '%'})),
     el('div',{class:'today-progress-sub','aria-live':'polite'},subtitle)
   );
 }
