@@ -73,6 +73,11 @@ async function main() {
     await page.addInitScript(() => { window.__HT_TEST__ = true; });
     const pageErrors = [];
     const browserMessages = [];
+    const nativeBrowserDialogs = [];
+    page.on('dialog', dialog => {
+      nativeBrowserDialogs.push(dialog.type());
+      dialog.dismiss().catch(() => {});
+    });
     page.on('pageerror', error => pageErrors.push(error.message));
     page.on('console', message => {
       if (message.type() === 'error' || message.type() === 'warning') {
@@ -482,6 +487,60 @@ async function main() {
     assert.equal(await page.evaluate(() => document.activeElement.id), 'btnAdd');
 
 
+    // App-owned sheets replace blocking browser-native dialogs and restore focus.
+    await page.evaluate(() => {
+      const trigger = document.createElement('button');
+      trigger.id = 'system-dialog-origin';
+      trigger.type = 'button';
+      trigger.textContent = 'Dialog origin';
+      document.body.appendChild(trigger);
+      trigger.focus();
+      window.__systemDialogResult = window.__HT_TEST_API__.showAppConfirm(
+        'Delete this habit and its history?',
+        { title:'Delete habit?', confirmLabel:'Delete', cancelLabel:'Keep habit', destructive:true }
+      );
+    });
+    const systemConfirm = page.getByRole('dialog',{name:'Delete habit?'});
+    await systemConfirm.waitFor();
+    assert.equal(await systemConfirm.getAttribute('aria-modal'),'true');
+    await systemConfirm.getByText('Delete this habit and its history?',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()),'Keep habit',
+      'Destructive confirmation must place initial focus on the safe cancel action');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => window.__systemDialogResult),false,
+      'Escape must resolve a confirmation as cancelled');
+    assert.equal(await page.evaluate(() => document.activeElement.id),'system-dialog-origin',
+      'Closing an app-owned sheet must restore focus to its trigger');
+
+    await page.evaluate(() => {
+      window.__systemDialogResult = window.__HT_TEST_API__.showAppPrompt(
+        'Enter the password used to encrypt this backup.',
+        { title:'Encrypted backup', inputType:'password', confirmLabel:'Unlock', cancelLabel:'Cancel' }
+      );
+    });
+    const systemPrompt = page.getByRole('dialog',{name:'Encrypted backup'});
+    await systemPrompt.waitFor();
+    const passwordField = systemPrompt.getByLabel('Password',{exact:true});
+    assert.equal(await passwordField.getAttribute('type'),'password');
+    assert.equal(await page.evaluate(() => document.activeElement.id),'system-dialog-input',
+      'Password sheets must focus the password field initially');
+    await passwordField.fill('phase-two-test-password');
+    await systemPrompt.getByRole('button',{name:'Unlock',exact:true}).click();
+    assert.equal(await page.evaluate(() => window.__systemDialogResult),'phase-two-test-password');
+
+    await page.evaluate(() => {
+      window.__systemDialogResult = window.__HT_TEST_API__.showAppAlert(
+        'The backup could not be written.',
+        { title:'Backup failed' }
+      );
+    });
+    const systemAlert = page.getByRole('alertdialog',{name:'Backup failed'});
+    await systemAlert.waitFor();
+    await systemAlert.getByText('The backup could not be written.',{exact:true}).waitFor();
+    await systemAlert.getByRole('button',{name:'OK',exact:true}).click();
+    assert.deepEqual(nativeBrowserDialogs,[],
+      'User-facing alerts, confirmations and prompts must stay inside the app');
+
     // A starter habit can be added and remains after a reload.
     await page.getByRole('button').filter({ hasText: 'Read 10 pages' }).click();
     const starterAfterClick = await page.evaluate(() => ({
@@ -795,11 +854,11 @@ async function main() {
     const fileChooserPromise = page.waitForEvent('filechooser');
     await page.getByText('Import', { exact: true }).click();
     const fileChooser = await fileChooserPromise;
-    page.once('dialog', async dialog => {
-      assert.match(dialog.message(), /Replace all current data/);
-      await dialog.accept();
-    });
     await fileChooser.setFiles(backupPath);
+    const replaceImportDialog = page.getByRole('dialog',{name:'Replace data?'});
+    await replaceImportDialog.waitFor();
+    await replaceImportDialog.getByText(/Replace all current data/).waitFor();
+    await replaceImportDialog.getByRole('button',{name:'Replace',exact:true}).click();
 
     await page.locator('#tabs [data-view="today"]').click();
     const restoredHabit = page.getByRole('button', { name: 'Mark Evening journaling not done' });
@@ -811,15 +870,15 @@ async function main() {
     await page.locator('#tabs [data-view="settings"]').click();
     await page.getByText('Import', { exact: true }).click();
     const corruptChooser = await corruptChooserPromise;
-    const importAlertPromise = page.waitForEvent('dialog');
     await corruptChooser.setFiles({
       name: 'corrupt-backup.json',
       mimeType: 'application/json',
       buffer: Buffer.from('{ this is not valid JSON')
     });
-    const importAlert = await importAlertPromise;
-    assert.match(importAlert.message(), /Import failed/);
-    await importAlert.accept();
+    const importAlert = page.getByRole('alertdialog',{name:'Import failed'});
+    await importAlert.waitFor();
+    await importAlert.getByText(/Import failed/).waitFor();
+    await importAlert.getByRole('button',{name:'OK',exact:true}).click();
     await page.locator('#tabs [data-view="today"]').click();
     await restoredHabit.waitFor();
     assert.equal(await restoredHabit.getAttribute('aria-pressed'), 'true');
@@ -843,14 +902,12 @@ async function main() {
     await page.locator('.grouped-row').filter({ hasText: 'Restore Auto-Backup' }).click();
     await page.getByText('Backup Center', { exact: true }).waitFor();
     await page.locator('#modal-content').getByText('Latest snapshot', { exact: true }).waitFor();
-    const restoreDialogPromise = page.waitForEvent('dialog').then(async dialog => {
-      assert.match(dialog.message(), /Overwrite current data/);
-      assert.match(dialog.message(), /safety snapshot/);
-      await dialog.accept();
-      return dialog;
-    });
     await page.getByRole('button', { name: 'Restore latest snapshot' }).click();
-    await restoreDialogPromise;
+    const restoreDialog = page.getByRole('dialog',{name:'Restore snapshot?'});
+    await restoreDialog.waitFor();
+    await restoreDialog.getByText(/Overwrite current data/).waitFor();
+    await restoreDialog.getByText(/safety snapshot/).waitFor();
+    await restoreDialog.getByRole('button',{name:'Restore',exact:true}).click();
     await page.locator('#tabs [data-view="today"]').click();
     const autoRestoredHabit = page.getByRole('button', { name: 'Mark Evening journaling not done' });
     await autoRestoredHabit.waitFor();
@@ -896,28 +953,16 @@ async function main() {
     const encryptedChooserPromise = page.waitForEvent('filechooser');
     await page.getByText('Import', { exact: true }).click();
     const encryptedChooser = await encryptedChooserPromise;
-    const importDialogMessages = [];
-    let resolveImportDialogs;
-    const importDialogsComplete = new Promise(resolve => { resolveImportDialogs = resolve; });
-    const handleImportDialog = async dialog => {
-      importDialogMessages.push(dialog.message());
-      if (/Encrypted backup\. Enter password/.test(dialog.message())) {
-        await dialog.accept('habit-test-password');
-      } else if (/Replace all current data/.test(dialog.message())) {
-        await dialog.accept();
-        resolveImportDialogs();
-      } else {
-        await dialog.dismiss();
-        throw new Error(`Unexpected import dialog: ${dialog.message()}`);
-      }
-    };
-    page.on('dialog', handleImportDialog);
     await encryptedChooser.setFiles(encryptedPath);
-    await importDialogsComplete;
-    page.off('dialog', handleImportDialog);
-    assert.equal(importDialogMessages.length, 2, 'Expected password and replace confirmation prompts');
-    assert.match(importDialogMessages[0], /Encrypted backup\. Enter password/);
-    assert.match(importDialogMessages[1], /Replace all current data/);
+    const encryptedPrompt = page.getByRole('dialog',{name:'Encrypted backup'});
+    await encryptedPrompt.waitFor();
+    await encryptedPrompt.getByLabel('Password',{exact:true}).fill('habit-test-password');
+    await encryptedPrompt.getByRole('button',{name:'Unlock',exact:true}).click();
+    const encryptedReplace = page.getByRole('dialog',{name:'Replace data?'});
+    await encryptedReplace.waitFor();
+    await encryptedReplace.getByRole('button',{name:'Replace',exact:true}).click();
+    assert.deepEqual(nativeBrowserDialogs,[],
+      'Encrypted import must not invoke blocking browser-native prompts');
     await page.locator('#tabs [data-view="today"]').click();
     const encryptedRestoredHabit = page.getByRole('button', { name: 'Mark Evening journaling not done' });
     await encryptedRestoredHabit.waitFor();
@@ -958,12 +1003,11 @@ async function main() {
 
     await editedHabitRow.click();
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
-    const deleteConfirmPromise = managementPage.waitForEvent('dialog').then(async dialog => {
-      assert.match(dialog.message(), /Delete all history/);
-      await dialog.accept();
-    });
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Delete' }).click();
-    await deleteConfirmPromise;
+    const deleteConfirm = managementPage.getByRole('dialog',{name:'Delete habit?'});
+    await deleteConfirm.waitFor();
+    await deleteConfirm.getByText(/Delete all history/).waitFor();
+    await deleteConfirm.getByRole('button',{name:'Delete',exact:true}).click();
     await editedHabitRow.waitFor({ state: 'detached' });
 
     // Appearance and a named theme preset both survive a reload.
@@ -1086,6 +1130,8 @@ async function main() {
     );
     await customizationContext.close();
 
+    assert.deepEqual(nativeBrowserDialogs,[],
+      'No application flow may leave blocking browser-native dialogs open');
     assert.deepEqual(pageErrors, [], `Unexpected browser errors: ${pageErrors.join('; ')}`);
 
     // The app's built-in functional self-test should report no failures.
