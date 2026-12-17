@@ -4007,10 +4007,13 @@ function getQuickLogFavorites(habitId,trackingType){
   return values.filter(value=>Number.isFinite(value) && value>0 && value<=maximum)
     .slice(0,MAX_QUICK_LOG_FAVORITES);
 }
-function persistQuickLogFavorites(map){
+async function persistQuickLogFavorites(map){
   window.HabitStorage.setItem(QUICK_LOG_FAVORITES_KEY,JSON.stringify(map));
+  // IndexedDB writes are asynchronous; do not announce success until the
+  // preference has committed and the storage layer has not rolled it back.
+  await window.HabitStorage.flush();
 }
-function addQuickLogFavorite(habitId,amount,trackingType){
+async function addQuickLogFavorite(habitId,amount,trackingType){
   const maximum=trackingType==='timer' ? 86400 : 1000000000;
   if(!Number.isFinite(amount) || amount<=0 || amount>maximum) return 'invalid';
   const map=readQuickLogFavorites();
@@ -4019,18 +4022,18 @@ function addQuickLogFavorite(habitId,amount,trackingType){
   if(values.length>=MAX_QUICK_LOG_FAVORITES) return 'limit';
   map[habitId]=[...values,amount];
   try{
-    persistQuickLogFavorites(map);
+    await persistQuickLogFavorites(map);
     return 'saved';
   }catch(error){
     return 'storage-error';
   }
 }
-function removeQuickLogFavorite(habitId,amount,trackingType){
+async function removeQuickLogFavorite(habitId,amount,trackingType){
   const map=readQuickLogFavorites();
   const values=getQuickLogFavorites(habitId,trackingType);
   map[habitId]=values.filter(value=>Math.abs(value-amount)>=0.000001);
   try{
-    persistQuickLogFavorites(map);
+    await persistQuickLogFavorites(map);
     return true;
   }catch(error){
     return false;
@@ -4113,8 +4116,9 @@ function openTrackingEntry(habitId,date){
         'data-remove-quick-log-favorite':String(amount),
         'aria-label':'Remove favourite '+displayAmount
       },'×');
-      remove.onclick=()=>{
-        if(!removeQuickLogFavorite(habitId,amount,habit.trackingType)){
+      remove.onclick=async()=>{
+        const removed=await removeQuickLogFavorite(habitId,amount,habit.trackingType);
+        if(!removed){
           showToast('Favourite could not be removed. Check available storage.');
           return;
         }
@@ -4152,7 +4156,7 @@ function openTrackingEntry(habitId,date){
     class:'btn secondary quick-log-save-favorite',
     type:'button'
   },'Save entered amount as favourite');
-  saveFavoriteButton.onclick=()=>{
+  saveFavoriteButton.onclick=async()=>{
     const amount=Number(input.value);
     const increment=isTimer ? Math.round(amount*60) : amount;
     if(!Number.isFinite(amount) || amount<=0 || !Number.isFinite(increment) || increment<=0){
@@ -4160,7 +4164,9 @@ function openTrackingEntry(habitId,date){
       input.focus();
       return;
     }
-    const result=addQuickLogFavorite(habitId,increment,habit.trackingType);
+    saveFavoriteButton.disabled=true;
+    const result=await addQuickLogFavorite(habitId,increment,habit.trackingType);
+    saveFavoriteButton.disabled=false;
     if(result==='saved'){
       renderFavoriteSection();
       showToast('Quick-log favourite saved');
