@@ -86,3 +86,18 @@ No schema migration was needed: all records continue to use activity schema v1. 
 ## Regression coverage
 
 `tests/unit.cjs` covers record validation, dates within calendar months, idempotent migration, preservation of existing records, retry after a partial storage failure, backup/import compatibility, quantitative and timer accumulation, target completion, limit rejection, forgiving window calculations, weekly targets, proportional partial credit, and recovery after rest days. `tests/smoke.cjs` verifies binary completion mirroring, rest-day recording and undo, quantitative/duration habit creation, incremental progress logging, Add/Edit persistence, target edits without history rewrites, and reload behavior.
+
+
+## Personal reliability goals — schema v1 extension
+
+Goal direction is independent of measurement type. Existing habits default to `goalDirection: "build"`; supported directions are `build`, `break`, and `reduce`. Measurement remains `binary`, `quantitative`, or `timer`. Build goals may define an SLO objective (`sloTarget`, 50–100%, default 80%). Reduce goals may additionally define a daily or weekly `limitValue`.
+
+Break occurrences and Reduce measurements are stored separately from daily completion and planned rest-day records:
+
+- Key: `ht:g:<habitId>:YYYY-MM`
+- Bucket: `schemaVersion: 1` plus an `events` array.
+- Occurrence events record a date, optional trigger and context, and an event ID so accidental entries can be corrected.
+- Measurement events record a quantity or duration in seconds. They never overwrite completion activity records.
+- Import validates habit ownership, month/date consistency, event shape, unique IDs within a bucket, and value bounds. Export, encrypted export, automatic backups, snapshot inspection, import, and restore rollback preserve the event buckets.
+
+The first UI workflow adds Break occurrence logging with optional trigger/context and explicit correction, plus Reduce usage logging and daily/weekly limit feedback. Occurrence entries are blameless observations, not missed or skipped completion records.

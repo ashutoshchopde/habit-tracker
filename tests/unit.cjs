@@ -1906,7 +1906,7 @@ test('byte-quota pressure preserves both backups and retries rotation after spac
     localStorage.setItem(c.AUTOBACKUP_1,priorLatest);
     localStorage.setItem(c.AUTOBACKUP_2,priorPrevious);
     localStorage.setItem(c.AUTOBACKUP_TIME,'1234');
-    const data = {meta:api.getState(),data:{},notes:{},activities:{}};
+    const data = {meta:api.getState(),data:{},notes:{},activities:{},goalEvents:{}};
     for (const key of Object.keys(localStorage)){
       if (key.startsWith(c.DATA_PREFIX)) data.data[key] = localStorage.getItem(key);
       if (key.startsWith(c.NOTE_PREFIX)) data.notes[key] = localStorage.getItem(key);
@@ -2003,7 +2003,7 @@ test('quota pressure during previous-slot rotation preserves the new latest and 
     localStorage.setItem(c.AUTOBACKUP_1,latestRaw);
     localStorage.setItem(c.AUTOBACKUP_2,previousRaw);
     localStorage.setItem(c.AUTOBACKUP_TIME,'1234');
-    const data = {meta:api.getState(),data:{},notes:{},activities:{}};
+    const data = {meta:api.getState(),data:{},notes:{},activities:{},goalEvents:{}};
     for (const key of Object.keys(localStorage)){
       if (key.startsWith(c.DATA_PREFIX)) data.data[key] = localStorage.getItem(key);
       if (key.startsWith(c.NOTE_PREFIX)) data.notes[key] = localStorage.getItem(key);
@@ -2898,4 +2898,218 @@ test('restore is cancelled without changing current data when its safety snapsho
       delete window.__restoreIntegrityBefore;
     });
   }
+});
+
+test('goal configuration defaults legacy habits to Build and separates direction from measurement', async () => {
+  const result = await page.evaluate(() => {
+    const store = window.HabitGoalStore;
+    return {
+      legacy:store.sanitizeGoalConfig({trackingType:'quantitative',targetValue:5,unit:'pages'}),
+      break:store.sanitizeGoalConfig({goalDirection:'break',trackingType:'binary'}),
+      reduce:store.sanitizeGoalConfig({goalDirection:'reduce',trackingType:'timer',targetValue:1800,limitPeriod:'weekly',limitValue:3})
+    };
+  });
+  assert.equal(result.legacy.goalDirection,'build');
+  assert.equal(result.legacy.trackingType,'quantitative');
+  assert.equal(result.break.goalDirection,'break');
+  assert.equal(result.break.trackingType,'binary');
+  assert.equal(result.reduce.goalDirection,'reduce');
+  assert.equal(result.reduce.trackingType,'timer');
+  assert.equal(result.reduce.limitPeriod,'weekly');
+  assert.equal(result.reduce.limitValue,3);
+});
+
+test('goal event store validates, persists, orders and corrects multiple daily occurrences', async () => {
+  const result = await page.evaluate(() => {
+    const values = new Map();
+    const storage = {
+      get length(){ return values.size; },
+      key(index){ return [...values.keys()][index] ?? null; },
+      getItem(key){ return values.has(key) ? values.get(key) : null; },
+      setItem(key,value){ values.set(String(key),String(value)); },
+      removeItem(key){ values.delete(key); }
+    };
+    const store = window.HabitGoalStore.createGoalStore(storage);
+    const first = store.add({
+      id:'event-one',habitId:'scrolling',date:'2026-12-17',kind:'occurrence',
+      trigger:'Boredom',reason:'Opened social app',source:'app',createdAt:'2026-12-17T08:00:00.000Z'
+    });
+    store.add({
+      id:'event-two',habitId:'scrolling',date:'2026-12-17',kind:'occurrence',
+      trigger:'Notification',reason:'',source:'app',createdAt:'2026-12-17T09:00:00.000Z'
+    });
+    const before = store.listForHabit('scrolling');
+    const removed = store.remove('scrolling','event-one','2026-12-17');
+    const after = store.listForHabit('scrolling');
+    return { first, before:before.map(event=>event.id), removed, after:after.map(event=>event.id), keys:[...values.keys()] };
+  });
+  assert.equal(result.first.trigger,'Boredom');
+  assert.deepEqual(result.before,['event-one','event-two']);
+  assert.equal(result.removed,true);
+  assert.deepEqual(result.after,['event-two']);
+  assert.equal(result.keys.length,1);
+});
+
+test('goal event validation rejects malformed dates, duplicate IDs, and unsafe quantities', async () => {
+  const result = await page.evaluate(() => {
+    const values = new Map();
+    const storage = {
+      get length(){ return values.size; }, key(index){ return [...values.keys()][index] ?? null; },
+      getItem(key){ return values.get(key) ?? null; },
+      setItem(key,value){ values.set(key,String(value)); }, removeItem(key){ values.delete(key); }
+    };
+    const store = window.HabitGoalStore.createGoalStore(storage);
+    const valid = {id:'valid-event',habitId:'habit1',date:'2026-12-17',kind:'occurrence',source:'app'};
+    let badDate=false, badValue=false, duplicate=false;
+    try { store.add({...valid,id:'bad-date',date:'2026-02-30'}); } catch (_) { badDate=true; }
+    try { store.add({...valid,id:'bad-value',kind:'measurement',value:-1}); } catch (_) { badValue=true; }
+    store.add(valid);
+    try { store.add(valid); } catch (_) { duplicate=true; }
+    return {badDate,badValue,duplicate,count:store.listForHabit('habit1').length};
+  });
+  assert.deepEqual(result,{badDate:true,badValue:true,duplicate:true,count:1});
+});
+
+test('habit form exposes Build, Break and Reduce independently of measurement type', async () => {
+  await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    api.setState({...api.getState(),habits:[]});
+  });
+  await page.locator('#btnAdd').click();
+  await page.locator('#habit-summary-tracking').click();
+  const direction = page.locator('#habit-form-goal-direction');
+  assert.equal(await direction.inputValue(),'build');
+  assert.equal(await page.locator('#habit-form-slo-target').isVisible(),true);
+  assert.deepEqual(await direction.locator('option').evaluateAll(options=>options.map(option=>option.value)),['build','break','reduce']);
+  await direction.selectOption('break');
+  assert.equal(await page.locator('#habit-form-slo-target').isVisible(),false);
+  assert.match(await page.locator('.habit-tracking-form-help').first().textContent(),/occurrence/i);
+  await direction.selectOption('reduce');
+  assert.equal(await page.locator('#habit-form-limit-period').isVisible(),true);
+  assert.equal(await page.locator('#habit-form-limit-value').isVisible(),true);
+  assert.equal(await page.locator('#habit-form-tracking-type').isVisible(),true,
+    'goal direction must remain separate from measurement type');
+  await page.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
+});
+
+test('goal event history survives export and validated import without changing Build defaults', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const habit = {
+      id:'sre-break',name:'Avoid late scrolling',type:'daily',color:'#B9D0B0',
+      order:0,archived:false,paused:false,startDate:'2026-01-01',
+      customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime',
+      goalDirection:'break',trackingType:'binary'
+    };
+    api.setState({...api.getState(),habits:[habit]});
+    api.goalStore.add({
+      id:'sre-event',habitId:'sre-break',date:'2026-12-17',kind:'occurrence',
+      trigger:'Late notification',reason:'Context captured',source:'app',
+      createdAt:'2026-12-17T08:00:00.000Z'
+    });
+    const snapshot = api.collectExportSnapshot();
+    const clean = api.sanitizeImport(snapshot);
+    const legacy = api.sanitizeHabit({
+      id:'legacy-build',name:'Old habit',type:'daily',color:'#B9D0B0',
+      startDate:'2026-01-01',specificDays:[1,2,3,4,5]
+    },0);
+    const restored = clean.goalEvents['ht:g:sre-break:2026-12'];
+    api.goalStore.remove('sre-break','sre-event','2026-12-17');
+    api.setState(originalState);
+    return {goalDirection:clean.meta.habits[0].goalDirection,restored,legacyDirection:legacy.goalDirection};
+  });
+  assert.equal(result.goalDirection,'break');
+  assert.equal(result.legacyDirection,'build');
+  assert.ok(result.restored,'goal event bucket must be included in JSON export/import');
+  assert.match(result.restored,/sre-event/);
+});
+
+test('Reduce adherence is calculated against the configured period limit', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const habit = {id:'reduce-test',goalDirection:'reduce',trackingType:'quantitative',unit:'minutes',limitPeriod:'daily',limitValue:30};
+    api.goalStore.add({id:'usage-one',habitId:habit.id,date:'2026-12-17',kind:'measurement',value:12,source:'app'});
+    api.goalStore.add({id:'usage-two',habitId:habit.id,date:'2026-12-17',kind:'measurement',value:8,source:'app'});
+    const usage = api.getReduceUsage(habit,new Date(2026,11,17));
+    api.goalStore.remove(habit.id,'usage-one','2026-12-17');
+    api.goalStore.remove(habit.id,'usage-two','2026-12-17');
+    api.setState(originalState);
+    return usage;
+  });
+  assert.equal(result.total,20);
+  assert.equal(result.limit,30);
+  assert.equal(result.remaining,10);
+  assert.equal(result.withinLimit,true);
+  assert.equal(result.percent,67);
+});
+
+test('Build SLO attainment and error budget use completed scheduled opportunities', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const habit = {
+      id:'slo-metrics',goalDirection:'build',sloTarget:80,type:'weekdays',
+      startDate:'2026-01-01',specificDays:[1,2,3,4,5],trackingType:'binary'
+    };
+    const dates = ['2026-12-10','2026-12-11','2026-12-14','2026-12-15'];
+    dates.forEach(date=>api.activityStore.set({
+      habitId:habit.id,date,schemaVersion:1,status:'completed',source:'app',
+      value:null,durationSeconds:null,completedAt:null,createdAt:null,
+      updatedAt:'2026-12-17T08:00:00.000Z',reason:null
+    }));
+    const metrics = api.getSreReliabilityMetrics(habit,new Date(2026,11,17));
+    dates.forEach(date=>api.activityStore.remove(habit.id,date));
+    return metrics;
+  });
+  assert.equal(result.eligible,5);
+  assert.equal(result.completed,4);
+  assert.equal(result.attainment,80);
+  assert.equal(result.sloTarget,80);
+  assert.equal(result.allowedFailures,1);
+  assert.equal(result.errorBudgetRemaining,0);
+  assert.equal(result.errorBudgetUsedPercent,100);
+});
+
+test('Break reliability metrics preserve current and best recovery streaks', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const habit = {id:'break-metrics',goalDirection:'break',startDate:'2026-12-01'};
+    api.goalStore.add({id:'lapse-a',habitId:habit.id,date:'2026-12-05',kind:'occurrence',source:'app'});
+    api.goalStore.add({id:'lapse-b',habitId:habit.id,date:'2026-12-09',kind:'occurrence',source:'app'});
+    const metrics = api.getSreReliabilityMetrics(habit,new Date(2026,11,17));
+    api.goalStore.remove(habit.id,'lapse-a','2026-12-05');
+    api.goalStore.remove(habit.id,'lapse-b','2026-12-09');
+    return metrics;
+  });
+  assert.equal(result.currentStreak,8);
+  assert.equal(result.bestRecoveryStreak,8);
+  assert.equal(result.occurrences7d,0);
+  assert.equal(result.occurrences30d,2);
+});
+
+test('goal direction and measurement semantics lock after goal events exist', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const habit = {
+      id:'locked-goal',name:'Reduce usage',type:'daily',color:'#B9D0B0',order:0,
+      archived:false,paused:false,startDate:'2026-01-01',customTarget:4,
+      specificDays:[1,2,3,4,5],timeOfDay:'anytime',goalDirection:'reduce',
+      trackingType:'quantitative',targetValue:20,unit:'minutes',limitPeriod:'daily',limitValue:30
+    };
+    api.setState({...api.getState(),habits:[habit]});
+    api.goalStore.add({id:'locked-event',habitId:habit.id,date:'2026-12-17',kind:'measurement',value:5,source:'app'});
+    api.openHabitForm(habit);
+    const locked = {
+      direction:document.getElementById('habit-form-goal-direction').disabled,
+      tracking:document.getElementById('habit-form-tracking-type').disabled,
+      unit:document.getElementById('habit-form-tracking-unit').disabled
+    };
+    api.goalStore.remove(habit.id,'locked-event','2026-12-17');
+    api.setState(originalState);
+    return locked;
+  });
+  assert.deepEqual(result,{direction:true,tracking:true,unit:true});
+  await page.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
 });

@@ -5,6 +5,7 @@ const META_KEY = 'ht:meta:v1';
 const DATA_PREFIX = 'ht:d:';
 const NOTE_PREFIX = 'ht:n:';
 const ACTIVITY_PREFIX = 'ht:a:';
+const GOAL_PREFIX = 'ht:g:';
 const AUTOBACKUP_1 = 'ht:autobackup_1';
 const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
@@ -102,6 +103,7 @@ let state = {
   themePreset: 'default', customTheme: null
 };
 const activityStore = window.HabitActivityStore.createActivityStore(window.localStorage);
+const goalStore = window.HabitGoalStore.createGoalStore(window.localStorage);
 let currentView = 'today';
 let showArchived = false;
 let heatmapState = { y: 0, m: 0 };
@@ -354,6 +356,7 @@ function migrateHabit(h, i){
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(h.startDate)) h.startDate = formatLocalDate(new Date());
   Object.assign(h, sanitizeTrackingConfig(h));
+  Object.assign(h, window.HabitGoalStore.sanitizeGoalConfig(h));
   return h;
 }
 function saveMeta(){
@@ -361,6 +364,7 @@ function saveMeta(){
     if (h && typeof h === 'object') {
       h.category = sanitizeCategory(h.category);
       Object.assign(h, sanitizeTrackingConfig(h));
+      Object.assign(h, window.HabitGoalStore.sanitizeGoalConfig(h));
     }
   }
   localStorage.setItem(META_KEY, JSON.stringify(state));
@@ -1438,11 +1442,12 @@ function checkMilestone(h, date){
 /* ---------- backup ---------- */
 function autoBackup(){
   try {
-    const data = { meta: state, data: {}, notes: {}, activities: {} };
+    const data = { meta: state, data: {}, notes: {}, activities: {}, goalEvents: {} };
     for (const k of Object.keys(localStorage)){
       if (k.startsWith(DATA_PREFIX)) data.data[k] = localStorage.getItem(k);
       if (k.startsWith(NOTE_PREFIX)) data.notes[k] = localStorage.getItem(k);
       if (k.startsWith(ACTIVITY_PREFIX)) data.activities[k] = localStorage.getItem(k);
+      if (k.startsWith(GOAL_PREFIX)) data.goalEvents[k] = localStorage.getItem(k);
     }
     const json = JSON.stringify(data);
     const slot1 = localStorage.getItem(AUTOBACKUP_1);
@@ -1486,6 +1491,7 @@ function sanitizeHabit(h, i){
     icon: (typeof h.icon === 'string') ? h.icon.slice(0, 12) : '',
     order: Number.isFinite(h.order) ? h.order : i,
     ...sanitizeTrackingConfig(h),
+    ...window.HabitGoalStore.sanitizeGoalConfig(h),
     archived: !!h.archived,
     paused: !!h.paused,
     startDate: (typeof h.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.startDate))
@@ -1542,6 +1548,21 @@ function sanitizeImport(parsed){
       activityCount++;
     }
   }
+  const goalEvents = {};
+  let goalEventCount = 0;
+  if (parsed.goalEvents && typeof parsed.goalEvents === 'object' && !Array.isArray(parsed.goalEvents)){
+    for (const [k, v] of Object.entries(parsed.goalEvents)){
+      const match = k.match(/^ht:g:([A-Za-z0-9_-]{1,64}):(\d{4})-(\d{2})$/);
+      if (!match || !validIds.has(match[1])) continue;
+      const month = match[2] + '-' + match[3];
+      if (Number(match[3]) < 1 || Number(match[3]) > 12 || typeof v !== 'string') throw new Error('Invalid goal event bucket');
+      const cleanBucket = goalStore.sanitizeBucketString(v, match[1], month);
+      if (!cleanBucket) throw new Error('Goal event history failed validation');
+      if (goalEventCount >= MAX_IMPORT_ENTRIES) throw new Error('Too many goal event buckets (max ' + MAX_IMPORT_ENTRIES + ')');
+      goalEvents[k] = cleanBucket;
+      goalEventCount++;
+    }
+  }
   const notes = {};
   let noteCount = 0;
   if (parsed.notes && typeof parsed.notes === 'object'){
@@ -1574,25 +1595,26 @@ function sanitizeImport(parsed){
       textSizeMode: sanitizeTextSizeMode(parsed.meta.textSizeMode),
       hapticsEnabled: parsed.meta.hapticsEnabled !== false
     },
-    data, notes, activities
+    data, notes, activities, goalEvents
   };
 }
 function applyImport(clean){
   const snapshot = {};
   for (const k of Object.keys(localStorage)){
-    if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX)){
+    if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX) || k.startsWith(GOAL_PREFIX)){
       snapshot[k] = localStorage.getItem(k);
     }
   }
   try {
     for (const k of Object.keys(localStorage)){
-      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX)) localStorage.removeItem(k);
+      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX) || k.startsWith(GOAL_PREFIX)) localStorage.removeItem(k);
     }
     state = clean.meta;
     saveMeta();
     for (const [k, v] of Object.entries(clean.data)) localStorage.setItem(k, v);
     for (const [k, v] of Object.entries(clean.notes)) localStorage.setItem(k, v);
     for (const [k, v] of Object.entries(clean.activities || {})) localStorage.setItem(k, v);
+    for (const [k, v] of Object.entries(clean.goalEvents || {})) localStorage.setItem(k, v);
     migrateActivityHistory();
     applyTextSize(state.textSize || 'standard');
     applyTheme(state.theme);
@@ -1604,7 +1626,7 @@ function applyImport(clean){
     return true;
   } catch (err) {
     for (const k of Object.keys(localStorage)){
-      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX)) localStorage.removeItem(k);
+      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX) || k.startsWith(GOAL_PREFIX)) localStorage.removeItem(k);
     }
     for (const [k, v] of Object.entries(snapshot)) localStorage.setItem(k, v);
     loadMeta();
@@ -1616,11 +1638,12 @@ function applyImport(clean){
 
 /* ---------- export / import ---------- */
 function collectExportSnapshot(){
-  const data = { app: 'habit-tracker', version: APP_VERSION, exportedAt: new Date().toISOString(), meta: state, data: {}, notes: {}, activities: {} };
+  const data = { app: 'habit-tracker', version: APP_VERSION, exportedAt: new Date().toISOString(), meta: state, data: {}, notes: {}, activities: {}, goalEvents: {} };
   for (const k of Object.keys(localStorage)){
     if (k.startsWith(DATA_PREFIX)) data.data[k] = localStorage.getItem(k);
     if (k.startsWith(NOTE_PREFIX)) data.notes[k] = localStorage.getItem(k);
     if (k.startsWith(ACTIVITY_PREFIX)) data.activities[k] = localStorage.getItem(k);
+    if (k.startsWith(GOAL_PREFIX)) data.goalEvents[k] = localStorage.getItem(k);
   }
   return data;
 }
@@ -2148,6 +2171,7 @@ function getTodayViewDate(){
 }
 
 function isCompletedOnDate(habit,date){
+  if (habit && habit.goalDirection && habit.goalDirection !== 'build') return false;
   if (habit && ['quantitative','timer'].includes(habit.trackingType)){
     const progress = getTrackingProgress(habit,date);
     return !!progress && progress.complete;
@@ -2674,15 +2698,16 @@ function renderToday(view){
 }
 
 function renderHabitRow(h,today,y,m,options = {}){
+  const isBuild = !h.goalDirection || h.goalDirection === 'build';
   const done = isCompletedOnDate(h,today);
   const sched = isScheduledOn(h, today) && !h.archived;
-  const c = completedInMonth(h, y, m);
-  const e = expectedForMonth(h, y, m, today);
-  const pct = pctFor(c, e);
+  const c = isBuild ? completedInMonth(h, y, m) : 0;
+  const e = isBuild ? expectedForMonth(h, y, m, today) : 0;
+  const pct = isBuild ? pctFor(c, e) : null;
 
   const row = el('div', { class: 'grouped-row' });
   row.dataset.habitId = h.id;
-  const trackingProgress = getTrackingProgress(h,today);
+  const trackingProgress = isBuild ? getTrackingProgress(h,today) : null;
   const trackingLabel = trackingProgress
     ? (h.trackingType === 'timer'
       ? formatTrackingAmount(trackingProgress.current,'timer') + ' / ' +
@@ -2694,7 +2719,8 @@ function renderHabitRow(h,today,y,m,options = {}){
     el('div',{class:'habit-name'},h.name),
     el('div',{class:'habit-meta habit-row-meta'},
       el('span',{class:'habit-category'},sanitizeCategory(h.category)),
-      el('span',{},(pct != null ? `${c}/${e} · ` : '') + TYPE_LABELS[h.type]))
+      el('span',{},(pct != null ? `${c}/${e} · ` : '') + TYPE_LABELS[h.type]),
+      !isBuild ? el('span',{class:'habit-category'},h.goalDirection === 'break' ? 'Break' : 'Reduce') : null)
   );
   if (trackingProgress){
     habitMain.appendChild(el('div',{class:'habit-tracking-detail'},trackingLabel));
@@ -2735,7 +2761,17 @@ function renderHabitRow(h,today,y,m,options = {}){
     },options.carryoverLabel));
   }
 
-  if (trackingProgress){
+  if (!isBuild){
+    const logButton = el('button',{class:'btn secondary',type:'button',style:'margin:0;padding:8px 10px'},
+      h.goalDirection === 'break' ? '＋ Occurrence' : '＋ Usage');
+    logButton.disabled = !sched;
+    logButton.onclick = async event => {
+      event.stopPropagation();
+      if (h.goalDirection === 'break') await logBreakOccurrence(h);
+      else await logReduceMeasurement(h);
+    };
+    row.appendChild(logButton);
+  } else if (trackingProgress){
     const logButton = el('button',{
       class:'check tracking-check',
       type:'button',
@@ -2761,7 +2797,7 @@ function renderHabitRow(h,today,y,m,options = {}){
     row.appendChild(toggle);
   }
 
-  if (!options.disableSwipe && !trackingProgress){
+  if (isBuild && !options.disableSwipe && !trackingProgress){
     let startX = 0, curX = 0;
     row.addEventListener('touchstart', e => { startX = e.touches[0].clientX; curX = 0; swiped = false; row.classList.add('swiping'); }, { passive: true });
     row.addEventListener('touchmove', e => {
@@ -3373,8 +3409,9 @@ function renderStatsOverview(view,active,today){
     view.appendChild(el('div',{class:'stats-empty'},'Your overview will appear here after you add a habit.'));
     return;
   }
-  const review = statsWeekReview(active,today);
-  const scheduledToday = active.filter(h => isScheduledOn(h,today) && !isRestDay(h,today));
+  const buildHabits = active.filter(h => !h.goalDirection || h.goalDirection === 'build');
+  const review = statsWeekReview(buildHabits,today);
+  const scheduledToday = buildHabits.filter(h => isScheduledOn(h,today) && !isRestDay(h,today));
   const completedToday = scheduledToday.filter(h => isCompletedOnDate(h,today)).length;
   const todayLabel = scheduledToday.length ? completedToday + '/' + scheduledToday.length : '—';
   const weeklyLabel = review.totalExpected ? review.totalCompleted + '/' + review.totalExpected : '—';
@@ -3390,7 +3427,8 @@ function renderStatsOverview(view,active,today){
       el('span',{},'Active days'))
   );
   view.appendChild(metrics);
-  renderForgivingInsights(view,active,today);
+  renderSreReliabilityOverview(view,active,today);
+  renderForgivingInsights(view,buildHabits,today);
 
   const firstStart = active.reduce((earliest,h) => {
     const date = new Date(h.startDate + 'T00:00:00');
@@ -3408,7 +3446,7 @@ function renderStatsOverview(view,active,today){
       el('strong',{},'Habit snapshot'),
       el('span',{},'A quick look at this week’s progress')
     ),
-    el('button',{class:'stats-text-action',type:'button'},'View all habits (' + active.length + ')')
+    el('button',{class:'stats-text-action',type:'button'},'View Build habits (' + buildHabits.length + ')')
   );
   snapshotHeading.querySelector('button').onclick = () => {
     statsTab = 'habits';
@@ -3417,7 +3455,7 @@ function renderStatsOverview(view,active,today){
     if (tab) tab.focus();
   };
   view.appendChild(snapshotHeading);
-  const ranked = rankedStatsHabits(active,review,'attention');
+  const ranked = rankedStatsHabits(buildHabits,review,'attention');
   const eligible = ranked.habits.filter(h => {
     const stats = ranked.statsById.get(h.id);
     return stats && stats.completionRate != null;
@@ -3653,6 +3691,155 @@ function renderStats(view){
   view.appendChild(panel);
 }
 
+async function logReduceMeasurement(habit){
+  if (!habit || habit.goalDirection !== 'reduce') return false;
+  const isTimer = habit.trackingType === 'timer';
+  const isBinary = habit.trackingType === 'binary';
+  const entered = isBinary ? '1' : await showAppPrompt(
+    isTimer ? 'How many minutes did you spend?' : 'How much did you use or consume?',
+    {title:'Log usage',inputLabel:isTimer ? 'Minutes' : ('Amount ('+(habit.unit || 'units')+')'),inputType:'number',confirmLabel:'Save',cancelLabel:'Cancel'}
+  );
+  if (entered === null || entered === '') return false;
+  const amount = Number(entered);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000000){
+    showToast('Enter a valid amount greater than zero');
+    return false;
+  }
+  try {
+    goalStore.add({
+      id:newId(),habitId:habit.id,date:formatLocalDate(new Date()),kind:'measurement',
+      value:isTimer ? null : amount,
+      durationSeconds:isTimer ? Math.round(amount*60) : null,
+      trigger:'',reason:'',source:'app',createdAt:new Date().toISOString()
+    });
+    showToast('Usage recorded');
+    return true;
+  } catch (error) {
+    showToast('Could not save usage. Existing history is unchanged.');
+    console.warn('reduce measurement write failed',error);
+    return false;
+  }
+}
+function getReducePeriodStart(date, period){
+  const local = new Date(date.getFullYear(),date.getMonth(),date.getDate());
+  if (period === 'daily') return formatLocalDate(local);
+  const day = local.getDay();
+  const weekStart = Number.isInteger(state.weekStart) ? state.weekStart : 1;
+  local.setDate(local.getDate() - ((day - weekStart + 7) % 7));
+  return formatLocalDate(local);
+}
+function getReduceUsage(habit,date){
+  const start = getReducePeriodStart(date,habit.limitPeriod);
+  const end = formatLocalDate(date);
+  const events = goalStore.listForHabit(habit.id).filter(event =>
+    event.kind === 'measurement' && event.date >= start && event.date <= end);
+  const total = events.reduce((sum,event) => sum + (event.durationSeconds !== null
+    ? event.durationSeconds : (event.value || 0)),0);
+  const limit = Number.isFinite(habit.limitValue) ? habit.limitValue : 0;
+  const comparableTotal = habit.trackingType === 'timer' ? total / 60 : total;
+  return {start:start,total:comparableTotal,limit:limit,remaining:Math.max(0,limit-comparableTotal),
+    withinLimit:limit > 0 && comparableTotal <= limit,
+    percent:limit > 0 ? Math.min(100,Math.round(comparableTotal/limit*100)) : 0,
+    events:events.length};
+}
+
+function getSreReliabilityMetrics(habit,today){
+  const direction = habit && habit.goalDirection ? habit.goalDirection : 'build';
+  if (direction === 'break'){
+    const events = goalStore.listForHabit(habit.id).filter(event => event.kind === 'occurrence');
+    const todayKey = formatLocalDate(today);
+    const last = events.length ? events[events.length - 1] : null;
+    const daysBetween = (a,b) => Math.max(0,Math.floor((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000));
+    const currentStreak = last ? daysBetween(last.date,todayKey) : Math.max(0,daysBetween(habit.startDate,todayKey));
+    let bestRecoveryStreak = currentStreak;
+    for (let i=1;i<events.length;i++) bestRecoveryStreak = Math.max(bestRecoveryStreak,daysBetween(events[i-1].date,events[i].date)-1);
+    const sevenDaysAgo = new Date(today.getFullYear(),today.getMonth(),today.getDate()-6);
+    const thirtyDaysAgo = new Date(today.getFullYear(),today.getMonth(),today.getDate()-29);
+    const sevenKey = formatLocalDate(sevenDaysAgo), thirtyKey = formatLocalDate(thirtyDaysAgo);
+    return {
+      direction:direction,currentStreak:currentStreak,bestRecoveryStreak:bestRecoveryStreak,
+      occurrences7d:events.filter(event=>event.date>=sevenKey && event.date<=todayKey).length,
+      occurrences30d:events.filter(event=>event.date>=thirtyKey && event.date<=todayKey).length,
+      lastOccurrence:last ? last.date : null
+    };
+  }
+  if (direction === 'reduce'){
+    const usage = getReduceUsage(habit,today);
+    return {direction:direction,usage:usage,adherent:usage.withinLimit};
+  }
+  const end = new Date(today.getFullYear(),today.getMonth(),today.getDate()-1);
+  const start = new Date(end);
+  start.setDate(start.getDate()-6);
+  let eligible = 0, completed = 0;
+  for (let offset=0;offset<7;offset++){
+    const date = new Date(start.getFullYear(),start.getMonth(),start.getDate()+offset);
+    if (!isScheduledOn(habit,date) || isRestDay(habit,date)) continue;
+    eligible++;
+    if (isCompletedOnDate(habit,date)) completed++;
+  }
+  const sloTarget = Number.isFinite(habit.sloTarget) ? habit.sloTarget : 80;
+  const missed = Math.max(0,eligible-completed);
+  const allowedFailures = Math.floor(eligible*(100-sloTarget)/100);
+  return {
+    direction:'build',eligible:eligible,completed:completed,attainment:eligible ? Math.round(completed/eligible*100) : null,
+    sloTarget:sloTarget,allowedFailures:allowedFailures,missed:missed,
+    errorBudgetRemaining:Math.max(0,allowedFailures-missed),
+    errorBudgetUsedPercent:allowedFailures ? Math.min(100,Math.round(missed/allowedFailures*100)) : (missed ? 100 : 0)
+  };
+}
+function renderSreReliabilityOverview(view,habits,today){
+  const section = el('section',{class:'stats-welcome-card',style:'margin-top:16px'});
+  section.appendChild(el('strong',{},'Personal reliability overview'));
+  section.appendChild(el('p',{},'SLO attainment, error-budget health, lapse patterns and usage limits — reviewed without blame.'));
+  const rows = el('div',{class:'stats-sre-rows'});
+  for (const habit of habits){
+    const metrics = getSreReliabilityMetrics(habit,today);
+    let detail = '';
+    if (metrics.direction === 'build'){
+      detail = metrics.attainment === null
+        ? 'No scheduled opportunities in the last 7 complete days.'
+        : 'SLO '+metrics.sloTarget+'% · actual '+metrics.attainment+'% · error budget '+metrics.errorBudgetRemaining+'/'+metrics.allowedFailures+' remaining';
+    } else if (metrics.direction === 'break'){
+      detail = metrics.currentStreak+' lapse-free days · '+metrics.occurrences7d+' occurrences / 7d · '+metrics.occurrences30d+' / 30d · best recovery '+metrics.bestRecoveryStreak+' days';
+    } else {
+      const usage = metrics.usage;
+      const unit = habit.trackingType === 'timer' ? 'min' : (habit.unit || 'units');
+      detail = usage.total+' / '+usage.limit+' '+unit+' this '+habit.limitPeriod+' · '+(metrics.adherent ? 'within limit' : 'limit exceeded');
+    }
+    rows.appendChild(el('div',{class:'stats-sre-row'},
+      el('strong',{},habit.name),
+      el('span',{},detail)
+    ));
+  }
+  section.appendChild(rows);
+  view.appendChild(section);
+}
+
+async function logBreakOccurrence(habit){
+  if (!habit || habit.goalDirection !== 'break') return false;
+  const trigger = await showAppPrompt('What was the main trigger? You can leave this blank.',{
+    title:'Log an occurrence',inputLabel:'Trigger (optional)',confirmLabel:'Continue',cancelLabel:'Cancel'
+  });
+  if (trigger === null) return false;
+  const reason = await showAppPrompt('Add any context that could help you prevent a repeat. This is optional.',{
+    title:'Blameless review',inputLabel:'Context (optional)',confirmLabel:'Save event',cancelLabel:'Cancel'
+  });
+  if (reason === null) return false;
+  try {
+    goalStore.add({
+      id:newId(),habitId:habit.id,date:formatLocalDate(new Date()),kind:'occurrence',
+      trigger:String(trigger).slice(0,120),reason:String(reason).slice(0,280),
+      source:'app',createdAt:new Date().toISOString()
+    });
+    showToast('Occurrence recorded — use the insight to improve your system');
+    return true;
+  } catch (error) {
+    showToast('Could not save occurrence. Your existing history is unchanged.');
+    console.warn('goal event write failed',error);
+    return false;
+  }
+}
+
 /* ---------- calendar ---------- */
 function openCalendar(habitId){
   _focusRestore = document.activeElement;
@@ -3664,7 +3851,7 @@ function openCalendar(habitId){
 
   function draw(){
     const c = document.getElementById('modal-content'); c.innerHTML = '';
-    const s = computeStreaks(h, today);
+    const s = h.goalDirection === 'break' || h.goalDirection === 'reduce' ? {current:0,best:0} : computeStreaks(h, today);
     c.appendChild(el('div', { class: 'sheet-header' },
       el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Done'),
       el('div', { class: 'sheet-title', style: 'display:flex;align-items:center;gap:8px' },
@@ -3673,14 +3860,54 @@ function openCalendar(habitId){
     ));
 
     const acts = el('div', { class: 'row-actions' });
+    if (h.goalDirection === 'reduce'){
+      const logUsage = el('button',{class:'btn primary',type:'button',style:'margin-top:0'},'＋ Log usage');
+      logUsage.onclick = async () => { if (await logReduceMeasurement(h)) draw(); };
+      acts.appendChild(logUsage);
+      const usage = getReduceUsage(h,todayDate());
+      const unit = h.trackingType === 'timer' ? 'minutes' : (h.unit || 'units');
+      c.appendChild(el('div',{class:'habit-meta',style:'text-align:center;margin-top:10px'},
+        usage.total+' / '+usage.limit+' '+unit+' · '+(usage.withinLimit ? usage.remaining+' remaining' : 'limit exceeded')));
+      c.appendChild(el('div',{class:'habit-progress-track',role:'progressbar','aria-label':'Usage against limit','aria-valuemin':'0','aria-valuemax':'100','aria-valuenow':String(usage.percent)},
+        el('div',{class:'habit-progress-fill',style:'width:'+usage.percent+'%'})));
+    }
+    if (h.goalDirection === 'break'){
+      const logOccurrence = el('button',{class:'btn primary',type:'button',style:'margin-top:0'},'＋ Log occurrence');
+      logOccurrence.onclick = async () => { if (await logBreakOccurrence(h)) draw(); };
+      acts.appendChild(logOccurrence);
+      const events = goalStore.listForHabit(h.id).filter(event => event.kind === 'occurrence');
+      const last = events.length ? events[events.length - 1] : null;
+      const daysSince = last ? Math.max(0,Math.floor((Date.parse(formatLocalDate(todayDate())+'T00:00:00Z')-Date.parse(last.date+'T00:00:00Z'))/86400000)) : null;
+      c.appendChild(el('div',{class:'habit-meta',style:'text-align:center;margin-top:10px'},
+        last ? ('Last occurrence: '+last.date+' · '+daysSince+' lapse-free days') : 'No occurrences recorded yet'));
+      const eventList = el('div',{class:'habit-meta',style:'margin-top:10px'});
+      eventList.appendChild(el('strong',{},'Recent occurrence history'));
+      events.slice(-5).reverse().forEach(event => {
+        const row = el('div',{class:'row-actions',style:'justify-content:space-between;align-items:center;margin-top:6px'});
+        row.appendChild(el('span',{},event.date+(event.trigger ? ' · '+event.trigger : '')));
+        const undo = el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},'Remove');
+        undo.setAttribute('aria-label','Remove accidental occurrence from '+event.date);
+        undo.onclick = async () => {
+          const confirmed = await showAppConfirm('Remove this occurrence? This is intended for accidental or incorrect entries.',{title:'Correct occurrence',confirmLabel:'Remove',cancelLabel:'Keep'});
+          if (!confirmed) return;
+          try { goalStore.remove(h.id,event.id,event.date); draw(); showToast('Occurrence corrected'); }
+          catch(error){ showToast('Could not correct occurrence'); }
+        };
+        row.appendChild(undo); eventList.appendChild(row);
+      });
+      c.appendChild(eventList);
+    }
     const remBtn = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:0' }, '📅 Reminder');
     remBtn.onclick = () => exportICS(h);
-    const shareBtn = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:0' }, '🔥 Share Streak');
-    shareBtn.onclick = () => openStreakCardModal(h);
-    acts.appendChild(remBtn); acts.appendChild(shareBtn);
+    acts.appendChild(remBtn);
+    if (!h.goalDirection || h.goalDirection === 'build'){
+      const shareBtn = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:0' }, '🔥 Share Streak');
+      shareBtn.onclick = () => openStreakCardModal(h);
+      acts.appendChild(shareBtn);
+    }
     c.appendChild(acts);
 
-    c.appendChild(el('div', { class: 'habit-meta', style: 'text-align:center;margin-top:14px' },
+    if (!h.goalDirection || h.goalDirection === 'build') c.appendChild(el('div', { class: 'habit-meta', style: 'text-align:center;margin-top:14px' },
       `Current streak: ${s.current} · Best: ${s.best}`));
 
     const nav = el('div', { style: 'display:flex;align-items:center;gap:8px;margin-top:16px' });
@@ -3700,11 +3927,15 @@ function openCalendar(habitId){
     let off = new Date(y, m, 1).getDay() - state.weekStart; if (off < 0) off += 7;
     for (let i = 0; i < off; i++) grid.appendChild(el('div', { class: 'day empty' }));
     const dim = daysInMonth(y, m);
+    const goalEventsForMonth = h.goalDirection === 'break' || h.goalDirection === 'reduce'
+      ? goalStore.listForHabit(h.id) : [];
     for (let d = 1; d <= dim; d++){
       const date = new Date(y, m, d);
+      const dateKey = formatLocalDate(date);
+      const goalEventsOnDate = goalEventsForMonth.filter(event => event.date === dateKey);
       const activityRecord = getActivityRecordForDate(h,date);
-      const trackedProgress = getTrackingProgress(h,date);
-      const done = trackedProgress ? trackedProgress.complete : isCompletedOnDate(h,date);
+      const trackedProgress = h.goalDirection === 'build' ? getTrackingProgress(h,date) : null;
+      const done = h.goalDirection === 'build' && (trackedProgress ? trackedProgress.complete : isCompletedOnDate(h,date));
       const hasNote = !!localStorage.getItem(noteKey(h.id, formatLocalDate(date)));
       const isSelected = isSameDay(date, selectedDate);
       const scheduled = isScheduledOn(h, date);
@@ -3717,10 +3948,13 @@ function openCalendar(habitId){
           : formatTrackingAmount(trackedProgress.current,'quantitative') + ' of ' +
             formatTrackingAmount(trackedProgress.target,'quantitative') + ' ' + h.unit)
         : '';
-      const stateLabel = [restDay ? 'rest day' :
-        trackedProgress && trackedProgress.current > 0
-          ? (trackedProgress.complete ? 'completed' : 'partial progress') + ', ' + progressDescription
-          : done ? 'completed' : 'not completed'];
+      const stateLabel = h.goalDirection === 'break'
+        ? [goalEventsOnDate.length ? goalEventsOnDate.length + ' occurrence(s)' : 'lapse-free day']
+        : h.goalDirection === 'reduce'
+          ? [goalEventsOnDate.length ? goalEventsOnDate.length + ' usage record(s)' : 'no usage logged']
+          : [restDay ? 'rest day' : trackedProgress && trackedProgress.current > 0
+            ? (trackedProgress.complete ? 'completed' : 'partial progress') + ', ' + progressDescription
+            : done ? 'completed' : 'not completed'];
       if (hasNote) stateLabel.push('has a note');
       if (!scheduled) stateLabel.push('not scheduled for this habit');
       if (date > today) stateLabel.push('future date');
@@ -3729,6 +3963,8 @@ function openCalendar(habitId){
         type:'button',
         class: 'day' +
           (done ? ' done' : '') +
+          (h.goalDirection === 'break' && goalEventsOnDate.length ? ' lapse' : '') +
+          (h.goalDirection === 'reduce' && goalEventsOnDate.length ? ' measured' : '') +
           (trackedProgress && trackedProgress.current > 0 && !done ? ' partial' : '') +
           (restDay ? ' rest-day' : '') +
           (date > today ? ' future' : '') +
@@ -3745,7 +3981,7 @@ function openCalendar(habitId){
         cell.onclick = () => {
           // Selecting a rest day or measured-habit date must never create
           // a binary completion as a side effect of opening its detail.
-          if (!restDay && !['quantitative','timer'].includes(h.trackingType)) {
+          if ((!h.goalDirection || h.goalDirection === 'build') && !restDay && !['quantitative','timer'].includes(h.trackingType)) {
             toggleDay(h.id, date);
           }
           selectedDate = date;
@@ -3912,7 +4148,7 @@ function openHabitForm(habit){
     order: state.habits.reduce((mx, h) => Math.max(mx, h.order), -1) + 1,
     archived: false, icon: '', startDate: formatLocalDate(new Date()), paused: false,
     customTarget: 4, specificDays: [1,2,3,4,5], timeOfDay: 'anytime', category: 'Personal',
-    trackingType:'binary',targetValue:null,unit:''
+    trackingType:'binary',targetValue:null,unit:'',goalDirection:'build',limitPeriod:'daily',limitValue:null
   };
 
   const QUICK_ICONS = ['📚','💪','💧','🧘','🏃','🍎','📝','🌱'];
@@ -4116,6 +4352,10 @@ function openHabitForm(habit){
     'aria-label':'Tracking options'
   });
   trackingPanel.hidden = true;
+  const goalHistoryLocked = isEdit ? (() => {
+    try { return goalStore.listForHabit(draft.id).length > 0; }
+    catch (_) { return true; }
+  })() : false;
   const trackingHistoryLocked = isEdit ? (() => {
     try {
       const hasActivityRecords = activityStore.listForHabit(draft.id).length > 0;
@@ -4124,12 +4364,42 @@ function openHabitForm(habit){
         const mask = parseInt(localStorage.getItem(key),36);
         return Number.isFinite(mask) && mask !== 0;
       });
-      return hasActivityRecords || hasLegacyCompletions;
+      return hasActivityRecords || hasLegacyCompletions || goalHistoryLocked;
     } catch (error) {
       // When history cannot be read safely, do not permit a measurement change.
       return true;
     }
   })() : false;
+  const goalDirectionLabel = el('label',{for:'habit-form-goal-direction'},'Goal direction');
+  const goalDirectionSelect = el('select',{id:'habit-form-goal-direction',disabled:goalHistoryLocked});
+  [{value:'build',label:'Build — establish a behaviour'},{value:'break',label:'Break — stop an unwanted behaviour'},{value:'reduce',label:'Reduce — stay within a limit'}].forEach(option => goalDirectionSelect.appendChild(el('option',{value:option.value},option.label)));
+  goalDirectionSelect.value = ['build','break','reduce'].includes(draft.goalDirection) ? draft.goalDirection : 'build';
+  const goalDirectionHelp = el('p',{class:'habit-meta habit-tracking-form-help'},'Build consistency, record unwanted-behaviour occurrences, or manage a daily/weekly limit.');
+  const sloTargetLabel = el('label',{for:'habit-form-slo-target'},'Weekly SLO objective (%)');
+  const sloTargetInput = el('input',{id:'habit-form-slo-target',type:'number',min:'50',max:'100',step:'1',value:Number.isFinite(draft.sloTarget) ? String(draft.sloTarget) : '80'});
+  const limitPeriodLabel = el('label',{for:'habit-form-limit-period'},'Limit period');
+  const limitPeriodSelect = el('select',{id:'habit-form-limit-period'});
+  [{value:'daily',label:'Daily'},{value:'weekly',label:'Weekly'}].forEach(option => limitPeriodSelect.appendChild(el('option',{value:option.value},option.label)));
+  limitPeriodSelect.value = draft.limitPeriod === 'weekly' ? 'weekly' : 'daily';
+  const limitValueLabel = el('label',{for:'habit-form-limit-value'},'Maximum allowed');
+  const limitValueInput = el('input',{id:'habit-form-limit-value',type:'number',min:'0.01',max:'1000000000',step:'0.01',value:Number.isFinite(draft.limitValue) ? String(draft.limitValue) : ''});
+  function updateGoalDirectionUI(){
+    const isReduce = goalDirectionSelect.value === 'reduce';
+    const isBuild = goalDirectionSelect.value === 'build';
+    sloTargetLabel.hidden = !isBuild;
+    sloTargetInput.hidden = !isBuild;
+    limitPeriodLabel.hidden = !isReduce;
+    limitPeriodSelect.hidden = !isReduce;
+    limitValueLabel.hidden = !isReduce;
+    limitValueInput.hidden = !isReduce;
+    goalDirectionHelp.textContent = goalDirectionSelect.value === 'break'
+      ? 'Log each occurrence with an optional trigger and reason. A lapse is data, not a failure.'
+      : goalDirectionSelect.value === 'reduce'
+        ? 'Set a daily or weekly maximum. Progress is measured against the limit, not a completion streak.'
+        : 'Build consistency against your existing schedule and tracking target.';
+    updateSummary();
+  }
+  goalDirectionSelect.addEventListener('change',updateGoalDirectionUI);
   const trackingTypeLabel = el('label',{for:'habit-form-tracking-type'},'Tracking type');
   const trackingTypeSelect = el('select',{
     id:'habit-form-tracking-type',
@@ -4193,6 +4463,15 @@ function openHabitForm(habit){
   trackingTypeSelect.addEventListener('change',updateTrackingUI);
   trackingTargetInput.addEventListener('input',updateSummary);
   trackingUnitInput.addEventListener('input',updateSummary);
+  trackingPanel.appendChild(goalDirectionLabel);
+  trackingPanel.appendChild(goalDirectionSelect);
+  trackingPanel.appendChild(goalDirectionHelp);
+  trackingPanel.appendChild(sloTargetLabel);
+  trackingPanel.appendChild(sloTargetInput);
+  trackingPanel.appendChild(limitPeriodLabel);
+  trackingPanel.appendChild(limitPeriodSelect);
+  trackingPanel.appendChild(limitValueLabel);
+  trackingPanel.appendChild(limitValueInput);
   trackingPanel.appendChild(trackingTypeLabel);
   trackingPanel.appendChild(trackingTypeSelect);
   trackingPanel.appendChild(trackingTargetLabel);
@@ -4496,6 +4775,27 @@ function openHabitForm(habit){
     if (draft.type === 'custom_week') {
       draft.customTarget = Math.max(1, Math.min(7, parseInt(targetInput.value, 10) || 1));
     }
+    const selectedGoalDirection = goalDirectionSelect.value;
+    draft.goalDirection = selectedGoalDirection;
+    const sloTarget = Number(sloTargetInput.value);
+    if (selectedGoalDirection === 'build' && (!Number.isFinite(sloTarget) || sloTarget < 50 || sloTarget > 100)){
+      showToast('Set an SLO objective between 50% and 100%');
+      sloTargetInput.focus();
+      return;
+    }
+    draft.sloTarget = Number.isFinite(sloTarget) ? sloTarget : 80;
+    draft.limitPeriod = limitPeriodSelect.value === 'weekly' ? 'weekly' : 'daily';
+    if (selectedGoalDirection === 'reduce'){
+      const limitValue = Number(limitValueInput.value);
+      if (!Number.isFinite(limitValue) || limitValue <= 0 || limitValue > 1000000000){
+        showToast('Enter a valid daily or weekly maximum');
+        limitValueInput.focus();
+        return;
+      }
+      draft.limitValue = limitValue;
+    } else {
+      draft.limitValue = null;
+    }
     const selectedTrackingType = trackingTypeSelect.value;
     if (selectedTrackingType === 'binary'){
       Object.assign(draft,{trackingType:'binary',targetValue:null,unit:''});
@@ -4587,6 +4887,7 @@ function openHabitForm(habit){
 
   updateScheduleUI();
   updateTrackingUI();
+  updateGoalDirectionUI();
   updateSummary();
   showModal('#habit-form-name');
 }
@@ -5305,7 +5606,8 @@ function inspectAutoBackupSlot(key, label){
     if (clean.meta.habits.length !== sourceHabitCount ||
         Object.keys(clean.data).length !== sourceDataCount ||
         Object.keys(clean.notes).length !== sourceNoteCount ||
-        Object.keys(clean.activities).length !== sourceActivityCount) {
+        Object.keys(clean.activities).length !== sourceActivityCount ||
+        Object.keys(clean.goalEvents).length !== (parsed.goalEvents && typeof parsed.goalEvents === 'object' ? Object.keys(parsed.goalEvents).length : 0)) {
       throw new Error('Snapshot contains records that cannot be restored completely');
     }
     const activeHabits = clean.meta.habits.filter(h => !h.archived).length;
@@ -5315,6 +5617,7 @@ function inspectAutoBackupSlot(key, label){
       habitCount:clean.meta.habits.length, activeHabits, archivedHabits,
       completionMonths:Object.keys(clean.data).length,
       activityMonths:Object.keys(clean.activities).length,
+      goalEventMonths:Object.keys(clean.goalEvents).length,
       noteCount:Object.keys(clean.notes).length,
       sizeBytes:raw.length * 2,
       clean
@@ -5326,7 +5629,7 @@ function inspectAutoBackupSlot(key, label){
 function getBackupHealth(){
   const keys = Object.keys(localStorage);
   const appKeys = keys.filter(k => k === META_KEY || k === AUTOBACKUP_1 || k === AUTOBACKUP_2 ||
-    k === AUTOBACKUP_TIME || k === BACKUP_FAILED_FLAG || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX));
+    k === AUTOBACKUP_TIME || k === BACKUP_FAILED_FLAG || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX) || k.startsWith(GOAL_PREFIX));
   const activeHabits = state.habits.filter(h => !h.archived).length;
   const archivedHabits = state.habits.length - activeHabits;
   const snapshots = [
@@ -5645,7 +5948,7 @@ if (window.__HT_TEST__ === true) {
     setState: next => { state = next; _monthCache = new Map(); },
     resetMonthCache: () => { _monthCache = new Map(); },
     constants: {
-      APP_VERSION, MAX_IMPORT_ENTRIES, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
+      APP_VERSION, MAX_IMPORT_ENTRIES, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, GOAL_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
       AUTOBACKUP_2, AUTOBACKUP_TIME, BACKUP_FAILED_FLAG,
       COLORS, COLOR_NAMES, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
     },
@@ -5655,7 +5958,7 @@ if (window.__HT_TEST__ === true) {
     supportsHaptics, haptic,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
-    noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
+    noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, goalStore, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
     showToast, showAppAlert, showAppConfirm, showAppPrompt,
     isScheduledOn, expectedForMonth, expectedForWeek, completedInMonth,
     countDoneInRange, statusFor, pctFor, computeStreaks,
@@ -5664,6 +5967,7 @@ if (window.__HT_TEST__ === true) {
     computeBestDayOfWeek, computeMostConsistent, computeYearActivity, computeWeekReview, filterTodayHabits, buildTodayCarouselSlides, autoBackup,
     computeForgivingWindow, computeForgivingSummary, computeForgivingRecovery, activityCreditForRecord,
     formatTrackingAmount,getTrackingProgress,recordTrackedProgress,openTrackingEntry,openHabitForm,
+    getReduceUsage, getReducePeriodStart, getSreReliabilityMetrics, renderSreReliabilityOverview, logBreakOccurrence, logReduceMeasurement,
     checkAutoBackup, inspectAutoBackupSlot, getBackupHealth, restoreAutoBackupSlot, restoreAutoBackup
   };
 }

@@ -1390,19 +1390,19 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v46')) {
-        throw new Error(`Expected the updated habit-tracker-v46 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v48')) {
+        throw new Error(`Expected the updated habit-tracker-v48 cache, found: ${cacheNames.join(', ')}`);
       }
       const previousHabitCaches = cacheNames.filter(name =>
-        /^habit-tracker-v\d+$/.test(name) && name !== 'habit-tracker-v46'
+        /^habit-tracker-v\d+$/.test(name) && name !== 'habit-tracker-v48'
       );
       if (previousHabitCaches.length) {
-        throw new Error('Previous Habit Tracker caches should be removed when v46 activates: ' + previousHabitCaches.join(', '));
+        throw new Error('Previous Habit Tracker caches should be removed when v48 activates: ' + previousHabitCaches.join(', '));
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v46');
+      const cache = await caches.open('habit-tracker-v48');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
