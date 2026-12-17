@@ -61,6 +61,11 @@ html[data-text-size="large"]{font-size:125%}
 html[data-text-size="larger"]{font-size:150%}
 html[data-text-size="extra-large"]{font-size:200%}
 html[data-text-size="maximum"]{font-size:325%}
+/* Opt-in Apple Dynamic Type. The five manual presets remain the fallback on
+   browsers that do not implement WebKit system text-style shorthands. */
+@supports (font: -apple-system-body){
+  html[data-text-size-mode="system"]{font:-apple-system-body;}
+}
 body{
   background:var(--bg); color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",system-ui,sans-serif;
@@ -1443,6 +1448,8 @@ button[aria-label],button[title],.carousel-dot,[role="button"][aria-label]{
   background:color-mix(in srgb,var(--blue) 10%,var(--card));
   font-weight:700;
 }
+.text-size-option:disabled{opacity:.55;cursor:not-allowed;}
+.text-size-system-note{margin:10px 0 0;color:var(--muted);font-size:var(--type-footnote);line-height:1.45;}
 .text-size-preview{
   display:flex;flex-direction:column;gap:6px;
   margin-top:14px;padding:14px;border:1px solid var(--sep);

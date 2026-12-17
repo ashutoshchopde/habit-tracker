@@ -88,6 +88,34 @@ test('text-size preferences are allowlisted and reject invalid values', async ()
   assert.equal(await call('sanitizeTextSize',null),'standard');
 });
 
+
+test('system text-size mode is allowlisted and applied without changing manual presets', async () => {
+  assert.equal(await call('sanitizeTextSizeMode','manual'),'manual');
+  assert.equal(await call('sanitizeTextSizeMode','system'),'system');
+  assert.equal(await call('sanitizeTextSizeMode','unexpected'),'manual');
+  assert.equal(await call('sanitizeTextSizeMode',null),'manual');
+
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const supported = api.supportsSystemTextSize();
+    api.applyTextSize('larger','system');
+    const system = {
+      mode:document.documentElement.dataset.textSizeMode,
+      size:document.documentElement.dataset.textSize,
+      supported
+    };
+    api.applyTextSize('standard','manual');
+    const manual = {
+      mode:document.documentElement.dataset.textSizeMode,
+      size:document.documentElement.dataset.textSize
+    };
+    return {system,manual};
+  });
+  assert.equal(typeof result.system.supported,'boolean');
+  assert.deepEqual(result.system,{mode:'system',size:'larger',supported:result.system.supported});
+  assert.deepEqual(result.manual,{mode:'manual',size:'standard'});
+});
+
 test('haptic feedback is guarded, user-controllable and safe when unsupported', async () => {
   const result = await page.evaluate(() => {
     const api = window.__HT_TEST_API__;
@@ -135,19 +163,22 @@ test('text-size and haptics preferences persist and survive validated backup imp
       startDate:'2025-01-01', customTarget:4, specificDays:[1,2,3,4,5],
       timeOfDay:'anytime'
     };
-    api.setState({ ...api.getState(), habits:[existing], textSize:'maximum', hapticsEnabled:false });
+    api.setState({ ...api.getState(), habits:[existing], textSize:'maximum', textSizeMode:'system', hapticsEnabled:false });
     api.saveMeta();
     const saved = JSON.parse(localStorage.getItem(api.constants.META_KEY));
-    api.setState({ ...api.getState(), textSize:'standard', hapticsEnabled:true, habits:[] });
+    api.setState({ ...api.getState(), textSize:'standard', textSizeMode:'manual', hapticsEnabled:true, habits:[] });
     api.loadMeta();
     const restored = api.getState();
     const imported = api.sanitizeImport({ meta:saved, data:{}, notes:{}, activities:{} });
     const result = {
       savedTextSize:saved.textSize,
+      savedTextSizeMode:saved.textSizeMode,
       savedHapticsEnabled:saved.hapticsEnabled,
       restoredTextSize:restored.textSize,
+      restoredTextSizeMode:restored.textSizeMode,
       restoredHapticsEnabled:restored.hapticsEnabled,
       importedTextSize:imported.meta.textSize,
+      importedTextSizeMode:imported.meta.textSizeMode,
       importedHapticsEnabled:imported.meta.hapticsEnabled,
       habitId:restored.habits[0] && restored.habits[0].id,
       habitName:restored.habits[0] && restored.habits[0].name
@@ -158,10 +189,13 @@ test('text-size and haptics preferences persist and survive validated backup imp
     return result;
   });
   assert.equal(result.savedTextSize,'maximum');
+  assert.equal(result.savedTextSizeMode,'system');
   assert.equal(result.savedHapticsEnabled,false);
   assert.equal(result.restoredTextSize,'maximum');
+  assert.equal(result.restoredTextSizeMode,'system');
   assert.equal(result.restoredHapticsEnabled,false);
   assert.equal(result.importedTextSize,'maximum');
+  assert.equal(result.importedTextSizeMode,'system');
   assert.equal(result.importedHapticsEnabled,false);
   assert.equal(result.habitId,'preference-preservation');
   assert.equal(result.habitName,'Preserve this habit');

@@ -41,6 +41,7 @@ const TEXT_SIZE_OPTIONS = Object.freeze([
   { value:'extra-large', label:'Extra large (200%)', percent:200 },
   { value:'maximum', label:'Maximum (325%)', percent:325 }
 ]);
+const TEXT_SIZE_MODES = Object.freeze(['manual','system']);
 const STARTER_TEMPLATES = [
   { name:'Drink water', icon:'💧', color:'#00C7BE', type:'daily' },
   { name:'Read 10 pages', icon:'📚', color:'#FF9500', type:'daily' },
@@ -93,7 +94,7 @@ const QUOTES = [
 let state = {
   version: APP_VERSION, habits: [], userName: '', theme: 'system',
   weekStart: 1, lastBackupAt: null, accentColor: '',
-  textSize:'standard', hapticsEnabled:true,
+  textSize:'standard', textSizeMode:'manual', hapticsEnabled:true,
   graceEnabled: false, graceUsed: {},
   activityMigrationVersion: 0,
   themePreset: 'default', customTheme: null
@@ -184,6 +185,13 @@ function sanitizeTextSize(value){
 function textSizeOption(value){
   return TEXT_SIZE_OPTIONS.find(option => option.value === sanitizeTextSize(value)) || TEXT_SIZE_OPTIONS[0];
 }
+function sanitizeTextSizeMode(value){
+  return TEXT_SIZE_MODES.includes(value) ? value : 'manual';
+}
+function supportsSystemTextSize(){
+  return Boolean(window.CSS && typeof window.CSS.supports === 'function' &&
+    window.CSS.supports('font','-apple-system-body'));
+}
 function sanitizeName(s) {
   if (typeof s !== 'string') return '';
   return s.replace(/[\x00-\x1F\x7F-\x9F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
@@ -241,6 +249,7 @@ function loadMeta(){
       themePreset: themeSettings.themePreset,
       customTheme: themeSettings.customTheme,
       textSize: sanitizeTextSize(parsed.textSize),
+      textSizeMode: sanitizeTextSizeMode(parsed.textSizeMode),
       hapticsEnabled: parsed.hapticsEnabled !== false
     };
     // Persist the sanitized representation so unsafe or obsolete theme values
@@ -378,10 +387,13 @@ function resolveTheme(pref){
   if (pref === 'light' || pref === 'dark') return pref;
   return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
-function applyTextSize(value){
+function applyTextSize(value, mode = state.textSizeMode){
   const selected = sanitizeTextSize(value);
+  const selectedMode = sanitizeTextSizeMode(mode);
   state.textSize = selected;
+  state.textSizeMode = selectedMode;
   document.documentElement.setAttribute('data-text-size', selected);
+  document.documentElement.setAttribute('data-text-size-mode', selectedMode);
   return selected;
 }
 function refreshAccessibleAccent(){
@@ -1394,6 +1406,7 @@ function sanitizeImport(parsed){
       themePreset: themeSettings.themePreset,
       customTheme: themeSettings.customTheme,
       textSize: sanitizeTextSize(parsed.meta.textSize),
+      textSizeMode: sanitizeTextSizeMode(parsed.meta.textSizeMode),
       hapticsEnabled: parsed.meta.hapticsEnabled !== false
     },
     data, notes, activities
@@ -4093,29 +4106,55 @@ function openTextSizePicker(){
   const preview = el('div', { class:'text-size-preview', 'aria-live':'polite' },
     el('strong', {}, 'Preview'),
     el('span', {}, 'Your habits and progress stay easy to read.'));
+  const systemSupported = supportsSystemTextSize();
+  const systemOption = el('button', {
+    class:'text-size-option',
+    type:'button',
+    'data-text-size-mode':'system',
+    'aria-pressed':String(sanitizeTextSizeMode(state.textSizeMode) === 'system')
+  }, 'Match System (Apple)');
+  systemOption.disabled = !systemSupported;
+  systemOption.title = systemSupported
+    ? 'Use the Apple system text size setting'
+    : 'Available in browsers that support Apple system text styles';
+  systemOption.onclick = () => {
+    if (!supportsSystemTextSize()) return;
+    applyTextSize(state.textSize,'system');
+    saveMeta();
+    updateSelection();
+  };
+  options.appendChild(systemOption);
   const updateSelection = () => {
     options.querySelectorAll('button[data-text-size-option]').forEach(button => {
-      const selected = button.dataset.textSizeOption === state.textSize;
+      const selected = state.textSizeMode === 'manual' &&
+        button.dataset.textSizeOption === state.textSize;
       button.setAttribute('aria-pressed', String(selected));
     });
+    systemOption.setAttribute('aria-pressed',String(state.textSizeMode === 'system'));
     const option = textSizeOption(state.textSize);
-    preview.querySelector('strong').textContent = option.label;
+    preview.querySelector('strong').textContent =
+      state.textSizeMode === 'system' ? 'Match System (Apple)' : option.label;
   };
   for (const option of TEXT_SIZE_OPTIONS){
     const button = el('button', {
       class:'text-size-option',
       type:'button',
       'data-text-size-option':option.value,
-      'aria-pressed':String(sanitizeTextSize(state.textSize) === option.value)
+      'aria-pressed':String(state.textSizeMode === 'manual' &&
+        sanitizeTextSize(state.textSize) === option.value)
     }, option.label);
     button.onclick = () => {
-      applyTextSize(option.value);
+      applyTextSize(option.value,'manual');
       saveMeta();
       updateSelection();
     };
     options.appendChild(button);
   }
   c.appendChild(options);
+  c.appendChild(el('p',{class:'text-size-system-note'},
+    systemSupported
+      ? 'Uses your Apple system text size. Reopen the app after changing the system text size if the change is not reflected.'
+      : 'System text matching is available in Safari on supported Apple devices. Manual text sizes work in every browser.'));
   c.appendChild(preview);
   showModal();
 }
@@ -4186,7 +4225,8 @@ function renderSettings(view){
     state.weekStart = Number(value); saveMeta(); render();
   }));
 
-  const textSizeRow = mkRow('Text size',textSizeOption(state.textSize).label,openTextSizePicker,'setting-text-size');
+  const textSizeLabel = state.textSizeMode === 'system' ? 'Match System (Apple)' : textSizeOption(state.textSize).label;
+  const textSizeRow = mkRow('Text size',textSizeLabel,openTextSizePicker,'setting-text-size');
   gp.appendChild(textSizeRow);
   const hapticsSupported = supportsHaptics();
   gp.appendChild(mkSwitchRow('Haptic feedback',state.hapticsEnabled !== false,
@@ -5090,7 +5130,7 @@ if (window.__HT_TEST__ === true) {
     },
     u8ToB64, b64ToU8, deriveKey, encryptData, decryptData,
     sanitizeColor, contrastTextColor, contrastSafeColor, colorContrastRatio, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate,
-    applyTheme, applyThemePreset, syncThemeColor, applyAccent, applyTextSize, sanitizeTextSize, refreshAccessibleAccent,
+    applyTheme, applyThemePreset, syncThemeColor, applyAccent, applyTextSize, sanitizeTextSize, sanitizeTextSizeMode, supportsSystemTextSize, refreshAccessibleAccent,
     supportsHaptics, haptic,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
