@@ -121,9 +121,9 @@
     const year = date.getFullYear();
     const month = date.getMonth();
     const dayIndex = date.getDate() - 1;
+    const currentMask = selectors.readMonthMask(habit,date,year,month);
     const wasDone = !!selectors.isCompletedOnDate(habit,date);
     const completed = !wasDone;
-    const currentMask = selectors.readMonthMask(habit,date,year,month);
     const nextMask = selectors.setBit(currentMask,dayIndex,completed ? 1 : 0);
     return {
       year,
