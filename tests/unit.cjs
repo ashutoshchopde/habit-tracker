@@ -2901,6 +2901,66 @@ test('restore is cancelled without changing current data when its safety snapsho
   }
 });
 
+test('IndexedDB storage persists batches across instances and ignores legacy localStorage data', async () => {
+  const result = await page.evaluate(async () => {
+    const factory = window.HabitStorageFactory;
+    const databaseName = 'habit-tracker-unit-storage';
+    localStorage.setItem('ht:meta:v1','legacy-local-data-must-not-be-imported');
+    const first = factory.createIndexedDBStorage({
+      databaseName:databaseName,
+      fallback:null,
+      testMode:true
+    });
+    await first.initialize();
+    await first.clear();
+    await first.flush();
+    first.setItem('probe:persisted','first');
+    await first.flush();
+
+    const second = factory.createIndexedDBStorage({
+      databaseName:databaseName,
+      fallback:null,
+      testMode:true
+    });
+    await second.initialize();
+    const afterReopen = second.getItem('probe:persisted');
+    await second.applyBatch({
+      setEntries:[['probe:persisted','second'],['probe:added','value']],
+      removeKeys:[]
+    });
+    const beforeQuota = second.getItem('probe:persisted');
+    second.setQuotaForTests(second.usedBytes() + 1);
+    let quotaError = null;
+    try {
+      await second.applyBatch({
+        setEntries:[['probe:persisted','replacement value that exceeds the simulated storage quota']],
+        removeKeys:[]
+      });
+    } catch (error) {
+      quotaError = error.name;
+    }
+    const afterQuota = second.getItem('probe:persisted');
+    second.setQuotaForTests(null);
+    await second.clear();
+    await second.flush();
+    localStorage.removeItem('ht:meta:v1');
+    return {
+      backend:first.backend,
+      afterReopen,
+      beforeQuota,
+      quotaError,
+      afterQuota,
+      usedBytesAfterCleanup:second.usedBytes()
+    };
+  });
+  assert.equal(result.backend,'indexeddb');
+  assert.equal(result.afterReopen,'first','a second storage instance must read committed IndexedDB values');
+  assert.equal(result.beforeQuota,'second');
+  assert.equal(result.quotaError,'QuotaExceededError');
+  assert.equal(result.afterQuota,'second','a failed transaction must not partially update the cache');
+  assert.equal(result.usedBytesAfterCleanup,0);
+});
+
 test('goal configuration defaults legacy habits to Build and separates direction from measurement', async () => {
   const result = await page.evaluate(() => {
     const store = window.HabitGoalStore;
