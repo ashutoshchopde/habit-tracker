@@ -912,6 +912,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 .backup-health-footer strong{text-align:end;font-weight:600}
 .backup-health-storage{margin-top:8px;font-size:var(--type-caption-2);color:var(--muted)}
 .backup-center-intro{font-size:var(--type-footnote);line-height:1.55;color:var(--muted);margin:0 2px 14px}
+.backup-recovery-notice{padding:10px 12px;border:1px solid var(--sep);border-radius:10px;background:var(--fill);color:var(--text)}
 .backup-snapshot-card{padding:14px;background:var(--fill);border-radius:12px;margin-top:10px}
 .backup-snapshot-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .backup-snapshot-title{font-size:var(--type-subhead);font-weight:700}

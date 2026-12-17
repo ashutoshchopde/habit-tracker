@@ -10,7 +10,7 @@ const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
-const APP_VERSION = 24;
+const APP_VERSION = 25;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
@@ -4917,6 +4917,15 @@ function restoreAutoBackup(){
     inspectAutoBackupSlot(AUTOBACKUP_1, 'Latest snapshot'),
     inspectAutoBackupSlot(AUTOBACKUP_2, 'Previous snapshot')
   ];
+  if (!slots[0].valid && slots[1].valid){
+    const latestProblem = slots[0].available
+      ? 'The latest snapshot could not be verified.'
+      : 'The latest snapshot is not available.';
+    c.appendChild(el('div', {
+      class:'backup-center-intro backup-recovery-notice',
+      role:'status'
+    }, latestProblem + ' Your previous snapshot is verified and available below. You can restore it after confirming; your current data will be saved in a fresh safety snapshot first.'));
+  }
   for (const slot of slots){
     const card = el('div', { class:'backup-snapshot-card' });
     const head = el('div', { class:'backup-snapshot-head' },
