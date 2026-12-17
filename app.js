@@ -2697,8 +2697,13 @@ function renderHabitRow(h,today,y,m,options = {}){
   }
 
   if (!isBuild){
-    const logButton = el('button',{class:'btn secondary habit-log-action',type:'button'},
-      h.goalDirection === 'break' ? '＋ Occurrence' : '＋ Usage');
+    const logLabel = h.goalDirection === 'break' ? 'Log occurrence' : 'Log usage';
+    const logButton = el('button',{
+      class:'btn secondary habit-log-action',
+      type:'button',
+      'aria-label':logLabel,
+      title:logLabel
+    },'＋');
     logButton.disabled = !sched;
     logButton.onclick = async event => {
       event.stopPropagation();
