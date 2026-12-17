@@ -1172,7 +1172,7 @@ async function main() {
     await page.getByRole('searchbox', { name:'Search habits by name or category' }).fill('');
     await page.getByLabel('Filter habits by category').selectOption('all');
     await page.locator('[data-stats-habit]').filter({hasText:'Evening journaling'}).click();
-    await page.getByText(/Current streak:/).waitFor();
+    await page.getByText(/Current streak/).waitFor();
     await page.keyboard.press('Escape');
 
     // The Trends view starts compact; Expand/Collapse All and individual sections work.
