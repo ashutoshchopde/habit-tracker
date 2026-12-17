@@ -4296,6 +4296,8 @@ function openHabitForm(habit){
   [{value:'build',label:'Build — establish a behaviour'},{value:'break',label:'Break — stop an unwanted behaviour'},{value:'reduce',label:'Reduce — stay within a limit'}].forEach(option => goalDirectionSelect.appendChild(el('option',{value:option.value},option.label)));
   goalDirectionSelect.value = ['build','break','reduce'].includes(draft.goalDirection) ? draft.goalDirection : 'build';
   const goalDirectionHelp = el('p',{class:'habit-meta habit-tracking-form-help'},'Build consistency, record unwanted-behaviour occurrences, or manage a daily/weekly limit.');
+  const sloTargetLabel = el('label',{for:'habit-form-slo-target'},'Weekly SLO objective (%)');
+  const sloTargetInput = el('input',{id:'habit-form-slo-target',type:'number',min:'50',max:'100',step:'1',value:Number.isFinite(draft.sloTarget) ? String(draft.sloTarget) : '80'});
   const limitPeriodLabel = el('label',{for:'habit-form-limit-period'},'Limit period');
   const limitPeriodSelect = el('select',{id:'habit-form-limit-period'});
   [{value:'daily',label:'Daily'},{value:'weekly',label:'Weekly'}].forEach(option => limitPeriodSelect.appendChild(el('option',{value:option.value},option.label)));
@@ -4304,6 +4306,9 @@ function openHabitForm(habit){
   const limitValueInput = el('input',{id:'habit-form-limit-value',type:'number',min:'0.01',max:'1000000000',step:'0.01',value:Number.isFinite(draft.limitValue) ? String(draft.limitValue) : ''});
   function updateGoalDirectionUI(){
     const isReduce = goalDirectionSelect.value === 'reduce';
+    const isBuild = goalDirectionSelect.value === 'build';
+    sloTargetLabel.hidden = !isBuild;
+    sloTargetInput.hidden = !isBuild;
     limitPeriodLabel.hidden = !isReduce;
     limitPeriodSelect.hidden = !isReduce;
     limitValueLabel.hidden = !isReduce;
@@ -4382,6 +4387,8 @@ function openHabitForm(habit){
   trackingPanel.appendChild(goalDirectionLabel);
   trackingPanel.appendChild(goalDirectionSelect);
   trackingPanel.appendChild(goalDirectionHelp);
+  trackingPanel.appendChild(sloTargetLabel);
+  trackingPanel.appendChild(sloTargetInput);
   trackingPanel.appendChild(limitPeriodLabel);
   trackingPanel.appendChild(limitPeriodSelect);
   trackingPanel.appendChild(limitValueLabel);
@@ -4691,6 +4698,13 @@ function openHabitForm(habit){
     }
     const selectedGoalDirection = goalDirectionSelect.value;
     draft.goalDirection = selectedGoalDirection;
+    const sloTarget = Number(sloTargetInput.value);
+    if (selectedGoalDirection === 'build' && (!Number.isFinite(sloTarget) || sloTarget < 50 || sloTarget > 100)){
+      showToast('Set an SLO objective between 50% and 100%');
+      sloTargetInput.focus();
+      return;
+    }
+    draft.sloTarget = Number.isFinite(sloTarget) ? sloTarget : 80;
     draft.limitPeriod = limitPeriodSelect.value === 'weekly' ? 'weekly' : 'daily';
     if (selectedGoalDirection === 'reduce'){
       const limitValue = Number(limitValueInput.value);
