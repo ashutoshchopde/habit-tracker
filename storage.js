@@ -210,12 +210,17 @@
           typeof envelope.iv!=='string' || typeof envelope.data!=='string'){
         throw vaultError('VAULT_CORRUPT','Protected browser data is incomplete.');
       }
+      const iv=cryptoApi.b64ToU8(envelope.iv);
+      const ciphertext=cryptoApi.b64ToU8(envelope.data);
+      if(iv.length!==12 || ciphertext.length<16){
+        throw vaultError('VAULT_CORRUPT','Protected browser data has invalid cryptographic fields.');
+      }
       try {
         const plaintext=await global.crypto.subtle.decrypt({
           name:'AES-GCM',
-          iv:cryptoApi.b64ToU8(envelope.iv),
+          iv,
           additionalData:vaultAdditionalData(recordKey)
-        },key,cryptoApi.b64ToU8(envelope.data));
+        },key,ciphertext);
         return new TextDecoder().decode(plaintext);
       } catch (_) {
         throw vaultError('VAULT_CORRUPT','Protected browser data failed its integrity check.');
@@ -229,7 +234,7 @@
       const iv=global.crypto.getRandomValues(new Uint8Array(12));
       const check=await global.crypto.subtle.encrypt({
         name:'AES-GCM',iv,additionalData:vaultAdditionalData('__vault_check__')
-      },key,new TextEncoder().encode(VAULT_CHECK_TEXT));
+      },key,new TextEncoder().encode(VAULT_CHECK_TEXT+':'+storageBackend));
       return {
         key,
         metadata:{
@@ -257,13 +262,21 @@
         throw vaultError('VAULT_UNLOCK_REQUIRED','Enter your device-vault passphrase to unlock this data.');
       }
       try {
-        const key=await deriveVaultKey(passphrase,cryptoApi.b64ToU8(metadata.salt));
+        const salt=cryptoApi.b64ToU8(metadata.salt);
+        const checkIv=cryptoApi.b64ToU8(metadata.check.iv);
+        const checkData=cryptoApi.b64ToU8(metadata.check.data);
+        if(salt.length!==16 || checkIv.length!==12 || checkData.length<16){
+          throw vaultError('VAULT_METADATA_INVALID','The device-vault metadata contains invalid cryptographic fields.');
+        }
+        const key=await deriveVaultKey(passphrase,salt);
         const check=await global.crypto.subtle.decrypt({
           name:'AES-GCM',
-          iv:cryptoApi.b64ToU8(metadata.check.iv),
+          iv:checkIv,
           additionalData:vaultAdditionalData('__vault_check__')
-        },key,cryptoApi.b64ToU8(metadata.check.data));
-        if(new TextDecoder().decode(check)!==VAULT_CHECK_TEXT) throw new Error('Vault verification failed');
+        },key,checkData);
+        if(new TextDecoder().decode(check)!==VAULT_CHECK_TEXT+':'+metadata.backend){
+          throw new Error('Vault verification failed');
+        }
         const decrypted=new Map();
         for(const record of records){
           if(!record || typeof record.key!=='string' || record.key===VAULT_META_KEY) continue;
