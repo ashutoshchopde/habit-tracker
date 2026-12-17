@@ -1326,3 +1326,56 @@ test('activity records preserve a validated completion time slot', async () => {
   assert.equal(result.invalidRejected,true,'Unknown completion slots must be rejected');
   assert.equal(result.removed,true,'The test record should be cleaned up');
 });
+
+
+test('theme-color follows the resolved appearance and selected theme preset surfaces', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const root = document.documentElement;
+    const tags = [...document.querySelectorAll('meta[name="theme-color"]')];
+    api.applyTheme('dark');
+    const defaultDark = tags.find(tag => !tag.media || tag.media === 'not all')?.content;
+    api.applyTheme('light');
+    api.applyThemePreset('nord');
+    const lightExpected = getComputedStyle(root).getPropertyValue('--bg').trim();
+    const lightActual = tags.find(tag => !tag.media || tag.media === 'not all')?.content;
+    api.applyTheme('dark');
+    const darkExpected = getComputedStyle(root).getPropertyValue('--bg').trim();
+    const darkActual = tags.find(tag => !tag.media || tag.media === 'not all')?.content;
+    api.applyThemePreset('default');
+    api.applyTheme('system');
+    return { defaultDark, lightExpected, lightActual, darkExpected, darkActual };
+  });
+  assert.equal(result.defaultDark.toLowerCase(),'#000000');
+  assert.equal(result.lightActual.toLowerCase(),result.lightExpected.toLowerCase());
+  assert.equal(result.darkActual.toLowerCase(),result.darkExpected.toLowerCase());
+});
+
+test('bottom sheet tracks visualViewport and scrolls focused controls into view', async () => {
+  await page.getByRole('button',{name:'Add habit'}).click();
+  const viewport = await page.evaluate(() => ({
+    height:window.visualViewport && window.visualViewport.height,
+    offsetTop:window.visualViewport && window.visualViewport.offsetTop,
+    styleHeight:parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--vv-height')),
+    styleOffset:parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--vv-offset-top'))
+  }));
+  assert.ok(viewport.height > 0,'visualViewport should be available in supported browsers');
+  assert.ok(Math.abs(viewport.styleHeight - viewport.height) < 1,
+    'open bottom sheet should use the current visual viewport height');
+  assert.ok(Math.abs(viewport.styleOffset - viewport.offsetTop) < 1,
+    'open bottom sheet should use the current visual viewport top offset');
+
+  await page.evaluate(() => {
+    const input = document.getElementById('habit-form-name');
+    input.scrollIntoView = () => { window.__modalFocusScrolled = true; };
+    input.focus();
+  });
+  await page.waitForFunction(() => window.__modalFocusScrolled === true);
+  await page.keyboard.press('Escape');
+  const cleared = await page.evaluate(() => ({
+    height:document.documentElement.style.getPropertyValue('--vv-height'),
+    offset:document.documentElement.style.getPropertyValue('--vv-offset-top')
+  }));
+  assert.equal(cleared.height,'','closing the sheet should remove its viewport height override');
+  assert.equal(cleared.offset,'','closing the sheet should remove its viewport offset override');
+});
