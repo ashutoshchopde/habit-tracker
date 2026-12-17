@@ -475,15 +475,15 @@ body{
 .system-dialog-button:active{transform:scale(.98)}
 @media(min-width:640px){
   .system-dialog{
-    inset:50% auto auto;transform:translateY(-50%);
+    inset:50% auto auto 50%;transform:translate(-50%,-50%);
     border:1px solid var(--sep);border-radius:20px;
     padding:24px;box-shadow:0 22px 70px rgba(0,0,0,.24);
   }
   .system-dialog[open]{animation:systemDialogCenter .18s ease-out}
 }
 @keyframes systemDialogCenter{
-  from{transform:translateY(calc(-50% + 12px));opacity:.6}
-  to{transform:translateY(-50%);opacity:1}
+  from{transform:translate(-50%,calc(-50% + 12px));opacity:.6}
+  to{transform:translate(-50%,-50%);opacity:1}
 }
 @media(prefers-reduced-motion:reduce){
   .system-dialog[open]{animation:none}
