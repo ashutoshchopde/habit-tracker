@@ -71,6 +71,15 @@ test('Application scripts avoid dynamic code execution and HTML-string injection
   assert.doesNotMatch(app, /\.outerHTML\s*=/, 'outerHTML string replacement is prohibited');
 });
 
+test('Application records use the IndexedDB adapter; localStorage is limited to theme bootstrap', () => {
+  assert.match(app,/window\.HabitStorage\.getItem\(META_KEY\)/);
+  assert.match(app,/window\.HabitStorage\.setItem\(META_KEY/);
+  assert.match(app,/window\.localStorage\.setItem\(THEME_CACHE_KEY/);
+  assert.doesNotMatch(app,/window\.localStorage\.getItem\(/,
+    'application data must not be read from localStorage');
+  assert.match(app,/window\.addEventListener\('habitstorageerror'/);
+});
+
 test('IndexedDB storage loads before domain stores, is same-origin and is precached offline', () => {
   const storageScript = html.indexOf('<script src="./storage.js"></script>');
   const activityScript = html.indexOf('<script src="./activity-store.js"></script>');
