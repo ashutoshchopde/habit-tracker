@@ -1470,6 +1470,7 @@ function applyImport(clean){
     _monthCache = new Map();
     render();
     showToast('Restore complete');
+    return true;
   } catch (err) {
     for (const k of Object.keys(localStorage)){
       if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX)) localStorage.removeItem(k);
@@ -1478,6 +1479,7 @@ function applyImport(clean){
     loadMeta();
     render();
     void showAppAlert('Import failed: ' + (err.message || 'storage error') + '. Your existing data was restored.',{title:'Import failed'});
+    return false;
   }
 }
 
@@ -4898,8 +4900,7 @@ async function restoreAutoBackupSlot(key, label){
     return false;
   }
   hideModal();
-  applyImport(snapshot.clean);
-  return true;
+  return applyImport(snapshot.clean) === true;
 }
 function restoreAutoBackup(){
   _focusRestore = document.activeElement;
