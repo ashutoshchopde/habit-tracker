@@ -2254,3 +2254,121 @@ test('bottom sheet tracks visualViewport and scrolls focused controls into view'
   assert.equal(cleared.height,'','closing the sheet should remove its viewport height override');
   assert.equal(cleared.offset,'','closing the sheet should remove its viewport offset override');
 });
+
+
+test('backup recovery restores a verified previous snapshot when latest is corrupted', async () => {
+  const result = await page.evaluate(async () => {
+    const api = window.__HT_TEST_API__;
+    const c = api.constants;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]));
+    const originalConfirm = api.showAppConfirm;
+    const originalAlert = api.showAppAlert;
+    const originalToast = api.showToast;
+    const current = {...api.getState(),habits:[{
+      id:'current-habit',name:'Current habit',type:'daily',color:'#B7CDE3',icon:'',
+      order:0,archived:false,paused:false,startDate:'2025-01-01',
+      customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+    }]};
+    const previous = {...api.getState(),habits:[{
+      id:'recovered-habit',name:'Recovered habit',type:'daily',color:'#B9D0B0',icon:'',
+      order:0,archived:false,paused:false,startDate:'2025-01-01',
+      customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+    }]};
+    try {
+      localStorage.clear();
+      api.setState(current);
+      api.saveMeta();
+      localStorage.setItem(c.AUTOBACKUP_1,'{"meta":broken');
+      localStorage.setItem(c.AUTOBACKUP_2,JSON.stringify({meta:previous,data:{},notes:{},activities:{}}));
+      api.showAppConfirm = async () => true;
+      api.showAppAlert = async () => {};
+      api.showToast = () => {};
+      const healthBefore = api.getBackupHealth();
+      const restored = await api.restoreAutoBackupSlot(c.AUTOBACKUP_2,'Previous snapshot');
+      const healthAfter = api.getBackupHealth();
+      return {
+        latestValidBefore:healthBefore.snapshots[0].valid,
+        previousValidBefore:healthBefore.snapshots[1].valid,
+        restored,
+        habitId:api.getState().habits[0] && api.getState().habits[0].id,
+        habitName:api.getState().habits[0] && api.getState().habits[0].name,
+        latestValidAfter:healthAfter.snapshots[0].valid
+      };
+    } finally {
+      api.showAppConfirm = originalConfirm;
+      api.showAppAlert = originalAlert;
+      api.showToast = originalToast;
+      localStorage.clear();
+      for (const [key,value] of Object.entries(originalStorage)) localStorage.setItem(key,value);
+      api.setState(originalState);
+      api.resetMonthCache();
+    }
+  });
+  assert.equal(result.latestValidBefore,false,'the corrupted latest snapshot must be rejected');
+  assert.equal(result.previousValidBefore,true,'the previous snapshot must remain independently verifiable');
+  assert.equal(result.restored,true,'a verified previous snapshot should be recoverable');
+  assert.equal(result.habitId,'recovered-habit');
+  assert.equal(result.habitName,'Recovered habit');
+  assert.equal(result.latestValidAfter,true,'the pre-restore safety snapshot should become the new latest snapshot');
+});
+
+test('restore is cancelled without changing current data when its safety snapshot cannot be written', async () => {
+  const result = await page.evaluate(async () => {
+    const api = window.__HT_TEST_API__;
+    const c = api.constants;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]));
+    const originalConfirm = api.showAppConfirm;
+    const originalAlert = api.showAppAlert;
+    const originalToast = api.showToast;
+    const originalSetItem = Storage.prototype.setItem;
+    const current = {...api.getState(),habits:[{
+      id:'protected-habit',name:'Do not overwrite',type:'daily',color:'#B7CDE3',icon:'',
+      order:0,archived:false,paused:false,startDate:'2025-01-01',
+      customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+    }]};
+    const incoming = {...api.getState(),habits:[{
+      id:'incoming-habit',name:'Must not restore',type:'daily',color:'#B9D0B0',icon:'',
+      order:0,archived:false,paused:false,startDate:'2025-01-01',
+      customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+    }]};
+    try {
+      localStorage.clear();
+      api.setState(current);
+      api.saveMeta();
+      localStorage.setItem(c.AUTOBACKUP_1,JSON.stringify({meta:incoming,data:{},notes:{},activities:{}}));
+      localStorage.setItem(c.AUTOBACKUP_2,'previous-snapshot');
+      const beforeState = JSON.parse(JSON.stringify(api.getState()));
+      const beforeStorage = Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]));
+      api.showAppConfirm = async () => true;
+      api.showAppAlert = async () => {};
+      api.showToast = () => {};
+      Storage.prototype.setItem = function(key,value) {
+        if (key === c.AUTOBACKUP_1) throw new DOMException('Simulated quota exhaustion','QuotaExceededError');
+        return originalSetItem.call(this,key,value);
+      };
+      const restored = await api.restoreAutoBackupSlot(c.AUTOBACKUP_1,'Latest snapshot');
+      return {
+        restored,
+        stateUnchanged:JSON.stringify(api.getState()) === JSON.stringify(beforeState),
+        storageUnchanged:Object.keys(beforeStorage).length === Object.keys(localStorage).length &&
+          Object.entries(beforeStorage).every(([key,value]) => localStorage.getItem(key) === value),
+        currentHabitId:api.getState().habits[0] && api.getState().habits[0].id
+      };
+    } finally {
+      Storage.prototype.setItem = originalSetItem;
+      api.showAppConfirm = originalConfirm;
+      api.showAppAlert = originalAlert;
+      api.showToast = originalToast;
+      localStorage.clear();
+      for (const [key,value] of Object.entries(originalStorage)) originalSetItem.call(localStorage,key,value);
+      api.setState(originalState);
+      api.resetMonthCache();
+    }
+  });
+  assert.equal(result.restored,false,'restore must stop when its safety snapshot cannot be written');
+  assert.equal(result.stateUnchanged,true,'in-memory habits must remain unchanged');
+  assert.equal(result.storageUnchanged,true,'existing app storage and both backup slots must remain untouched');
+  assert.equal(result.currentHabitId,'protected-habit');
+});
