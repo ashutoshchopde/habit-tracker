@@ -2794,7 +2794,6 @@ function makeBackfillBtn(active, yest){
 }
 
 function syncBackfillBtn(active, today){
-  const y = today.getFullYear(), m = today.getMonth();
   const sched = active.filter(x => isScheduledOn(x, today) && !isRestDay(x,today));
   const done = sched.filter(x => isCompletedOnDate(x,today));
   const yest = new Date(today); yest.setDate(yest.getDate() - 1);
@@ -2903,7 +2902,6 @@ function computeBestDayOfWeek(active, today){
   const d = new Date(start);
   while (d <= today){
     const wd = d.getDay();
-    const y = d.getFullYear(), m = d.getMonth(), idx = d.getDate() - 1;
     for (const h of active){
       if (isScheduledOn(h, d)){
         dayStats[wd].scheduled++;
