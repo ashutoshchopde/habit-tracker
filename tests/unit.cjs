@@ -3537,3 +3537,111 @@ test('IndexedDB hydration rejects a read whose transaction aborts after request 
   assert.ok(result.initializationError,
     'an aborted hydration transaction must be surfaced as an initialization failure');
 });
+
+
+test('IndexedDB aborted quota-like writes roll back cache, avoid broadcasts, and can be retried', async () => {
+  const result = await page.evaluate(async () => {
+    const nativeIndexedDB = window.indexedDB;
+    let abortNextWrite = false;
+    let broadcastCount = 0;
+    class TestBroadcastChannel {
+      constructor(){ this.onmessage = null; }
+      postMessage(){ broadcastCount++; }
+      close(){}
+    }
+    const indexedDB = {
+      open(name,version){
+        const request = nativeIndexedDB.open(name,version);
+        const wrapped = {};
+        for (const property of ['onupgradeneeded','onerror','onblocked','onsuccess']){
+          Object.defineProperty(wrapped,property,{
+            get(){ return request[property]; },
+            set(value){ request[property] = value; }
+          });
+        }
+        Object.defineProperty(wrapped,'result',{
+          get(){
+            const database = request.result;
+            return new Proxy(database,{
+              get(target,property){
+                if (property !== 'transaction') return Reflect.get(target,property,target);
+                return (...args) => {
+                  const transaction = target.transaction(...args);
+                  if (args[1] !== 'readwrite') return transaction;
+                  return new Proxy(transaction,{
+                    get(tx,key){
+                      if (key !== 'objectStore') return Reflect.get(tx,key,tx);
+                      return storeName => {
+                        const store = tx.objectStore(storeName);
+                        return new Proxy(store,{
+                          get(objectStore,method){
+                            if (method !== 'put') return Reflect.get(objectStore,method,objectStore);
+                            return (...values) => {
+                              const write = objectStore.put(...values);
+                              if (abortNextWrite){
+                                abortNextWrite = false;
+                                write.onsuccess = () => {
+                                  try { tx.abort(); } catch (_) {}
+                                };
+                              }
+                              return write;
+                            };
+                          }
+                        });
+                      };
+                    }
+                  });
+                };
+              }
+            });
+          }
+        });
+        return wrapped;
+      }
+    };
+    const databaseName = 'habit-tracker-quota-abort-integrity-test';
+    const storage = window.HabitStorageFactory.createIndexedDBStorage({
+      databaseName,indexedDB,BroadcastChannel:TestBroadcastChannel,
+      fallback:null,testMode:true
+    });
+    await storage.initialize();
+    storage.setItem('quota:record','committed-value');
+    await storage.flush();
+    const broadcastsBeforeFailure = broadcastCount;
+
+    abortNextWrite = true;
+    storage.setItem('quota:record','uncommitted-replacement');
+    let failureName = null;
+    try { await storage.flush(); } catch (error) { failureName = error.name; }
+    const valueAfterFailure = storage.getItem('quota:record');
+    const broadcastsAfterFailure = broadcastCount;
+
+    storage.setItem('quota:record','retried-value');
+    await storage.flush();
+    const second = window.HabitStorageFactory.createIndexedDBStorage({
+      databaseName,indexedDB,BroadcastChannel:TestBroadcastChannel,
+      fallback:null,testMode:true
+    });
+    await second.initialize();
+    const persistedAfterRetry = second.getItem('quota:record');
+    const broadcastsAfterRetry = broadcastCount;
+    storage.close();
+    second.close();
+    return {
+      backend:storage.backend,failureName,valueAfterFailure,
+      broadcastsBeforeFailure,broadcastsAfterFailure,
+      persistedAfterRetry,broadcastsAfterRetry
+    };
+  });
+
+  assert.equal(result.backend,'indexeddb');
+  assert.ok(result.failureName,'the aborted write must be reported to the caller');
+  assert.equal(result.valueAfterFailure,'committed-value',
+    'a failed optimistic write must restore the last committed cache value');
+  assert.equal(result.broadcastsAfterFailure,result.broadcastsBeforeFailure,
+    'a failed transaction must not publish a cross-tab mutation');
+  assert.equal(result.persistedAfterRetry,'retried-value',
+    'writes must recover after the quota-like transaction failure is cleared');
+  assert.equal(result.broadcastsAfterRetry,result.broadcastsBeforeFailure + 1,
+    'only the successful retry should be broadcast');
+});
