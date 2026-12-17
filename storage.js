@@ -832,6 +832,11 @@
       if(!status.enabled && !status.unavailable){
         throw new Error('There is no protected device vault to erase.');
       }
+      const previousBackend=backend;
+      if(status.backend==='indexeddb'){
+        backend='indexeddb';
+        startCrossTabSync();
+      }
       if(status.backend==='indexeddb' || database){
         if(!database){
           database=await openDatabase();
@@ -863,6 +868,8 @@
       if(broadcastChannel){
         try { broadcastChannel.postMessage({type:'vault-state-changed'}); } catch (_) {}
       }
+      closeCrossTabSync();
+      backend=previousBackend;
       return true;
     }
 
