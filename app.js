@@ -1731,11 +1731,13 @@ async function deleteHabitAndHistory(habitId){
       ],
       removeKeys
     });
-    const legacyRemoved=removeLegacyLocalAppKeys(matchesDeletedHabit);
-    if(!legacyRemoved) return {deleted:false,backupSaved:false};
     state=nextState;
     statsPreferences=nextStatsPreferences;
     _monthCache=new Map();
+    const legacyRemoved=removeLegacyLocalAppKeys(matchesDeletedHabit);
+    if(!legacyRemoved){
+      return {deleted:true,backupSaved:false,legacyCleanupFailed:true};
+    }
     // A fresh snapshot is best-effort and contains only the remaining habits.
     // Failure to allocate backup space must never undo a completed erasure.
     const backupSaved=await backupStore.writeSnapshot(()=>collectExportSnapshot());
@@ -1746,7 +1748,7 @@ async function deleteHabitAndHistory(habitId){
         await window.HabitStorage.flush();
       }catch(error){}
     }
-    return {deleted:true,backupSaved};
+    return {deleted:true,backupSaved,legacyCleanupFailed:false};
   }catch(error){
     return {deleted:false,backupSaved:false};
   }
@@ -5228,9 +5230,11 @@ function openHabitForm(habit){
         return;
       }
       hideModal(); render();
-      showToast(result.backupSaved
-        ? 'Habit deleted and local restore points refreshed'
-        : 'Habit deleted; old restore points were cleared, but a new backup could not be created');
+      showToast(result.legacyCleanupFailed
+        ? 'Habit removed from active data, but an older browser-storage copy could not be cleared; use Erase all data or browser site-data settings'
+        : result.backupSaved
+          ? 'Habit deleted and local restore points refreshed'
+          : 'Habit deleted; old restore points were cleared, but a new backup could not be created');
     };
     actions.appendChild(del);
     c.appendChild(actions);
