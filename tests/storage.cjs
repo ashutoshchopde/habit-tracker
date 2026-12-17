@@ -200,10 +200,16 @@ async function main(){
         request.onsuccess=()=>resolve(request.result);
         request.onerror=()=>reject(request.error);
       });
-      const corrupted={...JSON.parse(record.value),data:btoa('tampered ciphertext')};
+      const other=await new Promise((resolve,reject)=>{
+        const request=db.transaction('records','readonly').objectStore('records').get('ht:test:protected-record');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      // A valid envelope copied from another record must fail because the
+      // authenticated additional data binds ciphertext to its original key.
       await new Promise((resolve,reject)=>{
         const transaction=db.transaction('records','readwrite');
-        transaction.objectStore('records').put({...record,value:JSON.stringify(corrupted)});
+        transaction.objectStore('records').put({...record,value:other.value});
         transaction.oncomplete=resolve;
         transaction.onerror=()=>reject(transaction.error);
         transaction.onabort=()=>reject(transaction.error);
