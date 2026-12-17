@@ -23,6 +23,7 @@ async function main(){
     cwd:process.cwd(),stdio:'ignore'
   });
   let browser;
+  let context;
   try {
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline){
@@ -32,7 +33,8 @@ async function main(){
       await new Promise(resolve => setTimeout(resolve,200));
     }
     browser = await chromium.launch({headless:true});
-    const page = await browser.newPage();
+    context = await browser.newContext();
+    const page = await context.newPage();
     await page.addInitScript(() => {
       localStorage.setItem('ht:meta:v1',JSON.stringify({
         version:1,habits:[{id:'legacy-habit',name:'Legacy habit',type:'daily'}]
@@ -153,6 +155,23 @@ async function main(){
     assert.equal(unlocked.value,'private habit data should not be visible in IndexedDB');
     assert.equal(unlocked.note,'sensitive local note');
 
+    // Another tab must unlock independently and receive only decrypted values through the storage channel.
+    const peer=await context.newPage();
+    await peer.goto(origin,{waitUntil:'networkidle'});
+    await peer.locator('#vault-unlock').waitFor({state:'visible'});
+    await peer.locator('#vault-unlock-passphrase').fill('long secure device vault passphrase');
+    await peer.getByRole('button',{name:'Unlock Habit Tracker'}).click();
+    await peer.evaluate(()=>window.HabitAppReady);
+    await page.evaluate(async()=>{
+      window.HabitStorage.setItem('ht:test:cross-tab','cross-tab protected note');
+      await window.HabitStorage.flush();
+    });
+    await peer.waitForFunction(()=>
+      window.HabitStorage.getItem('ht:test:cross-tab')==='cross-tab protected note'
+    );
+    assert.equal(await peer.evaluate(()=>window.HabitStorage.isVaultEnabled),true);
+    await peer.close();
+
     // Passphrase rotation re-encrypts the entire store; the old passphrase must no longer work.
     await page.evaluate(async()=>{
       await window.HabitStorage.changeVaultPassphrase('another strong vault passphrase');
@@ -168,6 +187,78 @@ async function main(){
     await page.evaluate(()=>window.HabitAppReady);
     assert.equal(await page.evaluate(()=>window.HabitStorage.getItem('integration:protected')),
       'private habit data should not be visible in IndexedDB');
+
+    // Record-key binding and AES-GCM authentication must detect tampering before app records are exposed.
+    const originalRecord=await page.evaluate(async()=>{
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('habit-tracker-data');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      const record=await new Promise((resolve,reject)=>{
+        const request=db.transaction('records','readonly').objectStore('records').get('integration:protected');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      const corrupted={...JSON.parse(record.value),data:btoa('tampered ciphertext')};
+      await new Promise((resolve,reject)=>{
+        const transaction=db.transaction('records','readwrite');
+        transaction.objectStore('records').put({...record,value:JSON.stringify(corrupted)});
+        transaction.oncomplete=resolve;
+        transaction.onerror=()=>reject(transaction.error);
+        transaction.onabort=()=>reject(transaction.error);
+      });
+      db.close();
+      return record;
+    });
+    await page.reload({waitUntil:'networkidle'});
+    await page.locator('#vault-unlock').waitFor({state:'visible'});
+    await page.locator('#vault-unlock-passphrase').fill('another strong vault passphrase');
+    await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
+    await page.locator('#view[role="alert"]').filter({hasText:'integrity check'}).waitFor();
+    assert.equal(await page.locator('#view').innerText().then(text=>text.includes('private habit data should not be visible')),false,
+      'Corrupt encrypted data must not be partially exposed to the UI');
+    await page.evaluate(async(record)=>{
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('habit-tracker-data');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      await new Promise((resolve,reject)=>{
+        const transaction=db.transaction('records','readwrite');
+        transaction.objectStore('records').put(record);
+        transaction.oncomplete=resolve;
+        transaction.onerror=()=>reject(transaction.error);
+        transaction.onabort=()=>reject(transaction.error);
+      });
+      db.close();
+    },originalRecord);
+    await page.reload({waitUntil:'networkidle'});
+    await page.locator('#vault-unlock').waitFor({state:'visible'});
+    await page.locator('#vault-unlock-passphrase').fill('another strong vault passphrase');
+    await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
+    await page.evaluate(()=>window.HabitAppReady);
+
+    // Auto-lock is exercised with only the 5-minute inactivity timer shortened in this test page.
+    await page.addInitScript(()=>{
+      window.__shortenVaultAutoLockForTest=true;
+      const nativeSetTimeout=window.setTimeout.bind(window);
+      window.setTimeout=(callback,delay,...args)=>
+        nativeSetTimeout(callback,delay===300000 && window.__shortenVaultAutoLockForTest?100:delay,...args);
+    });
+    await page.reload({waitUntil:'networkidle'});
+    await page.locator('#vault-unlock').waitFor({state:'visible'});
+    await page.locator('#vault-unlock-passphrase').fill('another strong vault passphrase');
+    await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
+    await page.evaluate(()=>window.HabitAppReady);
+    await page.locator('#vault-unlock').waitFor({state:'visible',timeout:4000});
+    assert.equal(await page.locator('#view').innerText(),'' ,
+      'The auto-lock must hide application data again after the inactivity deadline');
+    // Keep the next unlocked session alive for the explicit disable test.
+    await page.evaluate(()=>{window.__shortenVaultAutoLockForTest=false;});
+    await page.locator('#vault-unlock-passphrase').fill('another strong vault passphrase');
+    await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
+    await page.evaluate(()=>window.HabitAppReady);
 
     // Disabling the vault while unlocked writes plaintext deliberately, removes the marker and needs no unlock on reload.
     await page.evaluate(async()=>{
