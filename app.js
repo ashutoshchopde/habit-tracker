@@ -11,6 +11,8 @@ const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
+const QUICK_LOG_FAVORITES_KEY = 'ht:quick_log_favorites:v1';
+const MAX_QUICK_LOG_FAVORITES = 4;
 const THEME_CACHE_KEY = 'ht:theme:v1';
 const APP_VERSION = 27;
 const TOAST_DURATION_MS = 3000;
@@ -2081,6 +2083,14 @@ function openStreakCardModal(h){
   showModal();
 }
 /* ---------- large-title navigation ---------- */
+function updateScrollEdgeIndicators(scrollRoot){
+  if(!scrollRoot) return;
+  const maxScroll=Math.max(0,scrollRoot.scrollHeight-scrollRoot.clientHeight);
+  const position=Math.max(0,scrollRoot.scrollTop);
+  scrollRoot.classList.toggle('has-scroll-before',position>8);
+  scrollRoot.classList.toggle('has-scroll-after',maxScroll-position>8);
+}
+
 function renderLargeTitle(view,title){
   const topbar = document.getElementById('topbar');
   const inlineTitle = document.getElementById('viewTitle');
@@ -2138,6 +2148,7 @@ function renderLargeTitle(view,title){
     const titleBottom = heading.getBoundingClientRect().bottom;
     const viewTop = scrollRoot.getBoundingClientRect().top;
     const currentScrollTop = scrollRoot.scrollTop;
+    updateScrollEdgeIndicators(scrollRoot);
     topbar.classList.toggle('is-scrolled',titleBottom <= viewTop);
     if (currentScrollTop <= 8 || userScrollDirection < 0) tabbar.classList.remove('is-minimized');
     else if (userScrollDirection > 0 && currentScrollTop > 8) tabbar.classList.add('is-minimized');
@@ -2146,6 +2157,7 @@ function renderLargeTitle(view,title){
   _titleScrollRoot = scrollRoot;
   _titleScrollHandler = updateTitleCollapse;
   scrollRoot.addEventListener('scroll',updateTitleCollapse,{passive:true});
+  updateScrollEdgeIndicators(scrollRoot);
   requestAnimationFrame(updateTitleCollapse);
   if (typeof IntersectionObserver === 'function'){
     _titleObserver = new IntersectionObserver(() => updateTitleCollapse(),{
@@ -3678,7 +3690,9 @@ function getSreReliabilityMetrics(habit,today){
     weekStart:state.weekStart,
     isScheduledOn,
     isRestDay,
-    isCompletedOnDate
+    isCompletedOnDate,
+    expectedForWeek,
+    getWeekStart
   };
   if(direction==='break' || direction==='reduce'){
     context.events = goalStore.listForHabit(habit.id);
@@ -3689,7 +3703,7 @@ function getSreReliabilityMetrics(habit,today){
 function renderSreReliabilityOverview(view,habits,today){
   const section = el('section',{class:'stats-welcome-card',style:'margin-top:16px'});
   section.appendChild(el('strong',{},'Personal reliability overview'));
-  section.appendChild(el('p',{},'SLO attainment, error-budget health, lapse patterns and usage limits — reviewed without blame.'));
+  section.appendChild(el('p',{},'SLO attainment and error-budget health use the last seven complete days; streaks are tracked separately as consecutive completions.'));
   const rows = el('div',{class:'stats-sre-rows'});
   for (const habit of habits){
     const metrics = getSreReliabilityMetrics(habit,today);
@@ -3977,6 +3991,52 @@ function openCalendar(habitId){
 }
 
 
+function readQuickLogFavorites(){
+  try{
+    const raw=window.HabitStorage.getItem(QUICK_LOG_FAVORITES_KEY);
+    const parsed=raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed==='object' && !Array.isArray(parsed) ? parsed : {};
+  }catch(error){
+    return {};
+  }
+}
+function getQuickLogFavorites(habitId,trackingType){
+  const values=readQuickLogFavorites()[habitId];
+  if(!Array.isArray(values)) return [];
+  const maximum=trackingType==='timer' ? 86400 : 1000000000;
+  return values.filter(value=>Number.isFinite(value) && value>0 && value<=maximum)
+    .slice(0,MAX_QUICK_LOG_FAVORITES);
+}
+function persistQuickLogFavorites(map){
+  window.HabitStorage.setItem(QUICK_LOG_FAVORITES_KEY,JSON.stringify(map));
+}
+function addQuickLogFavorite(habitId,amount,trackingType){
+  const maximum=trackingType==='timer' ? 86400 : 1000000000;
+  if(!Number.isFinite(amount) || amount<=0 || amount>maximum) return 'invalid';
+  const map=readQuickLogFavorites();
+  const values=getQuickLogFavorites(habitId,trackingType);
+  if(values.some(value=>Math.abs(value-amount)<0.000001)) return 'duplicate';
+  if(values.length>=MAX_QUICK_LOG_FAVORITES) return 'limit';
+  map[habitId]=[...values,amount];
+  try{
+    persistQuickLogFavorites(map);
+    return 'saved';
+  }catch(error){
+    return 'storage-error';
+  }
+}
+function removeQuickLogFavorite(habitId,amount,trackingType){
+  const map=readQuickLogFavorites();
+  const values=getQuickLogFavorites(habitId,trackingType);
+  map[habitId]=values.filter(value=>Math.abs(value-amount)>=0.000001);
+  try{
+    persistQuickLogFavorites(map);
+    return true;
+  }catch(error){
+    return false;
+  }
+}
+
 function openTrackingEntry(habitId,date){
   const habit = state.habits.find(item => item.id === habitId);
   if (!habit || !['quantitative','timer'].includes(habit.trackingType)) return;
@@ -4020,6 +4080,54 @@ function openTrackingEntry(habitId,date){
     isTimer
       ? 'Enter elapsed minutes. Time is added to this day, up to 24 hours.'
       : 'This amount is added to the total recorded for this day.'));
+  const favoriteSection=el('div',{
+    class:'quick-log-favorites',
+    role:'group',
+    'aria-label':'Saved quick-log favourites',
+    hidden:true
+  });
+  function favoriteAmountLabel(amount){
+    return isTimer
+      ? formatTrackingAmount(amount,'timer')+' min'
+      : formatTrackingAmount(amount,'quantitative')+' '+habit.unit;
+  }
+  function renderFavoriteSection(){
+    favoriteSection.replaceChildren();
+    const favorites=getQuickLogFavorites(habitId,habit.trackingType);
+    favoriteSection.hidden=favorites.length===0;
+    if(!favorites.length) return;
+    favoriteSection.appendChild(el('span',{class:'quick-log-heading'},'Your favourites'));
+    for(const amount of favorites){
+      const entry=el('div',{class:'quick-log-favorite-entry'});
+      const displayAmount=favoriteAmountLabel(amount);
+      const button=el('button',{
+        class:'quick-log-preset',
+        type:'button',
+        'data-quick-log-favorite':String(amount),
+        'aria-label':'Add '+displayAmount+' from favourites'
+      },el('strong',{},'+'+displayAmount),el('span',{},'Favourite · tap to add'));
+      button.onclick=()=>saveIncrement(amount);
+      const remove=el('button',{
+        class:'quick-log-favorite-remove',
+        type:'button',
+        'data-remove-quick-log-favorite':String(amount),
+        'aria-label':'Remove favourite '+displayAmount
+      },'×');
+      remove.onclick=()=>{
+        if(!removeQuickLogFavorite(habitId,amount,habit.trackingType)){
+          showToast('Favourite could not be removed. Check available storage.');
+          return;
+        }
+        renderFavoriteSection();
+      };
+      entry.appendChild(button);
+      entry.appendChild(remove);
+      favoriteSection.appendChild(entry);
+    }
+  }
+  renderFavoriteSection();
+  content.appendChild(favoriteSection);
+
   const quickPresets=el('div',{class:'quick-log-presets',role:'group','aria-label':'Quick add progress'});
   quickPresets.appendChild(el('span',{class:'quick-log-heading'},'Quick add'));
   for(const preset of [
@@ -4039,6 +4147,35 @@ function openTrackingEntry(habitId,date){
     quickPresets.appendChild(button);
   }
   content.appendChild(quickPresets);
+  const saveFavoriteButton=el('button',{
+    id:'habit-progress-save-favorite',
+    class:'btn secondary quick-log-save-favorite',
+    type:'button'
+  },'Save entered amount as favourite');
+  saveFavoriteButton.onclick=()=>{
+    const amount=Number(input.value);
+    const increment=isTimer ? Math.round(amount*60) : amount;
+    if(!Number.isFinite(amount) || amount<=0 || !Number.isFinite(increment) || increment<=0){
+      showToast('Enter a valid amount before saving it as a favourite');
+      input.focus();
+      return;
+    }
+    const result=addQuickLogFavorite(habitId,increment,habit.trackingType);
+    if(result==='saved'){
+      renderFavoriteSection();
+      showToast('Quick-log favourite saved');
+    }else if(result==='duplicate'){
+      showToast('That quick-log favourite is already saved');
+    }else if(result==='limit'){
+      showToast('You can save up to '+MAX_QUICK_LOG_FAVORITES+' favourites per habit');
+    }else if(result==='storage-error'){
+      showToast('Favourite could not be saved. Check available storage.');
+    }else{
+      showToast('Enter a valid amount before saving it as a favourite');
+      input.focus();
+    }
+  };
+  content.appendChild(saveFavoriteButton);
 
   function saveIncrement(increment){
     if(!Number.isFinite(increment)||increment<=0){
@@ -4341,7 +4478,7 @@ function openHabitForm(habit){
   const sloTargetLabel = el('label',{for:'habit-form-slo-target'},'Weekly SLO objective (%)');
   const sloTargetInput = el('input',{id:'habit-form-slo-target',type:'number',min:'50',max:'100',step:'1',value:Number.isFinite(draft.sloTarget) ? String(draft.sloTarget) : '80'});
   const sloHelp = el('p',{id:'habit-form-slo-help',class:'habit-meta habit-slo-help'},
-    'This is the minimum completion rate across scheduled opportunities in a rolling seven-day window. It is measured separately from your streak: a missed day can break a consecutive streak even when the SLO is still met.');
+    'This is the minimum completion rate across scheduled opportunities in the last seven complete days. Today is excluded; unscheduled days and recorded rest days do not count. The error budget is the number of scheduled opportunities you can miss while still meeting the objective. SLO attainment and error budget are independent of streaks: one missed opportunity can reset a consecutive streak even when the SLO is still met.');
   const sloExample = el('p',{id:'habit-form-slo-example',class:'habit-meta habit-slo-example','aria-live':'polite'});
   const limitPeriodLabel = el('label',{for:'habit-form-limit-period'},'Limit period');
   const limitPeriodSelect = el('select',{id:'habit-form-limit-period'});
@@ -4378,7 +4515,8 @@ function openHabitForm(habit){
     const missLabel=budget.allowedFailures===1 ? 'miss' : 'misses';
     sloExample.textContent='For '+schedule+', complete at least '+
       budget.requiredCompletions+' of '+eligible+' scheduled '+opportunityLabel+
-      ' in seven days. '+budget.allowedFailures+' '+missLabel+' allowed.';
+      ' in the last seven complete days (today excluded). The error budget is '+
+      budget.allowedFailures+' missed '+opportunityLabel+'. Recorded rest days and unscheduled dates are excluded.';
     if(select.value==='fortnightly'){
       sloExample.textContent+=' Fortnightly targets are evaluated only when an opportunity falls inside the rolling window.';
     }
