@@ -218,6 +218,19 @@ test('Deployed security posture check is scheduled and reports HTTP response-hea
   assert.match(deployedHeadersTest,/DEPLOYED_HOST_SECURITY\.md/);
 });
 
+test('Fallback rollback and clear operations cannot erase unrelated same-origin storage', () => {
+  const fallbackStart=storage.indexOf("if (backend === 'localstorage')");
+  const fallbackEnd=storage.indexOf("if (!database) return Promise.reject",fallbackStart);
+  assert.ok(fallbackStart>=0 && fallbackEnd>fallbackStart);
+  const fallbackPersistence=storage.slice(fallbackStart,fallbackEnd);
+  assert.doesNotMatch(fallbackPersistence,/fallback\.clear\(\)/,
+    'localStorage rollback and clear must never clear the entire origin store');
+  assert.match(fallbackPersistence,/key\.startsWith\('ht:'\)/);
+  assert.match(fallbackPersistence,/for \(const \[key,value\] of previous\)/,
+    'failed writes must roll back only touched keys');
+  assert.match(storage,/localStorage is shared by every app on the origin/);
+});
+
 test('Browser unlock screen isolates background controls and keeps passphrases bounded', () => {
   assert.match(html,/id="vault-unlock-form"/);
   assert.match(app,/setAttribute\('inert',''\)/);
