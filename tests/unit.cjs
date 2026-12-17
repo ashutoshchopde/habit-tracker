@@ -754,6 +754,69 @@ test('tracking configuration defaults legacy habits to binary and validates quan
   assert.deepEqual(invalid, binary);
 });
 
+test('quantitative and timer progress accumulates safely and completes only at the configured target', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]));
+    const date = api.formatLocalDate(new Date());
+    try {
+      const quantity = {
+        id:'tracked-quantity',name:'Water',type:'daily',color:'#B7CDE3',icon:'💧',
+        order:0,archived:false,paused:false,startDate:date,customTarget:4,
+        specificDays:[0,1,2,3,4,5,6],timeOfDay:'anytime',
+        trackingType:'quantitative',targetValue:1000,unit:'ml'
+      };
+      const timer = {
+        ...quantity,id:'tracked-timer',name:'Meditate',trackingType:'timer',
+        targetValue:900,unit:'seconds',order:1
+      };
+      api.setState({...originalState,habits:[quantity,timer]});
+      api.saveMeta();
+
+      const quantityFirst = api.recordTrackedProgress(quantity.id,date,250);
+      const quantitySecond = api.recordTrackedProgress(quantity.id,date,750);
+      const quantityExtra = api.recordTrackedProgress(quantity.id,date,500);
+      const quantityRecord = api.activityStore.get(quantity.id,date);
+      const quantityMask = api.getBit(api.loadMonth(quantity.id,
+        new Date().getFullYear(),new Date().getMonth()),new Date().getDate()-1);
+
+      const timerFirst = api.recordTrackedProgress(timer.id,date,300);
+      const timerSecond = api.recordTrackedProgress(timer.id,date,600);
+      const timerRecord = api.activityStore.get(timer.id,date);
+      const timerMask = api.getBit(api.loadMonth(timer.id,
+        new Date().getFullYear(),new Date().getMonth()),new Date().getDate()-1);
+
+      const rejectedZero = api.recordTrackedProgress(timer.id,date,0);
+      const rejectedOverflow = api.recordTrackedProgress(timer.id,date,86401);
+      return {
+        quantityFirst,quantitySecond,quantityExtra,quantityRecord,quantityMask,
+        timerFirst,timerSecond,timerRecord,timerMask,rejectedZero,rejectedOverflow
+      };
+    } finally {
+      localStorage.clear();
+      for (const [key,value] of Object.entries(originalStorage)) localStorage.setItem(key,value);
+      api.setState(originalState);
+      api.resetMonthCache();
+    }
+  });
+
+  assert.equal(result.quantityFirst.status,'partial');
+  assert.equal(result.quantityFirst.value,250);
+  assert.equal(result.quantitySecond.status,'completed');
+  assert.equal(result.quantitySecond.value,1000);
+  assert.equal(result.quantityExtra.value,1500,'additional entries must accumulate without being capped at the target');
+  assert.equal(result.quantityRecord.status,'completed');
+  assert.equal(result.quantityMask,1,'reaching a quantitative target should mirror completion to legacy history');
+  assert.equal(result.timerFirst.durationSeconds,300);
+  assert.equal(result.timerFirst.status,'partial');
+  assert.equal(result.timerSecond.durationSeconds,900);
+  assert.equal(result.timerRecord.status,'completed');
+  assert.equal(result.timerMask,1,'reaching a timer target should mirror completion to legacy history');
+  assert.equal(result.rejectedZero,null);
+  assert.equal(result.rejectedOverflow,null,'duration entries must not exceed 24 hours per day');
+});
+
 test('JSON import sanitizes and preserves activity buckets and tracking configuration', async () => {
   const timestamp = new Date().toISOString();
   const bucket = JSON.stringify({schemaVersion:1,days:{'2':{
