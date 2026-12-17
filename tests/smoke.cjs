@@ -2177,6 +2177,10 @@ async function main() {
     let trackingModal = formPage.locator('#modal-content');
     await trackingModal.getByRole('textbox',{name:'Name',exact:true}).fill('Water');
     await trackingModal.locator('#habit-summary-tracking').click();
+    assert.equal(await trackingModal.locator('#habit-form-tracking-target').isVisible(),false,
+      'Binary habits should not show an unused target field');
+    assert.equal(await trackingModal.locator('#habit-form-tracking-unit').isVisible(),false,
+      'Binary habits should not show an unused unit field');
     await trackingModal.getByRole('combobox',{name:'Tracking type',exact:true}).selectOption('quantitative');
     await trackingModal.getByRole('spinbutton',{name:'Daily target',exact:true}).fill('2000');
     await trackingModal.getByRole('textbox',{name:'Unit',exact:true}).fill('ml');
