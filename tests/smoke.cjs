@@ -1413,8 +1413,8 @@ async function main() {
     await uxPage.locator('#tabs [data-view="today"]').focus();
     await uxPage.keyboard.press('Tab');
     assert.equal(
-      await uxPage.evaluate(() => document.activeElement.getAttribute('aria-label')),
-      'Stats'
+      await uxPage.evaluate(() => document.activeElement.getAttribute('data-view')),
+      'stats'
     );
     await uxPage.keyboard.press('Enter');
     await uxPage.getByRole('heading', { name: 'Stats' }).waitFor();
