@@ -287,6 +287,31 @@ async function main() {
     assert.equal(controlLayers.contentBackdrop, 'none',
       'Liquid Glass material should stay on functional controls, not ordinary content cards');
 
+    // Date and weekday labels must follow the browser locale while retaining
+    // the user's explicit Sunday/Monday week-start preference.
+    const localePage = await browser.newPage({
+      locale:'de-DE',
+      viewport:{width:390,height:844}
+    });
+    await localePage.addInitScript(() => { window.__HT_TEST__ = true; });
+    await localePage.goto(origin,{waitUntil:'networkidle'});
+    const localeFormatting = await localePage.evaluate(() => ({
+      locale:navigator.language,
+      date:window.__HT_TEST_API__.formatDate(new Date(2025,0,5),{
+        weekday:'long',day:'numeric',month:'long',year:'numeric'
+      }),
+      expectedDate:new Intl.DateTimeFormat('de-DE',{
+        weekday:'long',day:'numeric',month:'long',year:'numeric'
+      }).format(new Date(2025,0,5)),
+      weekdays:window.__HT_TEST_API__.getWeekdayLabels(1,'short')
+    }));
+    assert.equal(localeFormatting.locale,'de-DE');
+    assert.equal(localeFormatting.date,localeFormatting.expectedDate);
+    assert.deepEqual(localeFormatting.weekdays,
+      Array.from({length:7},(_,index) => new Intl.DateTimeFormat('de-DE',{weekday:'short'})
+        .format(new Date(2024,0,8+index))));
+    await localePage.close();
+
     // Exercise all accessible text presets, including a 300% maximum stress
     // level, through the real Settings UI rather than changing CSS by hand.
     await higPage.locator('#tabs [data-view="settings"]').click();
