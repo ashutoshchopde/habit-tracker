@@ -1111,17 +1111,34 @@ async function main() {
     assert.equal(await greenAccentChoice.getAttribute('aria-pressed'),'false');
     await greenAccentChoice.focus();
     await customizationPage.keyboard.press('Enter');
-    assert.equal(
-      (await customizationPage.evaluate(() => document.documentElement.style.getPropertyValue('--blue').trim())).toLowerCase(),
-      '#34c759',
-      'Accent preset selection must activate from the keyboard'
-    );
+    const readAccentState = () => customizationPage.evaluate(() => {
+      const root = document.documentElement;
+      const api = window.__HT_TEST_API__;
+      const surfaces = ['--bg','--card'].map(name =>
+        getComputedStyle(root).getPropertyValue(name).trim()
+      );
+      const saved = api.getState().accentColor;
+      const visible = root.style.getPropertyValue('--blue').trim();
+      const expectedVisible = api.contrastSafeColor(saved,surfaces,4.6);
+      const ratios = surfaces.map(surface => api.colorContrastRatio(visible,surface));
+      return {saved,visible,expectedVisible,ratios};
+    });
+    const selectedAccentState = await readAccentState();
+    assert.equal(selectedAccentState.saved.toLowerCase(),'#34c759',
+      'The exact selected accent preset must remain stored on-device');
+    assert.equal(selectedAccentState.visible.toLowerCase(),selectedAccentState.expectedVisible.toLowerCase(),
+      'The visible accent must use the existing contrast-safe derived shade');
+    assert.ok(selectedAccentState.ratios.every(ratio => ratio >= 4.6),
+      'The derived accent must retain WCAG AA contrast against the current surfaces');
+
     await customizationPage.reload({ waitUntil: 'networkidle' });
-    assert.equal(
-      (await customizationPage.evaluate(() => document.documentElement.style.getPropertyValue('--blue').trim())).toLowerCase(),
-      '#34c759',
-      'Preset accent must persist after reload'
-    );
+    const reloadedAccentState = await readAccentState();
+    assert.equal(reloadedAccentState.saved.toLowerCase(),'#34c759',
+      'Preset accent choice must persist after reload');
+    assert.equal(reloadedAccentState.visible.toLowerCase(),selectedAccentState.visible.toLowerCase(),
+      'The same contrast-safe accent shade must be derived after reload');
+    assert.ok(reloadedAccentState.ratios.every(ratio => ratio >= 4.6),
+      'The persisted accent must remain contrast-safe after reload');
     await customizationPage.locator('#tabs [data-view="settings"]').click();
     await customizationPage.locator('#view .grouped-row').filter({ hasText: 'Accent color' }).click();
     const persistedAccentChoices = customizationPage.getByRole('group',{name:'Accent color presets'});
