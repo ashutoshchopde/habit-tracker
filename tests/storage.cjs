@@ -277,6 +277,29 @@ async function main(){
     await fallbackPage.goto(origin,{waitUntil:'networkidle'});
     await fallbackPage.evaluate(()=>window.HabitAppReady);
     assert.equal(await fallbackPage.evaluate(()=>window.HabitStorage.backend),'localstorage');
+    const failedFallbackWrite=await fallbackPage.evaluate(async()=>{
+      const original=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(key,value){
+        if(key==='ht:test:quota-fail') throw new DOMException('Simulated quota error','QuotaExceededError');
+        return original.call(this,key,value);
+      };
+      window.HabitStorage.setItem('ht:test:quota-fail','must roll back');
+      let errorName='';
+      try { await window.HabitStorage.flush(); }
+      catch(error){ errorName=error.name; }
+      Storage.prototype.setItem=original;
+      return {
+        errorName,
+        unrelated:localStorage.getItem('unrelated-app:key'),
+        fallbackRecord:localStorage.getItem('ht:test:fallback-record'),
+        failedRecord:localStorage.getItem('ht:test:quota-fail')
+      };
+    });
+    assert.equal(failedFallbackWrite.errorName,'QuotaExceededError');
+    assert.equal(failedFallbackWrite.unrelated,'leave this other app alone');
+    assert.equal(failedFallbackWrite.fallbackRecord,'fallback private note');
+    assert.equal(failedFallbackWrite.failedRecord,null,
+      'A failed fallback write must roll back only its own key');
     const fallbackEnable=await fallbackPage.evaluate(async()=>{
       await window.HabitStorage.enableEncryption('strong fallback device passphrase');
       await window.HabitStorage.flush();
