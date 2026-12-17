@@ -9,6 +9,7 @@ const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const html = read('index.html');
 const app = read('app.js');
+const storage = read('storage.js');
 const activityStore = read('activity-store.js');
 const goalStore = read('goal-store.js');
 const forgivingAnalytics = read('forgiving-analytics.js');
@@ -54,7 +55,7 @@ test('HTML has no inline JavaScript, inline event handlers, or third-party scrip
 });
 
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app.js',app],['activity-store.js',activityStore],['goal-store.js',goalStore],['forgiving-analytics.js',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app.js',app],['storage.js',storage],['activity-store.js',activityStore],['goal-store.js',goalStore],['forgiving-analytics.js',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -70,12 +71,18 @@ test('Application scripts avoid dynamic code execution and HTML-string injection
   assert.doesNotMatch(app, /\.outerHTML\s*=/, 'outerHTML string replacement is prohibited');
 });
 
-test('Activity storage is loaded before the app and precached for offline use', () => {
+test('IndexedDB storage loads before domain stores, is same-origin and is precached offline', () => {
+  const storageScript = html.indexOf('<script src="./storage.js"></script>');
   const activityScript = html.indexOf('<script src="./activity-store.js"></script>');
   const appScript = html.indexOf('<script src="./app.js"></script>');
-  assert.ok(activityScript >= 0, 'The activity store must be loaded by the app shell');
-  assert.ok(appScript > activityScript, 'The activity store must load before app.js');
-  assert.match(sw, /'\.\/activity-store\.js'/, 'The service worker must precache the activity store');
+  assert.ok(storageScript >= 0, 'The IndexedDB storage adapter must be part of the app shell');
+  assert.ok(activityScript > storageScript, 'The storage adapter must load before domain stores');
+  assert.ok(appScript > activityScript, 'Domain stores must load before app.js');
+  assert.match(sw, /'\.\/storage\.js'/, 'The service worker must precache IndexedDB storage');
+  assert.match(storage,/indexedDBApi\.open\(/,'Production persistence must open an IndexedDB database');
+  assert.match(storage,/database\.transaction\(RECORDS_STORE,'readwrite'\)/,'Changes must commit through IndexedDB transactions');
+  assert.match(storage,/async function applyBatch\(/,'Backup/import operations must have an atomic batch boundary');
+  assert.match(storage,/global\.__HT_TEST__ === true/,'The localStorage adapter must remain test-only');
 });
 test('Goal event storage loads locally after analytics and is precached offline', () => {
   const analyticsScript = html.indexOf('<script src="./forgiving-analytics.js"></script>');
