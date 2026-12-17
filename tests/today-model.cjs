@@ -181,3 +181,61 @@ test('progress summary rejects missing selectors instead of silently miscounting
     /requires scheduling/
   );
 });
+
+
+test('completion toggle plan sets and clears only the selected day bit',()=>{
+  const date = new Date(2026,11,17);
+  const habitValue = habit('toggle','Read');
+  const calls = [];
+  const selectors = {
+    isScheduledOn:()=>{ calls.push('schedule'); return true; },
+    isCompletedOnDate:()=>{ calls.push('completion'); return false; },
+    readMonthMask:()=>{ calls.push('read'); return 5; },
+    setBit:(mask,index,value)=>{
+      calls.push('bit');
+      const bit = 1 << index;
+      return value ? (mask | bit) >>> 0 : (mask & ~bit) >>> 0;
+    }
+  };
+  const plan = model.planCompletionToggle(habitValue,date,selectors);
+  assert.deepEqual(plain(plan),{
+    year:2026,month:11,dayIndex:16,wasDone:false,completed:true,
+    nextMask:(5 | (1 << 16)) >>> 0
+  });
+  assert.deepEqual(calls,['schedule','read','completion','bit'],
+    'The planner must preserve the original validation, storage-read, completion-check, then bit-update order');
+
+  const completedSelectors = {
+    ...selectors,
+    isCompletedOnDate:()=>true
+  };
+  const undo = model.planCompletionToggle(habitValue,date,completedSelectors);
+  assert.equal(undo.wasDone,true);
+  assert.equal(undo.completed,false);
+  assert.equal(undo.nextMask,(5 & ~(1 << 16)) >>> 0);
+});
+
+test('completion toggle plan blocks missing, archived, paused, unscheduled, and tracked habits before reading storage',()=>{
+  const date = new Date(2026,11,17);
+  let reads = 0;
+  const selectors = {
+    isScheduledOn:habitValue=>habitValue.scheduled !== false,
+    isCompletedOnDate:()=>false,
+    readMonthMask:()=>{ reads++; return 0; },
+    setBit:(mask,index,value)=>value ? mask | (1 << index) : mask & ~(1 << index)
+  };
+  assert.equal(model.planCompletionToggle(null,date,selectors),null);
+  assert.equal(model.planCompletionToggle({...habit('archived','Archived'),archived:true},date,selectors),null);
+  assert.equal(model.planCompletionToggle({...habit('paused','Paused'),paused:true},date,selectors),null);
+  assert.equal(model.planCompletionToggle({...habit('unscheduled','Unscheduled'),scheduled:false},date,selectors),null);
+  assert.equal(model.planCompletionToggle({...habit('quantity','Quantity'),trackingType:'quantitative'},date,selectors),null);
+  assert.equal(model.planCompletionToggle({...habit('timer','Timer'),trackingType:'timer'},date,selectors),null);
+  assert.equal(reads,0,'blocked habits must not read or calculate a completion bit');
+});
+
+test('completion toggle plan requires explicit side-effect selectors',()=>{
+  assert.throws(
+    ()=>model.planCompletionToggle(habit('toggle','Read'),new Date(),{}),
+    /requires scheduling/
+  );
+});
