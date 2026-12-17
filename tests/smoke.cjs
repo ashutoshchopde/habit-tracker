@@ -1047,7 +1047,7 @@ async function main() {
         { title:'Delete habit?', confirmLabel:'Delete', cancelLabel:'Keep habit', destructive:true }
       );
     });
-    const systemConfirm = page.getByRole('dialog',{name:'Delete habit?'});
+    const systemConfirm = page.getByRole('dialog',{name:'Delete habit and history?'});
     await systemConfirm.waitFor();
     assert.equal(await systemConfirm.getAttribute('aria-modal'),'true');
     await systemConfirm.getByText('Delete this habit and its history?',{exact:true}).waitFor();
@@ -1666,7 +1666,7 @@ async function main() {
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Delete' }).click();
     const deleteConfirm = managementPage.getByRole('dialog',{name:'Delete habit?'});
     await deleteConfirm.waitFor();
-    await deleteConfirm.getByText(/Delete all history/).waitFor();
+    await deleteConfirm.getByText(/history.*local automatic restore points/).waitFor();
     await deleteConfirm.getByRole('button',{name:'Delete',exact:true}).click();
     await editedHabitRow.waitFor({ state: 'detached' });
 
