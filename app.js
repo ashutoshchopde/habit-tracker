@@ -3716,9 +3716,9 @@ function openHabitForm(habit){
   });
   daysLabel.hidden = true;
   daysWrap.hidden = true;
-  const dayLabels = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const dayLabels = getWeekdayLabels(1,'short');
   const dayValues = [1,2,3,4,5,6,0];
-  const dayNames = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const dayNames = getWeekdayLabels(1,'long');
   const dayBtns = [];
   for (let i = 0; i < dayValues.length; i++){
     const value = dayValues[i];
@@ -3976,7 +3976,7 @@ function openHabitForm(habit){
 
   function scheduleSummary(){
     if (draft.type === 'specific_days'){
-      const names = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+      const names = getWeekdayLabels(1,'short');
       const selected = (draft.specificDays || []).map(day => day === 0 ? 6 : day - 1).sort((a,b) => a - b);
       if (selected.join(',') === '0,1,2,3,4') return 'Mon–Fri';
       if (selected.join(',') === '5,6') return 'Sat–Sun';
