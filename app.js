@@ -5457,6 +5457,12 @@ function renderSettings(view){
   g1.appendChild(mkRow('Import', 'Restore from file', importData));
   g1.appendChild(mkRow('Export CSV', 'For Excel / Sheets', exportCSV));
   g1.appendChild(mkRow('Restore Auto-Backup', 'Review and verify both restore points', restoreAutoBackup));
+  g1.appendChild(mkRow(
+    window.HabitStorage.isVaultEnabled ? 'Device data protection · On' : 'Device data protection',
+    window.HabitStorage.isVaultEnabled ? 'Encrypted local records · Auto-lock after 5 minutes' : 'Encrypt browser records with a passphrase',
+    openDeviceDataProtection,
+    'setting-device-data-protection'
+  ));
   g1.appendChild(mkRow('Erase all data on this device', 'Permanently removes app data and local restore points', eraseAllDataOnThisDevice));
   g1.appendChild(mkRow('Load sample data', 'Add demo habits + history', loadSampleData));
   g1.appendChild(mkRow('Habit packs', 'Starter habit collections', openPackPicker));
@@ -5890,7 +5896,7 @@ function openPrivacy(){
     el('div', { class: 'sheet-title' }, 'Privacy')));
   c.appendChild(el('div', { style: 'padding:20px;line-height:1.6' },
     el('h3', {}, 'Your habits stay in this browser'),
-    el('p', {}, 'Habit Tracker has no user account or app database. No analytics or third-party tracking is used. Habit records are stored in this browser using IndexedDB; if IndexedDB is unavailable, the app may use this site’s localStorage fallback. Browser records are not encrypted at rest by this app, so use a device lock and operating-system disk encryption. The app does not send your habit records to an app backend.'),
+    el('p', {}, 'Habit Tracker has no user account or app database. No analytics or third-party tracking is used. Habit records are stored in this browser using IndexedDB; if IndexedDB is unavailable, the app may use this site’s localStorage fallback. By default, live browser records are not encrypted at rest. Settings can enable an optional passphrase-protected device vault that encrypts app records before they are persisted and locks after five minutes without activity or in the background. While the vault is unlocked, data is available to the running app; it does not protect against malicious same-origin scripts, browser extensions or malware. A forgotten vault passphrase cannot be reset; keep a separate encrypted JSON backup. The app does not send your habit records to an app backend.'),
     el('p', {}, 'The app is hosted as a static site on GitHub Pages. Like other websites, the hosting provider may process ordinary request metadata and related security/operational metadata when your browser downloads app pages and files. The service worker also makes same-origin requests to refresh app resources.'),
     el('p', {}, 'JSON exports include your habits, notes, activity, goal history and saved app preferences. They are plaintext unless you choose encryption. New encrypted exports use AES-GCM with PBKDF2-HMAC-SHA-256 (600,000 iterations); older encrypted backups remain supported. Use a strong password of at least 12 characters. We cannot recover it.'),
     el('p', {}, 'Use Settings → Erase all data on this device to remove this app’s local records and automatic restore points. This does not delete files you previously downloaded, shared or copied outside the app; remove those separately. Clearing this site’s browser data also removes local app data.')
