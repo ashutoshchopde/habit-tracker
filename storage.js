@@ -272,8 +272,10 @@
 
     async function flush(){
       ensureReady();
-      const writes = Array.from(pendingWrites);
-      if (writes.length) await Promise.allSettled(writes);
+      while (pendingWrites.size){
+        const writes = Array.from(pendingWrites);
+        await Promise.allSettled(writes);
+      }
       if (lastWriteError){
         const error = lastWriteError;
         lastWriteError = null;
@@ -341,7 +343,6 @@
 
   function createLocalStorageTestAdapter(storage){
     const nativeSetItem = storage.setItem;
-    const nativeRemoveItem = storage.removeItem;
     const nativeClear = storage.clear;
     const api = {
       get length(){ return storage.length; },
