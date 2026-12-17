@@ -1767,26 +1767,63 @@ function csvCell(v){
   if (/^[\s\uFEFF]*[=+\-@＝＋－＠]/u.test(s)) s = "'" + s;
   return '"' + s.replace(/"/g, '""') + '"';
 }
-function exportCSV(){
-  let csv = 'Date,Habit,Status,Note,TimeOfDay\n';
+function buildCSVContent(){
+  let csv = 'Date,Habit,Status,Actual,Target,Unit,Note,TimeOfDay\n';
   for (const h of state.habits){
-    for (const k of Object.keys(localStorage)){
-      const match = k.match(new RegExp('^ht:d:' + h.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':(\\d{4})-(\\d{2})$'));
-      if (match){
-        const y = parseInt(match[1], 10), m = parseInt(match[2], 10) - 1;
-        const mask = parseInt(localStorage.getItem(k), 36);
-        if (!Number.isFinite(mask)) continue;
-        for (let d = 1; d <= daysInMonth(y, m); d++){
-          if (getBit(mask, d - 1) === 1){
-            const ds = formatLocalDate(new Date(y, m, d));
-            const note = localStorage.getItem(noteKey(h.id, ds)) || '';
-            csv += [csvCell(ds), csvCell(h.name), csvCell('Done'), csvCell(note), csvCell(h.timeOfDay || 'anytime')].join(',') + '\n';
-          }
-        }
+    const dates = new Set();
+    try {
+      activityStore.listForHabit(h.id).forEach(record => dates.add(record.date));
+    } catch (error) {
+      console.warn('Activity records could not be read for CSV export.',error);
+    }
+    const legacyPrefix = DATA_PREFIX + h.id + ':';
+    for (const key of Object.keys(localStorage)){
+      if (!key.startsWith(legacyPrefix)) continue;
+      const match = key.slice(legacyPrefix.length).match(/^(\d{4})-(\d{2})$/);
+      if (!match) continue;
+      const year = Number(match[1]), month = Number(match[2]) - 1;
+      const mask = parseInt(localStorage.getItem(key),36);
+      if (!Number.isFinite(mask)) continue;
+      for (let day=1;day<=daysInMonth(year,month);day++){
+        if (getBit(mask,day-1) === 1) dates.add(formatLocalDate(new Date(year,month,day)));
       }
     }
+    for (const dateString of Array.from(dates).sort()){
+      const date = new Date(dateString + 'T00:00:00');
+      const record = getActivityRecordForDate(h,date);
+      const legacyDone = getBit(loadMonth(h.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
+      let status = '', actual = '', target = '', unit = '';
+      if (record && record.status === 'skipped'){
+        status = 'Rest day';
+      } else if (['quantitative','timer'].includes(h.trackingType)){
+        const progress = getTrackingProgress(h,date);
+        if (!record && !legacyDone) continue;
+        actual = h.trackingType === 'timer'
+          ? (record && Number.isFinite(record.durationSeconds) ? record.durationSeconds : progress.current)
+          : (record && Number.isFinite(record.value) ? record.value : progress.current);
+        target = h.targetValue;
+        unit = h.unit;
+        status = progress.complete ? 'Completed' : Number(actual) > 0 ? 'Partial' : 'Not completed';
+      } else if (record && record.status === 'partial'){
+        status = 'Partial';
+      } else if ((record && record.status === 'completed') || legacyDone){
+        status = 'Done';
+      } else {
+        continue;
+      }
+      const note = localStorage.getItem(noteKey(h.id,dateString)) || '';
+      csv += [
+        csvCell(dateString),csvCell(h.name),csvCell(status),
+        csvCell(actual),csvCell(target),csvCell(unit),csvCell(note),
+        csvCell(h.timeOfDay || 'anytime')
+      ].join(',') + '\n';
+    }
   }
-  downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `habits-${formatLocalDate(new Date())}.csv`);
+  return csv;
+}
+function exportCSV(){
+  const csv = buildCSVContent();
+  downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'habits-' + formatLocalDate(new Date()) + '.csv');
   showToast('CSV exported');
 }
 
@@ -5624,7 +5661,7 @@ if (window.__HT_TEST__ === true) {
     showToast, showAppAlert, showAppConfirm, showAppPrompt,
     isScheduledOn, expectedForMonth, expectedForWeek, completedInMonth,
     countDoneInRange, statusFor, pctFor, computeStreaks,
-    sanitizeHabit, sanitizeImport, applyImport, collectExportSnapshot, csvCell, icsEscape,
+    sanitizeHabit, sanitizeImport, applyImport, collectExportSnapshot, csvCell, buildCSVContent, icsEscape,
     icsFold, rruleFor, validateTheme, buildThemeStyle,
     computeBestDayOfWeek, computeMostConsistent, computeYearActivity, computeWeekReview, filterTodayHabits, buildTodayCarouselSlides, autoBackup,
     computeForgivingWindow, computeForgivingSummary, computeForgivingRecovery, activityCreditForRecord,
