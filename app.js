@@ -2759,7 +2759,7 @@ function makeBackfillBtn(active, yest){
 function syncBackfillBtn(active, today){
   const y = today.getFullYear(), m = today.getMonth();
   const sched = active.filter(x => isScheduledOn(x, today) && !isRestDay(x,today));
-  const done = sched.filter(x => getBit(loadMonth(x.id, y, m), today.getDate() - 1) === 1);
+  const done = sched.filter(x => isCompletedOnDate(x,today));
   const yest = new Date(today); yest.setDate(yest.getDate() - 1);
   const schedYest = active.filter(x => isScheduledOn(x, yest) && !isRestDay(x,yest));
   const shouldShow = sched.length > 0 && done.length === sched.length && schedYest.length > 0;
@@ -2778,7 +2778,8 @@ function syncBackfillBtn(active, today){
 
 function toggleDay(habitId, date, completionSlot){
   const h = state.habits.find(x => x.id === habitId);
-  if (!h || h.archived || h.paused || !isScheduledOn(h, date)) return;
+  if (!h || h.archived || h.paused || !isScheduledOn(h, date) ||
+      ['quantitative','timer'].includes(h.trackingType)) return;
   const y = date.getFullYear(), m = date.getMonth(), idx = date.getDate() - 1;
   const mask = loadMonth(h.id, y, m);
   const wasDone = isCompletedOnDate(h,date);
@@ -2789,7 +2790,7 @@ function toggleDay(habitId, date, completionSlot){
   if (!wasDone){
     checkMilestone(h, date);
     const scheduled = state.habits.filter(x => !x.archived && isScheduledOn(x, date) && !isRestDay(x,date));
-    const allDone = scheduled.length > 0 && scheduled.every(x => getBit(loadMonth(x.id, y, m), idx) === 1);
+    const allDone = scheduled.length > 0 && scheduled.every(x => isCompletedOnDate(x,date));
     if (allDone) fireConfetti();
   }
 
