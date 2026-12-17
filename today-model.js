@@ -12,12 +12,12 @@
   function filterHabits(habits,query,category,sanitizeCategory){
     const list = Array.isArray(habits) ? habits : [];
     const term = String(query || '').trim().toLowerCase();
-    const selectedCategory = category === 'all' || category == null
-      ? 'all'
-      : sanitize(typeof sanitizeCategory === 'function' ? sanitizeCategory : null,category);
     const sanitize = typeof sanitizeCategory === 'function'
       ? sanitizeCategory
       : value => typeof value === 'string' && value.trim() ? value.trim() : 'Personal';
+    const selectedCategory = category === 'all' || category == null
+      ? 'all'
+      : sanitize(category);
 
     return list.filter(habit => {
       const habitCategory = sanitize(habit && habit.category);
