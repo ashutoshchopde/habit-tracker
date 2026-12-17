@@ -1011,7 +1011,6 @@ function showAppDialog(options = {}){
       if (settled) return;
       settled = true;
       dialog.removeEventListener('cancel',onCancel);
-      dialog.removeEventListener('close',onUnexpectedClose);
       if (dialog.open) dialog.close();
       if (returnFocus && returnFocus.isConnected && typeof returnFocus.focus === 'function'){
         returnFocus.focus({preventScroll:true});
@@ -1022,14 +1021,7 @@ function showAppDialog(options = {}){
       event.preventDefault();
       finish(cancelValue);
     };
-    const onUnexpectedClose = () => {
-      if (settled) return;
-      settled = true;
-      resolve(cancelValue);
-    };
-
     dialog.addEventListener('cancel',onCancel);
-    dialog.addEventListener('close',onUnexpectedClose,{once:true});
     actionButton.addEventListener('click',() => {
       finish(kind === 'confirm' ? true : kind === 'prompt' ? promptInput.value : undefined);
     });
