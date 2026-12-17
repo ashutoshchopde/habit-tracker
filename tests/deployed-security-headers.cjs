@@ -11,7 +11,7 @@ const REQUIRED_POLICY={
 };
 
 function metaContent(html,name){
-  const expression=new RegExp('<meta\\s+name=["\\\']'+name+'["\\\']\\s+content=["\\\']([^"\\\']+)["\\\']','i');
+  const expression=new RegExp('<meta\s+name=["\\\']'+name+'["\\\']\s+content=["\\\']([^"\\\']+)["\\\']','i');
   const match=html.match(expression);
   return match ? match[1] : '';
 }
@@ -30,7 +30,8 @@ async function main(){
   const html=await response.text();
   const findings=[];
   const cspHeader=response.headers.get('content-security-policy') || '';
-  const cspMeta=metaContent(html,'Content-Security-Policy');
+  const cspMetaMatch=html.match(/<meta\\s+http-equiv=["']Content-Security-Policy["']\\s+content="([^"]+)"/i);
+  const cspMeta=cspMetaMatch ? cspMetaMatch[1] : '';
   const csp=cspHeader || cspMeta;
   if(!csp){
     throw new Error('No deployed Content-Security-Policy response header or HTML meta policy was found.');
@@ -44,12 +45,12 @@ async function main(){
     }
   }
   const policyChecks=[
-    ['script-src self',/script-src\\s+[^;]*'self'/i.test(csp)],
-    ['connect-src self',/connect-src\\s+[^;]*'self'/i.test(csp)],
-    ['object-src none',/object-src\\s+'none'/i.test(csp)],
-    ['frame-src none',/frame-src\\s+'none'/i.test(csp)],
-    ['base-uri none',/base-uri\\s+'none'/i.test(csp)],
-    ['form-action none',/form-action\\s+'none'/i.test(csp)]
+    ['script-src self',/script-src\s+[^;]*'self'/i.test(csp)],
+    ['connect-src self',/connect-src\s+[^;]*'self'/i.test(csp)],
+    ['object-src none',/object-src\s+'none'/i.test(csp)],
+    ['frame-src none',/frame-src\s+'none'/i.test(csp)],
+    ['base-uri none',/base-uri\s+'none'/i.test(csp)],
+    ['form-action none',/form-action\s+'none'/i.test(csp)]
   ];
   for(const [name,passed] of policyChecks){
     if(!passed) throw new Error('Deployed CSP is missing required directive: '+name);
