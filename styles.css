@@ -1538,3 +1538,54 @@ input.settings-switch{width:51px;height:31px;min-width:51px;min-height:31px;flex
 /* Confetti visibility is class-driven so the app shell stays free of inline styles. */
 #confetti-canvas{position:fixed;inset:0;pointer-events:none;z-index:100;display:none}
 #confetti-canvas.is-active{display:block}
+
+
+/* ---------- quantitative and duration habit tracking ---------- */
+.habit-tracking-detail{
+  margin-top:4px;
+  color:var(--muted);
+  font-size:var(--type-caption-2);
+  font-variant-numeric:tabular-nums;
+}
+.habit-tracking-progress{
+  display:block;
+  width:min(100%,120px);
+  height:4px;
+  margin-top:5px;
+  overflow:hidden;
+  border-radius:999px;
+  background:var(--sep);
+}
+.habit-tracking-progress > span{
+  display:block;
+  height:100%;
+  border-radius:inherit;
+  background:var(--green);
+}
+.tracking-check{
+  display:grid;
+  place-items:center;
+  color:var(--blue);
+  background:var(--fill);
+  border:1.5px solid var(--blue);
+  font-size:1.25rem;
+  font-weight:600;
+  line-height:1;
+}
+.tracking-check:disabled{opacity:.4}
+.habit-tracking-form-help{margin:8px 4px 2px}
+.habit-tracking-entry-summary{
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  margin:8px 0 14px;
+  padding:12px;
+  border:1px solid var(--sep);
+  border-radius:12px;
+  background:var(--bg);
+  font-size:var(--type-footnote);
+}
+.habit-tracking-entry-summary span{
+  color:var(--muted);
+  font-variant-numeric:tabular-nums;
+}
