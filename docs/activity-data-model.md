@@ -85,4 +85,4 @@ No schema migration was needed: all records continue to use activity schema v1. 
 
 ## Regression coverage
 
-`tests/unit.cjs` covers record validation, dates within calendar months, idempotent migration, preservation of existing records, retry after a partial storage failure, backup/import compatibility, forgiving window calculations, weekly targets, proportional partial credit, and recovery after rest days. `tests/smoke.cjs` verifies legacy completion mirroring plus rest-day recording and undo.
+`tests/unit.cjs` covers record validation, dates within calendar months, idempotent migration, preservation of existing records, retry after a partial storage failure, backup/import compatibility, quantitative and timer accumulation, target completion, limit rejection, forgiving window calculations, weekly targets, proportional partial credit, and recovery after rest days. `tests/smoke.cjs` verifies binary completion mirroring, rest-day recording and undo, quantitative/duration habit creation, incremental progress logging, Add/Edit persistence, target edits without history rewrites, and reload behavior.
