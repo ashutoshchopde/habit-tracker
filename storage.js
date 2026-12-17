@@ -711,10 +711,29 @@
       return true;
     }
 
+    function findUnprotectedLegacyKeys(){
+      if(backend!=='indexeddb' || !fallback) return [];
+      const keys=[];
+      try{
+        for(let index=0;index<fallback.length;index++){
+          const key=fallback.key(index);
+          if(key && key.startsWith('ht:') && key!=='ht:theme:v1' && key!==VAULT_META_KEY){
+            keys.push(key);
+          }
+        }
+      }catch(_){}
+      return keys;
+    }
+
     async function enableEncryption(passphrase){
       ensureReady();
       if(vaultEnabled) throw new Error('Device data protection is already enabled.');
       await flush();
+      const legacyKeys=findUnprotectedLegacyKeys();
+      if(legacyKeys.length){
+        throw vaultError('VAULT_LEGACY_COPIES',
+          'Older app records still exist in localStorage and are not part of the active IndexedDB data. Export a backup and review those legacy copies before enabling the vault. They were left untouched.');
+      }
       const created=await createVaultMetadata(passphrase,backend);
       const metadataValue=JSON.stringify(created.metadata);
       const operations=[];
