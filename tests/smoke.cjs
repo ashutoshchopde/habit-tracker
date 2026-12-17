@@ -792,6 +792,35 @@ async function main() {
     assert.equal(bridgeHaptics.fired,true,'Native haptic bridge interaction should be reported as handled');
     assert.equal(bridgeHaptics.calls.length,1,'One user action should produce one native haptic message');
 
+    const milestoneHaptics = await phasePage.evaluate(()=>{
+      const api=window.__HT_TEST_API__;
+      const calls=[];
+      window.webkit.messageHandlers.habitHaptics.postMessage=value=>calls.push(value);
+      const today=new Date();
+      today.setHours(0,0,0,0);
+      const start=new Date(today);
+      start.setDate(start.getDate()-6);
+      const habit={
+        id:api.newId(),name:'Milestone haptics',type:'daily',
+        startDate:api.formatLocalDate(start),paused:false,
+        goalDirection:'build',trackingType:'binary'
+      };
+      const state=api.getState();
+      state.habits.push(habit);
+      api.setState(state);
+      for(let offset=6;offset>=0;offset--){
+        const date=new Date(today);
+        date.setDate(date.getDate()-offset);
+        const month=api.loadMonth(habit.id,date.getFullYear(),date.getMonth());
+        api.saveMonth(habit.id,date.getFullYear(),date.getMonth(),
+          api.setBit(month,date.getDate()-1,1));
+      }
+      api.checkMilestone(habit,today);
+      return calls;
+    });
+    assert.deepEqual(milestoneHaptics,[{type:'impact',style:'medium'}],
+      'A 7-day streak milestone should produce one distinct native haptic');
+
     // Primary actions use capsule geometry; this does not turn content cards into glass surfaces.
     const primaryButtonStyle = await phasePage.evaluate(()=>{
       const sample=document.createElement('button');
