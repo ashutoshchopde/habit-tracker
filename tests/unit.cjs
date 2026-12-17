@@ -2254,3 +2254,131 @@ test('bottom sheet tracks visualViewport and scrolls focused controls into view'
   assert.equal(cleared.height,'','closing the sheet should remove its viewport height override');
   assert.equal(cleared.offset,'','closing the sheet should remove its viewport offset override');
 });
+
+
+
+test('backup recovery restores a verified previous snapshot when latest is corrupted', async () => {
+  const setup = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const c = api.constants;
+    window.__restoreIntegrityOriginal = {
+      state:JSON.parse(JSON.stringify(api.getState())),
+      storage:Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]))
+    };
+    const current = {...api.getState(),habits:[{
+      id:'current-habit',name:'Current habit',type:'daily',color:'#B7CDE3',icon:'',
+      order:0,archived:false,paused:false,startDate:'2025-01-01',
+      customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+    }]};
+    const previous = {...api.getState(),habits:[{
+      id:'recovered-habit',name:'Recovered habit',type:'daily',color:'#B9D0B0',icon:'',
+      order:0,archived:false,paused:false,startDate:'2025-01-01',
+      customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+    }]};
+    localStorage.clear();
+    api.setState(current);
+    api.saveMeta();
+    localStorage.setItem(c.AUTOBACKUP_1,'{"meta":broken');
+    localStorage.setItem(c.AUTOBACKUP_2,JSON.stringify({meta:previous,data:{},notes:{},activities:{}}));
+    return {latest:c.AUTOBACKUP_1,previous:c.AUTOBACKUP_2};
+  });
+  try {
+    const before = await call('getBackupHealth');
+    assert.equal(before.snapshots[0].valid,false,'the corrupted latest snapshot must be rejected');
+    assert.equal(before.snapshots[1].valid,true,'the previous snapshot must remain independently verifiable');
+    const restorePromise = call('restoreAutoBackupSlot',setup.previous,'Previous snapshot');
+    await page.locator('#system-dialog').waitFor({state:'visible'});
+    await page.locator('#system-dialog').getByRole('button',{name:'Restore'}).click();
+    assert.equal(await restorePromise,true,'a verified previous snapshot should be recoverable');
+    const after = await page.evaluate(() => ({
+      habit:window.__HT_TEST_API__.getState().habits[0],
+      health:window.__HT_TEST_API__.getBackupHealth()
+    }));
+    assert.equal(after.habit.id,'recovered-habit');
+    assert.equal(after.habit.name,'Recovered habit');
+    assert.equal(after.health.snapshots[0].valid,true,
+      'the pre-restore safety snapshot should become the new latest snapshot');
+  } finally {
+    await page.evaluate(() => {
+      const api = window.__HT_TEST_API__;
+      const original = window.__restoreIntegrityOriginal;
+      localStorage.clear();
+      for (const [key,value] of Object.entries(original.storage)) localStorage.setItem(key,value);
+      api.setState(original.state);
+      api.resetMonthCache();
+      delete window.__restoreIntegrityOriginal;
+    });
+  }
+});
+
+test('restore is cancelled without changing current data when its safety snapshot cannot be written', async () => {
+  const constants = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const c = api.constants;
+    window.__restoreIntegrityOriginal = {
+      state:JSON.parse(JSON.stringify(api.getState())),
+      storage:Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)])),
+      setItem:Storage.prototype.setItem
+    };
+    const current = {...api.getState(),habits:[{
+      id:'protected-habit',name:'Do not overwrite',type:'daily',color:'#B7CDE3',icon:'',
+      order:0,archived:false,paused:false,startDate:'2025-01-01',
+      customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+    }]};
+    const incoming = {...api.getState(),habits:[{
+      id:'incoming-habit',name:'Must not restore',type:'daily',color:'#B9D0B0',icon:'',
+      order:0,archived:false,paused:false,startDate:'2025-01-01',
+      customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+    }]};
+    localStorage.clear();
+    api.setState(current);
+    api.saveMeta();
+    localStorage.setItem(c.AUTOBACKUP_1,JSON.stringify({meta:incoming,data:{},notes:{},activities:{}}));
+    localStorage.setItem(c.AUTOBACKUP_2,'previous-snapshot');
+    window.__restoreIntegrityBefore = {
+      state:JSON.parse(JSON.stringify(api.getState())),
+      storage:Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]))
+    };
+    const originalSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key,value) {
+      if (key === c.AUTOBACKUP_1 || key === c.BACKUP_FAILED_FLAG) {
+        throw new DOMException('Simulated quota exhaustion','QuotaExceededError');
+      }
+      return originalSetItem.call(this,key,value);
+    };
+    return {latest:c.AUTOBACKUP_1};
+  });
+  try {
+    const restorePromise = call('restoreAutoBackupSlot',constants.latest,'Latest snapshot');
+    await page.locator('#system-dialog').waitFor({state:'visible'});
+    await page.locator('#system-dialog').getByRole('button',{name:'Restore'}).click();
+    await page.locator('#system-dialog').waitFor({state:'visible'});
+    await page.locator('#system-dialog').getByRole('button',{name:'OK'}).click();
+    assert.equal(await restorePromise,false,'restore must stop when its safety snapshot cannot be written');
+    const after = await page.evaluate(() => {
+      const api = window.__HT_TEST_API__;
+      const before = window.__restoreIntegrityBefore;
+      const storage = Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]));
+      return {
+        stateUnchanged:JSON.stringify(api.getState()) === JSON.stringify(before.state),
+        storageUnchanged:JSON.stringify(storage) === JSON.stringify(before.storage),
+        habitId:api.getState().habits[0] && api.getState().habits[0].id
+      };
+    });
+    assert.equal(after.stateUnchanged,true,'in-memory habits must remain unchanged');
+    assert.equal(after.storageUnchanged,true,'current data and both backup slots must remain untouched');
+    assert.equal(after.habitId,'protected-habit');
+  } finally {
+    await page.evaluate(() => {
+      const api = window.__HT_TEST_API__;
+      const original = window.__restoreIntegrityOriginal;
+      Storage.prototype.setItem = original.setItem;
+      localStorage.clear();
+      for (const [key,value] of Object.entries(original.storage)) original.setItem.call(localStorage,key,value);
+      api.setState(original.state);
+      api.resetMonthCache();
+      delete window.__restoreIntegrityOriginal;
+      delete window.__restoreIntegrityBefore;
+    });
+  }
+});
