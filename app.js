@@ -1328,6 +1328,8 @@ function autoBackup(){
       try { localStorage.setItem(AUTOBACKUP_2, slot1); } catch (e) {}
     }
     try { localStorage.setItem(AUTOBACKUP_TIME, Date.now().toString()); } catch (e) {}
+    // A successful latest snapshot resolves any previously recorded storage warning.
+    try { localStorage.removeItem(BACKUP_FAILED_FLAG); } catch (e) {}
     return true;
   } catch (e) {
     console.warn('auto-backup failed', e);
