@@ -1,6 +1,6 @@
 # Privacy and Security Control Matrix — GDPR and Canada
 
-**Status:** Engineering safeguards and launch-readiness checklist. This document is not a legal opinion, a privacy impact assessment, or a declaration that the product or its operator is legally compliant.
+**Status:** Engineering safeguards and launch-readiness checklist. This document is not a legal opinion, a privacy impact assessment, or a declaration that the product or its operator is legally compliant. Passing the technical tests does not certify legal compliance.
 
 The PWA is designed to keep habit content in the user's browser. That reduces the amount of personal information sent to an application service, but it does not remove all privacy obligations: the static site is hosted on GitHub Pages, which may process ordinary request/security metadata, and a user may enter information that reveals sensitive personal circumstances. The applicable legal roles and requirements depend on who operates the service, the users' locations, the purpose and means of processing, and the hosting/contractual arrangements.
 
