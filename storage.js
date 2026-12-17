@@ -25,6 +25,7 @@
     let backend = 'uninitialized';
     let initialized = false;
     let lastWriteError = null;
+    let initializationError = null;
     let quotaLimit = null;
     let mutationSequence = 0;
 
@@ -181,9 +182,11 @@
             lastWriteError = new Error('Habit storage was upgraded in another tab. Reload this tab to continue.');
           };
         } catch (error) {
+          initializationError = error;
           database = null;
           backend = fallback ? 'localstorage' : 'memory';
           if (backend === 'localstorage'){
+            if (global.console && typeof global.console.info === 'function') global.console.info('IndexedDB startup fallback:',error && error.name,error && error.message);
             try {
               for (let index = 0; index < fallback.length; index++){
                 const key = fallback.key(index);
@@ -198,6 +201,7 @@
           }
         }
       } else {
+        initializationError = new Error('IndexedDB is not available in this browser context');
         backend = fallback ? 'localstorage' : 'memory';
         if (backend === 'localstorage'){
           try {
@@ -331,6 +335,7 @@
       get length(){ ensureReady(); return cache.size; },
       get backend(){ return backend; },
       get persistenceError(){ return lastWriteError; },
+      get initializationError(){ return initializationError; },
       key(index){
         const all = keys();
         return Number.isInteger(index) && index >= 0 ? (all[index] === undefined ? null : all[index]) : null;
