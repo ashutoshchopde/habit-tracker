@@ -37,7 +37,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Syntax check
-        run: node --check app.js && node --check today-model.js && node --check tests/today-model.cjs && node --check calendar-history-model.js && node --check tests/calendar-history-model.cjs && node --check stats-model.js && node --check tests/stats-model.cjs && node --check settings-model.js && node --check tests/settings-model.cjs && node --check habit-form-model.js && node --check backup-store.js && node --check backup-inspector.js && node --check backup-crypto.js && node --check storage.js && node --check themes.js && node --check activity-store.js && node --check goal-store.js && node --check forgiving-analytics.js && node --check theme.js && node --check sw.js && node --check tests/security.cjs && node --check tests/unit.cjs && node --check tests/habit-form-model.cjs && node --check tests/smoke.cjs && node --check tests/storage.cjs && node --check tests/accessibility.cjs && node --check tests/pwa-regressions.cjs && node --check tests/css-logical-properties.cjs && node --check tests/capture-demo.cjs
+        run: node --check app.js && node --check today-model.js && node --check tests/today-model.cjs && node --check calendar-history-model.js && node --check tests/calendar-history-model.cjs && node --check stats-model.js && node --check tests/stats-model.cjs && node --check settings-model.js && node --check tests/settings-model.cjs && node --check habit-form-model.js && node --check backup-store.js && node --check backup-inspector.js && node --check backup-crypto.js && node --check storage.js && node --check themes.js && node --check activity-store.js && node --check goal-store.js && node --check forgiving-analytics.js && node --check theme.js && node --check sw.js && node --check tests/security.cjs && node --check tests/privacy-compliance.cjs && node --check tests/unit.cjs && node --check tests/habit-form-model.cjs && node --check tests/smoke.cjs && node --check tests/storage.cjs && node --check tests/accessibility.cjs && node --check tests/pwa-regressions.cjs && node --check tests/css-logical-properties.cjs && node --check tests/capture-demo.cjs
       - name: Security lint
         run: npx --yes eslint@8.57.1 app.js today-model.js calendar-history-model.js stats-model.js settings-model.js habit-form-model.js backup-store.js backup-inspector.js backup-crypto.js storage.js activity-store.js goal-store.js forgiving-analytics.js theme.js sw.js
       - name: Verify critical functions exist
@@ -51,6 +51,8 @@ jobs:
           echo "All critical functions present"
       - name: Run security policy and regression tests
         run: node --test tests/security.cjs
+      - name: Run GDPR and Canadian privacy-control regression tests
+        run: node --test tests/privacy-compliance.cjs
       - name: Run PWA reliability regression tests
         run: node --test tests/pwa-regressions.cjs
       - name: Run logical CSS regression tests
