@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 17 December 2026  
-> **Main commit used as the base for quantitative/duration tracking:** `806790195859e19acf3684a88dd0b8783cb3269c`
+> **Latest main checkpoint:** `8dc72e1d1cb4b67047d0f047a472d923afaa6786`
 
 ## 1. What we are creating
 
@@ -244,9 +244,11 @@ PR #87 protects import/restore from mid-write storage failures, PR #88 clears a 
 
 The next product improvements should be based on user feedback and repeatable browser/device tests, particularly onboarding, measurable-progress analytics, and mobile layout refinements. Keep new features focused and avoid adding complexity that weakens the app's speed or privacy model.
 
-### Current feature branch — quantitative and duration tracking
+### Merged feature — quantitative and duration tracking
 
-PR #98 adds the missing Add/Edit and Today interaction layer on top of the existing activity schema. It introduces additive daily quantity/time entries, a partial-to-completed transition when the target is reached, and preserves the recorded amounts when a target is edited. Its validation matrix covers unit-level accumulation and limit checks, Add/Edit persistence, reload behavior, and Chromium/WebKit browser flows. Review the live PR and CI state before treating the work as merged.
+PR #98 is merged into `main` at `8dc72e1d1cb4b67047d0f047a472d923afaa6786`. It adds Binary, Quantity, and Duration tracking modes; additive daily measurement/time entries; partial-to-completed target progress; Today and history-calendar progress entry; yesterday backfill; and measured-value CSV export. Existing habits remain binary by default, and the feature reuses activity schema v1 without migrating or rewriting stored history. A habit's tracking mode and unit lock once activity exists, while its target can still be edited; all completion summaries, streaks and heatmaps recalculate against the current target.
+
+Validation for PR #98 passed Chromium, WebKit, lint, CodeQL, JavaScript/TypeScript analysis, Python analysis, and Actions analysis. Post-merge CI run [#50011744779](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50011744779) completed successfully, including both browser engines, lint, build and deployment. GitHub Pages deployment also completed successfully.
 
 ## 10. How to resume in a future session
 
