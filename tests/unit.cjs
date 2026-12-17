@@ -3069,3 +3069,20 @@ test('Build SLO attainment and error budget use completed scheduled opportunitie
   assert.equal(result.errorBudgetRemaining,1);
   assert.equal(result.errorBudgetUsedPercent,0);
 });
+
+test('Break reliability metrics preserve current and best recovery streaks', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const habit = {id:'break-metrics',goalDirection:'break',startDate:'2026-12-01'};
+    api.goalStore.add({id:'lapse-a',habitId:habit.id,date:'2026-12-05',kind:'occurrence',source:'app'});
+    api.goalStore.add({id:'lapse-b',habitId:habit.id,date:'2026-12-09',kind:'occurrence',source:'app'});
+    const metrics = api.getSreReliabilityMetrics(habit,new Date(2026,11,17));
+    api.goalStore.remove(habit.id,'lapse-a','2026-12-05');
+    api.goalStore.remove(habit.id,'lapse-b','2026-12-09');
+    return metrics;
+  });
+  assert.equal(result.currentStreak,8);
+  assert.equal(result.bestRecoveryStreak,8);
+  assert.equal(result.occurrences7d,0);
+  assert.equal(result.occurrences30d,2);
+});
