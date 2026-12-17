@@ -1097,6 +1097,26 @@ async function main() {
     const managementErrors = [];
     managementPage.on('pageerror', error => managementErrors.push(error.message));
     await managementPage.goto(origin, { waitUntil: 'networkidle' });
+    const managementBoot = await managementPage.evaluate(async () => {
+      const result = await Promise.race([
+        Promise.resolve(window.HabitAppReady).then(() => 'ready').catch(error =>
+          'rejected: ' + error.name + ': ' + error.message),
+        new Promise(resolve => setTimeout(() => resolve('timed out after 8 seconds'),8000))
+      ]);
+      const error = window.HabitStorage.initializationError;
+      return {
+        result,
+        readyType:typeof window.HabitAppReady,
+        backend:window.HabitStorage.backend,
+        initializationError:error ? {name:error.name,message:error.message} : null,
+        viewText:document.getElementById('view')?.innerText || null
+      };
+    });
+    console.log('[production management boot]',JSON.stringify(managementBoot));
+    assert.equal(managementBoot.result,'ready',
+      'a fresh production context must finish IndexedDB initialization: ' + JSON.stringify(managementBoot));
+    assert.equal(managementBoot.backend,'indexeddb',
+      'a fresh production context must use IndexedDB: ' + JSON.stringify(managementBoot));
     await managementPage.getByRole('heading', { name: 'Today' }).waitFor();
 
     await managementPage.getByRole('button', { name: 'Add habit' }).click();
