@@ -935,7 +935,7 @@ async function main() {
       'Native button semantics must not be redundantly simulated with role=button');
     assert.equal(await overdueBackupBanner.getAttribute('tabindex'),null,
       'Native button keyboard focus must not require a custom tabindex');
-    assert.equal((await overdueBackupBanner.innerText()).replace(/\\s+/g,' ').trim(),
+    assert.equal((await overdueBackupBanner.innerText()).replace(/\s+/g,' ').trim(),
       'Backup overdue Tap to export',
       'The backup call-to-action must keep its visible warning and action text');
     await overdueBackupBanner.focus();
