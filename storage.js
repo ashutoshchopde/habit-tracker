@@ -49,7 +49,7 @@
       return new Promise((resolve,reject) => {
         let request;
         try {
-          request = indexedDBApi.open(DATABASE_NAME,DATABASE_VERSION);
+          request = indexedDBApi.open(config.databaseName || DATABASE_NAME,DATABASE_VERSION);
         } catch (error) {
           reject(error);
           return;
@@ -108,7 +108,10 @@
         try {
           for (const operation of operations){
             if (operation.type === 'clear'){
-              for (const key of Object.keys(fallback)) previous.set(key,fallback.getItem(key));
+              for (let index=0;index<fallback.length;index++){
+                const key = fallback.key(index);
+                if (key !== null) previous.set(key,fallback.getItem(key));
+              }
               fallback.clear();
             } else {
               if (!previous.has(operation.key)) previous.set(operation.key,fallback.getItem(operation.key));
@@ -336,5 +339,68 @@
     return api;
   }
 
-  global.HabitStorage = createIndexedDBStorage({testMode:global.__HT_TEST__ === true});
+  function createLocalStorageTestAdapter(storage){
+    const nativeSetItem = storage.setItem;
+    const nativeRemoveItem = storage.removeItem;
+    const nativeClear = storage.clear;
+    const api = {
+      get length(){ return storage.length; },
+      get backend(){ return 'localstorage-test'; },
+      get persistenceError(){ return null; },
+      key(index){ return storage.key(index); },
+      keys(){
+        const keys = [];
+        for (let index=0;index<storage.length;index++){
+          const key = storage.key(index);
+          if (key !== null) keys.push(key);
+        }
+        return keys;
+      },
+      getItem(key){ return storage.getItem(String(key)); },
+      setItem(key,value){ storage.setItem(String(key),String(value)); },
+      removeItem(key){ storage.removeItem(String(key)); },
+      clear(){ storage.clear(); },
+      initialize(){ return Promise.resolve(api); },
+      flush(){ return Promise.resolve(); },
+      usedBytes(){
+        let bytes = 0;
+        for (let index=0;index<storage.length;index++){
+          const key = storage.key(index);
+          if (key !== null) bytes += (key.length + (storage.getItem(key) || '').length) * 2;
+        }
+        return bytes;
+      },
+      async applyBatch(batch){
+        const before = new Map();
+        for (let index=0;index<storage.length;index++){
+          const key = storage.key(index);
+          if (key !== null) before.set(key,storage.getItem(key));
+        }
+        try {
+          for (const key of (Array.isArray(batch && batch.removeKeys) ? batch.removeKeys : [])){
+            storage.removeItem(String(key));
+          }
+          for (const entry of (Array.isArray(batch && batch.setEntries) ? batch.setEntries : [])){
+            if (!Array.isArray(entry) || entry.length < 2) throw new TypeError('Batch entries must be [key, value] pairs');
+            storage.setItem(String(entry[0]),String(entry[1]));
+          }
+          return true;
+        } catch (error) {
+          try {
+            nativeClear.call(storage);
+            for (const [key,value] of before) nativeSetItem.call(storage,key,value);
+          } catch (_) {}
+          throw error;
+        }
+      }
+    };
+    return Object.freeze(api);
+  }
+
+  if (global.__HT_TEST__ === true){
+    global.HabitStorage = createLocalStorageTestAdapter(global.localStorage);
+    global.HabitStorageFactory = Object.freeze({createIndexedDBStorage:createIndexedDBStorage});
+  } else {
+    global.HabitStorage = createIndexedDBStorage();
+  }
 })(window);
