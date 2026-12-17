@@ -1780,7 +1780,18 @@ async function eraseAllAppData(){
     applyTextSize('standard');
     injectThemeStyle('default');
     render();
-    return true;
+    // Resetting theme and rendering may write fresh default bootstrap/meta
+    // values. Remove those as the final operation so a completed erasure
+    // leaves no app-owned records in either active or legacy browser storage.
+    const postRenderKeys=window.HabitStorage.keys().filter(key=>key.startsWith('ht:'));
+    if(postRenderKeys.length){
+      await window.HabitStorage.applyBatch({setEntries:[],removeKeys:postRenderKeys});
+    }
+    if(!removeLegacyLocalAppKeys(()=>true)) return false;
+    window.localStorage.removeItem(THEME_CACHE_KEY);
+    await window.HabitStorage.flush();
+    return window.HabitStorage.keys().every(key=>!key.startsWith('ht:')) &&
+      listLegacyLocalAppKeys()?.length===0;
   }catch(error){
     return false;
   }
