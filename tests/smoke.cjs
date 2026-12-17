@@ -1044,7 +1044,7 @@ async function main() {
       trigger.focus();
       window.__systemDialogResult = window.__HT_TEST_API__.showAppConfirm(
         'Delete this habit and its history?',
-        { title:'Delete habit?', confirmLabel:'Delete', cancelLabel:'Keep habit', destructive:true }
+        { title:'Delete habit and history?', confirmLabel:'Delete', cancelLabel:'Keep habit', destructive:true }
       );
     });
     const systemConfirm = page.getByRole('dialog',{name:'Delete habit and history?'});
@@ -1664,7 +1664,7 @@ async function main() {
     await editedHabitRow.click();
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Delete' }).click();
-    const deleteConfirm = managementPage.getByRole('dialog',{name:'Delete habit?'});
+    const deleteConfirm = managementPage.getByRole('dialog',{name:'Delete habit and history?'});
     await deleteConfirm.waitFor();
     await deleteConfirm.getByText(/history.*local automatic restore points/).waitFor();
     await deleteConfirm.getByRole('button',{name:'Delete',exact:true}).click();
