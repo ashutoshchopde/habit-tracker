@@ -108,7 +108,7 @@ async function main() {
   try {
     await waitForServer(origin, server);
     browser = await chromium.launch({ headless: true });
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'light' });
     await page.addInitScript(() => { window.__HT_TEST__ = true; });
     page.on('pageerror', error => {
       throw new Error('Unexpected browser error during accessibility audit: ' + error.message);
@@ -116,6 +116,23 @@ async function main() {
 
     await page.goto(origin, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: 'Today' }).waitFor();
+
+    // Make the default-theme checks independent of the hosted runner's colour
+    // scheme and any theme bootstrap state. The later preset matrix explicitly
+    // covers the selectable palettes in both appearances.
+    await page.evaluate(() => {
+      const api = window.__HT_TEST_API__;
+      if (!api || typeof api.applyThemePreset !== 'function' || typeof api.applyTheme !== 'function') {
+        throw new Error('Theme controls are unavailable to the accessibility test');
+      }
+      api.applyThemePreset('default');
+      api.applyTheme('light');
+    });
+    assert.equal(
+      await page.locator('html').getAttribute('data-theme'),
+      'light',
+      'default-theme accessibility cases must run in an explicitly selected light appearance'
+    );
 
     // axe is served from the local, test-only node_modules directory. The app's
     // Content Security Policy remains enabled; no third-party script is loaded.
@@ -203,7 +220,12 @@ async function main() {
     await audit(page,'Accent preset picker (light theme)');
     await page.keyboard.press('Escape');
 
-    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await page.evaluate(() => window.__HT_TEST_API__.applyTheme('dark'));
+    assert.equal(
+      await page.locator('html').getAttribute('data-theme'),
+      'dark',
+      'dark-theme accessibility cases must run in an explicitly selected dark appearance'
+    );
     await page.locator('#tabs [data-view="today"]').click();
     await audit(page, 'Today view (dark theme)');
 
