@@ -1283,6 +1283,45 @@ test('untrusted habit names render as text instead of executable markup', async 
   }
 });
 
+
+test('exception messages in app alerts render as inert text instead of HTML', async () => {
+  const payload = '<img src=x onerror="window.__exceptionMessageExecuted=1"><svg onload="window.__exceptionMessageExecuted=2"></svg>';
+  await page.evaluate(message => {
+    window.__exceptionMessageExecuted = 0;
+    window.__exceptionAlertPromise = window.__HT_TEST_API__.showAppAlert(message,{title:'Import failed'});
+  }, payload);
+
+  try {
+    await page.locator('#system-dialog').waitFor({state:'visible'});
+    const result = await page.evaluate(() => {
+      const message = document.getElementById('system-dialog-message');
+      return {
+        text:message.textContent,
+        imageCount:message.querySelectorAll('img').length,
+        svgCount:message.querySelectorAll('svg').length,
+        executed:window.__exceptionMessageExecuted
+      };
+    });
+
+    assert.equal(result.text,payload,
+      'The complete exception message should be shown as literal text');
+    assert.equal(result.imageCount,0,
+      'Exception text must not create executable image elements');
+    assert.equal(result.svgCount,0,
+      'Exception text must not create executable SVG elements');
+    assert.equal(result.executed,0,
+      'HTML event-handler payloads in exception text must never execute');
+  } finally {
+    const dialogOpen = await page.locator('#system-dialog').evaluate(dialog => dialog.open).catch(() => false);
+    if (dialogOpen) await page.locator('#system-dialog').getByRole('button',{name:'OK'}).click();
+    await page.evaluate(async () => {
+      if (window.__exceptionAlertPromise) await window.__exceptionAlertPromise;
+      delete window.__exceptionAlertPromise;
+      delete window.__exceptionMessageExecuted;
+    });
+  }
+});
+
 test('JSON import data keys cannot pollute JavaScript object prototypes', async () => {
   const parsed = {
     meta:{habits:[habit()],graceUsed:JSON.parse('{"2025-1-1":true,"__proto__":{"polluted":true}}')},
