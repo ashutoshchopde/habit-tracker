@@ -2935,6 +2935,81 @@ test('restore is cancelled without changing current data when its safety snapsho
   }
 });
 
+test('backup inspector verifies restore completeness and reports storage health', async () => {
+  const result = await page.evaluate(() => {
+    const records = new Map();
+    const validSnapshot = {
+      meta:{habits:[{id:'active',name:'Active',archived:false},{id:'archived',name:'Archived',archived:true}]},
+      data:{'ht:d:active:2025-01':'1'},
+      notes:{'ht:n:active:2025-01-01':'note'},
+      activities:{'ht:a:active:2025-01':'{}'},
+      goalEvents:{'ht:g:active:2025-01':'[]'}
+    };
+    records.set('meta','{}');
+    records.set('latest',JSON.stringify(validSnapshot));
+    records.set('previous','{broken snapshot');
+    records.set('time','1700000000123');
+    records.set('ht:d:active:2025-01','1');
+    records.set('ht:n:active:2025-01-01','note');
+    records.set('ht:a:active:2025-01','{}');
+    records.set('ht:g:active:2025-01','[]');
+    const storage = {
+      keys:() => Array.from(records.keys()),
+      getItem:key => records.has(key) ? records.get(key) : null
+    };
+    const inspector = window.HabitBackupInspector.createBackupInspector(
+      storage,
+      parsed => {
+        if (!parsed || !parsed.meta || !Array.isArray(parsed.meta.habits)) return null;
+        return {
+          meta:{habits:parsed.meta.habits},
+          data:parsed.data || {},
+          notes:parsed.notes || {},
+          activities:parsed.activities || {},
+          goalEvents:parsed.goalEvents || {}
+        };
+      },
+      {
+        metaKey:'meta',
+        latestKey:'latest',
+        previousKey:'previous',
+        timestampKey:'time',
+        failedKey:'failed',
+        dataPrefix:'ht:d:',
+        notePrefix:'ht:n:',
+        activityPrefix:'ht:a:',
+        goalPrefix:'ht:g:'
+      }
+    );
+    return {
+      latest:inspector.inspectSlot('latest','Latest snapshot'),
+      previous:inspector.inspectSlot('previous','Previous snapshot'),
+      health:inspector.getHealth(validSnapshot.meta.habits),
+      formattedSmall:inspector.formatSize(512),
+      formattedLarge:inspector.formatSize(2048)
+    };
+  });
+  assert.equal(result.latest.valid,true);
+  assert.equal(result.latest.habitCount,2);
+  assert.equal(result.latest.activeHabits,1);
+  assert.equal(result.latest.archivedHabits,1);
+  assert.equal(result.latest.completionMonths,1);
+  assert.equal(result.latest.activityMonths,1);
+  assert.equal(result.latest.goalEventMonths,1);
+  assert.equal(result.latest.noteCount,1);
+  assert.equal(result.previous.available,true);
+  assert.equal(result.previous.valid,false,'a damaged backup must not be marked restorable');
+  assert.equal(result.health.validSnapshots,1);
+  assert.equal(result.health.latestBackupAt,1700000000123);
+  assert.equal(result.health.activeHabits,1);
+  assert.equal(result.health.archivedHabits,1);
+  assert.equal(result.health.completionMonths,1);
+  assert.equal(result.health.activityMonths,1);
+  assert.equal(result.health.noteCount,1);
+  assert.equal(result.formattedSmall,'512 B');
+  assert.equal(result.formattedLarge,'2.0 KB');
+});
+
 test('backup store commits the latest snapshot before best-effort rotation and preserves it on quota failure', async () => {
   const result = await page.evaluate(async () => {
     const records = new Map([
