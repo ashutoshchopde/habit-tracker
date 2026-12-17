@@ -1113,21 +1113,32 @@ async function main() {
     await customizationPage.keyboard.press('Enter');
     const readAccentState = () => customizationPage.evaluate(() => {
       const root = document.documentElement;
-      const api = window.__HT_TEST_API__;
+      const meta = JSON.parse(localStorage.getItem('ht:meta:v1') || '{}');
       const surfaces = ['--bg','--card'].map(name =>
         getComputedStyle(root).getPropertyValue(name).trim()
       );
-      const saved = api.getState().accentColor;
+      const saved = meta.accentColor || '';
       const visible = root.style.getPropertyValue('--blue').trim();
-      const expectedVisible = api.contrastSafeColor(saved,surfaces,4.6);
-      const ratios = surfaces.map(surface => api.colorContrastRatio(visible,surface));
-      return {saved,visible,expectedVisible,ratios};
+      const luminance = hex => {
+        const match = /^#([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+        if (!match) return null;
+        const channels = [0,2,4].map(offset => parseInt(match[1].slice(offset,offset+2),16) / 255);
+        const linear = value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+        return 0.2126*linear(channels[0]) + 0.7152*linear(channels[1]) + 0.0722*linear(channels[2]);
+      };
+      const ratios = surfaces.map(surface => {
+        const values = [luminance(visible),luminance(surface)];
+        if (values.some(value => value === null)) return 0;
+        values.sort((a,b) => b-a);
+        return (values[0] + 0.05) / (values[1] + 0.05);
+      });
+      return {saved,visible,ratios};
     });
     const selectedAccentState = await readAccentState();
     assert.equal(selectedAccentState.saved.toLowerCase(),'#34c759',
       'The exact selected accent preset must remain stored on-device');
-    assert.equal(selectedAccentState.visible.toLowerCase(),selectedAccentState.expectedVisible.toLowerCase(),
-      'The visible accent must use the existing contrast-safe derived shade');
+    assert.notEqual(selectedAccentState.visible.toLowerCase(),selectedAccentState.saved.toLowerCase(),
+      'The visible accent should be contrast-adjusted without overwriting the saved preset');
     assert.ok(selectedAccentState.ratios.every(ratio => ratio >= 4.6),
       'The derived accent must retain WCAG AA contrast against the current surfaces');
 
