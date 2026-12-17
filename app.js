@@ -175,6 +175,10 @@ function textSizeOption(value){
 function sanitizeTextSizeMode(value){
   return window.SettingsModel.sanitizeTextSizeMode(value);
 }
+function supportsSystemTextSize(){
+  return Boolean(window.CSS && typeof window.CSS.supports === 'function' &&
+    window.CSS.supports('font','-apple-system-body'));
+}
 
 function sanitizeName(s) {
   if (typeof s !== 'string') return '';
