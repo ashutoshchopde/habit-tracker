@@ -165,6 +165,39 @@ test('Forgiving analytics loads locally after activity storage and is precached 
   assert.match(forgivingAnalytics, /HabitForgivingAnalytics/);
 });
  
+test('Encrypted device-vault storage authenticates each record and never persists the passphrase or key', () => {
+  assert.match(storage,/VAULT_ITERATIONS = 600000/);
+  assert.match(storage,/PBKDF2-HMAC-SHA-256/);
+  assert.match(storage,/name:'AES-GCM'/);
+  assert.match(storage,/getRandomValues\(new Uint8Array\(12\)\)/);
+  assert.match(storage,/getRandomValues\(new Uint8Array\(16\)\)/);
+  assert.match(storage,/additionalData:vaultAdditionalData\(recordKey\)/);
+  assert.match(storage,/decryptVaultValue\(record\.value,key,record\.key\)/);
+  assert.match(storage,/VAULT_UNLOCK_FAILED/);
+  assert.match(storage,/VAULT_CORRUPT/);
+  assert.match(storage,/VAULT_LEGACY_COPIES/);
+  assert.match(storage,/The app will not open an unprotected fallback copy/);
+  assert.doesNotMatch(storage,/localStorage\.setItem\([^\n]*passphrase/i);
+  assert.doesNotMatch(storage,/localStorage\.setItem\([^\n]*vaultKey/i);
+  assert.match(app,/function initializeProtectedStorage\(/);
+  assert.match(app,/function setupVaultAutoLock\(/);
+  assert.match(app,/const idleTimeout=5\*60\*1000/);
+  assert.match(app,/window\.HabitStorage\.enableEncryption\(value\)/);
+  assert.match(app,/window\.HabitStorage\.changeVaultPassphrase\(value\)/);
+  assert.match(app,/window\.HabitStorage\.disableEncryption\(\)/);
+  assert.match(html,/id="vault-unlock"/);
+  assert.match(html,/autocomplete="current-password"/);
+  assert.match(workflow,/node tests\/storage\.cjs/);
+});
+
+test('Browser unlock screen isolates background controls and keeps passphrases bounded', () => {
+  assert.match(html,/id="vault-unlock-form"/);
+  assert.match(app,/setAttribute\('inert',''\)/);
+  assert.match(app,/removeAttribute\('inert'\)/);
+  assert.match(app,/maxLength:256/);
+  assert.match(storage,/1,024 UTF-8 bytes or fewer/);
+});
+
 test('Service worker only handles same-origin GET requests and reads its own cache', () => {
   assert.match(sw, /if\s*\(e\.request\.method\s*!==\s*'GET'\)\s*return;/);
   assert.match(sw, /if\s*\(url\.origin\s*!==\s*self\.location\.origin\)\s*return;/);
