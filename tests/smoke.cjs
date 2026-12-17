@@ -2229,6 +2229,14 @@ async function main() {
       return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
     },waterSaved.id);
     assert.equal(waterRecord.value,2000,'Changing a target must preserve the recorded daily amount');
+    const targetEditState = await formPage.evaluate(habitId => {
+      const habit = window.__HT_TEST_API__.getState().habits.find(item => item.id === habitId);
+      return window.__HT_TEST_API__.getTrackingProgress(habit,new Date());
+    },waterSaved.id);
+    assert.equal(targetEditState.current,2000);
+    assert.equal(targetEditState.complete,false,
+      'Raising a target must recompute progress without rewriting its historical measurement');
+    assert.equal(targetEditState.ratio,0.8);
 
     await formPage.getByRole('button',{name:'Add habit'}).click();
     trackingModal = formPage.locator('#modal-content');
