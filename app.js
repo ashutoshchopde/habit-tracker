@@ -5849,6 +5849,7 @@ if (window.__HT_TEST__ === true) {
     computeBestDayOfWeek, computeMostConsistent, computeYearActivity, computeWeekReview, filterTodayHabits, buildTodayCarouselSlides, autoBackup,
     computeForgivingWindow, computeForgivingSummary, computeForgivingRecovery, activityCreditForRecord,
     formatTrackingAmount,getTrackingProgress,recordTrackedProgress,openTrackingEntry,openHabitForm,
+    getReduceUsage, getReducePeriodStart, logBreakOccurrence, logReduceMeasurement,
     checkAutoBackup, inspectAutoBackupSlot, getBackupHealth, restoreAutoBackupSlot, restoreAutoBackup
   };
 }
