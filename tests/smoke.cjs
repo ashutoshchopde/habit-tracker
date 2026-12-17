@@ -1038,6 +1038,19 @@ async function main() {
     await managementPage.reload({ waitUntil: 'networkidle' });
     assert.match(await managementPage.locator('#theme-override').textContent(), /#0D1117/);
 
+    // Habit packs are action choices and must be native keyboard-operable buttons.
+    await managementPage.locator('#tabs [data-view="settings"]').click();
+    await managementPage.locator('#view .grouped-row').filter({hasText:'Habit packs'}).click();
+    const packChoices = managementPage.getByRole('group',{name:'Habit packs'});
+    await packChoices.waitFor();
+    assert.ok(await packChoices.getByRole('button').count() > 0,
+      'The Habit packs sheet must expose available packs as native buttons');
+    const firstPackChoice = packChoices.getByRole('button').first();
+    assert.equal(await firstPackChoice.evaluate(node => node.tagName),'BUTTON',
+      'Habit pack actions must not use simulated div buttons');
+    await firstPackChoice.focus();
+    await managementPage.keyboard.press('Escape');
+
     // Reminder export uses the downloadable .ics fallback when Web Share is unavailable.
     await managementPage.evaluate(() => {
       Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
