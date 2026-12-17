@@ -459,27 +459,31 @@
               else store.put({key:operation.key,value:operation.value});
             }
           };
-          if(vaultEnabled){
-            const metadataRequest=store.get(VAULT_META_KEY);
-            metadataRequest.onsuccess=()=>{
-              const current=parseVaultMetadata(metadataRequest.result && metadataRequest.result.value);
-              if(!isCurrentVaultMetadata(current)){
-                const error=vaultError('VAULT_SESSION_STALE',
-                  'This vault session is no longer current. Reload and unlock the device vault again before saving changes.');
-                try { transaction.abort(); } catch (_) {}
-                fail(error);
-                return;
-              }
-              try { applyOperations(); }
-              catch(error){
-                try { transaction.abort(); } catch (_) {}
-                fail(error);
-              }
-            };
-            metadataRequest.onerror=()=>fail(metadataRequest.error || new Error('Could not verify the active device-vault session'));
-          }else{
-            applyOperations();
-          }
+          const metadataRequest=store.get(VAULT_META_KEY);
+          metadataRequest.onsuccess=()=>{
+            const hasStoredVault=Boolean(metadataRequest.result);
+            const current=parseVaultMetadata(metadataRequest.result && metadataRequest.result.value);
+            if(vaultEnabled && !isCurrentVaultMetadata(current)){
+              const error=vaultError('VAULT_SESSION_STALE',
+                'This vault session is no longer current. Reload and unlock the device vault again before saving changes.');
+              try { transaction.abort(); } catch (_) {}
+              fail(error);
+              return;
+            }
+            if(!vaultEnabled && hasStoredVault){
+              const error=vaultError('VAULT_SESSION_STALE',
+                'This browser tab is not unlocked for the active device vault. Reload and unlock before saving changes.');
+              try { transaction.abort(); } catch (_) {}
+              fail(error);
+              return;
+            }
+            try { applyOperations(); }
+            catch(error){
+              try { transaction.abort(); } catch (_) {}
+              fail(error);
+            }
+          };
+          metadataRequest.onerror=()=>fail(metadataRequest.error || new Error('Could not verify the active device-vault session'));
         } catch (error) {
           try { transaction.abort(); } catch (_) {}
           fail(error);
