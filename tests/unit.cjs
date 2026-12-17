@@ -771,6 +771,244 @@ test('successful import returns true only after replacement data is applied', as
   assert.equal(result.note,'Imported note');
 });
 
+test('JSON import is cancelled without changing user data when the safety snapshot hits quota', async () => {
+  const fixture = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const c = api.constants;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [
+      key,localStorage.getItem(key)
+    ]));
+    localStorage.clear();
+    const existing = {
+      id:'safety-existing',name:'Safety existing',type:'daily',color:'#34C759',icon:'📚',
+      order:0,archived:false,paused:false,startDate:'2025-01-01',
+      customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+    };
+    api.setState({...originalState,habits:[existing],theme:'dark',weekStart:0,activityMigrationVersion:1});
+    api.saveMeta();
+    localStorage.setItem('ht:d:safety-existing:2025-01','5');
+    localStorage.setItem('ht:n:safety-existing:2025-01-03','Keep this note');
+    const timestamp = '2025-01-03T10:00:00.000Z';
+    api.activityStore.set({
+      habitId:'safety-existing',date:'2025-01-03',schemaVersion:1,status:'completed',
+      source:'app',value:null,durationSeconds:null,completedAt:timestamp,
+      createdAt:timestamp,updatedAt:timestamp,reason:null
+    });
+    localStorage.setItem(c.AUTOBACKUP_1,'existing-latest-snapshot');
+    localStorage.setItem(c.AUTOBACKUP_2,'existing-previous-snapshot');
+    const before = Object.fromEntries(Object.keys(localStorage).map(key => [
+      key,localStorage.getItem(key)
+    ]));
+    const incoming = {
+      id:'safety-incoming',name:'Imported replacement',type:'daily',color:'#007AFF',icon:'📝',
+      order:0,archived:false,paused:false,startDate:'2025-02-01',
+      customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+    };
+    const importJson = JSON.stringify({
+      meta:{...api.getState(),habits:[incoming],theme:'light',weekStart:1},
+      data:{'ht:d:safety-incoming:2025-02':'1'},
+      notes:{'ht:n:safety-incoming:2025-02-02':'Imported replacement note'},
+      activities:{}
+    });
+    return {
+      c,
+      originalState,
+      originalStorage,
+      before,
+      stateBefore:JSON.parse(JSON.stringify(api.getState())),
+      importJson
+    };
+  });
+
+  try {
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      window.__safetyCopyOriginalSetItem = original;
+      Storage.prototype.setItem = function(key,value){
+        if (key === window.__HT_TEST_API__.constants.AUTOBACKUP_1) {
+          throw new DOMException('Simulated storage quota exhaustion','QuotaExceededError');
+        }
+        return original.call(this,key,value);
+      };
+    });
+
+    await page.locator('#tabs [data-view="settings"]').click();
+    const chooserPromise = page.waitForEvent('filechooser');
+    await page.getByText('Import',{exact:true}).click();
+    const chooser = await chooserPromise;
+    await chooser.setFiles({
+      name:'safety-copy-import.json',
+      mimeType:'application/json',
+      buffer:Buffer.from(fixture.importJson)
+    });
+
+    const replaceDialog = page.getByRole('dialog',{name:'Replace data?'});
+    await replaceDialog.waitFor();
+    await replaceDialog.getByRole('button',{name:'Replace',exact:true}).click();
+
+    const cancelledDialog = page.getByRole('alertdialog',{name:'Import cancelled'});
+    await cancelledDialog.waitFor();
+    const message = await cancelledDialog.locator('.system-dialog-message').innerText();
+    const after = await page.evaluate(c => {
+      const api = window.__HT_TEST_API__;
+      const storage = Object.fromEntries(Object.keys(localStorage)
+        .filter(key => key !== c.BACKUP_FAILED_FLAG)
+        .map(key => [key,localStorage.getItem(key)]));
+      const activity = api.activityStore.get('safety-existing','2025-01-03');
+      return {
+        storage,
+        state:JSON.parse(JSON.stringify(api.getState())),
+        activity:activity && {status:activity.status,source:activity.source},
+        failureFlag:localStorage.getItem(c.BACKUP_FAILED_FLAG),
+        backupLatest:localStorage.getItem(c.AUTOBACKUP_1),
+        backupPrevious:localStorage.getItem(c.AUTOBACKUP_2)
+      };
+    },fixture.c);
+
+    assert.match(message,/safety backup could not be created.*Import was cancelled/i);
+    assert.deepEqual(after.storage,fixture.before,'Import must leave every existing app-storage key unchanged');
+    assert.deepEqual(after.state,fixture.stateBefore,'Import must not replace the in-memory habit metadata');
+    assert.equal(after.activity.status,'completed');
+    assert.equal(after.activity.source,'app');
+    assert.equal(after.failureFlag,'1','the quota failure should remain visible to backup health');
+    assert.equal(after.backupLatest,'existing-latest-snapshot','the old latest backup must be preserved');
+    assert.equal(after.backupPrevious,'existing-previous-snapshot','the old previous backup must be preserved');
+    await cancelledDialog.getByRole('button',{name:'OK'}).click();
+  } finally {
+    await page.evaluate(({originalState,originalStorage}) => {
+      const api = window.__HT_TEST_API__;
+      const original = window.__safetyCopyOriginalSetItem || Storage.prototype.setItem;
+      Storage.prototype.setItem = original;
+      delete window.__safetyCopyOriginalSetItem;
+      localStorage.clear();
+      for (const [key,value] of Object.entries(originalStorage)) original.call(localStorage,key,value);
+      api.setState(originalState);
+      api.resetMonthCache();
+    },fixture);
+    await page.reload({waitUntil:'networkidle'});
+  }
+});
+
+test('automatic restore is cancelled without changing user data when the safety snapshot hits quota', async () => {
+  const fixture = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const c = api.constants;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [
+      key,localStorage.getItem(key)
+    ]));
+    localStorage.clear();
+    const existing = {
+      id:'restore-safety-existing',name:'Current habit',type:'daily',color:'#34C759',icon:'📚',
+      order:0,archived:false,paused:false,startDate:'2025-01-01',
+      customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+    };
+    api.setState({...originalState,habits:[existing],theme:'dark',weekStart:0,activityMigrationVersion:1});
+    api.saveMeta();
+    localStorage.setItem('ht:d:restore-safety-existing:2025-01','9');
+    localStorage.setItem('ht:n:restore-safety-existing:2025-01-04','Current note must survive');
+    const timestamp = '2025-01-04T10:00:00.000Z';
+    api.activityStore.set({
+      habitId:'restore-safety-existing',date:'2025-01-04',schemaVersion:1,status:'completed',
+      source:'app',value:null,durationSeconds:null,completedAt:timestamp,
+      createdAt:timestamp,updatedAt:timestamp,reason:null
+    });
+    const restoreTarget = {
+      id:'restore-safety-target',name:'Backup habit',type:'daily',color:'#007AFF',icon:'📝',
+      order:0,archived:false,paused:false,startDate:'2025-02-01',
+      customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+    };
+    const snapshot = {
+      meta:{...api.getState(),habits:[restoreTarget],theme:'light',weekStart:1},
+      data:{'ht:d:restore-safety-target:2025-02':'1'},
+      notes:{'ht:n:restore-safety-target:2025-02-02':'Backup note'},
+      activities:{}
+    };
+    const latestRaw = JSON.stringify(snapshot);
+    localStorage.setItem(c.AUTOBACKUP_1,latestRaw);
+    localStorage.setItem(c.AUTOBACKUP_2,'older-verified-snapshot');
+    const before = Object.fromEntries(Object.keys(localStorage).map(key => [
+      key,localStorage.getItem(key)
+    ]));
+    return {
+      c,
+      originalState,
+      originalStorage,
+      before,
+      stateBefore:JSON.parse(JSON.stringify(api.getState())),
+      latestRaw
+    };
+  });
+
+  try {
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      window.__safetyCopyOriginalSetItem = original;
+      Storage.prototype.setItem = function(key,value){
+        if (key === window.__HT_TEST_API__.constants.AUTOBACKUP_1) {
+          throw new DOMException('Simulated storage quota exhaustion','QuotaExceededError');
+        }
+        return original.call(this,key,value);
+      };
+      window.__HT_TEST_API__.restoreAutoBackup();
+      window.__pendingSafetyRestore = window.__HT_TEST_API__.restoreAutoBackupSlot(
+        window.__HT_TEST_API__.constants.AUTOBACKUP_1,'Latest snapshot'
+      );
+    });
+
+    const restoreDialog = page.getByRole('dialog',{name:'Restore snapshot?'});
+    await restoreDialog.waitFor();
+    await restoreDialog.getByRole('button',{name:'Restore',exact:true}).click();
+    const cancelledDialog = page.getByRole('alertdialog',{name:'Restore cancelled'});
+    await cancelledDialog.waitFor();
+    const message = await cancelledDialog.locator('.system-dialog-message').innerText();
+    const after = await page.evaluate(c => {
+      const api = window.__HT_TEST_API__;
+      const storage = Object.fromEntries(Object.keys(localStorage)
+        .filter(key => key !== c.BACKUP_FAILED_FLAG)
+        .map(key => [key,localStorage.getItem(key)]));
+      const activity = api.activityStore.get('restore-safety-existing','2025-01-04');
+      return {
+        storage,
+        state:JSON.parse(JSON.stringify(api.getState())),
+        activity:activity && {status:activity.status,source:activity.source},
+        failureFlag:localStorage.getItem(c.BACKUP_FAILED_FLAG),
+        backupLatest:localStorage.getItem(c.AUTOBACKUP_1),
+        backupPrevious:localStorage.getItem(c.AUTOBACKUP_2),
+        backupCenterVisible:!document.getElementById('modal').classList.contains('hidden')
+      };
+    },fixture.c);
+
+    assert.match(message,/safety backup could not be created.*Restore was cancelled/i);
+    assert.deepEqual(after.storage,fixture.before,'Restore must leave every existing app-storage key unchanged');
+    assert.deepEqual(after.state,fixture.stateBefore,'Restore must not replace current in-memory habits');
+    assert.equal(after.activity.status,'completed');
+    assert.equal(after.activity.source,'app');
+    assert.equal(after.failureFlag,'1');
+    assert.equal(after.backupLatest,fixture.latestRaw,'the restore source snapshot must remain unchanged');
+    assert.equal(after.backupPrevious,'older-verified-snapshot','the previous snapshot must remain unchanged');
+    assert.equal(after.backupCenterVisible,true,'Backup Center should remain open so the user can retry later');
+
+    await cancelledDialog.getByRole('button',{name:'OK'}).click();
+    const restoreResult = await page.evaluate(() => window.__pendingSafetyRestore);
+    assert.equal(restoreResult,false,'restore should report cancellation when the safety copy cannot be written');
+  } finally {
+    await page.evaluate(({originalState,originalStorage}) => {
+      const api = window.__HT_TEST_API__;
+      const original = window.__safetyCopyOriginalSetItem || Storage.prototype.setItem;
+      Storage.prototype.setItem = original;
+      delete window.__safetyCopyOriginalSetItem;
+      delete window.__pendingSafetyRestore;
+      localStorage.clear();
+      for (const [key,value] of Object.entries(originalStorage)) original.call(localStorage,key,value);
+      api.setState(originalState);
+      api.resetMonthCache();
+    },fixture);
+    await page.reload({waitUntil:'networkidle'});
+  }
+});
+
 test('JSON import validation filters unknown ids, invalid habits and malformed records', async () => {
   const clean = await call('sanitizeImport', {
     meta: { habits:[habit(),{name:' '},{...habit(),id:'bad id'}], theme:'dark', userName:'Ash' },
