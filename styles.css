@@ -469,7 +469,7 @@ body{
   cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
 }
 .system-dialog-primary{background:var(--blue);color:var(--blue-foreground,#fff)}
-.system-dialog-primary.danger{background:var(--red);color:#fff}
+.system-dialog-primary.danger{background:var(--fill);border-color:var(--red);color:var(--red)}
 .system-dialog-secondary{background:var(--fill);border-color:var(--sep);color:var(--text)}
 .system-dialog-button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .system-dialog-button:active{transform:scale(.98)}
