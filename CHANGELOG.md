@@ -5,6 +5,7 @@ All notable project changes are documented here.
 ## [Unreleased]
 
 ### Added
+- Per-habit quantitative and duration tracking with validated daily targets, additive progress logging, partial/completed states, and a compact Today progress indicator. Duration is entered in minutes and stored as seconds.
 - Subtle, preference- and capability-guarded haptic feedback when marking or undoing a planned rest day.
 - Native keyboard-operable overdue-backup action button with preserved warning styling and export-sheet behavior.
 - Native semantic picker controls for theme, appearance, week-start, accent presets and habit packs, with explicit selected states and visible keyboard focus.

@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 17 December 2026  
-> **Baseline main commit at this checkpoint:** `736f756c0205d9021aba23c4fc2a23cc51c19f65`
+> **Main commit used as the base for quantitative/duration tracking:** `806790195859e19acf3684a88dd0b8783cb3269c`
 
 ## 1. What we are creating
 
@@ -33,6 +33,8 @@ The following capabilities are present in the current product and should be pres
 - Time-of-day groups: Morning, Afternoon, Evening, and Any time.
 - Categories: Health, Fitness, Learning, Work, Mindfulness, Personal, and Other.
 - Starter habit packs, custom icons, colours, and themes. New habits default to a coordinated muted pastel palette; saved colours remain unchanged.
+- Per-habit tracking modes: binary completion, quantity targets with a custom unit, and duration targets entered in minutes and stored in seconds.
+- Quantity and duration entries accumulate within a day, render partial progress toward a target, and reach completed status when the target is met; existing binary habits remain unchanged.
 - Today view with date navigation, a daily progress bar, collapsible search/category filters, swipeable Morning/Afternoon/Evening panels, Anytime availability, pending-task carryover, and seven-day activity dots.
 - Streak tracking, milestones, optional grace, and daily notes.
 
@@ -84,8 +86,9 @@ When changing stored data:
 5. Reject malformed or unsafe input instead of partially applying it.
 6. Keep import/restore atomic: make a safety copy before replacing current data and cancel if that safety copy fails.
 7. Add regression tests for old-format migration, invalid imports, backup validation, and recovery paths.
+8. Once a habit has activity history, keep its measurement type and unit immutable; allow target changes without rewriting stored measurements.
 
-Current binary logging continues to dual-write legacy bitmasks and activity records. The per-habit calendar can mark and undo a planned rest day using the existing `skipped` activity status. Forgiving analytics are derived locally from activity records and schedules; they award proportional credit for measured partial activity, exclude planned rest days, and report recovery without rewriting history or changing existing streak calculations. Quantitative/timer entry controls remain future work.
+Binary logging continues to dual-write legacy bitmasks and activity records. Quantitative and duration tracking reuse activity schema v1: values accumulate in the existing daily record, timer values are stored in seconds, and the legacy completion bitmask is mirrored only when the daily target has been reached. The per-habit calendar can mark and undo a planned rest day using the existing `skipped` activity status; quantitative and duration dates instead expose their measured progress and a date-specific logging action. Forgiving analytics are derived locally from activity records and schedules; they award proportional credit for measured partial activity, exclude planned rest days, and report recovery without rewriting history or changing existing streak calculations.
 
 Do not introduce an account, backend database, cloud sync, analytics, or third-party tracking without an explicit product decision that revisits the privacy promise.
 
@@ -210,12 +213,14 @@ At the latest main commit above, the following work is merged into `main`:
 - PR #92 — ten-year legacy migration and 1,200-entry-per-section export/import coverage; import limits raised to 5,000 valid entries per history section with explicit overflow rejection; new habits now use a muted pastel colour palette while existing colours are preserved.
 - PR #93 — byte-accounted storage-quota tests for latest-snapshot writes and best-effort previous-slot rotation; no production runtime or cache changes.
 - PR #94 — recovery tests for failed latest writes and successful restore retry after storage capacity is released; no production runtime or cache changes.
+- PR #95 — backup restore integrity coverage and recovery hardening.
+- PR #97 — exception-text safety regression coverage; the tested message path uses text nodes, and no production runtime code changed.
 
 PRs #44 and #45 were closed as superseded after their documentation work was rebuilt in PR #52. Issues #28, #30, and #56 are closed.
 
 The shared browser smoke suite runs on Chromium and Playwright WebKit using Playwright 1.66.0. Chromium is exercised in the required `lint` job and browser-compatibility matrix; WebKit is exercised in the browser-compatibility matrix as the Safari-engine signal. The strict axe-core 4.14.1 audit runs in the required `lint` job and covers representative empty/filled Today, Add Habit, habit-detail, Stats, and Settings states in the default light/dark modes, plus Today and Settings across each built-in preset in both appearances. Unit tests enforce contrast thresholds for built-in theme tokens and accent foregrounds. Contrast failures are blocking. User-imported custom theme text/accent tokens are adjusted at render time without rewriting saved theme data, but impossible combinations of background/card surfaces still require manual review. Passing automated checks is not a formal WCAG certification or a substitute for native assistive-technology testing.
 
-The change in PR #90 advances `APP_VERSION` from 24 to 25 and the service-worker cache from `habit-tracker-v43` to `habit-tracker-v44`. PR #92 advances `APP_VERSION` from 25 to 26 and the service-worker cache from `habit-tracker-v44` to `habit-tracker-v45`; the import file-size limit remains 2 MB while each history section accepts up to 5,000 valid entries and reports overflow instead of truncating. The iPhone HIG rollout Phases 1–5 are merged in PRs #77–#81. PRs #82–#90 add the checkpoint, PWA reliability, RTL readiness, optional Apple system text sizing, locale-aware dates, atomic import rollback, backup-warning recovery, and explicit corrupt-snapshot recovery guidance. These changes preserve the existing local storage schema, habit schedule/completion semantics, backup/import/export formats, and privacy/offline architecture. Increment the cache when changing cached application assets; increment the app version when shipped application behavior changes. The remaining Phase 6 is physical-device VoiceOver and TalkBack validation tracked in issue #58; automated axe and Playwright checks are not substitutes for those sessions.
+The change in PR #90 advances `APP_VERSION` from 24 to 25 and the service-worker cache from `habit-tracker-v43` to `habit-tracker-v44`. PR #92 advances `APP_VERSION` from 25 to 26 and the service-worker cache from `habit-tracker-v44` to `habit-tracker-v45`. The current quantitative/duration tracking branch advances `APP_VERSION` to 27 and the service-worker cache to `habit-tracker-v46`; the import file-size limit remains 2 MB while each history section accepts up to 5,000 valid entries and reports overflow instead of truncating. The iPhone HIG rollout Phases 1–5 are merged in PRs #77–#81. PRs #82–#90 add the checkpoint, PWA reliability, RTL readiness, optional Apple system text sizing, locale-aware dates, atomic import rollback, backup-warning recovery, and explicit corrupt-snapshot recovery guidance. These changes preserve the existing local storage schema, habit schedule/completion semantics, backup/import/export formats, and privacy/offline architecture. Increment the cache when changing cached application assets; increment the app version when shipped application behavior changes. The remaining Phase 6 is physical-device VoiceOver and TalkBack validation tracked in issue #58; automated axe and Playwright checks are not substitutes for those sessions.
 
 ## 9. Recommended next priorities
 
@@ -237,7 +242,11 @@ PR #87 protects import/restore from mid-write storage failures, PR #88 clears a 
 
 ### Priority 3 — Product usability
 
-Use feedback and repeatable browser/device tests to improve onboarding, accessibility, and mobile layouts. Keep new features focused and avoid adding complexity that weakens the app's speed or privacy model.
+The next product improvements should be based on user feedback and repeatable browser/device tests, particularly onboarding, measurable-progress analytics, and mobile layout refinements. Keep new features focused and avoid adding complexity that weakens the app's speed or privacy model.
+
+### Current feature branch — quantitative and duration tracking
+
+PR #98 adds the missing Add/Edit and Today interaction layer on top of the existing activity schema. It introduces additive daily quantity/time entries, a partial-to-completed transition when the target is reached, and preserves the recorded amounts when a target is edited. Its validation matrix covers unit-level accumulation and limit checks, Add/Edit persistence, reload behavior, and Chromium/WebKit browser flows. Review the live PR and CI state before treating the work as merged.
 
 ## 10. How to resume in a future session
 

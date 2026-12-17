@@ -10,7 +10,7 @@ const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
-const APP_VERSION = 26;
+const APP_VERSION = 27;
 const MAX_IMPORT_ENTRIES = 5000;
 
 // Muted pastel accents make habit colours softer while retaining clear hue distinctions.
@@ -547,18 +547,32 @@ function expectedForWeek(h, weekStart){
 function completedInMonth(h, y, m){
   const mask = loadMonth(h.id, y, m);
   const dim = daysInMonth(y, m);
+  const tracked = h && ['quantitative','timer'].includes(h.trackingType);
+  const records = tracked ? getHabitActivityMap(h) : null;
   let c = 0;
   for (let d = 1; d <= dim; d++){
-    if (getBit(mask, d - 1) === 1 && isScheduledOn(h, new Date(y, m, d))) c++;
+    const date = new Date(y,m,d);
+    if (!isScheduledOn(h,date)) continue;
+    const legacyDone = getBit(mask,d-1) === 1;
+    const done = tracked
+      ? isTrackedActivityComplete(h,records.get(formatLocalDate(date)),legacyDone)
+      : legacyDone;
+    if (done) c++;
   }
   return c;
 }
 function countDoneInRange(h, start, end){
   let c = 0;
+  const tracked = h && ['quantitative','timer'].includes(h.trackingType);
+  const records = tracked ? getHabitActivityMap(h) : null;
   const d = new Date(start);
   while (d <= end){
     const y = d.getFullYear(), m = d.getMonth(), idx = d.getDate() - 1;
-    if (getBit(loadMonth(h.id, y, m), idx) === 1 && isScheduledOn(h, d)) c++;
+    const legacyDone = getBit(loadMonth(h.id,y,m),idx) === 1;
+    const done = tracked
+      ? isTrackedActivityComplete(h,records.get(formatLocalDate(d)),legacyDone)
+      : legacyDone;
+    if (done && isScheduledOn(h,d)) c++;
     d.setDate(d.getDate() + 1);
   }
   return c;
@@ -588,9 +602,7 @@ function isRestDay(h,date){
   return !!record && record.status === 'skipped';
 }
 function activityCreditForRecord(h,record){
-  if (!record) return 0;
-  if (record.status === 'completed') return 1;
-  if (record.status !== 'partial') return 0;
+  if (!record || record.status === 'skipped') return 0;
   if (h.trackingType === 'quantitative' && Number.isFinite(record.value) &&
       Number.isFinite(h.targetValue) && h.targetValue > 0) {
     return Math.max(0,Math.min(1,record.value / h.targetValue));
@@ -599,8 +611,119 @@ function activityCreditForRecord(h,record){
       Number.isFinite(h.targetValue) && h.targetValue > 0) {
     return Math.max(0,Math.min(1,record.durationSeconds / h.targetValue));
   }
+  if (record.status === 'completed') return 1;
+  if (record.status !== 'partial') return 0;
   return 0.5;
 }
+
+function isTrackedActivityComplete(habit,record,legacyDone){
+  if (record && record.status === 'skipped') return false;
+  const field = habit.trackingType === 'timer' ? 'durationSeconds' : 'value';
+  const measured = record && record[field];
+  if (Number.isFinite(measured) && Number.isFinite(habit.targetValue) && habit.targetValue > 0){
+    return measured >= habit.targetValue;
+  }
+  return !!(record && record.status === 'completed') || !!legacyDone;
+}
+function formatTrackingAmount(value,trackingType){
+  const numeric = Number.isFinite(value) ? value : 0;
+  const display = trackingType === 'timer' ? numeric / 60 : numeric;
+  return new Intl.NumberFormat(undefined,{
+    maximumFractionDigits:trackingType === 'timer' ? 1 : 2
+  }).format(display);
+}
+function getTrackingProgress(habit,date){
+  if (!habit || !['quantitative','timer'].includes(habit.trackingType)) return null;
+  const target = Number.isFinite(habit.targetValue) && habit.targetValue > 0
+    ? habit.targetValue : 0;
+  const record = getActivityRecordForDate(habit,date);
+  const field = habit.trackingType === 'timer' ? 'durationSeconds' : 'value';
+  const raw = record && Number.isFinite(record[field]) ? record[field] : null;
+  const legacyDone = (!record || record.status !== 'skipped') &&
+    getBit(loadMonth(habit.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
+  const current = record && record.status === 'skipped' ? 0 :
+    raw !== null ? raw :
+      (record && record.status === 'completed' || legacyDone ? target : 0);
+  return {
+    current:current,
+    target:target,
+    ratio:target > 0 ? Math.max(0,Math.min(1,current / target)) : 0,
+    complete:target > 0 ? current >= target : false,
+    record:record
+  };
+}
+function recordTrackedProgress(habitId,date,increment){
+  const habit = state.habits.find(item => item.id === habitId);
+  if (!habit || !['quantitative','timer'].includes(habit.trackingType) ||
+      habit.archived || habit.paused) return null;
+  const dateString = typeof date === 'string' ? date :
+    date instanceof Date ? formatLocalDate(date) : '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString)) return null;
+  const parts = dateString.split('-').map(Number);
+  const selectedDate = new Date(parts[0],parts[1]-1,parts[2]);
+  if (formatLocalDate(selectedDate) !== dateString || selectedDate > todayDate() ||
+      !isScheduledOn(habit,selectedDate)) return null;
+  if (!Number.isFinite(increment) || increment <= 0) return null;
+
+  const target = Number.isFinite(habit.targetValue) ? habit.targetValue : 0;
+  if (target <= 0) return null;
+  const previous = getActivityRecordForDate(habit,selectedDate);
+  if (previous && previous.status === 'skipped') return null;
+  const timestamp = new Date().toISOString();
+  const field = habit.trackingType === 'timer' ? 'durationSeconds' : 'value';
+  const priorValue = previous && Number.isFinite(previous[field]) ? previous[field] : null;
+  const legacyDone = getBit(loadMonth(habit.id,selectedDate.getFullYear(),selectedDate.getMonth()),
+    selectedDate.getDate()-1) === 1;
+  const current = priorValue !== null ? priorValue :
+    (previous && previous.status === 'completed' || legacyDone ? target : 0);
+
+  let value = null, durationSeconds = null;
+  if (habit.trackingType === 'timer'){
+    const delta = Math.round(increment);
+    if (!Number.isInteger(delta) || delta < 1 || delta > 86400 ||
+        current + delta > 86400) return null;
+    durationSeconds = current + delta;
+  } else {
+    value = Math.round((current + increment + Number.EPSILON) * 100) / 100;
+    if (!Number.isFinite(value) || value <= current || value > 1000000000) return null;
+  }
+  const measured = habit.trackingType === 'timer' ? durationSeconds : value;
+  const completed = measured >= target;
+  const record = {
+    habitId:habit.id,
+    date:dateString,
+    schemaVersion:window.HabitActivityStore.SCHEMA_VERSION,
+    status:completed ? 'completed' : 'partial',
+    source:'app',
+    value:value,
+    durationSeconds:durationSeconds,
+    completedAt:completed ? (previous && previous.completedAt || timestamp) : null,
+    createdAt:previous && previous.createdAt || timestamp,
+    updatedAt:timestamp,
+    reason:null
+  };
+  if (completed && previous && previous.completedInSlot){
+    record.completedInSlot = previous.completedInSlot;
+  }
+  let saved;
+  try {
+    saved = activityStore.set(record);
+  } catch (error) {
+    console.warn('Tracked progress could not be saved.',error);
+    return null;
+  }
+  // Keep the legacy completion mask as a compatibility mirror. The activity
+  // record remains authoritative if a quota error prevents this best-effort write.
+  try {
+    const mask = loadMonth(habit.id,selectedDate.getFullYear(),selectedDate.getMonth());
+    saveMonth(habit.id,selectedDate.getFullYear(),selectedDate.getMonth(),
+      setBit(mask,selectedDate.getDate()-1,completed ? 1 : 0));
+  } catch (error) {
+    console.warn('Tracked progress was saved, but the legacy completion mirror failed.',error);
+  }
+  return saved;
+}
+
 function getForgivingActivity(h,date,records){
   const record = records.get(formatLocalDate(date));
   if (record){
@@ -774,13 +897,13 @@ function computeStreaks(h, today){
   if (['daily','weekdays','weekend','specific_days'].includes(h.type)){
     let current = 0;
     let d = new Date(today);
-    if (isScheduledOn(h, d) && getBit(loadMonth(h.id, d.getFullYear(), d.getMonth()), d.getDate() - 1) !== 1){
+    if (isScheduledOn(h, d) && !isCompletedOnDate(h,d)){
       d.setDate(d.getDate() - 1);
     }
     const graceCur = new Set();
     while (d >= hDate){
       if (isScheduledOn(h, d)){
-        if (getBit(loadMonth(h.id, d.getFullYear(), d.getMonth()), d.getDate() - 1) === 1){
+        if (isCompletedOnDate(h,d)){
           current++;
         } else if (state.graceEnabled){
           const wk = getWeekKey(d);
@@ -797,7 +920,7 @@ function computeStreaks(h, today){
     const graceBest = new Set();
     while (s <= today){
       if (isScheduledOn(h, s)){
-        if (getBit(loadMonth(h.id, s.getFullYear(), s.getMonth()), s.getDate() - 1) === 1){
+        if (isCompletedOnDate(h,s)){
           run++; if (run > best) best = run;
         } else if (state.graceEnabled){
           const wk = getWeekKey(s);
@@ -1644,26 +1767,63 @@ function csvCell(v){
   if (/^[\s\uFEFF]*[=+\-@＝＋－＠]/u.test(s)) s = "'" + s;
   return '"' + s.replace(/"/g, '""') + '"';
 }
-function exportCSV(){
-  let csv = 'Date,Habit,Status,Note,TimeOfDay\n';
+function buildCSVContent(){
+  let csv = 'Date,Habit,Status,Actual,Target,Unit,Note,TimeOfDay\n';
   for (const h of state.habits){
-    for (const k of Object.keys(localStorage)){
-      const match = k.match(new RegExp('^ht:d:' + h.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':(\\d{4})-(\\d{2})$'));
-      if (match){
-        const y = parseInt(match[1], 10), m = parseInt(match[2], 10) - 1;
-        const mask = parseInt(localStorage.getItem(k), 36);
-        if (!Number.isFinite(mask)) continue;
-        for (let d = 1; d <= daysInMonth(y, m); d++){
-          if (getBit(mask, d - 1) === 1){
-            const ds = formatLocalDate(new Date(y, m, d));
-            const note = localStorage.getItem(noteKey(h.id, ds)) || '';
-            csv += [csvCell(ds), csvCell(h.name), csvCell('Done'), csvCell(note), csvCell(h.timeOfDay || 'anytime')].join(',') + '\n';
-          }
-        }
+    const dates = new Set();
+    try {
+      activityStore.listForHabit(h.id).forEach(record => dates.add(record.date));
+    } catch (error) {
+      console.warn('Activity records could not be read for CSV export.',error);
+    }
+    const legacyPrefix = DATA_PREFIX + h.id + ':';
+    for (const key of Object.keys(localStorage)){
+      if (!key.startsWith(legacyPrefix)) continue;
+      const match = key.slice(legacyPrefix.length).match(/^(\d{4})-(\d{2})$/);
+      if (!match) continue;
+      const year = Number(match[1]), month = Number(match[2]) - 1;
+      const mask = parseInt(localStorage.getItem(key),36);
+      if (!Number.isFinite(mask)) continue;
+      for (let day=1;day<=daysInMonth(year,month);day++){
+        if (getBit(mask,day-1) === 1) dates.add(formatLocalDate(new Date(year,month,day)));
       }
     }
+    for (const dateString of Array.from(dates).sort()){
+      const date = new Date(dateString + 'T00:00:00');
+      const record = getActivityRecordForDate(h,date);
+      const legacyDone = getBit(loadMonth(h.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
+      let status = '', actual = '', target = '', unit = '';
+      if (record && record.status === 'skipped'){
+        status = 'Rest day';
+      } else if (['quantitative','timer'].includes(h.trackingType)){
+        const progress = getTrackingProgress(h,date);
+        if (!record && !legacyDone) continue;
+        actual = h.trackingType === 'timer'
+          ? (record && Number.isFinite(record.durationSeconds) ? record.durationSeconds : progress.current)
+          : (record && Number.isFinite(record.value) ? record.value : progress.current);
+        target = h.targetValue;
+        unit = h.unit;
+        status = progress.complete ? 'Completed' : Number(actual) > 0 ? 'Partial' : 'Not completed';
+      } else if (record && record.status === 'partial'){
+        status = 'Partial';
+      } else if ((record && record.status === 'completed') || legacyDone){
+        status = 'Done';
+      } else {
+        continue;
+      }
+      const note = localStorage.getItem(noteKey(h.id,dateString)) || '';
+      csv += [
+        csvCell(dateString),csvCell(h.name),csvCell(status),
+        csvCell(actual),csvCell(target),csvCell(unit),csvCell(note),
+        csvCell(h.timeOfDay || 'anytime')
+      ].join(',') + '\n';
+    }
   }
-  downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `habits-${formatLocalDate(new Date())}.csv`);
+  return csv;
+}
+function exportCSV(){
+  const csv = buildCSVContent();
+  downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'habits-' + formatLocalDate(new Date()) + '.csv');
   showToast('CSV exported');
 }
 
@@ -1765,7 +1925,7 @@ function openStreakCardModal(h){
     d.setDate(d.getDate() - i);
     if (isScheduledOn(h, d)){
       schedCnt++;
-      if (getBit(loadMonth(h.id, d.getFullYear(), d.getMonth()), d.getDate() - 1) === 1) doneCnt++;
+      if (isCompletedOnDate(h,d)) doneCnt++;
     }
   }
   const pct30 = schedCnt > 0 ? Math.round(doneCnt / schedCnt * 100) : 0;
@@ -1811,7 +1971,7 @@ function openStreakCardModal(h){
       const col = i % 6;
       const x = gridX + col * (cellSize + gap);
       const y = gridY + row * (cellSize + gap);
-      const done = getBit(loadMonth(h.id, d.getFullYear(), d.getMonth()), d.getDate() - 1) === 1;
+      const done = isCompletedOnDate(h,d);
       const scheduled = isScheduledOn(h, d);
       if (done && scheduled){
         ctx.fillStyle = accentColor;
@@ -1988,6 +2148,10 @@ function getTodayViewDate(){
 }
 
 function isCompletedOnDate(habit,date){
+  if (habit && ['quantitative','timer'].includes(habit.trackingType)){
+    const progress = getTrackingProgress(habit,date);
+    return !!progress && progress.complete;
+  }
   const record = getActivityRecordForDate(habit,date);
   if (record) return record.status === 'completed';
   return getBit(loadMonth(habit.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
@@ -2147,15 +2311,24 @@ function renderMiniWeekDots(h,refDate){
     const record = records.get(formatLocalDate(date)) || null;
     const scheduled = isScheduledOn(h,date);
     const rest = !!record && record.status === 'skipped';
-    const completed = record ? record.status === 'completed' :
-      getBit(loadMonth(h.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
+    const trackedProgress = getTrackingProgress(h,date);
+    const completed = trackedProgress ? trackedProgress.complete :
+      record ? record.status === 'completed' :
+        getBit(loadMonth(h.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
+    const partial = trackedProgress
+      ? trackedProgress.current > 0 && !trackedProgress.complete
+      : !!(record && record.status === 'partial');
     let stateKey = 'off', label = 'Not scheduled';
     if (rest){
       stateKey = 'rest';
       label = 'Rest day';
-    } else if (record && record.status === 'partial'){
+    } else if (partial){
       stateKey = 'partial';
-      label = 'Partially completed';
+      label = trackedProgress
+        ? 'Partially completed · ' + (h.trackingType === 'timer'
+          ? formatTrackingAmount(trackedProgress.current,'timer') + ' of ' + formatTrackingAmount(trackedProgress.target,'timer') + ' minutes'
+          : formatTrackingAmount(trackedProgress.current,'quantitative') + ' of ' + formatTrackingAmount(trackedProgress.target,'quantitative') + ' ' + h.unit)
+        : 'Partially completed';
     } else if (completed){
       stateKey = 'on';
       label = 'Completed';
@@ -2180,8 +2353,7 @@ function renderMiniWeekDots(h,refDate){
       if (date > today || !isScheduledOn(h,date)) continue;
       const record = records.get(formatLocalDate(date)) || null;
       if (record && record.status === 'skipped') continue;
-      const completed = record ? record.status === 'completed' :
-        getBit(loadMonth(h.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
+      const completed = isCompletedOnDate(h,date);
       if (completed) streak++;
       else if (isSameDay(date,today)) continue;
       else break;
@@ -2510,17 +2682,36 @@ function renderHabitRow(h,today,y,m,options = {}){
 
   const row = el('div', { class: 'grouped-row' });
   row.dataset.habitId = h.id;
-  // The habit opener and completion toggle are sibling buttons, never nested
-  // interactive controls. Its name is derived from the visible row content.
+  const trackingProgress = getTrackingProgress(h,today);
+  const trackingLabel = trackingProgress
+    ? (h.trackingType === 'timer'
+      ? formatTrackingAmount(trackingProgress.current,'timer') + ' / ' +
+        formatTrackingAmount(trackingProgress.target,'timer') + ' min'
+      : formatTrackingAmount(trackingProgress.current,'quantitative') + ' / ' +
+        formatTrackingAmount(trackingProgress.target,'quantitative') + ' ' + h.unit)
+    : '';
+  const habitMain = el('div',{class:'habit-main'},
+    el('div',{class:'habit-name'},h.name),
+    el('div',{class:'habit-meta habit-row-meta'},
+      el('span',{class:'habit-category'},sanitizeCategory(h.category)),
+      el('span',{},(pct != null ? `${c}/${e} · ` : '') + TYPE_LABELS[h.type]))
+  );
+  if (trackingProgress){
+    habitMain.appendChild(el('div',{class:'habit-tracking-detail'},trackingLabel));
+    habitMain.appendChild(el('div',{
+      class:'habit-tracking-progress',
+      role:'progressbar',
+      'aria-label':h.name + ' daily progress',
+      'aria-valuemin':'0',
+      'aria-valuemax':'100',
+      'aria-valuenow':String(Math.round(trackingProgress.ratio * 100)),
+      'aria-valuetext':trackingLabel
+    },el('span',{style:'width:' + Math.round(trackingProgress.ratio * 100) + '%'})));
+  }
+  if (options.showWeekDots) habitMain.appendChild(renderMiniWeekDots(h,today));
+  // The habit opener and completion action are sibling buttons, never nested.
   const openButton = el('button', { class: 'habit-open', type: 'button' },
-    makeAvatar(h, false),
-    el('div', { class: 'habit-main' },
-      el('div', { class: 'habit-name' }, h.name),
-      el('div', { class: 'habit-meta habit-row-meta' },
-        el('span', { class: 'habit-category' }, sanitizeCategory(h.category)),
-        el('span', {}, (pct != null ? `${c}/${e} · ` : '') + TYPE_LABELS[h.type])),
-      ...(options.showWeekDots ? [renderMiniWeekDots(h,today)] : [])
-    )
+    makeAvatar(h, false),habitMain
   );
   let swiped = false;
   openButton.onclick = (event) => {
@@ -2544,18 +2735,33 @@ function renderHabitRow(h,today,y,m,options = {}){
     },options.carryoverLabel));
   }
 
-  const toggle = el('button', {
-    class: 'check' + (done ? ' on' : ''), type: 'button',
-    style: done ? `background:${h.color};border-color:${h.color}` : `border-color:${h.color}`,
-    disabled: !sched,
-    'aria-label': done ? `Mark ${h.name} not done` : `Mark ${h.name} done`,
-    'aria-pressed': done ? 'true' : 'false'
-  });
-  if (done) toggle.appendChild(checkmarkSvg(contrastTextColor(h.color)));
-  toggle.onclick = (ev) => { ev.stopPropagation(); toggleDay(h.id, today, options.completionSlot); };
-  row.appendChild(toggle);
+  if (trackingProgress){
+    const logButton = el('button',{
+      class:'check tracking-check',
+      type:'button',
+      disabled:!sched,
+      'aria-label':'Log ' + h.name + ' progress',
+      title:'Log ' + h.name + ' progress'
+    },'+');
+    logButton.onclick = event => {
+      event.stopPropagation();
+      openTrackingEntry(h.id,today);
+    };
+    row.appendChild(logButton);
+  } else {
+    const toggle = el('button', {
+      class: 'check' + (done ? ' on' : ''), type: 'button',
+      style: done ? `background:${h.color};border-color:${h.color}` : `border-color:${h.color}`,
+      disabled: !sched,
+      'aria-label': done ? `Mark ${h.name} not done` : `Mark ${h.name} done`,
+      'aria-pressed': done ? 'true' : 'false'
+    });
+    if (done) toggle.appendChild(checkmarkSvg(contrastTextColor(h.color)));
+    toggle.onclick = (ev) => { ev.stopPropagation(); toggleDay(h.id, today, options.completionSlot); };
+    row.appendChild(toggle);
+  }
 
-  if (!options.disableSwipe){
+  if (!options.disableSwipe && !trackingProgress){
     let startX = 0, curX = 0;
     row.addEventListener('touchstart', e => { startX = e.touches[0].clientX; curX = 0; swiped = false; row.classList.add('swiping'); }, { passive: true });
     row.addEventListener('touchmove', e => {
@@ -2588,9 +2794,8 @@ function makeBackfillBtn(active, yest){
 }
 
 function syncBackfillBtn(active, today){
-  const y = today.getFullYear(), m = today.getMonth();
   const sched = active.filter(x => isScheduledOn(x, today) && !isRestDay(x,today));
-  const done = sched.filter(x => getBit(loadMonth(x.id, y, m), today.getDate() - 1) === 1);
+  const done = sched.filter(x => isCompletedOnDate(x,today));
   const yest = new Date(today); yest.setDate(yest.getDate() - 1);
   const schedYest = active.filter(x => isScheduledOn(x, yest) && !isRestDay(x,yest));
   const shouldShow = sched.length > 0 && done.length === sched.length && schedYest.length > 0;
@@ -2609,7 +2814,8 @@ function syncBackfillBtn(active, today){
 
 function toggleDay(habitId, date, completionSlot){
   const h = state.habits.find(x => x.id === habitId);
-  if (!h || h.archived || h.paused || !isScheduledOn(h, date)) return;
+  if (!h || h.archived || h.paused || !isScheduledOn(h, date) ||
+      ['quantitative','timer'].includes(h.trackingType)) return;
   const y = date.getFullYear(), m = date.getMonth(), idx = date.getDate() - 1;
   const mask = loadMonth(h.id, y, m);
   const wasDone = isCompletedOnDate(h,date);
@@ -2620,7 +2826,7 @@ function toggleDay(habitId, date, completionSlot){
   if (!wasDone){
     checkMilestone(h, date);
     const scheduled = state.habits.filter(x => !x.archived && isScheduledOn(x, date) && !isRestDay(x,date));
-    const allDone = scheduled.length > 0 && scheduled.every(x => getBit(loadMonth(x.id, y, m), idx) === 1);
+    const allDone = scheduled.length > 0 && scheduled.every(x => isCompletedOnDate(x,date));
     if (allDone) fireConfetti();
   }
 
@@ -2641,11 +2847,32 @@ function openQuickBackfill(active, yest){
   ));
   const g = el('div', { class: 'grouped', style: 'margin:0' });
   active.filter(h => isScheduledOn(h, yest) && !isRestDay(h,yest)).forEach(h => {
-    const done = getBit(loadMonth(h.id, y, m), idx) === 1;
-    const row = el('div', { class: 'grouped-row' }, makeAvatar(h, true),
-      el('div', { class: 'habit-main' }, el('div', { class: 'habit-name' }, h.name)));
+    const row = el('div', { class: 'grouped-row' }, makeAvatar(h, true));
+    const main = el('div',{class:'habit-main'},el('div',{class:'habit-name'},h.name));
+    if (['quantitative','timer'].includes(h.trackingType)){
+      const progress = getTrackingProgress(h,yest);
+      const detail = h.trackingType === 'timer'
+        ? formatTrackingAmount(progress.current,'timer') + ' / ' +
+          formatTrackingAmount(progress.target,'timer') + ' min'
+        : formatTrackingAmount(progress.current,'quantitative') + ' / ' +
+          formatTrackingAmount(progress.target,'quantitative') + ' ' + h.unit;
+      main.appendChild(el('div',{class:'habit-tracking-detail'},detail));
+      row.appendChild(main);
+      const log = el('button',{
+        class:'btn secondary',type:'button',
+        'aria-label':'Log ' + h.name + ' progress'
+      },'Log progress');
+      log.onclick = () => openTrackingEntry(h.id,yest);
+      row.appendChild(log);
+      g.appendChild(row);
+      return;
+    }
+    row.appendChild(main);
+    const done = isCompletedOnDate(h,yest);
     const check = el('button', { class: 'check' + (done ? ' on' : ''), type: 'button',
-      style: done ? `background:${h.color};border-color:${h.color}` : `border-color:${h.color}` });
+      style: done ? `background:${h.color};border-color:${h.color}` : `border-color:${h.color}`,
+      'aria-label':done ? 'Mark ' + h.name + ' not done' : 'Mark ' + h.name + ' done',
+      'aria-pressed':String(done) });
     if (done) check.appendChild(checkmarkSvg(contrastTextColor(h.color)));
     /* Inline toggle — flip the checkbox in place instead of re-opening the
        modal, which previously re-attached listeners on every tap. */
@@ -2656,6 +2883,7 @@ function openQuickBackfill(active, yest){
       syncActivityCompletion(h, yest, !isDone);
       haptic(8);
       check.classList.toggle('on', !isDone);
+      check.setAttribute('aria-pressed',String(!isDone));
       check.style.background = !isDone ? h.color : '';
       check.style.borderColor = h.color;
       check.replaceChildren();
@@ -2674,11 +2902,10 @@ function computeBestDayOfWeek(active, today){
   const d = new Date(start);
   while (d <= today){
     const wd = d.getDay();
-    const y = d.getFullYear(), m = d.getMonth(), idx = d.getDate() - 1;
     for (const h of active){
       if (isScheduledOn(h, d)){
         dayStats[wd].scheduled++;
-        if (getBit(loadMonth(h.id, y, m), idx) === 1) dayStats[wd].done++;
+        if (isCompletedOnDate(h,d)) dayStats[wd].done++;
       }
     }
     d.setDate(d.getDate() + 1);
@@ -2752,7 +2979,7 @@ function computeYearActivity(active, year, today){
       for (const h of active){
         if (!isScheduledOn(h, date)) continue;
         scheduled++;
-        if (getBit(loadMonth(h.id, year, date.getMonth()), date.getDate() - 1) === 1) done++;
+        if (isCompletedOnDate(h,date)) done++;
       }
     }
     const rate = scheduled ? done / scheduled : 0;
@@ -2857,7 +3084,7 @@ function computeWeekReview(active, weekStart, today){
     if (expected > 0){
       const cursor = new Date(start);
       while (cursor <= cutoff){
-        if (isScheduledOn(h, cursor) && getBit(loadMonth(h.id, cursor.getFullYear(), cursor.getMonth()), cursor.getDate() - 1) === 1){
+        if (isScheduledOn(h, cursor) && isCompletedOnDate(h,cursor)){
           dayKeys.add(formatLocalDate(cursor));
         }
         cursor.setDate(cursor.getDate() + 1);
@@ -3148,9 +3375,7 @@ function renderStatsOverview(view,active,today){
   }
   const review = statsWeekReview(active,today);
   const scheduledToday = active.filter(h => isScheduledOn(h,today) && !isRestDay(h,today));
-  const completedToday = scheduledToday.filter(h =>
-    getBit(loadMonth(h.id,today.getFullYear(),today.getMonth()),today.getDate()-1) === 1
-  ).length;
+  const completedToday = scheduledToday.filter(h => isCompletedOnDate(h,today)).length;
   const todayLabel = scheduledToday.length ? completedToday + '/' + scheduledToday.length : '—';
   const weeklyLabel = review.totalExpected ? review.totalCompleted + '/' + review.totalExpected : '—';
   const metrics = el('div',{class:'stats-metrics'},
@@ -3292,7 +3517,7 @@ function renderMonthlyActivity(view,active,today){
     for (const h of active){
       if (isScheduledOn(h,date)){
         scheduled++;
-        if (getBit(loadMonth(h.id,y,m),d-1) === 1) done++;
+        if (isCompletedOnDate(h,date)) done++;
       }
     }
     let level = 0;
@@ -3477,14 +3702,25 @@ function openCalendar(habitId){
     const dim = daysInMonth(y, m);
     for (let d = 1; d <= dim; d++){
       const date = new Date(y, m, d);
-      const done = getBit(loadMonth(h.id, y, m), d - 1) === 1;
+      const activityRecord = getActivityRecordForDate(h,date);
+      const trackedProgress = getTrackingProgress(h,date);
+      const done = trackedProgress ? trackedProgress.complete : isCompletedOnDate(h,date);
       const hasNote = !!localStorage.getItem(noteKey(h.id, formatLocalDate(date)));
       const isSelected = isSameDay(date, selectedDate);
       const scheduled = isScheduledOn(h, date);
-      const activityRecord = getActivityRecordForDate(h,date);
       const restDay = !!activityRecord && activityRecord.status === 'skipped';
       const dateLabel = formatDate(date,{weekday:'long',year:'numeric',month:'long',day:'numeric'});
-      const stateLabel = [done ? 'completed' : restDay ? 'rest day' : 'not completed'];
+      const progressDescription = trackedProgress
+        ? (h.trackingType === 'timer'
+          ? formatTrackingAmount(trackedProgress.current,'timer') + ' of ' +
+            formatTrackingAmount(trackedProgress.target,'timer') + ' minutes'
+          : formatTrackingAmount(trackedProgress.current,'quantitative') + ' of ' +
+            formatTrackingAmount(trackedProgress.target,'quantitative') + ' ' + h.unit)
+        : '';
+      const stateLabel = [restDay ? 'rest day' :
+        trackedProgress && trackedProgress.current > 0
+          ? (trackedProgress.complete ? 'completed' : 'partial progress') + ', ' + progressDescription
+          : done ? 'completed' : 'not completed'];
       if (hasNote) stateLabel.push('has a note');
       if (!scheduled) stateLabel.push('not scheduled for this habit');
       if (date > today) stateLabel.push('future date');
@@ -3493,6 +3729,7 @@ function openCalendar(habitId){
         type:'button',
         class: 'day' +
           (done ? ' done' : '') +
+          (trackedProgress && trackedProgress.current > 0 && !done ? ' partial' : '') +
           (restDay ? ' rest-day' : '') +
           (date > today ? ' future' : '') +
           (!scheduled ? ' off' : '') +
@@ -3506,8 +3743,11 @@ function openCalendar(habitId){
       }, String(d));
       if (!cell.disabled){
         cell.onclick = () => {
-          // Selecting a planned rest day must not convert it into a completion.
-          if (!restDay) toggleDay(h.id, date);
+          // Selecting a rest day or measured-habit date must never create
+          // a binary completion as a side effect of opening its detail.
+          if (!restDay && !['quantitative','timer'].includes(h.trackingType)) {
+            toggleDay(h.id, date);
+          }
           selectedDate = date;
           draw();
         };
@@ -3540,10 +3780,27 @@ function openCalendar(habitId){
     c.appendChild(saveNoteBtn);
 
     const selectedRecord = getActivityRecordForDate(h,selectedDate);
+    const selectedProgress = getTrackingProgress(h,selectedDate);
+    if (selectedProgress && (!selectedRecord || selectedRecord.status !== 'skipped') &&
+        isScheduledOn(h,selectedDate) && selectedDate <= today){
+      const progressText = h.trackingType === 'timer'
+        ? formatTrackingAmount(selectedProgress.current,'timer') + ' / ' +
+          formatTrackingAmount(selectedProgress.target,'timer') + ' minutes'
+        : formatTrackingAmount(selectedProgress.current,'quantitative') + ' / ' +
+          formatTrackingAmount(selectedProgress.target,'quantitative') + ' ' + h.unit;
+      c.appendChild(el('div',{class:'habit-tracking-entry-summary'},
+        el('strong',{},'Daily measured progress'),
+        el('span',{},progressText + (selectedProgress.complete ? ' · Goal reached' : ''))
+      ));
+      const logProgressButton = el('button',{
+        class:'btn secondary',type:'button',style:'margin-top:10px;width:100%'
+      },'Log progress');
+      logProgressButton.onclick = () => openTrackingEntry(h.id,selectedDate);
+      c.appendChild(logProgressButton);
+    }
     const isRestDay = !!selectedRecord && selectedRecord.status === 'skipped' &&
       selectedRecord.reason === 'Rest day';
-    const selectedDone = getBit(loadMonth(h.id,selectedDate.getFullYear(),selectedDate.getMonth()),
-      selectedDate.getDate()-1) === 1;
+    const selectedDone = isCompletedOnDate(h,selectedDate);
     if (isScheduledOn(h,selectedDate) && selectedDate <= today &&
         (!selectedRecord || isRestDay) && !selectedDone){
       const restButton = el('button',{
@@ -3578,6 +3835,73 @@ function openCalendar(habitId){
   draw(); showModal();
 }
 
+
+function openTrackingEntry(habitId,date){
+  const habit = state.habits.find(item => item.id === habitId);
+  if (!habit || !['quantitative','timer'].includes(habit.trackingType)) return;
+  const selectedDate = date instanceof Date ? new Date(date) : new Date(String(date) + 'T00:00:00');
+  if (!Number.isFinite(selectedDate.getTime())) return;
+  const dateString = formatLocalDate(selectedDate);
+  const isTimer = habit.trackingType === 'timer';
+  const progress = getTrackingProgress(habit,selectedDate);
+  _focusRestore = document.activeElement;
+  const content = document.getElementById('modal-content');
+  content.innerHTML = '';
+  const addButton = el('button',{class:'sheet-btn primary',type:'button'},'Add progress');
+  content.appendChild(el('div',{class:'sheet-header'},
+    el('button',{class:'sheet-btn',type:'button',onclick:hideModal},'Cancel'),
+    el('div',{class:'sheet-title'},'Log progress'),
+    addButton
+  ));
+  const currentText = isTimer
+    ? formatTrackingAmount(progress.current,'timer') + ' / ' +
+      formatTrackingAmount(progress.target,'timer') + ' min'
+    : formatTrackingAmount(progress.current,'quantitative') + ' / ' +
+      formatTrackingAmount(progress.target,'quantitative') + ' ' + habit.unit;
+  content.appendChild(el('div',{class:'habit-tracking-entry-summary'},
+    el('strong',{},habit.name),
+    el('span',{},currentText + (progress.complete ? ' · Goal reached' : ''))
+  ));
+  const labelText = isTimer ? 'Minutes to add' : 'Amount to add (' + habit.unit + ')';
+  const input = el('input',{
+    id:'habit-progress-amount',
+    type:'number',
+    min:isTimer ? '0.1' : '0.01',
+    max:isTimer ? String(Math.max(0,(86400-progress.current)/60)) : '1000000000',
+    step:isTimer ? '0.1' : '0.01',
+    inputmode:'decimal',
+    placeholder:isTimer ? 'e.g. 15' : 'e.g. 500',
+    'aria-describedby':'habit-progress-help'
+  });
+  content.appendChild(el('label',{for:'habit-progress-amount'},labelText));
+  content.appendChild(input);
+  content.appendChild(el('p',{id:'habit-progress-help',class:'habit-meta'},
+    isTimer
+      ? 'Enter elapsed minutes. Time is added to this day, up to 24 hours.'
+      : 'This amount is added to the total recorded for this day.'));
+  addButton.onclick = () => {
+    const amount = Number(input.value);
+    const increment = isTimer ? Math.round(amount * 60) : amount;
+    if (!Number.isFinite(amount) || amount <= 0 ||
+        (isTimer && (!Number.isFinite(increment) || increment < 1)) ){
+      showToast('Enter a value greater than zero');
+      input.focus();
+      return;
+    }
+    const saved = recordTrackedProgress(habitId,dateString,increment);
+    if (!saved){
+      showToast(isTimer
+        ? 'Progress could not be saved. Check the daily 24-hour limit and available storage.'
+        : 'Progress could not be saved. Check the value and available storage.');
+      return;
+    }
+    hideModal();
+    render();
+    showToast(saved.status === 'completed' ? 'Daily target reached' : 'Progress recorded');
+  };
+  showModal('#habit-progress-amount');
+}
+
 /* ---------- habit form ---------- */
 function openHabitForm(habit){
   _focusRestore = document.activeElement;
@@ -3587,7 +3911,8 @@ function openHabitForm(habit){
     name: '', color: COLORS[state.habits.length % COLORS.length], type: 'daily',
     order: state.habits.reduce((mx, h) => Math.max(mx, h.order), -1) + 1,
     archived: false, icon: '', startDate: formatLocalDate(new Date()), paused: false,
-    customTarget: 4, specificDays: [1,2,3,4,5], timeOfDay: 'anytime', category: 'Personal'
+    customTarget: 4, specificDays: [1,2,3,4,5], timeOfDay: 'anytime', category: 'Personal',
+    trackingType:'binary',targetValue:null,unit:''
   };
 
   const QUICK_ICONS = ['📚','💪','💧','🧘','🏃','🍎','📝','🌱'];
@@ -3630,6 +3955,13 @@ function openHabitForm(habit){
   const iconPreview = el('span', { class: 'habit-summary-avatar', 'aria-hidden': 'true' });
   iconChip.appendChild(iconPreview);
 
+  const trackingChip = el('button', {
+    id:'habit-summary-tracking',
+    class:'habit-config-chip',
+    type:'button',
+    'aria-controls':'habit-panel-tracking',
+    'aria-expanded':'false'
+  });
   const scheduleChip = el('button', {
     id: 'habit-summary-schedule',
     class: 'habit-config-chip',
@@ -3666,6 +3998,8 @@ function openHabitForm(habit){
   }
   summary.appendChild(iconChip);
   summary.appendChild(scheduleChip);
+  addSummarySeparator();
+  summary.appendChild(trackingChip);
   addSummarySeparator();
   summary.appendChild(timeChip);
   addSummarySeparator();
@@ -3774,6 +4108,98 @@ function openHabitForm(habit){
     draft.customTarget = Math.max(1, Math.min(7, parseInt(targetInput.value, 10) || 1));
     updateSummary();
   };
+
+
+  const trackingPanel = el('section',{
+    id:'habit-panel-tracking',
+    class:'habit-config-panel',
+    'aria-label':'Tracking options'
+  });
+  trackingPanel.hidden = true;
+  const trackingHistoryLocked = isEdit ? (() => {
+    try {
+      const hasActivityRecords = activityStore.listForHabit(draft.id).length > 0;
+      const hasLegacyCompletions = Object.keys(localStorage).some(key => {
+        if (!key.startsWith(DATA_PREFIX + draft.id + ':')) return false;
+        const mask = parseInt(localStorage.getItem(key),36);
+        return Number.isFinite(mask) && mask !== 0;
+      });
+      return hasActivityRecords || hasLegacyCompletions;
+    } catch (error) {
+      // When history cannot be read safely, do not permit a measurement change.
+      return true;
+    }
+  })() : false;
+  const trackingTypeLabel = el('label',{for:'habit-form-tracking-type'},'Tracking type');
+  const trackingTypeSelect = el('select',{
+    id:'habit-form-tracking-type',
+    disabled:trackingHistoryLocked
+  });
+  [
+    {value:'binary',label:'Yes / No'},
+    {value:'quantitative',label:'Quantity'},
+    {value:'timer',label:'Duration'}
+  ].forEach(option => trackingTypeSelect.appendChild(
+    el('option',{value:option.value},option.label)
+  ));
+  trackingTypeSelect.value = TRACKING_TYPES.includes(draft.trackingType)
+    ? draft.trackingType : 'binary';
+  const trackingTargetLabel = el('label',{for:'habit-form-tracking-target'},'Daily target');
+  const trackingTargetInput = el('input',{
+    id:'habit-form-tracking-target',
+    type:'number',
+    min:'0.01',
+    max:'1000000000',
+    step:'0.01',
+    value:draft.trackingType === 'timer' && Number.isFinite(draft.targetValue)
+      ? String(draft.targetValue / 60)
+      : Number.isFinite(draft.targetValue) ? String(draft.targetValue) : ''
+  });
+  const trackingUnitLabel = el('label',{for:'habit-form-tracking-unit'},'Unit');
+  const trackingUnitInput = el('input',{
+    id:'habit-form-tracking-unit',
+    type:'text',
+    maxlength:'24',
+    disabled:trackingHistoryLocked,
+    autocomplete:'off',
+    placeholder:'e.g. ml, pages, steps',
+    value:draft.trackingType === 'quantitative' ? draft.unit : ''
+  });
+  const trackingHelp = el('p',{class:'habit-meta habit-tracking-form-help'});
+  function updateTrackingUI(){
+    const type = trackingTypeSelect.value;
+    const isQuantity = type === 'quantitative';
+    const isTimer = type === 'timer';
+    trackingTargetLabel.textContent = isTimer ? 'Daily target (minutes)' : 'Daily target';
+    trackingTargetInput.max = isTimer ? '1440' : '1000000000';
+    trackingTargetInput.step = isTimer ? '0.1' : '0.01';
+    trackingTargetLabel.hidden = !isQuantity && !isTimer;
+    trackingTargetInput.hidden = !isQuantity && !isTimer;
+    trackingUnitLabel.hidden = !isQuantity;
+    trackingUnitInput.hidden = !isQuantity;
+    trackingHelp.textContent = type === 'binary'
+      ? 'Tap once when this habit is complete.'
+      : isTimer
+        ? 'Log elapsed time in minutes. The saved activity is stored in seconds.'
+        : 'Log amounts toward a daily target. Use a short unit such as ml, pages or steps.';
+    if (trackingHistoryLocked){
+      trackingHelp.textContent += isQuantity || isTimer
+        ? ' Measurement type and unit are locked because this habit has activity history. You can still change its daily target.'
+        : ' Tracking mode is locked because this habit already has activity history. Create a new habit to use a different measurement.';
+    }
+    trackingHelp.hidden = type === 'binary' && !trackingHistoryLocked;
+    updateSummary();
+  }
+  trackingTypeSelect.addEventListener('change',updateTrackingUI);
+  trackingTargetInput.addEventListener('input',updateSummary);
+  trackingUnitInput.addEventListener('input',updateSummary);
+  trackingPanel.appendChild(trackingTypeLabel);
+  trackingPanel.appendChild(trackingTypeSelect);
+  trackingPanel.appendChild(trackingTargetLabel);
+  trackingPanel.appendChild(trackingTargetInput);
+  trackingPanel.appendChild(trackingUnitLabel);
+  trackingPanel.appendChild(trackingUnitInput);
+  trackingPanel.appendChild(trackingHelp);
 
   const timePanel = el('section', {
     id: 'habit-panel-time',
@@ -3955,6 +4381,7 @@ function openHabitForm(habit){
 
   const panels = {
     schedule: schedulePanel,
+    tracking: trackingPanel,
     time: timePanel,
     category: categoryPanel,
     icon: iconPanel,
@@ -3962,6 +4389,7 @@ function openHabitForm(habit){
   };
   const chips = {
     schedule: scheduleChip,
+    tracking: trackingChip,
     time: timeChip,
     category: categoryChip,
     icon: iconChip,
@@ -4020,11 +4448,20 @@ function openHabitForm(habit){
     });
     const scheduleText = scheduleSummary();
     const timeText = summaryTime();
+    const trackingType = trackingTypeSelect.value;
+    const trackingTarget = Number(trackingTargetInput.value);
+    const trackingText = trackingType === 'binary' ? 'Binary' :
+      trackingType === 'timer'
+        ? 'Duration' + (trackingTarget > 0 ? ' · ' + formatTrackingAmount(trackingTarget * 60,'timer') + ' min' : '')
+        : 'Quantity' + (trackingTarget > 0 ? ' · ' + formatTrackingAmount(trackingTarget,'quantitative') +
+          ' ' + trackingUnitInput.value.trim() : '');
     const categoryText = draft.category || 'Personal';
     const colorIndex = COLORS.indexOf(draft.color);
     const colorText = colorIndex >= 0 ? COLOR_NAMES[colorIndex] : 'Custom';
     scheduleChip.textContent = scheduleText;
     scheduleChip.setAttribute('aria-label', 'Schedule: ' + scheduleText);
+    trackingChip.textContent = trackingText;
+    trackingChip.setAttribute('aria-label','Tracking: ' + trackingText);
     timeChip.textContent = timeText;
     timeChip.setAttribute('aria-label', 'Time of day: ' + timeText);
     categoryChip.textContent = categoryText;
@@ -4038,6 +4475,7 @@ function openHabitForm(habit){
   }
 
   c.appendChild(schedulePanel);
+  c.appendChild(trackingPanel);
   c.appendChild(timePanel);
   c.appendChild(categoryPanel);
   c.appendChild(iconPanel);
@@ -4057,6 +4495,35 @@ function openHabitForm(habit){
     }
     if (draft.type === 'custom_week') {
       draft.customTarget = Math.max(1, Math.min(7, parseInt(targetInput.value, 10) || 1));
+    }
+    const selectedTrackingType = trackingTypeSelect.value;
+    if (selectedTrackingType === 'binary'){
+      Object.assign(draft,{trackingType:'binary',targetValue:null,unit:''});
+    } else {
+      const rawTarget = Number(trackingTargetInput.value);
+      const trackingUnit = trackingUnitInput.value.trim();
+      const targetValue = selectedTrackingType === 'timer'
+        ? Math.round(rawTarget * 60) : rawTarget;
+      if (!Number.isFinite(rawTarget) || rawTarget <= 0 ||
+          (selectedTrackingType === 'timer' && (!Number.isFinite(targetValue) || targetValue < 1 || targetValue > 86400)) ||
+          (selectedTrackingType === 'quantitative' && (!Number.isFinite(targetValue) || targetValue > 1000000000))){
+        showToast(selectedTrackingType === 'timer'
+          ? 'Enter a duration target between 0.1 and 1,440 minutes'
+          : 'Enter a quantity target greater than zero');
+        trackingTargetInput.focus();
+        return;
+      }
+      if (selectedTrackingType === 'quantitative' &&
+          !/^[\p{L}\p{N}µμ%.\/_-]{1,24}$/u.test(trackingUnit)){
+        showToast('Enter a valid unit, such as ml, pages or steps');
+        trackingUnitInput.focus();
+        return;
+      }
+      Object.assign(draft,{
+        trackingType:selectedTrackingType,
+        targetValue:targetValue,
+        unit:selectedTrackingType === 'timer' ? 'seconds' : trackingUnit
+      });
     }
     if (draft.type === 'specific_days' && (!draft.specificDays || draft.specificDays.length === 0)){
       showToast('Pick at least one day');
@@ -4119,6 +4586,7 @@ function openHabitForm(habit){
   }
 
   updateScheduleUI();
+  updateTrackingUI();
   updateSummary();
   showModal('#habit-form-name');
 }
@@ -5191,10 +5659,11 @@ if (window.__HT_TEST__ === true) {
     showToast, showAppAlert, showAppConfirm, showAppPrompt,
     isScheduledOn, expectedForMonth, expectedForWeek, completedInMonth,
     countDoneInRange, statusFor, pctFor, computeStreaks,
-    sanitizeHabit, sanitizeImport, applyImport, collectExportSnapshot, csvCell, icsEscape,
+    sanitizeHabit, sanitizeImport, applyImport, collectExportSnapshot, csvCell, buildCSVContent, icsEscape,
     icsFold, rruleFor, validateTheme, buildThemeStyle,
     computeBestDayOfWeek, computeMostConsistent, computeYearActivity, computeWeekReview, filterTodayHabits, buildTodayCarouselSlides, autoBackup,
     computeForgivingWindow, computeForgivingSummary, computeForgivingRecovery, activityCreditForRecord,
+    formatTrackingAmount,getTrackingProgress,recordTrackedProgress,openTrackingEntry,openHabitForm,
     checkAutoBackup, inspectAutoBackupSlot, getBackupHealth, restoreAutoBackupSlot, restoreAutoBackup
   };
 }

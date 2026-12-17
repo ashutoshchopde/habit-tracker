@@ -14,7 +14,7 @@ Each habit now has validated tracking metadata:
 | `targetValue` | Positive finite number or `null` | Target quantity or target duration |
 | `unit` | Short validated unit label | For example `ml`, `pages`, or `seconds` |
 
-Existing habits without these fields migrate to `binary`, with a `null` target and an empty unit. Timer targets use seconds. The Add/Edit UI still exposes binary completion only in this phase; tracking controls are planned for the next foundation PR.
+Existing habits without these fields migrate to `binary`, with a `null` target and an empty unit. The Add/Edit UI exposes three modes: binary completion, quantitative targets with a short custom unit, and duration targets entered in minutes. Duration targets and logged duration are stored as integer seconds. The UI validates positive targets, allows incremental entries for today or a selected past date, and marks a measured day complete when its target is reached. Once a habit has activity history, its measurement type and unit are locked to protect the meaning of previously recorded values; its target remains editable and progress is recalculated without rewriting history. Existing binary habits remain unchanged.
 
 ## Activity storage
 
@@ -22,7 +22,7 @@ Daily activity is stored in a monthly bucket per habit:
 
 - Key: `ht:a:<habitId>:YYYY-MM`
 - Bucket schema: `schemaVersion: 1` plus a `days` object keyed by day of month.
-- One daily aggregate exists per habit and date. Quantitative values can be accumulated into that day's record; timer duration can be accumulated into the same record.
+- One daily aggregate exists per habit and date. Each quantity or duration entry adds to that day's existing measured value; entries are not capped at the target, so users can record more than their goal. The visual progress indicator is capped at 100%. A timer entry is converted from minutes to seconds before it is saved.
 
 Example bucket:
 
@@ -81,8 +81,8 @@ Both rolling windows use completed calendar days through yesterday. Today's acti
 - Recovery insights describe a return after missed scheduled opportunities. Current-day opportunities and unfinished weekly goals are not marked missed. They do not change the existing current/best streak calculations or rewrite history.
 - If an activity record is unavailable, the existing completion bitmask remains a read fallback.
 
-No schema migration was needed: all records continue to use activity schema v1. Quantitative/timer entry controls and native widget integration remain future work.
+No schema migration was needed: all records continue to use activity schema v1. The measured `value` and `durationSeconds` fields were already part of the validated record contract and are included by JSON export, encrypted export, automatic backup, import and restore. CSV export includes each recorded measurement, target, unit, partial/completed state, and explicit rest-day entries; timer quantities are exported in seconds with the unit labelled. Native widget integration remains future work.
 
 ## Regression coverage
 
-`tests/unit.cjs` covers record validation, dates within calendar months, idempotent migration, preservation of existing records, retry after a partial storage failure, backup/import compatibility, forgiving window calculations, weekly targets, proportional partial credit, and recovery after rest days. `tests/smoke.cjs` verifies legacy completion mirroring plus rest-day recording and undo.
+`tests/unit.cjs` covers record validation, dates within calendar months, idempotent migration, preservation of existing records, retry after a partial storage failure, backup/import compatibility, quantitative and timer accumulation, target completion, limit rejection, forgiving window calculations, weekly targets, proportional partial credit, and recovery after rest days. `tests/smoke.cjs` verifies binary completion mirroring, rest-day recording and undo, quantitative/duration habit creation, incremental progress logging, Add/Edit persistence, target edits without history rewrites, and reload behavior.
