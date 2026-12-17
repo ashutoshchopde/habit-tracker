@@ -3935,7 +3935,7 @@ function openHabitForm(habit){
     order: state.habits.reduce((mx, h) => Math.max(mx, h.order), -1) + 1,
     archived: false, icon: '', startDate: formatLocalDate(new Date()), paused: false,
     customTarget: 4, specificDays: [1,2,3,4,5], timeOfDay: 'anytime', category: 'Personal',
-    trackingType:'binary',targetValue:null,unit:''
+    trackingType:'binary',targetValue:null,unit:'',goalDirection:'build',limitPeriod:'daily',limitValue:null
   };
 
   const QUICK_ICONS = ['📚','💪','💧','🧘','🏃','🍎','📝','🌱'];
@@ -4153,6 +4153,31 @@ function openHabitForm(habit){
       return true;
     }
   })() : false;
+  const goalDirectionLabel = el('label',{for:'habit-form-goal-direction'},'Goal direction');
+  const goalDirectionSelect = el('select',{id:'habit-form-goal-direction'});
+  [{value:'build',label:'Build — establish a behaviour'},{value:'break',label:'Break — stop an unwanted behaviour'},{value:'reduce',label:'Reduce — stay within a limit'}].forEach(option => goalDirectionSelect.appendChild(el('option',{value:option.value},option.label)));
+  goalDirectionSelect.value = ['build','break','reduce'].includes(draft.goalDirection) ? draft.goalDirection : 'build';
+  const goalDirectionHelp = el('p',{class:'habit-meta habit-tracking-form-help'},'Build consistency, record unwanted-behaviour occurrences, or manage a daily/weekly limit.');
+  const limitPeriodLabel = el('label',{for:'habit-form-limit-period'},'Limit period');
+  const limitPeriodSelect = el('select',{id:'habit-form-limit-period'});
+  [{value:'daily',label:'Daily'},{value:'weekly',label:'Weekly'}].forEach(option => limitPeriodSelect.appendChild(el('option',{value:option.value},option.label)));
+  limitPeriodSelect.value = draft.limitPeriod === 'weekly' ? 'weekly' : 'daily';
+  const limitValueLabel = el('label',{for:'habit-form-limit-value'},'Maximum allowed');
+  const limitValueInput = el('input',{id:'habit-form-limit-value',type:'number',min:'0.01',max:'1000000000',step:'0.01',value:Number.isFinite(draft.limitValue) ? String(draft.limitValue) : ''});
+  function updateGoalDirectionUI(){
+    const isReduce = goalDirectionSelect.value === 'reduce';
+    limitPeriodLabel.hidden = !isReduce;
+    limitPeriodSelect.hidden = !isReduce;
+    limitValueLabel.hidden = !isReduce;
+    limitValueInput.hidden = !isReduce;
+    goalDirectionHelp.textContent = goalDirectionSelect.value === 'break'
+      ? 'Log each occurrence with an optional trigger and reason. A lapse is data, not a failure.'
+      : goalDirectionSelect.value === 'reduce'
+        ? 'Set a daily or weekly maximum. Progress is measured against the limit, not a completion streak.'
+        : 'Build consistency against your existing schedule and tracking target.';
+    updateSummary();
+  }
+  goalDirectionSelect.addEventListener('change',updateGoalDirectionUI);
   const trackingTypeLabel = el('label',{for:'habit-form-tracking-type'},'Tracking type');
   const trackingTypeSelect = el('select',{
     id:'habit-form-tracking-type',
@@ -4214,8 +4239,16 @@ function openHabitForm(habit){
     updateSummary();
   }
   trackingTypeSelect.addEventListener('change',updateTrackingUI);
+  updateGoalDirectionUI();
   trackingTargetInput.addEventListener('input',updateSummary);
   trackingUnitInput.addEventListener('input',updateSummary);
+  trackingPanel.appendChild(goalDirectionLabel);
+  trackingPanel.appendChild(goalDirectionSelect);
+  trackingPanel.appendChild(goalDirectionHelp);
+  trackingPanel.appendChild(limitPeriodLabel);
+  trackingPanel.appendChild(limitPeriodSelect);
+  trackingPanel.appendChild(limitValueLabel);
+  trackingPanel.appendChild(limitValueInput);
   trackingPanel.appendChild(trackingTypeLabel);
   trackingPanel.appendChild(trackingTypeSelect);
   trackingPanel.appendChild(trackingTargetLabel);
@@ -4518,6 +4551,20 @@ function openHabitForm(habit){
     }
     if (draft.type === 'custom_week') {
       draft.customTarget = Math.max(1, Math.min(7, parseInt(targetInput.value, 10) || 1));
+    }
+    const selectedGoalDirection = goalDirectionSelect.value;
+    draft.goalDirection = selectedGoalDirection;
+    draft.limitPeriod = limitPeriodSelect.value === 'weekly' ? 'weekly' : 'daily';
+    if (selectedGoalDirection === 'reduce'){
+      const limitValue = Number(limitValueInput.value);
+      if (!Number.isFinite(limitValue) || limitValue <= 0 || limitValue > 1000000000){
+        showToast('Enter a valid daily or weekly maximum');
+        limitValueInput.focus();
+        return;
+      }
+      draft.limitValue = limitValue;
+    } else {
+      draft.limitValue = null;
     }
     const selectedTrackingType = trackingTypeSelect.value;
     if (selectedTrackingType === 'binary'){
