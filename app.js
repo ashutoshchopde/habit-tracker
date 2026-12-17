@@ -4890,11 +4890,6 @@ function openIOSInstallGuide(){
 }
 
 /* ---------- theme preset picker + validation + import ---------- */
-const THEME_HEX = /^#[0-9A-Fa-f]{6}$/;
-const THEME_ALPHA = /^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*(?:0?\.\d+|0|1)\s*)?\)$/;
-const THEME_COLOR_KEYS = ['bg','card','text','muted','blue','green','orange','red'];
-const THEME_ALPHA_KEYS = ['sep','fill','tabbar-bg'];
-
 function sanitizeThemeSettings(presetId,customTheme){
   return window.SettingsModel.sanitizeThemeSettings(
     presetId,customTheme,window.HABIT_THEMES
