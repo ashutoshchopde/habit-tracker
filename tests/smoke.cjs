@@ -881,8 +881,25 @@ async function main() {
       window.__HT_TEST_API__.activityStore.get(id,today) ?? null,quickLogSeed);
     assert.equal(favoriteBeforeLogging,null,'Saving a favourite must not record habit progress');
     await phasePage.locator('.sheet-header').getByRole('button',{name:'Cancel'}).click();
-    await phasePage.evaluate(({id,today})=>
-      window.__HT_TEST_API__.openTrackingEntry(id,today),quickLogSeed);
+
+    // Favourites must not be mislabelled when a habit's measurement unit changes.
+    await phasePage.evaluate(({id,today})=>{
+      const api=window.__HT_TEST_API__;
+      const current=api.getState();
+      current.habits.find(habit=>habit.id===id).unit='kilometres';
+      api.setState(current);
+      api.openTrackingEntry(id,today);
+    },quickLogSeed);
+    assert.equal(await phasePage.locator('[data-quick-log-favorite]').count(),0,
+      'A favourite saved in pages must not be presented as kilometres');
+    await phasePage.locator('.sheet-header').getByRole('button',{name:'Cancel'}).click();
+    await phasePage.evaluate(({id,today})=>{
+      const api=window.__HT_TEST_API__;
+      const current=api.getState();
+      current.habits.find(habit=>habit.id===id).unit='pages';
+      api.setState(current);
+      api.openTrackingEntry(id,today);
+    },quickLogSeed);
     const reopenedFavorite = phasePage.locator('[data-quick-log-favorite]');
     await reopenedFavorite.waitFor();
     await reopenedFavorite.click();
