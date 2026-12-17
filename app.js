@@ -4542,19 +4542,27 @@ function openThemePicker(){
     el('div', { class: 'sheet-title' }, 'Appearance'),
     el('button', { class: 'sheet-btn primary', type: 'button', onclick: hideModal }, 'Done')));
   const opts = [
-    { v: 'system', l: 'System', s: 'Follow phone setting' },
-    { v: 'light', l: 'Light', s: 'Always light' },
-    { v: 'dark', l: 'Dark', s: 'Always dark' }
+    { v:'system', l:'System', s:'Follow phone setting' },
+    { v:'light', l:'Light', s:'Always light' },
+    { v:'dark', l:'Dark', s:'Always dark' }
   ];
-  const g = el('div', { class: 'grouped', style: 'margin:0' });
+  const g = el('div',{
+    class:'grouped picker-choice-group',
+    role:'group',
+    'aria-label':'Appearance choices',
+    style:'margin:0'
+  });
   for (const o of opts){
-    const row = el('div', { class: 'grouped-row', role: 'button', tabindex: '0' },
-      el('div', { class: 'habit-main' },
-        el('div', { class: 'habit-name' }, o.l),
-        el('div', { class: 'habit-meta' }, o.s)));
-    if ((state.theme || 'system') === o.v) row.appendChild(icon('check'));
+    const selected = (state.theme || 'system') === o.v;
+    const row = el('button',{
+      class:'grouped-row picker-choice-row',
+      type:'button',
+      'aria-pressed':String(selected)
+    },el('span',{class:'habit-main'},
+      el('span',{class:'habit-name'},o.l),
+      el('span',{class:'habit-meta'},o.s)));
+    if (selected) row.appendChild(icon('check'));
     row.onclick = () => { applyTheme(o.v); hideModal(); render(); };
-    row.onkeydown = onKeyActivate(row.onclick);
     g.appendChild(row);
   }
   c.appendChild(g);
