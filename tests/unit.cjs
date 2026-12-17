@@ -125,13 +125,6 @@ async function restoreQuotaTestFixture(fixture) {
   await page.reload({waitUntil:'networkidle'});
 }
 
-function window.__htQuotaHabit(id,name){
-  return {
-    id,name,type:'daily',color:'#B7CDE3',icon:'📚',order:0,archived:false,paused:false,
-    startDate:'2025-01-01',customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
-  };
-}
-
 function linearRgbChannel(channel){
   const value = Number(channel) / 255;
   return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
