@@ -2940,12 +2940,12 @@ async function main() {
       storage.setItem('ht:autobackup_2',JSON.stringify({meta:{habits:[{id:habitId,name:'Water'}]}}));
       storage.setItem('ht:backup_failed','1');
       await storage.flush();
-      const deleted=await api.deleteHabitAndHistory(habitId);
+      const deleteResult=await api.deleteHabitAndHistory(habitId);
       const keys=storage.keys();
       const latestRaw=storage.getItem('ht:autobackup_1');
       const latest=latestRaw ? JSON.parse(latestRaw) : null;
       return {
-        deleted,
+        ...deleteResult,
         stillInState:api.getState().habits.some(habit=>habit.id===habitId),
         recordKeys:keys.filter(key=>
           key.startsWith('ht:d:'+habitId+':') || key.startsWith('ht:n:'+habitId+':') ||
@@ -2959,6 +2959,7 @@ async function main() {
       };
     },waterSaved.id);
     assert.equal(deletion.deleted,true,'A habit should be deletable after all its local records have been prepared for erasure');
+    assert.equal(deletion.backupSaved,true,'A fresh local restore point should contain only the remaining habits when storage permits');
     assert.equal(deletion.stillInState,false,'Deleted habit must no longer exist in the app metadata');
     assert.deepEqual(deletion.recordKeys,[],'Deletion must remove completion, note, activity and goal-event records');
     assert.equal(Object.keys(deletion.favorites).some(key=>key.startsWith(waterSaved.id+'::')),false,
