@@ -641,6 +641,136 @@ test('streak calculation reports current and best streaks', async () => {
   assert.deepEqual(await call('computeStreaks', habit({id:'streak-habit',paused:true}), new Date(2025,0,3)), {current:0,best:0});
 });
 
+test('failed import rolls back metadata, completions, notes and activity records without reporting success', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [
+      key,localStorage.getItem(key)
+    ]));
+    const originalSetItem = Storage.prototype.setItem;
+    let injectedFailure = false;
+    try {
+      localStorage.clear();
+      const existing = {
+        id:'existing',name:'Existing habit',type:'daily',color:'#34C759',icon:'📚',
+        order:0,archived:false,paused:false,startDate:'2025-01-01',
+        customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+      };
+      api.setState({...originalState,habits:[existing],theme:'light',weekStart:1});
+      api.saveMeta();
+      localStorage.setItem('ht:d:existing:2025-01','3');
+      localStorage.setItem('ht:n:existing:2025-01-02','Keep this note');
+      const timestamp = '2025-01-02T10:00:00.000Z';
+      api.activityStore.set({
+        habitId:'existing',date:'2025-01-02',schemaVersion:1,status:'completed',
+        source:'app',value:null,durationSeconds:null,completedAt:timestamp,
+        createdAt:timestamp,updatedAt:timestamp,reason:null
+      });
+      const before = Object.fromEntries(Object.keys(localStorage).map(key => [
+        key,localStorage.getItem(key)
+      ]));
+      const incoming = {
+        id:'incoming',name:'Incoming habit',type:'daily',color:'#007AFF',icon:'📝',
+        order:0,archived:false,paused:false,startDate:'2025-02-01',
+        customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+      };
+      const clean = api.sanitizeImport({
+        meta:{...api.getState(),habits:[incoming],theme:'dark',weekStart:0},
+        data:{'ht:d:incoming:2025-02':'7'},
+        notes:{'ht:n:incoming:2025-02-02':'This write will fail'}
+      });
+      Storage.prototype.setItem = function(key,value){
+        if (key === 'ht:n:incoming:2025-02-02' && !injectedFailure){
+          injectedFailure = true;
+          throw new DOMException('Simulated quota exhaustion','QuotaExceededError');
+        }
+        return originalSetItem.call(this,key,value);
+      };
+      const applied = api.applyImport(clean);
+      const after = Object.fromEntries(Object.keys(localStorage).map(key => [
+        key,localStorage.getItem(key)
+      ]));
+      const stateAfter = api.getState();
+      return {
+        applied,
+        injectedFailure,
+        before,
+        after,
+        habitIds:stateAfter.habits.map(habit => habit.id),
+        theme:stateAfter.theme,
+        weekStart:stateAfter.weekStart,
+        oldCompletion:localStorage.getItem('ht:d:existing:2025-01'),
+        oldNote:localStorage.getItem('ht:n:existing:2025-01-02'),
+        oldActivity:api.activityStore.get('existing','2025-01-02'),
+        partialDataRemoved:localStorage.getItem('ht:d:incoming:2025-02') === null,
+        partialNoteRemoved:localStorage.getItem('ht:n:incoming:2025-02-02') === null
+      };
+    } finally {
+      Storage.prototype.setItem = originalSetItem;
+      localStorage.clear();
+      for (const [key,value] of Object.entries(originalStorage)) originalSetItem.call(localStorage,key,value);
+      api.setState(originalState);
+    }
+  });
+  await page.reload({waitUntil:'networkidle'});
+  assert.equal(result.injectedFailure,true,'the test must fail after metadata and completion writes have started');
+  assert.equal(result.applied,false,'failed imports must return false rather than an undefined/success-like result');
+  assert.deepEqual(result.after,result.before,'all pre-import app storage entries must be restored exactly');
+  assert.deepEqual(result.habitIds,['existing']);
+  assert.equal(result.theme,'light');
+  assert.equal(result.weekStart,1);
+  assert.equal(result.oldCompletion,'3');
+  assert.equal(result.oldNote,'Keep this note');
+  assert.equal(result.oldActivity.status,'completed');
+  assert.equal(result.partialDataRemoved,true);
+  assert.equal(result.partialNoteRemoved,true);
+});
+
+test('successful import returns true only after replacement data is applied', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [
+      key,localStorage.getItem(key)
+    ]));
+    const originalSetItem = Storage.prototype.setItem;
+    try {
+      localStorage.clear();
+      const incoming = {
+        id:'incoming-success',name:'Imported habit',type:'daily',color:'#007AFF',icon:'📝',
+        order:0,archived:false,paused:false,startDate:'2025-02-01',
+        customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+      };
+      const clean = api.sanitizeImport({
+        meta:{...originalState,habits:[incoming],theme:'dark',weekStart:0},
+        data:{'ht:d:incoming-success:2025-02':'1'},
+        notes:{'ht:n:incoming-success:2025-02-02':'Imported note'}
+      });
+      const applied = api.applyImport(clean);
+      return {
+        applied,
+        habitId:api.getState().habits[0] && api.getState().habits[0].id,
+        theme:api.getState().theme,
+        weekStart:api.getState().weekStart,
+        completion:localStorage.getItem('ht:d:incoming-success:2025-02'),
+        note:localStorage.getItem('ht:n:incoming-success:2025-02-02')
+      };
+    } finally {
+      localStorage.clear();
+      for (const [key,value] of Object.entries(originalStorage)) originalSetItem.call(localStorage,key,value);
+      api.setState(originalState);
+    }
+  });
+  await page.reload({waitUntil:'networkidle'});
+  assert.equal(result.applied,true);
+  assert.equal(result.habitId,'incoming-success');
+  assert.equal(result.theme,'dark');
+  assert.equal(result.weekStart,0);
+  assert.equal(result.completion,'1');
+  assert.equal(result.note,'Imported note');
+});
+
 test('JSON import validation filters unknown ids, invalid habits and malformed records', async () => {
   const clean = await call('sanitizeImport', {
     meta: { habits:[habit(),{name:' '},{...habit(),id:'bad id'}], theme:'dark', userName:'Ash' },
