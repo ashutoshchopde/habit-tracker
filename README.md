@@ -51,12 +51,13 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 - Monthly calendar with per-day notes.
 
 ### Understand your progress
-- Date-aware Today screen with previous-day navigation and a daily progress bar.
+- Date-aware Today screen with previous-day navigation and a circular daily progress indicator.
 - Swipeable Morning, Afternoon, and Evening panels with native scroll snapping; Anytime habits remain available in each time window.
 - Pending habits from earlier time windows carry forward with a clear time-of-day label.
 - Seven-day activity dots distinguish completed, partial, rest, missed, pending, and unscheduled days, with a recent-streak indicator where applicable.
 - Search and category filters stay collapsed until requested; the progress total remains independent of the active filter.
-- Monthly and yearly activity heatmaps.
+- Interactive monthly and yearly activity heatmaps with selectable daily completion details.
+- Target-derived quick-add presets for measured habits, alongside manual quantity and duration entry.
 - Annual completion rate, active-day count, category breakdown, and weekly habit review.
 - Best-day and most-consistent-habit insights.
 - Rolling 7-day and 30-day forgiving progress, partial-activity credit, rest-day exclusions, and recovery insights.
@@ -69,6 +70,7 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 - Nord, Dracula, Catppuccin, Solarized, Gruvbox, and GitHub themes.
 - Import custom theme JSON.
 - Installable PWA with an Add Habit shortcut.
+- Scroll-responsive floating navigation, semantic category accents, and expandable Add/Edit habit sheets.
 
 ### Keep control of your data
 - JSON export and import.
