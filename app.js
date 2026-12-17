@@ -10,7 +10,7 @@ const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
 const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
-const APP_VERSION = 22;
+const APP_VERSION = 23;
 
 const COLORS = ['#FF3B30','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#AF52DE','#FF2D55','#8E8E93'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
@@ -2082,10 +2082,9 @@ function renderToday(view){
 
   if (active.length > 0 && (!state.lastBackupAt ||
       (Date.now()-state.lastBackupAt > 7*86400000))){
-    const banner = el('div',{class:'backup-banner',role:'button',tabindex:'0'},
+    const banner = el('button',{class:'backup-banner',type:'button'},
       el('span',{class:'backup-warning-label'},icon('warning'),el('span',{},'Backup overdue')),el('span',{},'Tap to export'));
-    banner.onclick = openExportSheet;
-    banner.onkeydown = onKeyActivate(openExportSheet);
+    banner.addEventListener('click',openExportSheet);
     view.appendChild(banner);
   }
 

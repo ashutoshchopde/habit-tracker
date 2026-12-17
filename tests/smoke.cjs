@@ -922,6 +922,36 @@ async function main() {
       localStorage.setItem('ht:meta:v1', JSON.stringify(metadata));
     });
     await page.reload({ waitUntil: 'networkidle' });
+    await page.locator('#tabs [data-view="today"]').click();
+
+    // The overdue-backup call-to-action must be a native button, not a simulated div role.
+    const overdueBackupBanner = page.locator('.backup-banner');
+    await overdueBackupBanner.waitFor();
+    assert.equal(await overdueBackupBanner.evaluate(node => node.tagName),'BUTTON',
+      'The overdue-backup action must use a native button');
+    assert.equal(await overdueBackupBanner.getAttribute('type'),'button',
+      'The overdue-backup action must not submit an enclosing form');
+    assert.equal(await overdueBackupBanner.getAttribute('role'),null,
+      'Native button semantics must not be redundantly simulated with role=button');
+    assert.equal(await overdueBackupBanner.getAttribute('tabindex'),null,
+      'Native button keyboard focus must not require a custom tabindex');
+    assert.equal((await overdueBackupBanner.innerText()).replace(/\s+/g,' ').trim(),
+      'Backup overdue Tap to export',
+      'The backup call-to-action must keep its visible warning and action text');
+    await overdueBackupBanner.focus();
+    await page.keyboard.press('Space');
+    await page.locator('#modal-content .sheet-title').getByText('Export JSON',{exact:true}).waitFor();
+    await page.locator('#modal-content').getByRole('button',{name:'Cancel',exact:true}).click();
+    assert.equal(await page.locator('#modal').getAttribute('aria-hidden'),'true',
+      'Cancelling the export sheet must return to Today');
+
+    // Keep the following encrypted-export regression independent of the banner interaction.
+    await page.evaluate(() => {
+      const metadata = JSON.parse(localStorage.getItem('ht:meta:v1'));
+      metadata.lastBackupAt = null;
+      localStorage.setItem('ht:meta:v1',JSON.stringify(metadata));
+    });
+    await page.reload({waitUntil:'networkidle'});
     await page.locator('#tabs [data-view="settings"]').click();
 
     // Encrypted JSON export must contain ciphertext, then import with the password restores data.
@@ -1267,7 +1297,7 @@ async function main() {
       await caches.open('habit-tracker-v31');
       await caches.open('habit-tracker-v32');
       await caches.open('habit-tracker-v34');
-      await caches.open('habit-tracker-v40');
+      await caches.open('habit-tracker-v41');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -1297,20 +1327,20 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v40')) {
-        throw new Error(`Expected the updated habit-tracker-v40 cache, found: ${cacheNames.join(', ')}`);
+      if (!cacheNames.includes('habit-tracker-v41')) {
+        throw new Error(`Expected the updated habit-tracker-v41 cache, found: ${cacheNames.join(', ')}`);
       }
       if (cacheNames.some(name => name === 'habit-tracker-v24' ||
           name === 'habit-tracker-v25' || name === 'habit-tracker-v27' ||
           name === 'habit-tracker-v29' || name === 'habit-tracker-v30' ||
           name === 'habit-tracker-v31' || name === 'habit-tracker-v32' || name === 'habit-tracker-v33' ||
-          name === 'habit-tracker-v34' || name === 'habit-tracker-v35' || name === 'habit-tracker-v36' || name === 'habit-tracker-v37' || name === 'habit-tracker-v38' || name === 'habit-tracker-v39')) {
-        throw new Error('Previous Habit Tracker caches should be removed when v38 activates');
+          name === 'habit-tracker-v34' || name === 'habit-tracker-v35' || name === 'habit-tracker-v36' || name === 'habit-tracker-v37' || name === 'habit-tracker-v38' || name === 'habit-tracker-v39' || name === 'habit-tracker-v40')) {
+        throw new Error('Previous Habit Tracker caches should be removed when v41 activates');
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v40');
+      const cache = await caches.open('habit-tracker-v41');
       for (const asset of ['./index.html', './styles.css', './app.js', './manifest.json']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
