@@ -131,7 +131,10 @@ test('Backup crypto loads before app orchestration and is precached offline', ()
   const appScript = html.indexOf('<script src="./app.js"></script>');
   assert.ok(cryptoScript > inspectorScript && appScript > cryptoScript);
   assert.match(sw,/\.\/backup-crypto\.js/);
-  assert.match(backupCrypto,/iterations:100000/);
+  assert.match(backupCrypto,/CURRENT_PBKDF2_ITERATIONS = 600000/);
+  assert.match(backupCrypto,/LEGACY_PBKDF2_ITERATIONS = 100000/);
+  assert.match(backupCrypto,/version:ENCRYPTED_BACKUP_VERSION/);
+  assert.match(backupCrypto,/kdf:KDF_NAME/);
   assert.match(backupCrypto,/name:'AES-GCM'/);
   assert.match(backupCrypto,/global\.crypto\.subtle\.decrypt/);
 });
