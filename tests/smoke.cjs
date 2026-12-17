@@ -1453,7 +1453,7 @@ async function main() {
         /^habit-tracker-v\d+$/.test(name) && name !== 'habit-tracker-v54'
       );
       if (previousHabitCaches.length) {
-        throw new Error('Previous Habit Tracker caches should be removed when v53 activates: ' + previousHabitCaches.join(', '));
+        throw new Error('Previous Habit Tracker caches should be removed when v54 activates: ' + previousHabitCaches.join(', '));
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
