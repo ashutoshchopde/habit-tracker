@@ -6237,6 +6237,9 @@ function requestVaultPassphrase(errorMessage=''){
     return Promise.reject(new Error('The device-vault unlock interface is unavailable.'));
   }
   screen.hidden=false;
+  document.getElementById('app')?.setAttribute('inert','');
+  document.getElementById('modal')?.setAttribute('inert','');
+  document.getElementById('system-dialog')?.setAttribute('inert','');
   error.textContent=errorMessage;
   input.value='';
   return new Promise(resolve=>{
@@ -6244,6 +6247,9 @@ function requestVaultPassphrase(errorMessage=''){
       event.preventDefault();
       const passphrase=input.value;
       screen.hidden=true;
+      document.getElementById('app')?.removeAttribute('inert');
+      document.getElementById('modal')?.removeAttribute('inert');
+      document.getElementById('system-dialog')?.removeAttribute('inert');
       resolve(passphrase);
     },{once:true});
     requestAnimationFrame(()=>input.focus());
@@ -6292,7 +6298,7 @@ function setupVaultAutoLock(){
     if(timer) clearTimeout(timer);
     timer=setTimeout(lock,idleTimeout);
   };
-  ['pointerdown','keydown','touchstart'].forEach(eventName=>{
+  ['pointerdown','keydown','touchstart','wheel'].forEach(eventName=>{
     document.addEventListener(eventName,reset,{passive:true});
   });
   document.addEventListener('visibilitychange',()=>{
@@ -6333,7 +6339,7 @@ function openDeviceDataProtection(){
     'Before enabling, save a separate encrypted JSON backup. Use at least 12 characters. The app does not store or recover this passphrase; if you lose it, the protected local data cannot be unlocked.'));
   const password=el('input',{
     id:'device-vault-passphrase',type:'password',autocomplete:'new-password',
-    placeholder:'At least 12 characters',required:true
+    placeholder:'At least 12 characters',minLength:12,maxLength:256,required:true
   });
   const confirm=el('input',{
     id:'device-vault-passphrase-confirm',type:'password',autocomplete:'new-password',
