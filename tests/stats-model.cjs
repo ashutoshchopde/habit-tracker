@@ -103,7 +103,7 @@ test('best-day insight applies its 90-day window, sample threshold and stable we
   const habits=[{id:'a'}];
   const count={scheduled:0,completed:0};
   const selectors={
-    isScheduledOn:(_habit,date)=>{count.scheduled++;return date.getDay()===4;},
+    isScheduledOn:(_habit,date)=>{if(date.getDay()===4) count.scheduled++;return date.getDay()===4;},
     isCompletedOnDate:()=>{count.completed++;return true;}
   };
   const best=model.computeBestDayOfWeek(habits,today,selectors);
