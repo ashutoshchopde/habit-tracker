@@ -722,17 +722,15 @@ async function main() {
     await page.evaluate(() => window.__HT_TEST_API__.showToast('Habit saved'));
     const statusToast = page.locator('.toast');
     await statusToast.waitFor();
-    await page.waitForTimeout(4300);
-    assert.equal(await statusToast.isVisible(), true,
-      'Status-only notifications must remain available until dismissed');
-    assert.equal(await statusToast.getByRole('button', { name:'Dismiss notification' }).isVisible(), true,
-      'Status-only notifications must provide an accessible dismiss button');
-    await statusToast.getByRole('button', { name:'Dismiss notification' }).click();
-    assert.equal(await page.locator('.toast').count(), 0,
-      'Status-only notifications must close on explicit user action');
+    assert.equal(await statusToast.getByRole('button', { name:'Dismiss notification' }).count(), 0,
+      'Routine status notifications must not require a manual close action');
+    const toastDuration = await page.evaluate(() => window.__HT_TEST_API__.constants.TOAST_DURATION_MS);
+    await page.waitForTimeout(toastDuration + 350);
+    assert.equal(await statusToast.count(), 0,
+      'Status-only notifications must disappear automatically');
 
-    // A newer notification must never silently replace an earlier persistent
-    // recovery action. Both messages remain separately dismissible.
+    // A routine status message expires automatically without discarding an
+    // earlier recovery action that still needs the user's attention.
     await page.evaluate(() => {
       window.__toastUndoCalled = false;
       window.__HT_TEST_API__.showToast(
@@ -744,23 +742,27 @@ async function main() {
     });
     const stackedToasts = page.locator('.toast');
     assert.equal(await stackedToasts.count(), 2,
-      'A new notification must not discard an earlier persistent notification');
+      'An actionable notification and a transient status message may coexist');
     const earlierToast = stackedToasts.filter({ hasText:'Earlier action must remain available' });
+    const newerToast = stackedToasts.filter({ hasText:'Newer status message' });
     assert.equal(await earlierToast.getByRole('button', { name:'Undo' }).isVisible(), true,
-      'An earlier recovery action must remain available when another notification arrives');
+      'A recovery action must remain available until used or dismissed');
+    assert.equal(await earlierToast.getByRole('button', { name:'Dismiss notification' }).count(), 1,
+      'Actionable recovery notifications must retain an accessible dismiss control');
     const stackedPositions = await stackedToasts.evaluateAll(nodes =>
       nodes.map(node => node.getBoundingClientRect().top));
     assert.equal(new Set(stackedPositions).size, stackedPositions.length,
-      'Persistent notifications must occupy distinct visible stack positions');
+      'Coexisting notifications must occupy distinct visible stack positions');
+    await page.waitForTimeout(toastDuration + 350);
+    assert.equal(await newerToast.count(), 0,
+      'The routine status message must disappear automatically');
+    assert.equal(await earlierToast.isVisible(), true,
+      'The recovery action must remain visible after the status message expires');
     await earlierToast.getByRole('button', { name:'Undo' }).click();
     assert.equal(await page.evaluate(() => window.__toastUndoCalled), true,
       'The retained recovery action must still execute');
-    const newerToast = page.locator('.toast').filter({ hasText:'Newer status message' });
-    assert.equal(await newerToast.isVisible(), true,
-      'Dismissing one notification must not dismiss another');
-    await newerToast.getByRole('button', { name:'Dismiss notification' }).click();
     assert.equal(await page.locator('.toast').count(), 0,
-      'All stacked notifications should be independently dismissible');
+      'Using the recovery action should clear its notification');
     const mirroredActivity = await page.evaluate(habitId => {
       const date = new Date();
       const dateKey = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
@@ -844,10 +846,7 @@ async function main() {
     }, customHabitId);
     assert.equal(restoredActivity,null,'Undo should remove only the rest-day record');
     await page.keyboard.press('Escape');
-    while (await page.locator('.toast').count()){
-      await page.locator('.toast').last()
-        .getByRole('button',{name:'Dismiss notification'}).click();
-    }
+    await page.evaluate(() => document.getElementById('toast-stack')?.remove());
 
 
     // Stats is a compact, three-view dashboard: overview, searchable habits, and collapsible trends.
@@ -2259,10 +2258,7 @@ async function main() {
     await trackingModal.getByRole('button',{name:'Save',exact:true}).click();
 
     let waterSaved = await savedHabit('Water');
-    while (await formPage.locator('.toast').count()){
-      await formPage.locator('.toast').last()
-        .getByRole('button',{name:'Dismiss notification'}).click();
-    }
+    await formPage.evaluate(() => document.getElementById('toast-stack')?.remove());
     assert.equal(waterSaved.trackingType,'quantitative');
     assert.equal(waterSaved.targetValue,2000);
     assert.equal(waterSaved.unit,'ml');
@@ -2277,10 +2273,7 @@ async function main() {
     },waterSaved.id);
     assert.equal(waterRecord.status,'partial');
     assert.equal(waterRecord.value,500);
-    while (await formPage.locator('.toast').count()){
-      await formPage.locator('.toast').last()
-        .getByRole('button',{name:'Dismiss notification'}).click();
-    }
+    await formPage.evaluate(() => document.getElementById('toast-stack')?.remove());
     await habitRow('Water').getByRole('button',{name:'Log Water progress'}).click();
     await formPage.locator('#habit-progress-amount').fill('1500');
     await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
@@ -2311,10 +2304,7 @@ async function main() {
     await trackingModal.getByRole('spinbutton',{name:'Daily target',exact:true}).fill('2500');
     await trackingModal.getByRole('button',{name:'Save',exact:true}).click();
     waterSaved = await savedHabit('Water');
-    while (await formPage.locator('.toast').count()){
-      await formPage.locator('.toast').last()
-        .getByRole('button',{name:'Dismiss notification'}).click();
-    }
+    await formPage.evaluate(() => document.getElementById('toast-stack')?.remove());
     assert.equal(waterSaved.targetValue,2500,'Editing a measurable habit should persist its new target');
     waterRecord = await formPage.evaluate(habitId => {
       const date = new Date();
@@ -2363,10 +2353,7 @@ async function main() {
     await trackingModal.locator('#habit-form-tracking-target').fill('20');
     await trackingModal.getByRole('button',{name:'Save',exact:true}).click();
     const timerSaved = await savedHabit('Meditation');
-    while (await formPage.locator('.toast').count()){
-      await formPage.locator('.toast').last()
-        .getByRole('button',{name:'Dismiss notification'}).click();
-    }
+    await formPage.evaluate(() => document.getElementById('toast-stack')?.remove());
     assert.equal(timerSaved.trackingType,'timer');
     assert.equal(timerSaved.targetValue,1200,'Timer targets are persisted as seconds');
     assert.equal(timerSaved.unit,'seconds');
@@ -2381,10 +2368,7 @@ async function main() {
     },timerSaved.id);
     assert.equal(timerRecord.status,'partial');
     assert.equal(timerRecord.durationSeconds,450,'Duration input is converted from minutes to seconds');
-    while (await formPage.locator('.toast').count()){
-      await formPage.locator('.toast').last()
-        .getByRole('button',{name:'Dismiss notification'}).click();
-    }
+    await formPage.evaluate(() => document.getElementById('toast-stack')?.remove());
     await habitRow('Meditation').getByRole('button',{name:'Log Meditation progress'}).click();
     await formPage.locator('#habit-progress-amount').fill('12.5');
     await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
