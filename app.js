@@ -4351,6 +4351,10 @@ function openHabitForm(habit){
     'aria-label':'Tracking options'
   });
   trackingPanel.hidden = true;
+  const goalHistoryLocked = isEdit ? (() => {
+    try { return goalStore.listForHabit(draft.id).length > 0; }
+    catch (error) { return true; }
+  })() : false;
   const trackingHistoryLocked = isEdit ? (() => {
     try {
       const hasActivityRecords = activityStore.listForHabit(draft.id).length > 0;
@@ -4359,14 +4363,14 @@ function openHabitForm(habit){
         const mask = parseInt(localStorage.getItem(key),36);
         return Number.isFinite(mask) && mask !== 0;
       });
-      return hasActivityRecords || hasLegacyCompletions;
+      return hasActivityRecords || hasLegacyCompletions || goalHistoryLocked;
     } catch (error) {
       // When history cannot be read safely, do not permit a measurement change.
       return true;
     }
   })() : false;
   const goalDirectionLabel = el('label',{for:'habit-form-goal-direction'},'Goal direction');
-  const goalDirectionSelect = el('select',{id:'habit-form-goal-direction'});
+  const goalDirectionSelect = el('select',{id:'habit-form-goal-direction',disabled:goalHistoryLocked});
   [{value:'build',label:'Build — establish a behaviour'},{value:'break',label:'Break — stop an unwanted behaviour'},{value:'reduce',label:'Reduce — stay within a limit'}].forEach(option => goalDirectionSelect.appendChild(el('option',{value:option.value},option.label)));
   goalDirectionSelect.value = ['build','break','reduce'].includes(draft.goalDirection) ? draft.goalDirection : 'build';
   const goalDirectionHelp = el('p',{class:'habit-meta habit-tracking-form-help'},'Build consistency, record unwanted-behaviour occurrences, or manage a daily/weekly limit.');
