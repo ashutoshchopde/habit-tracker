@@ -37,7 +37,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Syntax check
-        run: node --check app.js && node --check themes.js && node --check activity-store.js && node --check forgiving-analytics.js && node --check theme.js && node --check sw.js && node --check tests/security.cjs && node --check tests/unit.cjs && node --check tests/smoke.cjs && node --check tests/accessibility.cjs && node --check tests/pwa-regressions.cjs && node --check tests/capture-demo.cjs
+        run: node --check app.js && node --check themes.js && node --check activity-store.js && node --check forgiving-analytics.js && node --check theme.js && node --check sw.js && node --check tests/security.cjs && node --check tests/unit.cjs && node --check tests/smoke.cjs && node --check tests/accessibility.cjs && node --check tests/pwa-regressions.cjs && node --check tests/css-logical-properties.cjs && node --check tests/capture-demo.cjs
       - name: Security lint
         run: npx --yes eslint@8.57.1 app.js activity-store.js forgiving-analytics.js theme.js sw.js
       - name: Verify critical functions exist
@@ -53,6 +53,8 @@ jobs:
         run: node --test tests/security.cjs
       - name: Run PWA reliability regression tests
         run: node --test tests/pwa-regressions.cjs
+      - name: Run logical CSS regression tests
+        run: node --test tests/css-logical-properties.cjs
       - name: Scan repository history and pull request changes for secrets
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
