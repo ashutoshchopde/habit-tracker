@@ -3707,22 +3707,44 @@ function renderSreReliabilityOverview(view,habits,today){
   const rows = el('div',{class:'stats-sre-rows'});
   for (const habit of habits){
     const metrics = getSreReliabilityMetrics(habit,today);
-    let detail = '';
+    const row=el('div',{class:'stats-sre-row'},
+      el('strong',{},habit.name)
+    );
     if (metrics.direction === 'build'){
-      detail = metrics.attainment === null
-        ? 'No scheduled opportunities in the last 7 complete days.'
-        : 'SLO '+metrics.sloTarget+'% · actual '+metrics.attainment+'% · error budget '+metrics.errorBudgetRemaining+'/'+metrics.allowedFailures+' remaining';
-    } else if (metrics.direction === 'break'){
-      detail = metrics.currentStreak+' lapse-free days · '+metrics.occurrences7d+' occurrences / 7d · '+metrics.occurrences30d+' / 30d · best recovery '+metrics.bestRecoveryStreak+' days';
+      const streak=computeStreaks(habit,today);
+      const metricGroup=el('div',{
+        class:'stats-sre-metrics',
+        role:'group',
+        'aria-label':habit.name+' reliability metrics'
+      });
+      const sloValue=metrics.attainment === null
+        ? 'Not evaluated'
+        : metrics.attainment+'% actual · '+metrics.sloTarget+'% objective';
+      const budgetValue=metrics.eligible
+        ? metrics.errorBudgetRemaining+' of '+metrics.allowedFailures+' remaining'
+        : 'Not evaluated';
+      const addMetric=(label,value)=>{
+        metricGroup.appendChild(el('div',{class:'stats-sre-metric'},
+          el('span',{class:'stats-sre-metric-label'},label),
+          el('strong',{class:'stats-sre-metric-value'},value)
+        ));
+      };
+      addMetric('SLO attainment',sloValue);
+      addMetric('Error budget',budgetValue);
+      addMetric('Streak',streak.current+' current · '+streak.best+' best');
+      row.appendChild(metricGroup);
     } else {
-      const usage = metrics.usage;
-      const unit = habit.trackingType === 'timer' ? 'min' : (habit.unit || 'units');
-      detail = usage.total+' / '+usage.limit+' '+unit+' this '+habit.limitPeriod+' · '+(metrics.adherent ? 'within limit' : 'limit exceeded');
+      let detail = '';
+      if (metrics.direction === 'break'){
+        detail = metrics.currentStreak+' lapse-free days · '+metrics.occurrences7d+' occurrences / 7d · '+metrics.occurrences30d+' / 30d · best recovery '+metrics.bestRecoveryStreak+' days';
+      } else {
+        const usage = metrics.usage;
+        const unit = habit.trackingType === 'timer' ? 'min' : (habit.unit || 'units');
+        detail = usage.total+' / '+usage.limit+' '+unit+' this '+habit.limitPeriod+' · '+(metrics.adherent ? 'within limit' : 'limit exceeded');
+      }
+      row.appendChild(el('span',{},detail));
     }
-    rows.appendChild(el('div',{class:'stats-sre-row'},
-      el('strong',{},habit.name),
-      el('span',{},detail)
-    ));
+    rows.appendChild(row);
   }
   section.appendChild(rows);
   view.appendChild(section);
