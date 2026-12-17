@@ -60,7 +60,7 @@
 
     if (params.isEdit){
       const rawDate = params.startDate;
-      if (typeof rawDate === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(rawDate)){
+      if (typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawDate)){
         draft.startDate = rawDate;
       }
     } else {
@@ -108,7 +108,7 @@
         return invalid('invalid-tracking-target','trackingTarget');
       }
       if (selectedTrackingType === 'quantitative' &&
-          !/^[\\p{L}\\p{N}µμ%./_-]{1,24}$/u.test(trackingUnit)){
+          !/^[\p{L}\p{N}µμ%./_-]{1,24}$/u.test(trackingUnit)){
         return invalid('invalid-tracking-unit','trackingUnit');
       }
       Object.assign(draft,{
