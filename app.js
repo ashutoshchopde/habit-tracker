@@ -1864,12 +1864,15 @@ async function openExportSheet(){
     placeholder: 'Repeat the password'
   });
   c.appendChild(passConfirm);
+  c.appendChild(el('p',{class:'habit-meta'},
+    'New encrypted backups require a password of at least 12 characters. Older encrypted backups can still be opened.'));
 
   const saveEncrypted = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:10px' }, 'Save encrypted JSON');
   saveEncrypted.onclick = async () => {
     const pass = passInput.value;
-    if (!pass){ showToast('Enter a password'); return; }
-    if (pass !== passConfirm.value){ showToast('Passwords do not match'); return; }
+    if (!pass){ showToast('Enter a password'); passInput.focus(); return; }
+    if (pass.length<12){ showToast('Use at least 12 characters for an encrypted-backup password'); passInput.focus(); return; }
+    if (pass !== passConfirm.value){ showToast('Passwords do not match'); passConfirm.focus(); return; }
     saveEncrypted.disabled = true;
     try {
       await window.HabitStorage.flush();
