@@ -745,8 +745,8 @@ async function main() {
     assert.equal(await quickPresets.count(),3,
       'Measured habits should expose quarter, half and full-target quick additions');
     await quickPresets.filter({has:phasePage.getByText('½ target',{exact:true})}).click();
-    const quickValue = await phasePage.evaluate(({id,date})=>
-      window.__HT_TEST_API__.activityStore.get(id,date)?.value ?? null,quickLogSeed);
+    const quickValue = await phasePage.evaluate(({id,today})=>
+      window.__HT_TEST_API__.activityStore.get(id,today)?.value ?? null,quickLogSeed);
     assert.equal(quickValue,50,'The half-target preset must record half the configured quantitative target');
 
     // Add/Edit Habit opens as a medium detent and provides an accessible expand/collapse control.
