@@ -111,6 +111,21 @@ const backupStore = window.HabitBackupStore.createBackupStore(window.HabitStorag
   timestampKey:AUTOBACKUP_TIME,
   failedKey:BACKUP_FAILED_FLAG
 });
+const backupInspector = window.HabitBackupInspector.createBackupInspector(
+  window.HabitStorage,
+  sanitizeImport,
+  {
+    metaKey:META_KEY,
+    latestKey:AUTOBACKUP_1,
+    previousKey:AUTOBACKUP_2,
+    timestampKey:AUTOBACKUP_TIME,
+    failedKey:BACKUP_FAILED_FLAG,
+    dataPrefix:DATA_PREFIX,
+    notePrefix:NOTE_PREFIX,
+    activityPrefix:ACTIVITY_PREFIX,
+    goalPrefix:GOAL_PREFIX
+  }
+);
 let currentView = 'today';
 let showArchived = false;
 let heatmapState = { y: 0, m: 0 };
@@ -5602,75 +5617,14 @@ function openPrivacy(){
 }
 
 /* ---------- backup restore & sample ---------- */
-function inspectAutoBackupSlot(key, label){
-  const raw = window.HabitStorage.getItem(key);
-  if (!raw) return { key, label, available:false, valid:false, habitCount:0, activeHabits:0, archivedHabits:0, completionMonths:0, noteCount:0, sizeBytes:0, clean:null };
-  try {
-    const parsed = JSON.parse(raw);
-    const clean = sanitizeImport(parsed);
-    if (!clean) throw new Error('Invalid snapshot structure');
-    const sourceHabitCount = parsed.meta.habits.length;
-    const sourceDataCount = parsed.data && typeof parsed.data === 'object' ? Object.keys(parsed.data).length : 0;
-    const sourceNoteCount = parsed.notes && typeof parsed.notes === 'object' ? Object.keys(parsed.notes).length : 0;
-    const sourceActivityCount = parsed.activities && typeof parsed.activities === 'object' ? Object.keys(parsed.activities).length : 0;
-    if (clean.meta.habits.length !== sourceHabitCount ||
-        Object.keys(clean.data).length !== sourceDataCount ||
-        Object.keys(clean.notes).length !== sourceNoteCount ||
-        Object.keys(clean.activities).length !== sourceActivityCount ||
-        Object.keys(clean.goalEvents).length !== (parsed.goalEvents && typeof parsed.goalEvents === 'object' ? Object.keys(parsed.goalEvents).length : 0)) {
-      throw new Error('Snapshot contains records that cannot be restored completely');
-    }
-    const activeHabits = clean.meta.habits.filter(h => !h.archived).length;
-    const archivedHabits = clean.meta.habits.length - activeHabits;
-    return {
-      key, label, available:true, valid:true,
-      habitCount:clean.meta.habits.length, activeHabits, archivedHabits,
-      completionMonths:Object.keys(clean.data).length,
-      activityMonths:Object.keys(clean.activities).length,
-      goalEventMonths:Object.keys(clean.goalEvents).length,
-      noteCount:Object.keys(clean.notes).length,
-      sizeBytes:raw.length * 2,
-      clean
-    };
-  } catch (e) {
-    return { key, label, available:true, valid:false, habitCount:0, activeHabits:0, archivedHabits:0, completionMonths:0, noteCount:0, sizeBytes:raw.length * 2, clean:null };
-  }
+function inspectAutoBackupSlot(key,label){
+  return backupInspector.inspectSlot(key,label);
 }
 function getBackupHealth(){
-  const keys = window.HabitStorage.keys();
-  const appKeys = keys.filter(k => k === META_KEY || k === AUTOBACKUP_1 || k === AUTOBACKUP_2 ||
-    k === AUTOBACKUP_TIME || k === BACKUP_FAILED_FLAG || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX) || k.startsWith(GOAL_PREFIX));
-  const activeHabits = state.habits.filter(h => !h.archived).length;
-  const archivedHabits = state.habits.length - activeHabits;
-  const snapshots = [
-    inspectAutoBackupSlot(AUTOBACKUP_1, 'Latest snapshot'),
-    inspectAutoBackupSlot(AUTOBACKUP_2, 'Previous snapshot')
-  ];
-  const timestamp = Number(window.HabitStorage.getItem(AUTOBACKUP_TIME) || 0);
-  const appStorageBytes = appKeys.reduce((sum, key) => {
-    const value = window.HabitStorage.getItem(key) || '';
-    return sum + (key.length + value.length) * 2;
-  }, 0);
-  return {
-    activeHabits,
-    archivedHabits,
-    completionMonths:keys.filter(k => k.startsWith(DATA_PREFIX)).length,
-    activityMonths:keys.filter(k => k.startsWith(ACTIVITY_PREFIX)).length,
-    noteCount:keys.filter(k => k.startsWith(NOTE_PREFIX)).length,
-    appStorageBytes,
-    latestBackupAt:Number.isFinite(timestamp) && timestamp > 0 ? timestamp : null,
-    validSnapshots:snapshots.filter(s => s.valid).length,
-    snapshots:snapshots.map(s => ({
-      key:s.key,label:s.label,available:s.available,valid:s.valid,
-      habitCount:s.habitCount,activeHabits:s.activeHabits,archivedHabits:s.archivedHabits,
-      completionMonths:s.completionMonths,activityMonths:s.activityMonths,noteCount:s.noteCount,sizeBytes:s.sizeBytes
-    }))
-  };
+  return backupInspector.getHealth(state.habits);
 }
 function formatBackupSize(bytes){
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
-  if (bytes < 1024) return bytes + ' B';
-  return (bytes / 1024).toFixed(1) + ' KB';
+  return backupInspector.formatSize(bytes);
 }
 async function restoreAutoBackupSlot(key, label){
   const snapshot = inspectAutoBackupSlot(key, label);
@@ -5968,7 +5922,7 @@ if (window.__HT_TEST__ === true) {
     supportsHaptics, haptic,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, loadThemeBootstrapSettings, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
-    noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, goalStore, backupStore, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
+    noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, goalStore, backupStore, backupInspector, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
     showToast, showAppAlert, showAppConfirm, showAppPrompt,
     isScheduledOn, expectedForMonth, expectedForWeek, completedInMonth,
     countDoneInRange, statusFor, pctFor, computeStreaks,
