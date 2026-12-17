@@ -95,12 +95,30 @@
     function readAllRecords(){
       return new Promise((resolve,reject) => {
         let transaction;
+        let records = [];
+        let settled = false;
+        const fail = error => {
+          if (settled) return;
+          settled = true;
+          reject(error || new Error('Could not read saved habit data'));
+        };
         try { transaction = database.transaction(RECORDS_STORE,'readonly'); }
-        catch (error) { reject(error); return; }
-        const request = transaction.objectStore(RECORDS_STORE).getAll();
-        request.onsuccess = () => resolve(request.result || []);
-        request.onerror = () => reject(request.error || new Error('Could not read saved habit data'));
-        transaction.onabort = () => reject(transaction.error || new Error('Could not read saved habit data'));
+        catch (error) { fail(error); return; }
+        transaction.oncomplete = () => {
+          if (settled) return;
+          settled = true;
+          resolve(records);
+        };
+        transaction.onerror = () => fail(transaction.error);
+        transaction.onabort = () => fail(transaction.error);
+        try {
+          const request = transaction.objectStore(RECORDS_STORE).getAll();
+          request.onsuccess = () => { records = request.result || []; };
+          request.onerror = () => fail(request.error);
+        } catch (error) {
+          try { transaction.abort(); } catch (_) {}
+          fail(error);
+        }
       });
     }
 
@@ -198,17 +216,32 @@
       if (!database) return Promise.reject(new Error('IndexedDB is not available'));
       return new Promise((resolve,reject) => {
         let transaction;
+        let settled = false;
+        const fail = error => {
+          if (settled) return;
+          settled = true;
+          reject(error || new Error('Could not save habit data'));
+        };
         try { transaction = database.transaction(RECORDS_STORE,'readwrite'); }
-        catch (error) { reject(error); return; }
-        const store = transaction.objectStore(RECORDS_STORE);
-        for (const operation of operations){
-          if (operation.type === 'clear') store.clear();
-          else if (operation.type === 'delete') store.delete(operation.key);
-          else store.put({key:operation.key,value:operation.value});
+        catch (error) { fail(error); return; }
+        transaction.oncomplete = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        transaction.onerror = () => fail(transaction.error);
+        transaction.onabort = () => fail(transaction.error);
+        try {
+          const store = transaction.objectStore(RECORDS_STORE);
+          for (const operation of operations){
+            if (operation.type === 'clear') store.clear();
+            else if (operation.type === 'delete') store.delete(operation.key);
+            else store.put({key:operation.key,value:operation.value});
+          }
+        } catch (error) {
+          try { transaction.abort(); } catch (_) {}
+          fail(error);
         }
-        transaction.oncomplete = () => resolve();
-        transaction.onerror = () => reject(transaction.error || new Error('Could not save habit data'));
-        transaction.onabort = () => reject(transaction.error || new Error('Could not save habit data'));
       });
     }
 
