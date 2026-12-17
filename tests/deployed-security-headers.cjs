@@ -17,17 +17,34 @@ function metaContent(html,name){
 }
 
 async function main(){
-  const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),15000);
-  let response;
-  try{
-    response=await fetch(SITE_URL,{redirect:'follow',signal:controller.signal});
-  }finally{
-    clearTimeout(timeout);
+  let response=null;
+  let html='';
+  let lastError=null;
+  for(let attempt=1;attempt<=12;attempt++){
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),15000);
+    try{
+      const candidate=await fetch(SITE_URL,{redirect:'follow',signal:controller.signal});
+      const body=await candidate.text();
+      const policyMatch=body.match(/<meta\\s+http-equiv=["']Content-Security-Policy["']\\s+content="([^"]+)"/i);
+      const policy=candidate.headers.get('content-security-policy') || (policyMatch && policyMatch[1]) || '';
+      if(candidate.ok && candidate.url.startsWith('https://') &&
+          /frame-src\\s+'none'/i.test(policy)){
+        response=candidate;
+        html=body;
+        break;
+      }
+      lastError=new Error('The deployed page is not yet serving the latest HTTPS/CSP policy (HTTP '+candidate.status+').');
+    }catch(error){
+      lastError=error;
+    }finally{
+      clearTimeout(timeout);
+    }
+    if(attempt<12) await new Promise(resolve=>setTimeout(resolve,10000));
   }
+  if(!response) throw new Error(lastError ? lastError.message : 'The deployed site did not become ready.');
   if(!response.ok) throw new Error('Deployed site returned HTTP '+response.status);
   if(!response.url.startsWith('https://')) throw new Error('Deployed site did not finish on HTTPS: '+response.url);
-  const html=await response.text();
   const findings=[];
   const cspHeader=response.headers.get('content-security-policy') || '';
   const cspMetaMatch=html.match(/<meta\s+http-equiv=["']Content-Security-Policy["']\s+content="([^"]+)"/i);
