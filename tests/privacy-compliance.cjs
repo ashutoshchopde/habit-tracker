@@ -162,8 +162,12 @@ test('GDPR data protection by design, transparency and technical safeguards are 
 
 test('Canadian PIPEDA and provincial privacy safeguards, incident duties and erasure limits are mapped', () => {
   assert.match(complianceGuide,/PIPEDA/);
+  assert.match(complianceGuide,/As of December 17, 2026/);
+  assert.match(complianceGuide,/Bill C-36/);
+  assert.match(complianceGuide,/has not passed/i);
   assert.match(complianceGuide,/Principle 4\.7/);
   assert.match(complianceGuide,/real risk of significant harm/i);
+  assert.match(complianceGuide,/breach records must be kept for two years/i);
   assert.match(complianceGuide,/Alberta PIPA/);
   assert.match(complianceGuide,/British Columbia PIPA/);
   assert.match(complianceGuide,/Quebec.*Law 25/i);
