@@ -5,6 +5,7 @@ const META_KEY = 'ht:meta:v1';
 const DATA_PREFIX = 'ht:d:';
 const NOTE_PREFIX = 'ht:n:';
 const ACTIVITY_PREFIX = 'ht:a:';
+const GOAL_PREFIX = 'ht:g:';
 const AUTOBACKUP_1 = 'ht:autobackup_1';
 const AUTOBACKUP_2 = 'ht:autobackup_2';
 const AUTOBACKUP_TIME = 'ht:autobackup_time';
@@ -102,6 +103,7 @@ let state = {
   themePreset: 'default', customTheme: null
 };
 const activityStore = window.HabitActivityStore.createActivityStore(window.localStorage);
+const goalStore = window.HabitGoalStore.createGoalStore(window.localStorage);
 let currentView = 'today';
 let showArchived = false;
 let heatmapState = { y: 0, m: 0 };
@@ -354,6 +356,7 @@ function migrateHabit(h, i){
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(h.startDate)) h.startDate = formatLocalDate(new Date());
   Object.assign(h, sanitizeTrackingConfig(h));
+  Object.assign(h, HabitGoalStore.sanitizeGoalConfig(h));
   return h;
 }
 function saveMeta(){
@@ -1438,11 +1441,13 @@ function checkMilestone(h, date){
 /* ---------- backup ---------- */
 function autoBackup(){
   try {
-    const data = { meta: state, data: {}, notes: {}, activities: {} };
+    const data = { meta: state, data: {}, notes: {}, activities: {}, goalEvents: {} };
     for (const k of Object.keys(localStorage)){
       if (k.startsWith(DATA_PREFIX)) data.data[k] = localStorage.getItem(k);
       if (k.startsWith(NOTE_PREFIX)) data.notes[k] = localStorage.getItem(k);
       if (k.startsWith(ACTIVITY_PREFIX)) data.activities[k] = localStorage.getItem(k);
+    if (k.startsWith(GOAL_PREFIX)) data.goalEvents[k] = localStorage.getItem(k);
+      if (k.startsWith(GOAL_PREFIX)) data.goalEvents[k] = localStorage.getItem(k);
     }
     const json = JSON.stringify(data);
     const slot1 = localStorage.getItem(AUTOBACKUP_1);
@@ -1486,6 +1491,7 @@ function sanitizeHabit(h, i){
     icon: (typeof h.icon === 'string') ? h.icon.slice(0, 12) : '',
     order: Number.isFinite(h.order) ? h.order : i,
     ...sanitizeTrackingConfig(h),
+    ...HabitGoalStore.sanitizeGoalConfig(h),
     archived: !!h.archived,
     paused: !!h.paused,
     startDate: (typeof h.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.startDate))
@@ -1542,6 +1548,21 @@ function sanitizeImport(parsed){
       activityCount++;
     }
   }
+  const goalEvents = {};
+  let goalEventCount = 0;
+  if (parsed.goalEvents && typeof parsed.goalEvents === 'object' && !Array.isArray(parsed.goalEvents)){
+    for (const [k, v] of Object.entries(parsed.goalEvents)){
+      const match = k.match(/^ht:g:([A-Za-z0-9_-]{1,64}):(\\d{4})-(\\d{2})$/);
+      if (!match || !validIds.has(match[1])) continue;
+      const month = match[2] + '-' + match[3];
+      if (Number(match[3]) < 1 || Number(match[3]) > 12 || typeof v !== 'string') throw new Error('Invalid goal event bucket');
+      const cleanBucket = goalStore.sanitizeBucketString(v, match[1], month);
+      if (!cleanBucket) throw new Error('Goal event history failed validation');
+      if (goalEventCount >= MAX_IMPORT_ENTRIES) throw new Error('Too many goal event buckets (max ' + MAX_IMPORT_ENTRIES + ')');
+      goalEvents[k] = cleanBucket;
+      goalEventCount++;
+    }
+  }
   const notes = {};
   let noteCount = 0;
   if (parsed.notes && typeof parsed.notes === 'object'){
@@ -1574,25 +1595,26 @@ function sanitizeImport(parsed){
       textSizeMode: sanitizeTextSizeMode(parsed.meta.textSizeMode),
       hapticsEnabled: parsed.meta.hapticsEnabled !== false
     },
-    data, notes, activities
+    data, notes, activities, goalEvents
   };
 }
 function applyImport(clean){
   const snapshot = {};
   for (const k of Object.keys(localStorage)){
-    if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX)){
+    if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX) || k.startsWith(GOAL_PREFIX)){
       snapshot[k] = localStorage.getItem(k);
     }
   }
   try {
     for (const k of Object.keys(localStorage)){
-      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX)) localStorage.removeItem(k);
+      if (k === META_KEY || k.startsWith(DATA_PREFIX) || k.startsWith(NOTE_PREFIX) || k.startsWith(ACTIVITY_PREFIX) || k.startsWith(GOAL_PREFIX)) localStorage.removeItem(k);
     }
     state = clean.meta;
     saveMeta();
     for (const [k, v] of Object.entries(clean.data)) localStorage.setItem(k, v);
     for (const [k, v] of Object.entries(clean.notes)) localStorage.setItem(k, v);
     for (const [k, v] of Object.entries(clean.activities || {})) localStorage.setItem(k, v);
+    for (const [k, v] of Object.entries(clean.goalEvents || {})) localStorage.setItem(k, v);
     migrateActivityHistory();
     applyTextSize(state.textSize || 'standard');
     applyTheme(state.theme);
@@ -1616,7 +1638,7 @@ function applyImport(clean){
 
 /* ---------- export / import ---------- */
 function collectExportSnapshot(){
-  const data = { app: 'habit-tracker', version: APP_VERSION, exportedAt: new Date().toISOString(), meta: state, data: {}, notes: {}, activities: {} };
+  const data = { app: 'habit-tracker', version: APP_VERSION, exportedAt: new Date().toISOString(), meta: state, data: {}, notes: {}, activities: {}, goalEvents: {} };
   for (const k of Object.keys(localStorage)){
     if (k.startsWith(DATA_PREFIX)) data.data[k] = localStorage.getItem(k);
     if (k.startsWith(NOTE_PREFIX)) data.notes[k] = localStorage.getItem(k);
@@ -5645,7 +5667,7 @@ if (window.__HT_TEST__ === true) {
     setState: next => { state = next; _monthCache = new Map(); },
     resetMonthCache: () => { _monthCache = new Map(); },
     constants: {
-      APP_VERSION, MAX_IMPORT_ENTRIES, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
+      APP_VERSION, MAX_IMPORT_ENTRIES, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, GOAL_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
       AUTOBACKUP_2, AUTOBACKUP_TIME, BACKUP_FAILED_FLAG,
       COLORS, COLOR_NAMES, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
     },
@@ -5655,7 +5677,7 @@ if (window.__HT_TEST__ === true) {
     supportsHaptics, haptic,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
-    noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
+    noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, goalStore, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
     showToast, showAppAlert, showAppConfirm, showAppPrompt,
     isScheduledOn, expectedForMonth, expectedForWeek, completedInMonth,
     countDoneInRange, statusFor, pctFor, computeStreaks,
