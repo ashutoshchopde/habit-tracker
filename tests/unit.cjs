@@ -3555,17 +3555,10 @@ test('IndexedDB version changes close cross-tab listeners and tolerate missing B
         }
         Object.defineProperty(wrapped,'result',{
           get(){
-            const database = request.result;
-            openedDatabase = database;
-            return new Proxy(database,{
-              get(target,property){
-                return Reflect.get(target,property,target);
-              },
-              set(target,property,value){
-                target[property] = value;
-                return true;
-              }
-            });
+            // Keep the native IDBDatabase object intact. Proxying it breaks
+            // native method receiver checks during storage initialization.
+            openedDatabase = request.result;
+            return request.result;
           }
         });
         return wrapped;
