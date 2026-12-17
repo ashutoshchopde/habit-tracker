@@ -897,13 +897,13 @@ function computeStreaks(h, today){
   if (['daily','weekdays','weekend','specific_days'].includes(h.type)){
     let current = 0;
     let d = new Date(today);
-    if (isScheduledOn(h, d) && getBit(loadMonth(h.id, d.getFullYear(), d.getMonth()), d.getDate() - 1) !== 1){
+    if (isScheduledOn(h, d) && !isCompletedOnDate(h,d)){
       d.setDate(d.getDate() - 1);
     }
     const graceCur = new Set();
     while (d >= hDate){
       if (isScheduledOn(h, d)){
-        if (getBit(loadMonth(h.id, d.getFullYear(), d.getMonth()), d.getDate() - 1) === 1){
+        if (isCompletedOnDate(h,d)){
           current++;
         } else if (state.graceEnabled){
           const wk = getWeekKey(d);
@@ -920,7 +920,7 @@ function computeStreaks(h, today){
     const graceBest = new Set();
     while (s <= today){
       if (isScheduledOn(h, s)){
-        if (getBit(loadMonth(h.id, s.getFullYear(), s.getMonth()), s.getDate() - 1) === 1){
+        if (isCompletedOnDate(h,s)){
           run++; if (run > best) best = run;
         } else if (state.graceEnabled){
           const wk = getWeekKey(s);
@@ -1888,7 +1888,7 @@ function openStreakCardModal(h){
     d.setDate(d.getDate() - i);
     if (isScheduledOn(h, d)){
       schedCnt++;
-      if (getBit(loadMonth(h.id, d.getFullYear(), d.getMonth()), d.getDate() - 1) === 1) doneCnt++;
+      if (isCompletedOnDate(h,d)) doneCnt++;
     }
   }
   const pct30 = schedCnt > 0 ? Math.round(doneCnt / schedCnt * 100) : 0;
@@ -1934,7 +1934,7 @@ function openStreakCardModal(h){
       const col = i % 6;
       const x = gridX + col * (cellSize + gap);
       const y = gridY + row * (cellSize + gap);
-      const done = getBit(loadMonth(h.id, d.getFullYear(), d.getMonth()), d.getDate() - 1) === 1;
+      const done = isCompletedOnDate(h,d);
       const scheduled = isScheduledOn(h, d);
       if (done && scheduled){
         ctx.fillStyle = accentColor;
@@ -2274,15 +2274,24 @@ function renderMiniWeekDots(h,refDate){
     const record = records.get(formatLocalDate(date)) || null;
     const scheduled = isScheduledOn(h,date);
     const rest = !!record && record.status === 'skipped';
-    const completed = record ? record.status === 'completed' :
-      getBit(loadMonth(h.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
+    const trackedProgress = getTrackingProgress(h,date);
+    const completed = trackedProgress ? trackedProgress.complete :
+      record ? record.status === 'completed' :
+        getBit(loadMonth(h.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
+    const partial = trackedProgress
+      ? trackedProgress.current > 0 && !trackedProgress.complete
+      : !!(record && record.status === 'partial');
     let stateKey = 'off', label = 'Not scheduled';
     if (rest){
       stateKey = 'rest';
       label = 'Rest day';
-    } else if (record && record.status === 'partial'){
+    } else if (partial){
       stateKey = 'partial';
-      label = 'Partially completed';
+      label = trackedProgress
+        ? 'Partially completed · ' + (h.trackingType === 'timer'
+          ? formatTrackingAmount(trackedProgress.current,'timer') + ' of ' + formatTrackingAmount(trackedProgress.target,'timer') + ' minutes'
+          : formatTrackingAmount(trackedProgress.current,'quantitative') + ' of ' + formatTrackingAmount(trackedProgress.target,'quantitative') + ' ' + h.unit)
+        : 'Partially completed';
     } else if (completed){
       stateKey = 'on';
       label = 'Completed';
@@ -2307,8 +2316,7 @@ function renderMiniWeekDots(h,refDate){
       if (date > today || !isScheduledOn(h,date)) continue;
       const record = records.get(formatLocalDate(date)) || null;
       if (record && record.status === 'skipped') continue;
-      const completed = record ? record.status === 'completed' :
-        getBit(loadMonth(h.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
+      const completed = isCompletedOnDate(h,date);
       if (completed) streak++;
       else if (isSameDay(date,today)) continue;
       else break;
@@ -2839,7 +2847,7 @@ function computeBestDayOfWeek(active, today){
     for (const h of active){
       if (isScheduledOn(h, d)){
         dayStats[wd].scheduled++;
-        if (getBit(loadMonth(h.id, y, m), idx) === 1) dayStats[wd].done++;
+        if (isCompletedOnDate(h,d)) dayStats[wd].done++;
       }
     }
     d.setDate(d.getDate() + 1);
@@ -2913,7 +2921,7 @@ function computeYearActivity(active, year, today){
       for (const h of active){
         if (!isScheduledOn(h, date)) continue;
         scheduled++;
-        if (getBit(loadMonth(h.id, year, date.getMonth()), date.getDate() - 1) === 1) done++;
+        if (isCompletedOnDate(h,date)) done++;
       }
     }
     const rate = scheduled ? done / scheduled : 0;
@@ -3018,7 +3026,7 @@ function computeWeekReview(active, weekStart, today){
     if (expected > 0){
       const cursor = new Date(start);
       while (cursor <= cutoff){
-        if (isScheduledOn(h, cursor) && getBit(loadMonth(h.id, cursor.getFullYear(), cursor.getMonth()), cursor.getDate() - 1) === 1){
+        if (isScheduledOn(h, cursor) && isCompletedOnDate(h,cursor)){
           dayKeys.add(formatLocalDate(cursor));
         }
         cursor.setDate(cursor.getDate() + 1);
@@ -3309,9 +3317,7 @@ function renderStatsOverview(view,active,today){
   }
   const review = statsWeekReview(active,today);
   const scheduledToday = active.filter(h => isScheduledOn(h,today) && !isRestDay(h,today));
-  const completedToday = scheduledToday.filter(h =>
-    getBit(loadMonth(h.id,today.getFullYear(),today.getMonth()),today.getDate()-1) === 1
-  ).length;
+  const completedToday = scheduledToday.filter(h => isCompletedOnDate(h,today)).length;
   const todayLabel = scheduledToday.length ? completedToday + '/' + scheduledToday.length : '—';
   const weeklyLabel = review.totalExpected ? review.totalCompleted + '/' + review.totalExpected : '—';
   const metrics = el('div',{class:'stats-metrics'},
@@ -3453,7 +3459,7 @@ function renderMonthlyActivity(view,active,today){
     for (const h of active){
       if (isScheduledOn(h,date)){
         scheduled++;
-        if (getBit(loadMonth(h.id,y,m),d-1) === 1) done++;
+        if (isCompletedOnDate(h,date)) done++;
       }
     }
     let level = 0;
