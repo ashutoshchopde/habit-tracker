@@ -1,0 +1,154 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { webcrypto } = require('node:crypto');
+const { TextEncoder, TextDecoder } = require('node:util');
+
+const root = path.resolve(__dirname,'..');
+const read = name => fs.readFileSync(path.join(root,name),'utf8');
+const app = read('app.js');
+const html = read('index.html');
+const storage = read('storage.js');
+const serviceWorker = read('sw.js');
+const securityPolicy = read('SECURITY.md');
+const readme = read('README.md');
+const cryptoSource = read('backup-crypto.js');
+const workflow = read('.github/workflows/ci.yaml');
+const projectContext = read('docs/PROJECT_CONTEXT.md');
+
+test('GDPR data protection by design and Canadian safeguards keep habit content on-device', () => {
+  const csp = html.match(/<meta\\s+http-equiv="Content-Security-Policy"\\s+content="([^"]+)"/i);
+  assert.ok(csp,'the app shell must declare a restrictive Content Security Policy');
+  assert.match(csp[1],/connect-src\\s+'self'/);
+  assert.match(csp[1],/script-src\\s+'self'/);
+  assert.match(csp[1],/object-src\\s+'none'/);
+  assert.match(html,/<meta\\s+name="referrer"\\s+content="no-referrer"/i,
+    'page navigation must not leak referrer paths or query strings');
+  assert.doesNotMatch(app,/\\bfetch\\s*\\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|document\\.cookie/,
+    'application logic must not transmit or identify users through a remote data endpoint');
+  assert.match(storage,/const DATABASE_NAME = 'habit-tracker-data'/,
+    'production personal records must use the app-owned IndexedDB database');
+  assert.match(storage,/indexedDBApi\\.open\\(/);
+  assert.match(storage,/backend = 'localstorage'/,
+    'the compatibility fallback must be explicit and documented');
+  assert.match(serviceWorker,/if\\s*\\(e\\.request\\.method\\s*!==\\s*'GET'\\)\\s*return;/);
+  assert.match(serviceWorker,/if\\s*\\(url\\.origin\\s*!==\\s*self\\.location\\.origin\\)\\s*return;/);
+  assert.match(securityPolicy,/no third-party tracking/i);
+});
+
+test('GDPR access and portability backup includes every personal dataset and saved preference', () => {
+  assert.match(app,/function collectExportSnapshot\\(/);
+  assert.match(app,/preferences\\s*:/,
+    'the portable JSON snapshot must contain the app preference data');
+  assert.match(app,/stats\\s*:/,
+    'the portable JSON snapshot must include Trends disclosure preferences');
+  assert.match(app,/quickLogFavorites\\s*:/,
+    'the portable JSON snapshot must include user-created quick-log favourites');
+  for(const prefix of ['DATA_PREFIX','NOTE_PREFIX','ACTIVITY_PREFIX','GOAL_PREFIX']){
+    assert.match(app,new RegExp('startsWith\\('+prefix+'\\)'),
+      'the portable snapshot must include '+prefix+' records');
+  }
+  assert.match(app,/clean\\.preferences\\.stats/);
+  assert.match(app,/clean\\.preferences\\.quickLogFavorites/);
+});
+
+test('GDPR erasure and Canadian destruction safeguards remove all app-owned local records', () => {
+  assert.match(app,/async function eraseAllAppData\\(/,
+    'Settings must expose an explicit in-app erasure operation');
+  assert.match(app,/Erase all data on this device/,
+    'the user must be able to find the destructive erasure action');
+  assert.match(app,/key\\.startsWith\\('ht:'\\)/,
+    'erasure must be limited to this app namespace, not unrelated same-origin localStorage');
+  assert.match(app,/await window\\.HabitStorage\\.flush\\(/,
+    'erasure must wait for persistence before confirming success');
+  assert.match(app,/window\\.localStorage\\.removeItem\\(THEME_CACHE_KEY\\)/,
+    'the legacy theme bootstrap copy must also be erased');
+  assert.match(app,/async function deleteHabitAndHistory\\(/,
+    'a user must be able to erase one habit without leaving its records behind');
+  for(const prefix of ['DATA_PREFIX','NOTE_PREFIX','ACTIVITY_PREFIX','GOAL_PREFIX']){
+    assert.match(app,new RegExp(prefix+'\\s*\\+\\s*habitId'),
+      'single-habit erasure must remove '+prefix+' records');
+  }
+  assert.match(app,/QUICK_LOG_FAVORITES_KEY/,
+    'single-habit erasure must remove saved quick-log favourites');
+  assert.match(app,/AUTOBACKUP_1/);
+  assert.match(app,/AUTOBACKUP_2/,
+    'automatic snapshots must not preserve an erased habit');
+});
+
+test('GDPR and Canadian privacy disclosures accurately explain storage, hosting and exported copies', () => {
+  const privacyStart=app.indexOf('function openPrivacy(){');
+  const privacyEnd=app.indexOf('/* ---------- backup restore & sample ---------- */',privacyStart);
+  assert.ok(privacyStart>=0 && privacyEnd>privacyStart,'the in-app Privacy disclosure must exist');
+  const privacy=app.slice(privacyStart,privacyEnd);
+  assert.match(privacy,/IndexedDB/i);
+  assert.match(privacy,/GitHub Pages/i);
+  assert.match(privacy,/request metadata/i);
+  assert.match(privacy,/Erase all data/i);
+  assert.match(privacy,/downloaded|exported copies/i);
+  assert.match(privacy,/no analytics|no third-party tracking/i);
+  assert.doesNotMatch(privacy,/100k iterations/i,
+    'the privacy disclosure must describe the current backup cryptography');
+  assert.match(securityPolicy,/IndexedDB/);
+  assert.match(securityPolicy,/localStorage fallback/);
+  assert.match(readme,/IndexedDB/);
+  assert.match(projectContext,/IndexedDB/);
+});
+
+test('new encrypted backups use versioned PBKDF2-HMAC-SHA-256 at 600,000 iterations', async () => {
+  const context = {
+    window:{crypto:webcrypto,btoa,atob,TextEncoder,TextDecoder},
+    Uint8Array,TextEncoder,TextDecoder,ArrayBuffer,DataView,
+    btoa,atob,console
+  };
+  vm.runInNewContext(cryptoSource,context,{filename:'backup-crypto.js'});
+  const api=context.window.HabitBackupCrypto;
+  const password='correct horse battery staple';
+  const plaintext='{"app":"habit-tracker","version":28}';
+  const encrypted=await api.encryptData(plaintext,password);
+  assert.equal(encrypted.encrypted,true);
+  assert.equal(encrypted.version,2);
+  assert.equal(encrypted.kdf,'PBKDF2-HMAC-SHA-256');
+  assert.equal(encrypted.iterations,600000);
+  assert.equal(new Uint8Array(Buffer.from(encrypted.salt,'base64')).length,16);
+  assert.equal(new Uint8Array(Buffer.from(encrypted.iv,'base64')).length,12);
+  assert.equal(await api.decryptData(encrypted,password),plaintext);
+  await assert.rejects(()=>api.decryptData(encrypted,'incorrect password'));
+});
+
+test('legacy 100,000-iteration encrypted backups remain importable without allowing attacker-selected work factors', async () => {
+  const context = {
+    window:{crypto:webcrypto,btoa,atob,TextEncoder,TextDecoder},
+    Uint8Array,TextEncoder,TextDecoder,ArrayBuffer,DataView,
+    btoa,atob,console
+  };
+  vm.runInNewContext(cryptoSource,context,{filename:'backup-crypto.js'});
+  const api=context.window.HabitBackupCrypto;
+  const password='legacy backup password';
+  const plaintext='legacy-backup-payload';
+  const salt=webcrypto.getRandomValues(new Uint8Array(16));
+  const iv=webcrypto.getRandomValues(new Uint8Array(12));
+  const key=await api.deriveKey(password,salt,100000);
+  const ciphertext=await webcrypto.subtle.encrypt(
+    {name:'AES-GCM',iv},key,new TextEncoder().encode(plaintext)
+  );
+  const legacy={
+    encrypted:true,
+    salt:btoa(String.fromCharCode(...salt)),
+    iv:btoa(String.fromCharCode(...iv)),
+    data:btoa(String.fromCharCode(...new Uint8Array(ciphertext)))
+  };
+  assert.equal(await api.decryptData(legacy,password),plaintext,
+    'older encrypted backups must continue to restore');
+  await assert.rejects(()=>api.decryptData({...legacy,version:2,kdf:'PBKDF2-HMAC-SHA-256',iterations:999999999},password),
+    'untrusted backup metadata must not request unbounded PBKDF2 work');
+});
+
+test('privacy-control regression suite is part of the required merge gate', () => {
+  assert.match(workflow,/node --test tests\\/privacy-compliance\\.cjs/);
+  assert.match(workflow,/node --check .*tests\\/privacy-compliance\\.cjs/);
+});
