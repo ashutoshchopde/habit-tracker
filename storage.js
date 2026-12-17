@@ -559,6 +559,9 @@
           if(marker){
             return {enabled:true,unavailable:marker.backend==='indexeddb',backend:marker.backend};
           }
+          if(markerRaw){
+            return {enabled:true,unavailable:true,backend:'unknown'};
+          }
           return {enabled:false,unavailable:false,backend:'unavailable'};
         }
       }
@@ -837,8 +840,11 @@
         backend='indexeddb';
         startCrossTabSync();
       }
-      if(status.backend==='indexeddb' || database){
+      if(status.backend==='indexeddb' || status.backend==='unknown' || database){
         if(!database){
+          if(!indexedDBApi || typeof indexedDBApi.open!=='function'){
+            throw new Error('The original protected browser database is unavailable. Habit Tracker cannot confirm complete erasure; clear this site’s browser data or restore access to the original browser profile.');
+          }
           database=await openDatabase();
         }
         await new Promise((resolve,reject)=>{
