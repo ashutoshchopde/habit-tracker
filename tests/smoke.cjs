@@ -2187,6 +2187,10 @@ async function main() {
     await trackingModal.getByRole('button',{name:'Save',exact:true}).click();
 
     let waterSaved = await savedHabit('Water');
+    while (await formPage.locator('.toast').count()){
+      await formPage.locator('.toast').last()
+        .getByRole('button',{name:'Dismiss notification'}).click();
+    }
     assert.equal(waterSaved.trackingType,'quantitative');
     assert.equal(waterSaved.targetValue,2000);
     assert.equal(waterSaved.unit,'ml');
@@ -2201,6 +2205,10 @@ async function main() {
     },waterSaved.id);
     assert.equal(waterRecord.status,'partial');
     assert.equal(waterRecord.value,500);
+    while (await formPage.locator('.toast').count()){
+      await formPage.locator('.toast').last()
+        .getByRole('button',{name:'Dismiss notification'}).click();
+    }
     await habitRow('Water').getByRole('button',{name:'Log Water progress'}).click();
     await formPage.locator('#habit-progress-amount').fill('1500');
     await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
