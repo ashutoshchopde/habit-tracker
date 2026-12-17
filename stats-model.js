@@ -234,6 +234,21 @@
     };
   }
 
+  function summarizeSloObjective(eligible,target){
+    const opportunities=Number.isFinite(Number(eligible))
+      ? Math.max(0,Math.floor(Number(eligible))) : 0;
+    const numericTarget=Number(target);
+    const sloTarget=Number.isFinite(numericTarget) && numericTarget>=50 && numericTarget<=100
+      ? numericTarget : 80;
+    const allowedFailures=Math.floor(opportunities*(100-sloTarget)/100);
+    return {
+      eligible:opportunities,
+      sloTarget,
+      allowedFailures,
+      requiredCompletions:Math.max(0,opportunities-allowedFailures)
+    };
+  }
+
   function computeReliabilityMetrics(habit,today,context){
     if(!habit || typeof habit!=='object') throw new TypeError('Reliability metrics require a habit');
     const settings=context && typeof context==='object' ? context : {};
@@ -295,9 +310,12 @@
       eligible++;
       if(settings.isCompletedOnDate(habit,date)) completed++;
     }
-    const sloTarget=Number.isFinite(habit.sloTarget) ? habit.sloTarget : 80;
+    const sloSummary=summarizeSloObjective(
+      eligible,Number.isFinite(habit.sloTarget) ? habit.sloTarget : 80
+    );
+    const sloTarget=sloSummary.sloTarget;
     const missed=Math.max(0,eligible-completed);
-    const allowedFailures=Math.floor(eligible*(100-sloTarget)/100);
+    const allowedFailures=sloSummary.allowedFailures;
     return {
       direction:'build',
       eligible,
@@ -320,6 +338,7 @@
     rankHabits,
     getReducePeriodStart,
     summarizeReduceUsage,
-    computeReliabilityMetrics
+    computeReliabilityMetrics,
+    summarizeSloObjective
   });
 })(typeof window!=='undefined' ? window : globalThis);

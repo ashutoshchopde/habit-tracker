@@ -2697,8 +2697,13 @@ function renderHabitRow(h,today,y,m,options = {}){
   }
 
   if (!isBuild){
-    const logButton = el('button',{class:'btn secondary',type:'button',style:'margin:0;padding:8px 10px'},
-      h.goalDirection === 'break' ? '＋ Occurrence' : '＋ Usage');
+    const logLabel = h.goalDirection === 'break' ? 'Log occurrence' : 'Log usage';
+    const logButton = el('button',{
+      class:'btn secondary habit-log-action',
+      type:'button',
+      'aria-label':logLabel,
+      title:logLabel
+    },'＋');
     logButton.disabled = !sched;
     logButton.onclick = async event => {
       event.stopPropagation();
@@ -3439,21 +3444,21 @@ function renderStatsTrends(view,active,today){
   );
   view.appendChild(toolbar);
 
-  const monthSummary = formatDate(
-    new Date(heatmapState.y || today.getFullYear(),heatmapState.y ? heatmapState.m : today.getMonth(),1),
-    {month:'long',year:'numeric'});
-  appendStatsDisclosure(view,'monthly','Monthly activity',monthSummary,
-    content => renderMonthlyActivity(content,active,today));
-  appendStatsDisclosure(view,'yearly','Yearly activity',String(today.getFullYear() + yearHeatmapOffset),
-    content => renderYearHeatmap(content,active,today));
-  appendStatsDisclosure(view,'weekly','Weekly review','Review completion against your weekly targets',
-    content => renderWeeklyReview(content,active,today));
   const categoryLabel = 'Completion by category · ' + new Set(active.map(h => sanitizeCategory(h.category))).size + ' categories';
-  appendStatsDisclosure(view,'categories','Category insights',categoryLabel,
+  appendStatsDisclosure(view,'categories','Category Insights',categoryLabel,
     content => {
       content.appendChild(el('div',{class:'section-header'},'By category'));
       renderStatsCategoryBreakdown(content,active,today);
     });
+  appendStatsDisclosure(view,'weekly','Weekly review','Review completion against your weekly targets',
+    content => renderWeeklyReview(content,active,today));
+  const monthSummary = formatDate(
+    new Date(heatmapState.y || today.getFullYear(),heatmapState.y ? heatmapState.m : today.getMonth(),1),
+    {month:'long',year:'numeric'});
+  appendStatsDisclosure(view,'monthly','Monthly Activity',monthSummary,
+    content => renderMonthlyActivity(content,active,today));
+  appendStatsDisclosure(view,'yearly','Yearly Activity',String(today.getFullYear() + yearHeatmapOffset),
+    content => renderYearHeatmap(content,active,today));
 
 }
 function renderStats(view){
@@ -4144,17 +4149,57 @@ function openHabitForm(habit){
   const goalDirectionHelp = el('p',{class:'habit-meta habit-tracking-form-help'},'Build consistency, record unwanted-behaviour occurrences, or manage a daily/weekly limit.');
   const sloTargetLabel = el('label',{for:'habit-form-slo-target'},'Weekly SLO objective (%)');
   const sloTargetInput = el('input',{id:'habit-form-slo-target',type:'number',min:'50',max:'100',step:'1',value:Number.isFinite(draft.sloTarget) ? String(draft.sloTarget) : '80'});
+  const sloHelp = el('p',{id:'habit-form-slo-help',class:'habit-meta habit-slo-help'},
+    'This is the minimum completion rate across scheduled opportunities in a rolling seven-day window. It is measured separately from your streak: a missed day can break a consecutive streak even when the SLO is still met.');
+  const sloExample = el('p',{id:'habit-form-slo-example',class:'habit-meta habit-slo-example','aria-live':'polite'});
   const limitPeriodLabel = el('label',{for:'habit-form-limit-period'},'Limit period');
   const limitPeriodSelect = el('select',{id:'habit-form-limit-period'});
   [{value:'daily',label:'Daily'},{value:'weekly',label:'Weekly'}].forEach(option => limitPeriodSelect.appendChild(el('option',{value:option.value},option.label)));
   limitPeriodSelect.value = draft.limitPeriod === 'weekly' ? 'weekly' : 'daily';
   const limitValueLabel = el('label',{for:'habit-form-limit-value'},'Maximum allowed');
   const limitValueInput = el('input',{id:'habit-form-limit-value',type:'number',min:'0.01',max:'1000000000',step:'0.01',value:Number.isFinite(draft.limitValue) ? String(draft.limitValue) : ''});
+  function updateSloExplanation(){
+    if (goalDirectionSelect.value !== 'build') return;
+    const target=Number(sloTargetInput.value);
+    if (!Number.isFinite(target) || target<50 || target>100){
+      sloExample.textContent='Enter an objective between 50% and 100% to preview the permitted misses.';
+      return;
+    }
+    let eligible=7;
+    switch(select.value){
+      case 'weekdays': eligible=5; break;
+      case 'weekend': eligible=2; break;
+      case 'weekly': eligible=1; break;
+      case 'biweekly': eligible=2; break;
+      case 'triweekly': eligible=3; break;
+      case 'fortnightly': eligible=1; break;
+      case 'custom_week': eligible=Math.max(1,Math.min(7,parseInt(targetInput.value,10)||1)); break;
+      case 'specific_days': eligible=(draft.specificDays||[]).length; break;
+      default: eligible=7; break;
+    }
+    if (!eligible){
+      sloExample.textContent='Choose at least one scheduled opportunity to preview this objective.';
+      return;
+    }
+    const budget=window.StatsModel.summarizeSloObjective(eligible,target);
+    const schedule=select.value==='fortnightly' ? 'an active fortnightly week' : scheduleSummary();
+    const opportunityLabel=eligible===1 ? 'opportunity' : 'opportunities';
+    const missLabel=budget.allowedFailures===1 ? 'miss' : 'misses';
+    sloExample.textContent='For '+schedule+', complete at least '+
+      budget.requiredCompletions+' of '+eligible+' scheduled '+opportunityLabel+
+      ' in seven days. '+budget.allowedFailures+' '+missLabel+' allowed.';
+    if(select.value==='fortnightly'){
+      sloExample.textContent+=' Fortnightly targets are evaluated only when an opportunity falls inside the rolling window.';
+    }
+  }
+
   function updateGoalDirectionUI(){
     const isReduce = goalDirectionSelect.value === 'reduce';
     const isBuild = goalDirectionSelect.value === 'build';
     sloTargetLabel.hidden = !isBuild;
     sloTargetInput.hidden = !isBuild;
+    sloHelp.hidden = !isBuild;
+    sloExample.hidden = !isBuild;
     limitPeriodLabel.hidden = !isReduce;
     limitPeriodSelect.hidden = !isReduce;
     limitValueLabel.hidden = !isReduce;
@@ -4230,11 +4275,14 @@ function openHabitForm(habit){
   trackingTypeSelect.addEventListener('change',updateTrackingUI);
   trackingTargetInput.addEventListener('input',updateSummary);
   trackingUnitInput.addEventListener('input',updateSummary);
+  sloTargetInput.addEventListener('input',updateSloExplanation);
   trackingPanel.appendChild(goalDirectionLabel);
   trackingPanel.appendChild(goalDirectionSelect);
   trackingPanel.appendChild(goalDirectionHelp);
   trackingPanel.appendChild(sloTargetLabel);
   trackingPanel.appendChild(sloTargetInput);
+  trackingPanel.appendChild(sloHelp);
+  trackingPanel.appendChild(sloExample);
   trackingPanel.appendChild(limitPeriodLabel);
   trackingPanel.appendChild(limitPeriodSelect);
   trackingPanel.appendChild(limitValueLabel);
@@ -4518,6 +4566,7 @@ function openHabitForm(habit){
       startChip.textContent = 'Start: ' + summaryDate();
       startChip.setAttribute('aria-label', 'Start date: ' + summaryDate());
     }
+    updateSloExplanation();
   }
 
   c.appendChild(schedulePanel);
