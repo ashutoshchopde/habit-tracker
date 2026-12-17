@@ -1581,8 +1581,8 @@ test('backup rotation respects a storage-wide quota and recovers when space is r
     const nextState = JSON.parse(JSON.stringify(api.getState()));
     nextState.habits = [{"id":"quota-habit","name":"Read","type":"daily","color":"#B7CDE3","icon":"📚","order":0,"archived":false,"paused":false,"startDate":"2025-01-01","customTarget":4,"specificDays":[1,2,3,4,5],"timeOfDay":"anytime","category":"Learning"}];
     api.setState(nextState);
-    const oldLatest = 'old-latest-snapshot';
-    const oldPrevious = 'old-previous-snapshot';
+    const oldLatest = 'old-latest-snapshot-' + 'x'.repeat(900);
+    const oldPrevious = 'old-previous';
     localStorage.setItem(c.AUTOBACKUP_1, oldLatest);
     localStorage.setItem(c.AUTOBACKUP_2, oldPrevious);
     localStorage.setItem('quota:filler', 'x'.repeat(1200));
