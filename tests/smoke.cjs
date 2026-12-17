@@ -309,6 +309,24 @@ async function main() {
       assert.equal(await higPage.getByRole('button', { name:label, exact:true }).getAttribute('aria-pressed'),'true',
         label + ' must expose its selected state');
     }
+    const systemTextOption = higPage.getByRole('button', { name:'Match System (Apple)', exact:true });
+    const systemTextSupported = await higPage.evaluate(() =>
+      window.__HT_TEST_API__.supportsSystemTextSize());
+    assert.equal(await systemTextOption.isDisabled(),!systemTextSupported,
+      'System text mode must only be enabled when the browser supports the Apple Dynamic Type shorthand');
+    if (systemTextSupported) {
+      await systemTextOption.click();
+      const systemMode = await higPage.evaluate(() => ({
+        mode:document.documentElement.dataset.textSizeMode,
+        size:document.documentElement.dataset.textSize
+      }));
+      assert.deepEqual(systemMode,{mode:'system',size:'maximum'},
+        'System mode must preserve the last selected manual size as a fallback');
+      assert.equal(await systemTextOption.getAttribute('aria-pressed'),'true',
+        'System mode must expose its selected state');
+      await higPage.getByRole('button', { name:'Maximum (325%)', exact:true }).click();
+    }
+
     await higPage.getByRole('button', { name:'Done', exact:true }).click();
     assert.equal(await higPage.getByRole('switch', { name:'Haptic feedback' }).count(),1,
       'Settings must expose Haptic feedback as an accessible native switch');
@@ -406,6 +424,8 @@ async function main() {
     await waitForActiveTodayWindow(higPage);
     assert.equal(await higPage.evaluate(() => document.documentElement.dataset.textSize),'maximum',
       'Selected maximum text size must persist after reload');
+    assert.equal(await higPage.evaluate(() => document.documentElement.dataset.textSizeMode),'manual',
+      'Choosing a manual preset must disable system matching and persist that mode');
     assert.equal(await higPage.locator('.today-slide.active .habit-name').filter({ hasText:longName }).count(),1,
       'Text-size preference must not affect saved habit data');
 
