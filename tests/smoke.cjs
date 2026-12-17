@@ -291,9 +291,7 @@ async function main() {
     // the user's explicit Sunday/Monday week-start preference.
     const localePage = await browser.newPage({
       locale:'de-DE',
-      viewport:{width:390,height:844},
-      isMobile:true,
-      hasTouch:true
+      viewport:{width:390,height:844}
     });
     await localePage.addInitScript(() => { window.__HT_TEST__ = true; });
     await localePage.goto(origin,{waitUntil:'networkidle'});
