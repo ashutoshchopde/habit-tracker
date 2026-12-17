@@ -13,6 +13,7 @@ const storage = read('storage.js');
 const activityStore = read('activity-store.js');
 const goalStore = read('goal-store.js');
 const backupStore = read('backup-store.js');
+const backupInspector = read('backup-inspector.js');
 const forgivingAnalytics = read('forgiving-analytics.js');
 const theme = read('theme.js');
 const sw = read('sw.js');
@@ -56,7 +57,7 @@ test('HTML has no inline JavaScript, inline event handlers, or third-party scrip
 });
 
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app.js',app],['backup-store.js',backupStore],['storage.js',storage],['activity-store.js',activityStore],['goal-store.js',goalStore],['forgiving-analytics.js',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app.js',app],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['storage.js',storage],['activity-store.js',activityStore],['goal-store.js',goalStore],['forgiving-analytics.js',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -108,6 +109,19 @@ test('Backup store loads before app orchestration and is precached offline', () 
     'Safety backup and rotation must commit through the shared transactional storage adapter');
   assert.match(backupStore,/Previous backup rotation deferred/,
     'Quota during best-effort rotation must not invalidate the new latest snapshot');
+});
+
+test('Backup inspector loads before app orchestration and is precached offline', () => {
+  const storeScript = html.indexOf('<script src="./backup-store.js"></script>');
+  const inspectorScript = html.indexOf('<script src="./backup-inspector.js"></script>');
+  const appScript = html.indexOf('<script src="./app.js"></script>');
+  assert.ok(inspectorScript > storeScript && appScript > inspectorScript,
+    'Backup inspection logic must load before app.js creates its inspector');
+  assert.match(sw,/\.\/backup-inspector\.js/,'The service worker must precache the backup inspector');
+  assert.match(backupInspector,/function inspectSlot\(/);
+  assert.match(backupInspector,/function getHealth\(/);
+  assert.match(backupInspector,/sanitizeImport\(parsed\)/,
+    'A snapshot is verified using the app import sanitizer before it is offered for restore');
 });
 
 test('Goal event storage loads locally after analytics and is precached offline', () => {
