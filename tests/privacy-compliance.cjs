@@ -109,7 +109,7 @@ test('new encrypted backups use versioned PBKDF2-HMAC-SHA-256 at 600,000 iterati
   vm.runInNewContext(cryptoSource,context,{filename:'backup-crypto.js'});
   const api=context.window.HabitBackupCrypto;
   const password='correct horse battery staple';
-  const plaintext='{"app":"habit-tracker","version":28}';
+  const plaintext='{"app":"habit-tracker","version":29}';
   const encrypted=await api.encryptData(plaintext,password);
   assert.equal(encrypted.encrypted,true);
   assert.equal(encrypted.version,2);
@@ -119,6 +119,7 @@ test('new encrypted backups use versioned PBKDF2-HMAC-SHA-256 at 600,000 iterati
   assert.equal(new Uint8Array(Buffer.from(encrypted.iv,'base64')).length,12);
   assert.equal(await api.decryptData(encrypted,password),plaintext);
   await assert.rejects(()=>api.decryptData(encrypted,'incorrect password'));
+  await assert.rejects(()=>api.encryptData(plaintext,'short'),/at least 12 characters/);
 });
 
 test('legacy 100,000-iteration encrypted backups remain importable without allowing attacker-selected work factors', async () => {
