@@ -2801,19 +2801,25 @@ function syncBackfillBtn(active, today){
 
 function toggleDay(habitId, date, completionSlot){
   const h = state.habits.find(x => x.id === habitId);
-  if (!h || h.archived || h.paused || !isScheduledOn(h, date) ||
-      ['quantitative','timer'].includes(h.trackingType)) return;
-  const y = date.getFullYear(), m = date.getMonth(), idx = date.getDate() - 1;
-  const mask = loadMonth(h.id, y, m);
-  const wasDone = isCompletedOnDate(h,date);
-  saveMonth(h.id, y, m, setBit(mask, idx, wasDone ? 0 : 1));
-  syncActivityCompletion(h, date, !wasDone, completionSlot);
+  const plan = window.TodayModel.planCompletionToggle(h,date,{
+    isScheduledOn,
+    isCompletedOnDate,
+    readMonthMask:(habitValue,targetDate) =>
+      loadMonth(habitValue.id,targetDate.getFullYear(),targetDate.getMonth()),
+    setBit
+  });
+  if (!plan) return;
+  saveMonth(h.id,plan.year,plan.month,plan.nextMask);
+  syncActivityCompletion(h,date,plan.completed,completionSlot);
   haptic(12);
 
-  if (!wasDone){
-    checkMilestone(h, date);
-    const scheduled = state.habits.filter(x => !x.archived && isScheduledOn(x, date) && !isRestDay(x,date));
-    const allDone = scheduled.length > 0 && scheduled.every(x => isCompletedOnDate(x,date));
+  if (plan.completed){
+    checkMilestone(h,date);
+    const scheduled = state.habits.filter(x =>
+      !x.archived && isScheduledOn(x,date) && !isRestDay(x,date)
+    );
+    const allDone = scheduled.length > 0 &&
+      scheduled.every(x => isCompletedOnDate(x,date));
     if (allDone) fireConfetti();
   }
 
