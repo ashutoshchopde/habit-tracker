@@ -754,14 +754,18 @@ async function main() {
     const sheet = phasePage.locator('#modal .modal-sheet.has-detents');
     await sheet.waitFor();
     assert.equal(await sheet.getAttribute('data-sheet-detent'),'medium');
-    const detentToggle = phasePage.getByRole('button',{name:'Expand sheet'});
+    const detentToggle = phasePage.locator('#habit-form-sheet-detent');
     await detentToggle.waitFor();
+    assert.equal(await detentToggle.getAttribute('aria-label'),'Expand sheet',
+      'The detent control must expose an accessible expand label');
     assert.equal(await detentToggle.getAttribute('aria-expanded'),'false');
     await detentToggle.click();
     assert.equal(await sheet.getAttribute('data-sheet-detent'),'large');
+    assert.equal(await detentToggle.getAttribute('aria-label'),'Collapse sheet');
     assert.equal(await detentToggle.getAttribute('aria-expanded'),'true');
-    await phasePage.getByRole('button',{name:'Collapse sheet'}).click();
+    await detentToggle.click();
     assert.equal(await sheet.getAttribute('data-sheet-detent'),'medium');
+    assert.equal(await detentToggle.getAttribute('aria-label'),'Expand sheet');
     await phasePage.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
 
     // A native WKWebView haptics bridge is preferred when present; browser vibration remains the fallback.
