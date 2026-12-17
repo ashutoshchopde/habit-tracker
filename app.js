@@ -1637,7 +1637,7 @@ async function applyImport(clean){
   } catch (error) {
     loadMeta();
     render();
-    await showAppAlert('Import failed: ' + (error.message || 'storage error') + '. Your existing data was left unchanged.',{title:'Import failed'});
+    void showAppAlert('Import failed: ' + (error.message || 'storage error') + '. Your existing data was left unchanged.',{title:'Import failed'});
     return false;
   }
 }
