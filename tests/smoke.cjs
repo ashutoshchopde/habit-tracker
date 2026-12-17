@@ -576,6 +576,18 @@ async function main() {
       'The SLO example must update when the schedule changes');
     assert.match(weekdaySloExample,/error budget of 1/i,
       'A weekday 80% SLO must expose its schedule-specific error budget');
+    await uiRegressionPage.locator('#habit-form-schedule').selectOption('custom_week');
+    await uiRegressionPage.locator('#habit-form-target').fill('5');
+    const customWeekSloExample = await uiRegressionPage.locator('#habit-form-slo-example').innerText();
+    assert.match(customWeekSloExample,/4 of 5/i,
+      'Changing a custom weekly target must refresh the SLO opportunity count');
+    assert.match(customWeekSloExample,/error budget of 1/i,
+      'Changing a custom weekly target must refresh its permitted-miss budget');
+    await uiRegressionPage.locator('#habit-form-schedule').selectOption('specific_days');
+    await uiRegressionPage.locator('.day-seg [aria-label="Friday"]').click();
+    const specificDaysSloExample = await uiRegressionPage.locator('#habit-form-slo-example').innerText();
+    assert.match(specificDaysSloExample,/4 of 4/i,
+      'Changing an individual scheduled day must refresh the SLO example');
     await uiRegressionPage.locator('#habit-form-schedule').selectOption('weekly');
     const weeklySloExample = await uiRegressionPage.locator('#habit-form-slo-example').innerText();
     assert.match(weeklySloExample,/1 of 1/i,
