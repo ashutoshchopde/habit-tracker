@@ -750,18 +750,17 @@
         }
       }
       operations.push({type:'put',key:VAULT_META_KEY,value:metadataValue});
-      let markerWritten=false;
+      // Commit ciphertext and the vault metadata atomically in IndexedDB
+      // before writing the fail-closed sentinel to the fallback store.
+      await persistOperations(operations);
       if(backend==='indexeddb' && fallback){
-        fallback.setItem(VAULT_META_KEY,metadataValue);
-        markerWritten=true;
-      }
-      try{
-        await persistOperations(operations);
-      }catch(error){
-        if(markerWritten){
-          try { fallback.removeItem(VAULT_META_KEY); } catch (_) {}
+        try { fallback.setItem(VAULT_META_KEY,metadataValue); }
+        catch(error){
+          // The encrypted DB contains its own unlock metadata, so the app can
+          // still unlock when IndexedDB is available. Do not claim to have a
+          // fallback unlock sentinel if localStorage rejected this write.
+          initializationError=error;
         }
-        throw error;
       }
       vaultEnabled=true;
       vaultKey=created.key;
@@ -785,21 +784,12 @@
         }
       }
       operations.push({type:'put',key:VAULT_META_KEY,value:metadataValue});
-      let previousMarker=null;
+      // Re-encrypt all records and rotate metadata in the same IDB
+      // transaction. Update the fallback sentinel only after that commits.
+      await persistOperations(operations);
       if(backend==='indexeddb' && fallback){
-        previousMarker=fallback.getItem(VAULT_META_KEY);
-        fallback.setItem(VAULT_META_KEY,metadataValue);
-      }
-      try{
-        await persistOperations(operations);
-      }catch(error){
-        if(backend==='indexeddb' && fallback){
-          try {
-            if(previousMarker===null) fallback.removeItem(VAULT_META_KEY);
-            else fallback.setItem(VAULT_META_KEY,previousMarker);
-          } catch (_) {}
-        }
-        throw error;
+        try { fallback.setItem(VAULT_META_KEY,metadataValue); }
+        catch(error){ initializationError=error; }
       }
       vaultKey=created.key;
       vaultMetadata=created.metadata;
