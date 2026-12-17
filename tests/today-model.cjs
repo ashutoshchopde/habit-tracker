@@ -30,6 +30,16 @@ test('Today filters match names and categories case-insensitively',()=>{
   assert.equal(model.filterHabits(habits,'','all').length,3);
 });
 
+test('Today null categories retain the app Personal fallback',()=>{
+  const habits = [
+    habit('learning','Read','Learning'),
+    habit('personal','Journal','Personal')
+  ];
+  const sanitize = value => ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'].includes(value)
+    ? value : 'Personal';
+  assert.deepEqual(plain(model.filterHabits(habits,'',null,sanitize)),[habits[1]]);
+});
+
 test('Today filter delegates category normalization and treats missing collections safely',()=>{
   const habits = [
     habit('invalid','Walk','Unknown'),
