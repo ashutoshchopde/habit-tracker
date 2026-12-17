@@ -983,14 +983,14 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
   display:grid;place-items:center;background:var(--fill);color:var(--blue);
   font-size:var(--type-subhead);font-weight:750;
 }
-.category-mark[data-category="Health"]{--category-color:var(--category-health)}
-.category-mark[data-category="Fitness"]{--category-color:var(--category-fitness)}
-.category-mark[data-category="Learning"]{--category-color:var(--category-learning)}
-.category-mark[data-category="Work"]{--category-color:var(--category-work)}
-.category-mark[data-category="Mindfulness"]{--category-color:var(--category-mindfulness)}
-.category-mark[data-category="Personal"]{--category-color:var(--category-personal)}
-.category-mark[data-category="Other"]{--category-color:var(--category-other)}
-.category-mark[data-category]{
+.category-mark[data-category="Health"],.habit-category[data-category="Health"]{--category-color:var(--category-health)}
+.category-mark[data-category="Fitness"],.habit-category[data-category="Fitness"]{--category-color:var(--category-fitness)}
+.category-mark[data-category="Learning"],.habit-category[data-category="Learning"]{--category-color:var(--category-learning)}
+.category-mark[data-category="Work"],.habit-category[data-category="Work"]{--category-color:var(--category-work)}
+.category-mark[data-category="Mindfulness"],.habit-category[data-category="Mindfulness"]{--category-color:var(--category-mindfulness)}
+.category-mark[data-category="Personal"],.habit-category[data-category="Personal"]{--category-color:var(--category-personal)}
+.category-mark[data-category="Other"],.habit-category[data-category="Other"]{--category-color:var(--category-other)}
+.category-mark[data-category],.habit-category[data-category]{
   background:color-mix(in srgb,var(--category-color,var(--fill)) 34%,var(--card));
   color:var(--text);
 }
