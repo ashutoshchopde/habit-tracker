@@ -6249,10 +6249,6 @@ function setupVaultUnlockRecovery(screen){
     trigger.focus();
   };
   confirm.onclick=async()=>{
-    const approved=window.confirm(
-      'Final confirmation: permanently erase all Habit Tracker protected data in this browser profile? You will need a separate backup to restore it.'
-    );
-    if(!approved) return;
     confirm.disabled=true;
     error.textContent='Erasing protected app data…';
     try{
