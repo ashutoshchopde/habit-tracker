@@ -722,9 +722,8 @@ select{
   box-shadow: inset 0 0 0 2px var(--blue);
 }
 
-/* Persistent notifications stack instead of replacing one another. The
-   region remains above the floating tab bar and can scroll when many messages
-   are waiting to be acknowledged. */
+/* Status notifications disappear automatically. Recovery notifications with
+   an action remain visible until the action is used or explicitly dismissed. */
 .toast-stack{
   position:fixed;
   inset-inline-start:50%;

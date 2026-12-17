@@ -13,6 +13,7 @@ const BACKUP_FAILED_FLAG = 'ht:backup_failed';
 const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
 const THEME_CACHE_KEY = 'ht:theme:v1';
 const APP_VERSION = 27;
+const TOAST_DURATION_MS = 3000;
 const MAX_IMPORT_ENTRIES = 5000;
 
 // Muted pastel accents make habit colours softer while retaining clear hue distinctions.
@@ -1325,13 +1326,18 @@ function showToast(message, actionLabel, actionCb){
     document.body.appendChild(stack);
   }
 
-  // Keep each notification until its own action or dismiss control is used.
-  // A later status message must never silently discard an earlier Undo action.
+  // Routine status messages are transient. Messages with a recovery action
+  // remain visible until the action is used or the user dismisses them.
   const hasAction = Boolean(actionLabel && actionCb);
-  const t = el('div', { class:'toast toast-persistent' },
+  const t = el('div', { class:hasAction ? 'toast toast-persistent' : 'toast toast-transient' },
     el('span', { class:'toast-message', role:'status', 'aria-live':'polite' }, String(message ?? '')));
+  let dismissTimer = null;
 
   const removeToast = () => {
+    if (dismissTimer !== null){
+      clearTimeout(dismissTimer);
+      dismissTimer = null;
+    }
     t.remove();
     if (!stack.childElementCount) stack.remove();
   };
@@ -1343,18 +1349,17 @@ function showToast(message, actionLabel, actionCb){
       removeToast();
     });
     t.appendChild(btn);
+
+    const dismiss = el('button', {
+      class:'toast-dismiss', type:'button',
+      'aria-label':'Dismiss notification'
+    }, icon('close'));
+    dismiss.addEventListener('click', removeToast);
+    t.appendChild(dismiss);
   }
 
-  const dismiss = el('button', {
-    class:'toast-dismiss', type:'button',
-    'aria-label':'Dismiss notification'
-  }, icon('close'));
-  dismiss.addEventListener('click', removeToast);
-  t.appendChild(dismiss);
-
   stack.appendChild(t);
-  // Keep the newest message visible when a long-running session produces
-  // enough persistent notifications to make the region scroll.
+  if (!hasAction) dismissTimer = window.setTimeout(removeToast, TOAST_DURATION_MS);
   stack.scrollTop = stack.scrollHeight;
   requestAnimationFrame(() => { requestAnimationFrame(() => t.classList.add('show')); });
 }
@@ -5553,7 +5558,7 @@ if (window.__HT_TEST__ === true) {
     setState: next => { state = next; _monthCache = new Map(); },
     resetMonthCache: () => { _monthCache = new Map(); },
     constants: {
-      APP_VERSION, MAX_IMPORT_ENTRIES, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, GOAL_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
+      APP_VERSION, TOAST_DURATION_MS, MAX_IMPORT_ENTRIES, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, GOAL_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
       AUTOBACKUP_2, AUTOBACKUP_TIME, BACKUP_FAILED_FLAG,
       COLORS, COLOR_NAMES, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
     },

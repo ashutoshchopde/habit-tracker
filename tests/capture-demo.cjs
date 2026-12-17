@@ -60,7 +60,6 @@ async function main() {
     await page.locator('#tabs [data-view="settings"]').click();
     await page.locator('#view .grouped-row').filter({ hasText: 'Load sample data' }).click();
     // Wait until the success toast has fully disappeared from the capture.
-    await page.locator('.toast').getByRole('button', { name:'Dismiss notification' }).click();
     await page.locator('.toast').waitFor({ state: 'detached' });
     // The demo dataset is synthetic. Mark it as recently backed up to keep the
     // first-run reminder out of product screenshots without changing app code.
@@ -168,7 +167,6 @@ async function main() {
     await iphonePage.goto(origin, { waitUntil: 'networkidle' });
     await iphonePage.locator('#tabs [data-view="settings"]').click();
     await iphonePage.locator('#view .grouped-row').filter({ hasText: 'Load sample data' }).click();
-    await iphonePage.locator('.toast').getByRole('button', { name:'Dismiss notification' }).click();
     await iphonePage.locator('.toast').waitFor({ state: 'detached' });
     await iphonePage.evaluate(() => {
       const key = 'ht:meta:v1';
