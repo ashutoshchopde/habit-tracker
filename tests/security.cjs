@@ -19,6 +19,8 @@ const forgivingAnalytics = read('forgiving-analytics.js');
 const theme = read('theme.js');
 const sw = read('sw.js');
 const workflow = read('.github/workflows/ci.yaml');
+const postureWorkflow = read('.github/workflows/security-posture.yml');
+const deployedHeadersTest = read('tests/deployed-security-headers.cjs');
 const dependabot = read('.github/dependabot.yml');
 const codeowners = read('.github/CODEOWNERS');
 
@@ -188,6 +190,20 @@ test('Encrypted device-vault storage authenticates each record and never persist
   assert.match(html,/id="vault-unlock"/);
   assert.match(html,/autocomplete="current-password"/);
   assert.match(workflow,/node tests\/storage\.cjs/);
+});
+
+test('Deployed security posture check is scheduled and reports HTTP response-header limitations', () => {
+  assert.match(postureWorkflow,/workflow_dispatch/);
+  assert.match(postureWorkflow,/schedule:/);
+  assert.match(postureWorkflow,/contents: read/);
+  assert.match(postureWorkflow,/node tests\/deployed-security-headers\.cjs/);
+  assert.match(deployedHeadersTest,/https:\/\/ashutoshchopde\.github\.io\/habit-tracker/);
+  assert.match(deployedHeadersTest,/strict-transport-security/);
+  assert.match(deployedHeadersTest,/x-content-type-options/);
+  assert.match(deployedHeadersTest,/x-frame-options/);
+  assert.match(deployedHeadersTest,/permissions-policy/);
+  assert.match(deployedHeadersTest,/Content-Security-Policy/);
+  assert.match(deployedHeadersTest,/DEPLOYED_HOST_SECURITY\.md/);
 });
 
 test('Browser unlock screen isolates background controls and keeps passphrases bounded', () => {
