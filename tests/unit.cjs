@@ -3453,3 +3453,87 @@ test('goal direction and measurement semantics lock after goal events exist', as
   assert.deepEqual(result,{direction:true,tracking:true,unit:true});
   await page.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
 });
+
+test('IndexedDB hydration rejects a read whose transaction aborts after request success', async () => {
+  const result = await page.evaluate(async () => {
+    const factory = window.HabitStorageFactory;
+    const databaseName = 'habit-tracker-hydration-abort-test';
+    const nativeIndexedDB = window.indexedDB;
+    const indexedDB = {
+      open(name,version){
+        const request = nativeIndexedDB.open(name,version);
+        const wrapped = {};
+        for (const property of ['onupgradeneeded','onerror','onblocked']){
+          Object.defineProperty(wrapped,property,{
+            get(){ return request[property]; },
+            set(value){ request[property] = value; }
+          });
+        }
+        Object.defineProperty(wrapped,'result',{
+          get(){
+            const database = request.result;
+            return new Proxy(database,{
+              get(target,property){
+                if (property !== 'transaction') return Reflect.get(target,property,target);
+                return (...args) => {
+                  const transaction = target.transaction(...args);
+                  return new Proxy(transaction,{
+                    get(tx,key){
+                      if (key !== 'objectStore') return Reflect.get(tx,key,tx);
+                      return name => {
+                        const store = tx.objectStore(name);
+                        return new Proxy(store,{
+                          get(objectStore,method){
+                            if (method !== 'getAll') return Reflect.get(objectStore,method,objectStore);
+                            return (...params) => {
+                              const read = objectStore.getAll(...params);
+                              return new Proxy(read,{
+                                set(requestTarget,key,value){
+                                  if (key === 'onsuccess'){
+                                    requestTarget.onsuccess = event => {
+                                      value.call(requestTarget,event);
+                                      try { tx.abort(); } catch (_) {}
+                                    };
+                                    return true;
+                                  }
+                                  requestTarget[key] = value;
+                                  return true;
+                                },
+                                get(requestTarget,key){ return Reflect.get(requestTarget,key,requestTarget); }
+                              });
+                            };
+                          }
+                        });
+                      };
+                    }
+                  });
+                };
+              }
+            });
+          }
+        });
+        for (const property of ['onsuccess']){
+          Object.defineProperty(wrapped,property,{
+            get(){ return request[property]; },
+            set(value){ request[property] = value; }
+          });
+        }
+        return wrapped;
+      }
+    };
+    const storage = factory.createIndexedDBStorage({
+      databaseName,indexedDB,fallback:null,testMode:true
+    });
+    await storage.initialize();
+    const outcome = {
+      backend:storage.backend,
+      initializationError:storage.initializationError && storage.initializationError.message
+    };
+    storage.close();
+    return outcome;
+  });
+  assert.equal(result.backend,'memory',
+    'a read request succeeding is not enough to accept hydration if its transaction aborts');
+  assert.ok(result.initializationError,
+    'an aborted hydration transaction must be surfaced as an initialization failure');
+});
