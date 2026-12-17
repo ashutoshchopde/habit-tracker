@@ -87,6 +87,16 @@ async function main() {
 
     // First launch: the app shell and starter habits should render.
     await page.goto(origin, { waitUntil: 'networkidle' });
+    await page.evaluate(() => window.HabitAppReady);
+    const storageBoot = await page.evaluate(() => ({
+      backend:window.HabitStorage.backend,
+      error:window.HabitStorage.initializationError
+        ? {name:window.HabitStorage.initializationError.name,message:window.HabitStorage.initializationError.message}
+        : null
+    }));
+    console.log('[storage boot]',JSON.stringify(storageBoot));
+    assert.equal(storageBoot.backend,'indexeddb',
+      'the production smoke-test profile must start with IndexedDB: ' + JSON.stringify(storageBoot));
     await page.getByRole('heading', { name: 'Today' }).waitFor();
     assert.equal(await page.locator('#view .large-title').isVisible(), true,
       'Each tab must render its large title in the scrollable content');
