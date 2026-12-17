@@ -1180,7 +1180,8 @@ async function main() {
 
     const weekStartSelect = managementPage.getByLabel('Week starts on',{exact:true});
     await weekStartSelect.selectOption('1');
-    assert.equal(JSON.parse(await managementPage.evaluate(() => localStorage.getItem('ht:meta:v1'))).weekStart,1);
+    await managementPage.evaluate(() => window.HabitStorage.flush());
+    assert.equal(JSON.parse(await managementPage.evaluate(() => window.HabitStorage.getItem('ht:meta:v1'))).weekStart,1);
     await managementPage.reload({waitUntil:'networkidle'});
     await managementPage.locator('#tabs [data-view="settings"]').click();
     assert.equal(await managementPage.getByLabel('Week starts on',{exact:true}).inputValue(),'1',
@@ -1243,9 +1244,10 @@ async function main() {
     assert.equal(await greenAccentChoice.getAttribute('aria-pressed'),'false');
     await greenAccentChoice.focus();
     await customizationPage.keyboard.press('Enter');
-    const readAccentState = () => customizationPage.evaluate(() => {
+    const readAccentState = () => customizationPage.evaluate(async () => {
+      await window.HabitStorage.flush();
       const root = document.documentElement;
-      const meta = JSON.parse(localStorage.getItem('ht:meta:v1') || '{}');
+      const meta = JSON.parse(window.HabitStorage.getItem('ht:meta:v1') || '{}');
       const surfaces = ['--bg','--card'].map(name =>
         getComputedStyle(root).getPropertyValue(name).trim()
       );
@@ -1327,9 +1329,10 @@ async function main() {
     await customizationPage.waitForFunction(() =>
       document.querySelector('#theme-override')?.textContent.includes('#101820')
     );
-    const importedThemeMeta = await customizationPage.evaluate(() =>
-      JSON.parse(localStorage.getItem('ht:meta:v1') || '{}')
-    );
+    const importedThemeMeta = await customizationPage.evaluate(async () => {
+      await window.HabitStorage.flush();
+      return JSON.parse(window.HabitStorage.getItem('ht:meta:v1') || '{}');
+    });
     assert.equal(importedThemeMeta.themePreset, 'custom');
     assert.equal(importedThemeMeta.customTheme.name, 'E2E Custom Theme');
     await customizationPage.reload({ waitUntil: 'networkidle' });
