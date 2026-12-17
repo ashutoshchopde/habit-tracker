@@ -3676,6 +3676,31 @@ function renderStats(view){
   view.appendChild(panel);
 }
 
+async function logBreakOccurrence(habit){
+  if (!habit || habit.goalDirection !== 'break') return false;
+  const trigger = await showAppPrompt('What was the main trigger? You can leave this blank.',{
+    title:'Log an occurrence',inputLabel:'Trigger (optional)',confirmLabel:'Continue',cancelLabel:'Cancel'
+  });
+  if (trigger === null) return false;
+  const reason = await showAppPrompt('Add any context that could help you prevent a repeat. This is optional.',{
+    title:'Blameless review',inputLabel:'Context (optional)',confirmLabel:'Save event',cancelLabel:'Cancel'
+  });
+  if (reason === null) return false;
+  try {
+    goalStore.add({
+      id:newId(),habitId:habit.id,date:formatLocalDate(new Date()),kind:'occurrence',
+      trigger:String(trigger).slice(0,120),reason:String(reason).slice(0,280),
+      source:'app',createdAt:new Date().toISOString()
+    });
+    showToast('Occurrence recorded — use the insight to improve your system');
+    return true;
+  } catch (error) {
+    showToast('Could not save occurrence. Your existing history is unchanged.');
+    console.warn('goal event write failed',error);
+    return false;
+  }
+}
+
 /* ---------- calendar ---------- */
 function openCalendar(habitId){
   _focusRestore = document.activeElement;
@@ -3696,6 +3721,32 @@ function openCalendar(habitId){
     ));
 
     const acts = el('div', { class: 'row-actions' });
+    if (h.goalDirection === 'break'){
+      const logOccurrence = el('button',{class:'btn primary',type:'button',style:'margin-top:0'},'＋ Log occurrence');
+      logOccurrence.onclick = async () => { if (await logBreakOccurrence(h)) draw(); };
+      acts.appendChild(logOccurrence);
+      const events = goalStore.listForHabit(h.id).filter(event => event.kind === 'occurrence');
+      const last = events.length ? events[events.length - 1] : null;
+      const daysSince = last ? Math.max(0,Math.floor((Date.parse(todayDate().toISOString().slice(0,10)+'T00:00:00Z')-Date.parse(last.date+'T00:00:00Z'))/86400000)) : null;
+      c.appendChild(el('div',{class:'habit-meta',style:'text-align:center;margin-top:10px'},
+        last ? ('Last occurrence: '+last.date+' · '+daysSince+' lapse-free days') : 'No occurrences recorded yet'));
+      const eventList = el('div',{class:'habit-meta',style:'margin-top:10px'});
+      eventList.appendChild(el('strong',{},'Recent occurrence history'));
+      events.slice(-5).reverse().forEach(event => {
+        const row = el('div',{class:'row-actions',style:'justify-content:space-between;align-items:center;margin-top:6px'});
+        row.appendChild(el('span',{},event.date+(event.trigger ? ' · '+event.trigger : '')));
+        const undo = el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},'Remove');
+        undo.setAttribute('aria-label','Remove accidental occurrence from '+event.date);
+        undo.onclick = async () => {
+          const confirmed = await showAppConfirm('Remove this occurrence? This is intended for accidental or incorrect entries.',{title:'Correct occurrence',confirmLabel:'Remove',cancelLabel:'Keep'});
+          if (!confirmed) return;
+          try { goalStore.remove(h.id,event.id,event.date); draw(); showToast('Occurrence corrected'); }
+          catch(error){ showToast('Could not correct occurrence'); }
+        };
+        row.appendChild(undo); eventList.appendChild(row);
+      });
+      c.appendChild(eventList);
+    }
     const remBtn = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:0' }, '📅 Reminder');
     remBtn.onclick = () => exportICS(h);
     const shareBtn = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:0' }, '🔥 Share Streak');
