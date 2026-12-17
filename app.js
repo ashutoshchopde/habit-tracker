@@ -1466,16 +1466,7 @@ function checkMilestone(h, date){
 
 /* ---------- backup ---------- */
 async function autoBackup(){
-  return backupStore.writeSnapshot(() => {
-    const snapshot = {meta:state,data:{},notes:{},activities:{},goalEvents:{}};
-    for (const key of window.HabitStorage.keys()){
-      if (key.startsWith(DATA_PREFIX)) snapshot.data[key] = window.HabitStorage.getItem(key);
-      if (key.startsWith(NOTE_PREFIX)) snapshot.notes[key] = window.HabitStorage.getItem(key);
-      if (key.startsWith(ACTIVITY_PREFIX)) snapshot.activities[key] = window.HabitStorage.getItem(key);
-      if (key.startsWith(GOAL_PREFIX)) snapshot.goalEvents[key] = window.HabitStorage.getItem(key);
-    }
-    return snapshot;
-  });
+  return backupStore.writeSnapshot(() => collectExportSnapshot());
 }
 async function checkAutoBackup(){
   if (Date.now() - backupStore.lastSavedAt() > 86400000) await autoBackup();
@@ -1683,51 +1674,77 @@ function collectExportSnapshot(snapshotState = state, options = {}){
   }
   return data;
 }
+function listLegacyLocalAppKeys(){
+  const keys=[];
+  try{
+    for(let index=0;index<window.localStorage.length;index++){
+      const key=window.localStorage.key(index);
+      if(key && key.startsWith('ht:')) keys.push(key);
+    }
+  }catch(error){}
+  return keys;
+}
+function removeLegacyLocalAppKeys(matches){
+  try{
+    for(const key of listLegacyLocalAppKeys()){
+      if(matches(key)) window.localStorage.removeItem(key);
+    }
+    return true;
+  }catch(error){
+    return false;
+  }
+}
+
 async function deleteHabitAndHistory(habitId){
   const existing=state.habits.find(habit=>habit && habit.id===habitId);
-  if(!existing) return false;
+  if(!existing) return {deleted:false,backupSaved:false};
   try{
     await window.HabitStorage.flush();
     const nextState={
       ...state,
       habits:state.habits.filter(habit=>habit.id!==habitId),
-      lastBackupAt:Date.now()
+      lastBackupAt:null
     };
     const nextStatsPreferences=window.SettingsModel.sanitizeStatsPreferences(statsPreferences);
     const nextFavorites=sanitizeQuickLogFavorites(readQuickLogFavorites(),nextState.habits);
-    const snapshot=collectExportSnapshot(nextState,{
-      excludeHabitId:habitId,
-      preferences:{
-        stats:nextStatsPreferences,
-        quickLogFavorites:nextFavorites
-      }
-    });
     const keys=window.HabitStorage.keys();
+    const matchesDeletedHabit = key =>
+      key.startsWith(DATA_PREFIX + habitId + ':') ||
+      key.startsWith(NOTE_PREFIX + habitId + ':') ||
+      key.startsWith(ACTIVITY_PREFIX + habitId + ':') ||
+      key.startsWith(GOAL_PREFIX + habitId + ':');
     const removeKeys=[
-      ...keys.filter(key=>key.startsWith(DATA_PREFIX + habitId + ':')),
-      ...keys.filter(key=>key.startsWith(NOTE_PREFIX + habitId + ':')),
-      ...keys.filter(key=>key.startsWith(ACTIVITY_PREFIX + habitId + ':')),
-      ...keys.filter(key=>key.startsWith(GOAL_PREFIX + habitId + ':')),
+      ...keys.filter(matchesDeletedHabit),
       AUTOBACKUP_1,AUTOBACKUP_2,AUTOBACKUP_TIME,BACKUP_FAILED_FLAG
     ];
-    // Replace both local restore points in the same transaction. A deleted
-    // habit must not remain recoverable from an older automatic snapshot.
+    // Commit the deletion and clear both old restore points atomically; old
+    // snapshots may contain copies of the deleted habit.
     await window.HabitStorage.applyBatch({
       setEntries:[
         [META_KEY,JSON.stringify(nextState)],
         [STATS_PREFERENCES_KEY,JSON.stringify(nextStatsPreferences)],
-        [QUICK_LOG_FAVORITES_KEY,JSON.stringify(nextFavorites)],
-        [AUTOBACKUP_1,JSON.stringify(snapshot)],
-        [AUTOBACKUP_TIME,String(nextState.lastBackupAt)]
+        [QUICK_LOG_FAVORITES_KEY,JSON.stringify(nextFavorites)]
       ],
       removeKeys
     });
+    const legacyRemoved=removeLegacyLocalAppKeys(matchesDeletedHabit);
+    if(!legacyRemoved) return {deleted:false,backupSaved:false};
     state=nextState;
     statsPreferences=nextStatsPreferences;
     _monthCache=new Map();
-    return true;
+    // A fresh snapshot is best-effort and contains only the remaining habits.
+    // Failure to allocate backup space must never undo a completed erasure.
+    const backupSaved=await backupStore.writeSnapshot(()=>collectExportSnapshot());
+    if(backupSaved){
+      state.lastBackupAt=backupStore.lastSavedAt();
+      try{
+        saveMeta();
+        await window.HabitStorage.flush();
+      }catch(error){}
+    }
+    return {deleted:true,backupSaved};
   }catch(error){
-    return false;
+    return {deleted:false,backupSaved:false};
   }
 }
 
@@ -1737,6 +1754,7 @@ async function eraseAllAppData(){
     // storage are origin-shared; never clear unrelated same-origin apps.
     const appKeys=window.HabitStorage.keys().filter(key=>key.startsWith('ht:'));
     await window.HabitStorage.applyBatch({setEntries:[],removeKeys:appKeys});
+    if(!removeLegacyLocalAppKeys(()=>true)) return false;
     window.localStorage.removeItem(THEME_CACHE_KEY);
     await window.HabitStorage.flush();
     state=createEmptyAppState();
@@ -5199,14 +5217,16 @@ function openHabitForm(habit){
       });
       if (!shouldDelete) return;
       del.disabled=true;
-      const deleted=await deleteHabitAndHistory(draft.id);
+      const result=await deleteHabitAndHistory(draft.id);
       del.disabled=false;
-      if(!deleted){
-        showToast('Habit and history could not be deleted. Please retry.');
+      if(!result.deleted){
+        showToast('Habit and history could not be fully deleted. Please retry.');
         return;
       }
       hideModal(); render();
-      showToast('Habit and its local history were deleted');
+      showToast(result.backupSaved
+        ? 'Habit deleted and local restore points refreshed'
+        : 'Habit deleted; old restore points were cleared, but a new backup could not be created');
     };
     actions.appendChild(del);
     c.appendChild(actions);
