@@ -173,7 +173,7 @@ test('Canadian PIPEDA and provincial privacy safeguards, incident duties and era
   assert.match(complianceGuide,/Alberta PIPA/);
   assert.match(complianceGuide,/British Columbia PIPA/);
   assert.match(complianceGuide,/Quebec.*Law 25/i);
-  assert.match(complianceGuide,/incident register/i);
+  assert.match(complianceGuide,/incident[- ]register/i);
   assert.match(complianceGuide,/retention\/destruction/i);
   assert.match(complianceGuide,/off-device backup copies/i);
   assert.match(complianceGuide,/does not certify legal compliance/i);
