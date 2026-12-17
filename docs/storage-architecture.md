@@ -8,7 +8,7 @@ The UI waits for storage initialization before loading habit state. The adapter 
 
 ## Safety and recovery
 
-- Automatic backups await pending writes, save the latest snapshot as the safety boundary, and rotate the previous snapshot best-effort.
+- Automatic backups are orchestrated by `app.js` and persisted by `backup-store.js`. The store awaits pending writes, saves the latest snapshot as the safety boundary, updates timestamp metadata best-effort, and rotates the previous snapshot without invalidating the latest commit.
 - Imports/restores replace application records in one IndexedDB transaction. A quota or transaction failure leaves the existing records intact.
 - Export waits for pending writes before collecting the snapshot.
 - Browser storage errors are surfaced as `habitstorageerror` events.
@@ -24,6 +24,7 @@ The localStorage adapter is selected only when the automated test harness sets `
 ## Module boundaries
 
 - `storage.js`: IndexedDB, in-memory cache, batched commits and fallback.
+- `backup-store.js`: backup snapshot commits, timestamp maintenance, failure markers and best-effort previous-slot rotation.
 - `activity-store.js`: validated daily activity records.
 - `goal-store.js`: validated Break occurrences and Reduce measurements.
 - `forgiving-analytics.js`: forgiving activity and recovery calculations.
