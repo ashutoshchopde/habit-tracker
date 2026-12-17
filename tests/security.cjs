@@ -167,6 +167,18 @@ test('Forgiving analytics loads locally after activity storage and is precached 
   assert.match(forgivingAnalytics, /HabitForgivingAnalytics/);
 });
  
+test('Locked-vault recovery requires an explicit second action and erases only app-owned records', () => {
+  assert.match(html,/id="vault-reset-trigger"/);
+  assert.match(html,/id="vault-reset-confirm"/);
+  assert.match(html,/id="vault-reset-confirm-button"/);
+  assert.match(app,/window\.HabitStorage\.discardLockedVaultData\(\)/);
+  assert.match(storage,/async function discardLockedVaultData\(/);
+  assert.match(app,/window\.addEventListener\('storage'/);
+  assert.match(app,/event\.key==='ht:__vault_meta:v1'/);
+  assert.doesNotMatch(app,/window\.confirm\(/,
+    'locked-vault recovery must use the accessible in-app confirmation rather than a blocking browser dialog');
+});
+
 test('Encrypted device-vault storage authenticates each record and never persists the passphrase or key', () => {
   assert.match(storage,/VAULT_ITERATIONS = 600000/);
   assert.match(storage,/PBKDF2-HMAC-SHA-256/);
