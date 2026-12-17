@@ -14,7 +14,7 @@ Each habit now has validated tracking metadata:
 | `targetValue` | Positive finite number or `null` | Target quantity or target duration |
 | `unit` | Short validated unit label | For example `ml`, `pages`, or `seconds` |
 
-Existing habits without these fields migrate to `binary`, with a `null` target and an empty unit. The Add/Edit UI exposes three modes: binary completion, quantitative targets with a short custom unit, and duration targets entered in minutes. Duration targets and logged duration are stored as integer seconds. The UI validates positive targets, allows incremental entries through the current day, and marks a measured day complete when its target is reached. Existing binary habits remain unchanged.
+Existing habits without these fields migrate to `binary`, with a `null` target and an empty unit. The Add/Edit UI exposes three modes: binary completion, quantitative targets with a short custom unit, and duration targets entered in minutes. Duration targets and logged duration are stored as integer seconds. The UI validates positive targets, allows incremental entries for today or a selected past date, and marks a measured day complete when its target is reached. Once a habit has activity history, its measurement type and unit are locked to protect the meaning of previously recorded values; its target remains editable and progress is recalculated without rewriting history. Existing binary habits remain unchanged.
 
 ## Activity storage
 
