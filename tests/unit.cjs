@@ -3537,3 +3537,84 @@ test('IndexedDB hydration rejects a read whose transaction aborts after request 
   assert.ok(result.initializationError,
     'an aborted hydration transaction must be surfaced as an initialization failure');
 });
+
+
+test('IndexedDB version changes close cross-tab listeners and tolerate missing BroadcastChannel', async () => {
+  const result = await page.evaluate(async () => {
+    const nativeIndexedDB = window.indexedDB;
+    let openedDatabase = null;
+    const indexedDB = {
+      open(name,version){
+        const request = nativeIndexedDB.open(name,version);
+        const wrapped = {};
+        for (const property of ['onupgradeneeded','onerror','onblocked','onsuccess']){
+          Object.defineProperty(wrapped,property,{
+            get(){ return request[property]; },
+            set(value){ request[property] = value; }
+          });
+        }
+        Object.defineProperty(wrapped,'result',{
+          get(){
+            const database = request.result;
+            openedDatabase = database;
+            return new Proxy(database,{
+              get(target,property){
+                return Reflect.get(target,property,target);
+              },
+              set(target,property,value){
+                target[property] = value;
+                return true;
+              }
+            });
+          }
+        });
+        return wrapped;
+      }
+    };
+    const channels = [];
+    class TrackingBroadcastChannel {
+      constructor(name){
+        this.name = name;
+        this.onmessage = null;
+        this.closeCount = 0;
+        channels.push(this);
+      }
+      postMessage(){}
+      close(){ this.closeCount++; }
+    }
+    const storage = window.HabitStorageFactory.createIndexedDBStorage({
+      databaseName:'habit-tracker-versionchange-lifecycle-test',
+      indexedDB,BroadcastChannel:TrackingBroadcastChannel,fallback:null
+    });
+    await storage.initialize();
+    const channel = channels[0] || null;
+    const hadChannel = Boolean(channel);
+    if (openedDatabase && typeof openedDatabase.onversionchange === 'function'){
+      openedDatabase.onversionchange(new Event('versionchange'));
+    }
+    const versionChangeClosedChannel = channel ? channel.closeCount : 0;
+    const handlerDetached = channel ? channel.onmessage === null : false;
+    storage.close();
+    const closeRemainedIdempotent = channel ? channel.closeCount === versionChangeClosedChannel : true;
+
+    const withoutChannel = window.HabitStorageFactory.createIndexedDBStorage({
+      databaseName:'habit-tracker-no-broadcast-channel-test',
+      indexedDB,fallback:null,BroadcastChannel:null
+    });
+    await withoutChannel.initialize();
+    withoutChannel.setItem('lifecycle:usable','yes');
+    await withoutChannel.flush();
+    const usableWithoutBroadcastChannel = withoutChannel.getItem('lifecycle:usable') === 'yes';
+    withoutChannel.close();
+    return {hadChannel,versionChangeClosedChannel,handlerDetached,closeRemainedIdempotent,usableWithoutBroadcastChannel};
+  });
+  assert.equal(result.hadChannel,true,'IndexedDB should initialize cross-tab sync when supported');
+  assert.equal(result.versionChangeClosedChannel,1,
+    'a versionchange must close the stale tab broadcast channel');
+  assert.equal(result.handlerDetached,true,
+    'closing the channel must detach its message handler');
+  assert.equal(result.closeRemainedIdempotent,true,
+    'explicit close after versionchange must not close the channel twice');
+  assert.equal(result.usableWithoutBroadcastChannel,true,
+    'storage must remain functional when BroadcastChannel is unavailable');
+});
