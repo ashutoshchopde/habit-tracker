@@ -2905,8 +2905,12 @@ async function main() {
       // Applying an imported snapshot must replace stale local preferences.
       storage.setItem('ht:stats_preferences:v1',JSON.stringify({sort:'attention'}));
       storage.setItem('ht:quick_log_favorites:v1',JSON.stringify({}));
+      const safetySnapshot='pre-import-safety-snapshot';
+      storage.setItem('ht:autobackup_1',safetySnapshot);
+      await storage.flush();
       await api.applyImport(clean);
       api.loadStatsPreferences();
+      const safetyBackupPreserved=storage.getItem('ht:autobackup_1')===safetySnapshot;
       const automaticBackupSaved=await api.autoBackup();
       const automaticSnapshot=JSON.parse(storage.getItem('ht:autobackup_1'));
       return {
@@ -2915,6 +2919,7 @@ async function main() {
         restoredStats:JSON.parse(storage.getItem('ht:stats_preferences:v1')),
         restoredFavorites:JSON.parse(storage.getItem('ht:quick_log_favorites:v1')),
         cleanFavorites:clean.preferences.quickLogFavorites,
+        safetyBackupPreserved,
         automaticBackupSaved,
         automaticSnapshotPreferences:automaticSnapshot.preferences
       };
@@ -2930,6 +2935,8 @@ async function main() {
       'Import must restore saved quick-log favourites');
     assert.deepEqual(portability.cleanFavorites,portability.exportedFavorites,
       'The import sanitizer must discard invalid favourites and unknown habit scopes');
+    assert.equal(portability.safetyBackupPreserved,true,
+      'Applying an import must preserve the safety snapshot created immediately before replacement');
     assert.equal(portability.automaticBackupSaved,true,
       'Automatic backup should save after imported records are durable');
     assert.deepEqual(portability.automaticSnapshotPreferences.quickLogFavorites,portability.exportedFavorites,
