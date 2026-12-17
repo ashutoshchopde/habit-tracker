@@ -1872,6 +1872,7 @@ async function main() {
     const formPage = await formContext.newPage();
     const formErrors = [];
     formPage.on('pageerror', error => formErrors.push(error.message));
+    await formPage.addInitScript(() => { window.__HT_TEST__ = true; });
     await formPage.goto(origin, { waitUntil: 'networkidle' });
     await formPage.getByRole('heading', { name: 'Today' }).waitFor();
 
