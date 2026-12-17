@@ -3776,7 +3776,7 @@ function openCalendar(habitId){
           el('span',{class:'habit-streak-flame','aria-hidden':'true'},'🔥'),
           el('div',{class:'habit-streak-current-copy'},
             el('strong',{},String(s.current)),
-            el('span',{},'Current streak · days')
+            el('span',{},'Current streak:')
           )
         ),
         el('div',{class:'habit-streak-longest'},
