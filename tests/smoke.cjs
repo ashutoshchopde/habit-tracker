@@ -1396,10 +1396,13 @@ async function main() {
     await uxPage.getByRole('navigation').waitFor();
     assert.equal(await uxPage.locator('#btnAdd').getAttribute('aria-label'), 'Add habit');
     for (const [view, label] of [['today', 'Today'], ['stats', 'Stats'], ['settings', 'Settings']]) {
-      assert.equal(
-        await uxPage.locator(`#tabs [data-view="${view}"]`).getAttribute('aria-label'),
-        label
-      );
+      const tab = uxPage.locator(`#tabs [data-view="${view}"]`);
+      assert.equal(await tab.getAttribute('aria-label'), null,
+        view + ' tab should use its visible text as its single accessible name');
+      assert.equal((await tab.innerText()).trim(), label,
+        view + ' tab should retain its visible label');
+      assert.equal(await uxPage.getByRole('button', { name:label, exact:true }).count(), 1,
+        view + ' tab should remain discoverable by its visible accessible name');
     }
 
     // Keyboard users can reach and activate the primary navigation.
