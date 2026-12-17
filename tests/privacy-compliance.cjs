@@ -34,7 +34,7 @@ test('GDPR data protection by design and Canadian safeguards keep habit content 
   assert.match(storage,/const DATABASE_NAME = 'habit-tracker-data'/,
     'production personal records must use the app-owned IndexedDB database');
   assert.match(storage,/indexedDBApi\.open\(/);
-  assert.match(storage,/backend = 'localstorage'/,
+  assert.match(storage,/backend = fallback \? 'localstorage' : 'memory'/,
     'the compatibility fallback must be explicit and documented');
   assert.match(serviceWorker,/if\s*\(e\.request\.method\s*!==\s*'GET'\)\s*return;/);
   assert.match(serviceWorker,/if\s*\(url\.origin\s*!==\s*self\.location\.origin\)\s*return;/);
@@ -49,8 +49,9 @@ test('GDPR access and portability backup includes every personal dataset and sav
     'the portable JSON snapshot must include Trends disclosure preferences');
   assert.match(app,/quickLogFavorites\s*:/,
     'the portable JSON snapshot must include user-created quick-log favourites');
+  const exportBlock=app.slice(app.indexOf('function collectExportSnapshot'),app.indexOf('function listLegacyLocalAppKeys'));
   for(const prefix of ['DATA_PREFIX','NOTE_PREFIX','ACTIVITY_PREFIX','GOAL_PREFIX']){
-    assert.match(app,new RegExp('startsWith\('+prefix+'\)'),
+    assert.ok(exportBlock.includes('startsWith('+prefix+')'),
       'the portable snapshot must include '+prefix+' records');
   }
   assert.match(app,/clean\.preferences\.stats/);
@@ -70,8 +71,9 @@ test('GDPR erasure and Canadian destruction safeguards remove all app-owned loca
     'the legacy theme bootstrap copy must also be erased');
   assert.match(app,/async function deleteHabitAndHistory\(/,
     'a user must be able to erase one habit without leaving its records behind');
+  const deleteBlock=app.slice(app.indexOf('async function deleteHabitAndHistory'),app.indexOf('async function eraseAllAppData'));
   for(const prefix of ['DATA_PREFIX','NOTE_PREFIX','ACTIVITY_PREFIX','GOAL_PREFIX']){
-    assert.match(app,new RegExp(prefix+'\s*\+\s*habitId'),
+    assert.ok(deleteBlock.includes(prefix+' + habitId'),
       'single-habit erasure must remove '+prefix+' records');
   }
   assert.match(app,/QUICK_LOG_FAVORITES_KEY/,
@@ -88,7 +90,7 @@ test('GDPR and Canadian privacy disclosures accurately explain storage, hosting 
   const privacy=app.slice(privacyStart,privacyEnd);
   assert.match(privacy,/IndexedDB/i);
   assert.match(privacy,/GitHub Pages/i);
-  assert.match(privacy,/request metadata/i);
+  assert.match(privacy,/request metadata and related security\/operational metadata/i);
   assert.match(privacy,/Erase all data/i);
   assert.match(privacy,/downloaded|exported copies/i);
   assert.match(privacy,/no analytics|no third-party tracking/i);
@@ -167,7 +169,7 @@ test('Canadian PIPEDA and provincial privacy safeguards, incident duties and era
   assert.match(complianceGuide,/has not passed/i);
   assert.match(complianceGuide,/Principle 4\.7/);
   assert.match(complianceGuide,/real risk of significant harm/i);
-  assert.match(complianceGuide,/breach records must be kept for two years/i);
+  assert.match(complianceGuide,/records of all breaches must be kept for two years/i);
   assert.match(complianceGuide,/Alberta PIPA/);
   assert.match(complianceGuide,/British Columbia PIPA/);
   assert.match(complianceGuide,/Quebec.*Law 25/i);
