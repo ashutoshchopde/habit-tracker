@@ -1021,7 +1021,18 @@ async function main() {
 
     await managementPage.locator('#tabs [data-view="settings"]').click();
     await managementPage.locator('#view .grouped-row').filter({ hasText: 'Theme' }).click();
-    await managementPage.locator('#modal-content').getByText('GitHub', { exact: true }).click();
+    const themeChoices = managementPage.getByRole('group',{name:'Theme choices'});
+    await themeChoices.waitFor();
+    const defaultThemeChoice = themeChoices.getByRole('button',{name:'Default',exact:true});
+    const githubThemeChoice = themeChoices.getByRole('button',{name:'GitHub',exact:true});
+    assert.equal(await defaultThemeChoice.evaluate(node => node.tagName),'BUTTON',
+      'Theme choices must use native buttons, not divs with a simulated button role');
+    assert.equal(await defaultThemeChoice.getAttribute('aria-pressed'),'true',
+      'The active Default theme must expose its selected state');
+    assert.equal(await githubThemeChoice.getAttribute('aria-pressed'),'false',
+      'Unselected themes must expose their unselected state');
+    await githubThemeChoice.focus();
+    await managementPage.keyboard.press('Enter');
     const githubThemeCss = await managementPage.locator('#theme-override').textContent();
     assert.match(githubThemeCss, /#0D1117/);
     await managementPage.reload({ waitUntil: 'networkidle' });
@@ -1057,6 +1068,31 @@ async function main() {
     customizationPage.on('pageerror', error => customizationErrors.push(error.message));
     await customizationPage.goto(origin, { waitUntil: 'networkidle' });
     await customizationPage.getByRole('heading', { name: 'Today' }).waitFor();
+    await customizationPage.locator('#tabs [data-view="settings"]').click();
+    await customizationPage.locator('#view .grouped-row').filter({ hasText: 'Accent color' }).click();
+    const accentChoices = customizationPage.getByRole('group',{name:'Accent color presets'});
+    await accentChoices.waitFor();
+    assert.equal(await accentChoices.getByRole('button').count(),8,
+      'The accent picker must expose all eight preset colors as native buttons');
+    const defaultAccentChoice = accentChoices.getByRole('button',{name:'Accent #007AFF',exact:true});
+    const greenAccentChoice = accentChoices.getByRole('button',{name:'Accent #34C759',exact:true});
+    assert.equal(await defaultAccentChoice.evaluate(node => node.tagName),'BUTTON');
+    assert.equal(await defaultAccentChoice.getAttribute('aria-pressed'),'true',
+      'The currently applied accent preset must expose its selected state');
+    assert.equal(await greenAccentChoice.getAttribute('aria-pressed'),'false');
+    await greenAccentChoice.focus();
+    await customizationPage.keyboard.press('Enter');
+    assert.equal(
+      (await customizationPage.evaluate(() => document.documentElement.style.getPropertyValue('--blue').trim())).toLowerCase(),
+      '#34c759',
+      'Accent preset selection must activate from the keyboard'
+    );
+    await customizationPage.reload({ waitUntil: 'networkidle' });
+    assert.equal(
+      (await customizationPage.evaluate(() => document.documentElement.style.getPropertyValue('--blue').trim())).toLowerCase(),
+      '#34c759',
+      'Preset accent must persist after reload'
+    );
     await customizationPage.locator('#tabs [data-view="settings"]').click();
     await customizationPage.locator('#view .grouped-row').filter({ hasText: 'Accent color' }).click();
     await customizationPage.getByPlaceholder('#007AFF').fill('#123ABC');
