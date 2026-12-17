@@ -1037,6 +1037,22 @@ async function main() {
     assert.match(githubThemeCss, /#0D1117/);
     await managementPage.reload({ waitUntil: 'networkidle' });
     assert.match(await managementPage.locator('#theme-override').textContent(), /#0D1117/);
+    await managementPage.locator('#tabs [data-view="settings"]').click();
+    await managementPage.locator('#view .grouped-row').filter({hasText:'Theme'}).click();
+    const persistedThemeChoices = managementPage.getByRole('group',{name:'Theme choices'});
+    await persistedThemeChoices.waitFor();
+    assert.equal(await persistedThemeChoices.getByRole('button',{name:'GitHub',exact:true}).getAttribute('aria-pressed'),'true',
+      'The persisted theme must remain the selected picker option after reload');
+    assert.equal(await persistedThemeChoices.getByRole('button',{name:'Default',exact:true}).getAttribute('aria-pressed'),'false');
+    await managementPage.keyboard.press('Escape');
+
+    const weekStartSelect = managementPage.getByLabel('Week starts on',{exact:true});
+    await weekStartSelect.selectOption('1');
+    assert.equal(JSON.parse(await managementPage.evaluate(() => localStorage.getItem('ht:meta:v1'))).weekStart,1);
+    await managementPage.reload({waitUntil:'networkidle'});
+    await managementPage.locator('#tabs [data-view="settings"]').click();
+    assert.equal(await managementPage.getByLabel('Week starts on',{exact:true}).inputValue(),'1',
+      'The native Week Start selection must persist after reload');
 
     // Habit packs are action choices and must be native keyboard-operable buttons.
     await managementPage.locator('#tabs [data-view="settings"]').click();
@@ -1108,6 +1124,9 @@ async function main() {
     );
     await customizationPage.locator('#tabs [data-view="settings"]').click();
     await customizationPage.locator('#view .grouped-row').filter({ hasText: 'Accent color' }).click();
+    const persistedAccentChoices = customizationPage.getByRole('group',{name:'Accent color presets'});
+    assert.equal(await persistedAccentChoices.getByRole('button',{name:'Accent #34C759',exact:true}).getAttribute('aria-pressed'),'true',
+      'The persisted accent preset must remain selected after reload');
     await customizationPage.getByPlaceholder('#007AFF').fill('#123ABC');
     await customizationPage.locator('#modal-content').getByRole('button', { name: 'Apply' }).click();
     const accentValue = await customizationPage.evaluate(() =>
