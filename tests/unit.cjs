@@ -1570,11 +1570,11 @@ test('persisted custom themes are validated and unsafe settings are rewritten', 
   assert.equal(stored.customTheme, null);
 });
 
-test('early theme bootstrap never injects unsafe persisted custom CSS', async () => {
+test('early theme bootstrap sanitizes invalid cached custom CSS before injection', async () => {
   const context = await browser.newContext();
   await context.addInitScript(() => {
-    localStorage.setItem('ht:meta:v1', JSON.stringify({
-      habits:[], theme:'dark', themePreset:'custom',
+    localStorage.setItem('ht:theme:v1', JSON.stringify({
+      theme:'dark',accentColor:'#123ABC',themePreset:'custom',
       customTheme:{
         name:'Injected',
         light:{bg:'red;} body { background-image:url(https://example.invalid/x); } /*'},
@@ -1591,14 +1591,14 @@ test('early theme bootstrap never injects unsafe persisted custom CSS', async ()
     const bootstrapPage = await context.newPage();
     await bootstrapPage.goto(origin, {waitUntil:'networkidle'});
     assert.equal(await bootstrapPage.evaluate(() => window.__unsafeThemeCssInjected || false), false);
-    const stored = await bootstrapPage.evaluate(() => JSON.parse(localStorage.getItem('ht:meta:v1')));
+    const stored = await bootstrapPage.evaluate(() => JSON.parse(localStorage.getItem('ht:theme:v1')));
     assert.equal(stored.themePreset, 'default');
     assert.equal(stored.customTheme, null);
+    assert.equal(stored.accentColor, '#123ABC','valid accent preferences should survive theme-cache sanitization');
   } finally {
     await context.close();
   }
 });
-
 test('AES-GCM encrypted backup round-trips and rejects wrong passwords', async () => {
   const encrypted = await call('encryptData', 'private habit data', 'correct horse');
   assert.equal(encrypted.encrypted, true);
