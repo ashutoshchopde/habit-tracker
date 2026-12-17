@@ -1,0 +1,212 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const sandbox = {window:{}};
+const source = fs.readFileSync(
+  path.join(__dirname,'..','calendar-history-model.js'),
+  'utf8'
+);
+vm.runInNewContext(source,sandbox,{filename:'calendar-history-model.js'});
+const model = sandbox.window.CalendarHistoryModel;
+const plain = value => JSON.parse(JSON.stringify(value));
+
+test('month navigation normalizes both year boundaries without mutating inputs',()=>{
+  assert.deepEqual(plain(model.normalizeMonth(2026,0,-1)),{year:2025,month:11});
+  assert.deepEqual(plain(model.normalizeMonth(2026,11,1)),{year:2027,month:0});
+  assert.deepEqual(plain(model.normalizeMonth(2026,2,-14)),{year:2025,month:0});
+  assert.throws(()=>model.normalizeMonth('2026',0,1),/integer year/);
+});
+
+test('month grid handles leap years and Sunday-first/Monday-first layouts',()=>{
+  const mondayFirst = model.buildMonthGrid(2024,1,1);
+  const sundayFirst = model.buildMonthGrid(2024,1,0);
+  assert.equal(mondayFirst.daysInMonth,29);
+  assert.equal(mondayFirst.leadingEmptyCells,3);
+  assert.equal(sundayFirst.leadingEmptyCells,4);
+  assert.equal(mondayFirst.days[0].date.getDay(),4);
+  assert.equal(mondayFirst.days[28].day,29);
+  assert.equal(mondayFirst.days[28].date.getDate(),29);
+});
+
+test('month grid covers months beginning on every weekday and validates week start',()=>{
+  for(let month=0;month<12;month++){
+    for(let weekStart=0;weekStart<7;weekStart++){
+      const grid = model.buildMonthGrid(2026,month,weekStart);
+      const expectedOffset = (new Date(2026,month,1).getDay()-weekStart+7)%7;
+      assert.equal(grid.leadingEmptyCells,expectedOffset);
+      assert.equal(grid.days.length,new Date(2026,month+1,0).getDate());
+      assert.equal(grid.days[0].day,1);
+      assert.equal(grid.days.at(-1).day,grid.daysInMonth);
+    }
+  }
+  assert.throws(()=>model.buildMonthGrid(2026,0,7),/weekday between 0 and 6/);
+});
+
+test('history summary calculates daily activity, completion levels and aggregate totals',()=>{
+  const start = new Date(2026,0,1,15);
+  const end = new Date(2026,0,4,18);
+  const today = new Date(2026,0,3,22);
+  const habits = [{id:'daily'},{id:'weekend'}];
+  const scheduledDays = {
+    daily:[1,2,3,4],
+    weekend:[3,4]
+  };
+  const completedDays = {
+    daily:[1,3],
+    weekend:[3]
+  };
+  const result = model.summarizeHistoryRange(
+    habits,start,end,today,
+    {
+      isScheduledOn:(habit,date)=>scheduledDays[habit.id].includes(date.getDate()),
+      isCompletedOnDate:(habit,date)=>completedDays[habit.id].includes(date.getDate())
+    },
+    {levelThresholds:[1,0.66,0.33]}
+  );
+  assert.deepEqual(plain(result.days.map(day=>({
+    date:day.date.getDate(),
+    scheduled:day.scheduled,
+    done:day.done,
+    level:day.level,
+    future:day.future
+  }))),[
+    {date:1,scheduled:1,done:1,level:4,future:false},
+    {date:2,scheduled:1,done:0,level:0,future:false},
+    {date:3,scheduled:2,done:2,level:4,future:false},
+    {date:4,scheduled:2,done:0,level:0,future:true}
+  ]);
+  assert.deepEqual(plain({
+    totalScheduled:result.totalScheduled,
+    totalDone:result.totalDone,
+    activeDays:result.activeDays,
+    completionRate:result.completionRate
+  }),{totalScheduled:6,totalDone:3,activeDays:2,completionRate:50});
+  assert.equal(start.getDate(),1,'input dates must remain unchanged');
+  assert.equal(end.getDate(),4,'input dates must remain unchanged');
+  assert.equal(today.getDate(),3,'today must remain unchanged');
+});
+
+test('year history excludes future activity from totals while retaining future day placeholders',()=>{
+  const result = model.summarizeHistoryRange(
+    [{id:'daily'}],
+    new Date(2026,11,30),
+    new Date(2027,0,2),
+    new Date(2026,11,31),
+    {
+      isScheduledOn:()=>true,
+      isCompletedOnDate:()=>true
+    },
+    {excludeFuture:true,levelThresholds:[1,0.75,0.5]}
+  );
+  assert.deepEqual(plain(result.days.map(day=>({
+    date:day.date.getDate(),
+    month:day.date.getMonth(),
+    scheduled:day.scheduled,
+    done:day.done,
+    level:day.level,
+    future:day.future
+  }))),[
+    {date:30,month:11,scheduled:1,done:1,level:4,future:false},
+    {date:31,month:11,scheduled:1,done:1,level:4,future:false},
+    {date:1,month:0,scheduled:0,done:0,level:0,future:true},
+    {date:2,month:0,scheduled:0,done:0,level:0,future:true}
+  ]);
+  assert.equal(result.totalScheduled,2);
+  assert.equal(result.totalDone,2);
+  assert.equal(result.activeDays,2);
+  assert.equal(result.completionRate,100);
+});
+
+test('empty history ranges return zero-valued metrics and invalid selectors/ranges fail closed',()=>{
+  const selectors = {isScheduledOn:()=>false,isCompletedOnDate:()=>false};
+  const empty = model.summarizeHistoryRange(
+    [],new Date(2026,0,1),new Date(2026,0,2),new Date(2026,0,2),selectors
+  );
+  assert.deepEqual(plain({
+    totalScheduled:empty.totalScheduled,
+    totalDone:empty.totalDone,
+    activeDays:empty.activeDays,
+    completionRate:empty.completionRate
+  }),{totalScheduled:0,totalDone:0,activeDays:0,completionRate:0});
+  assert.throws(()=>model.summarizeHistoryRange([],new Date(),new Date(),new Date(),{}),/requires scheduling/);
+  assert.throws(()=>model.summarizeHistoryRange([],new Date(2026,0,2),new Date(2026,0,1),new Date(),selectors),/must not be after/);
+  assert.throws(()=>model.summarizeHistoryRange([],new Date(),new Date(),new Date(),selectors,{
+    levelThresholds:[0.5,0.8,0.2]
+  }),/descending values/);
+});
+
+test('calendar day descriptors preserve completion, note, rest-day and accessibility state',()=>{
+  const result = model.describeCalendarDay({
+    goalDirection:'build',
+    trackingType:'binary',
+    done:true,
+    restDay:false,
+    hasNote:true,
+    scheduled:true,
+    future:false,
+    today:true,
+    selected:true
+  });
+  assert.deepEqual(plain(result),{
+    className:'day done today has-note sel',
+    stateLabels:['completed','has a note','selected'],
+    disabled:false,
+    ariaCurrent:'date',
+    canToggleCompletion:true
+  });
+});
+
+test('calendar day descriptors keep rest days and measured habits non-toggleable',()=>{
+  const restDay = model.describeCalendarDay({
+    goalDirection:'build',trackingType:'binary',restDay:true,scheduled:true
+  });
+  assert.equal(restDay.className,'day rest-day');
+  assert.equal(restDay.canToggleCompletion,false);
+  assert.deepEqual(plain(restDay.stateLabels),['rest day']);
+
+  const measured = model.describeCalendarDay({
+    goalDirection:'build',trackingType:'quantitative',
+    trackedProgress:{current:250,target:500,complete:false},
+    progressDescription:'250 of 500 ml',
+    scheduled:true
+  });
+  assert.equal(measured.className,'day partial');
+  assert.equal(measured.canToggleCompletion,false);
+  assert.deepEqual(plain(measured.stateLabels),['partial progress, 250 of 500 ml']);
+});
+
+test('break and reduce history use goal-specific labels and markers without binary completion',()=>{
+  const lapse = model.describeCalendarDay({
+    goalDirection:'break',goalEventCount:2,scheduled:true
+  });
+  assert.equal(lapse.className,'day lapse');
+  assert.deepEqual(plain(lapse.stateLabels),['2 occurrence(s)']);
+  assert.equal(lapse.canToggleCompletion,false);
+
+  const measured = model.describeCalendarDay({
+    goalDirection:'reduce',goalEventCount:1,scheduled:true
+  });
+  assert.equal(measured.className,'day measured');
+  assert.deepEqual(plain(measured.stateLabels),['1 usage record(s)']);
+  assert.equal(measured.canToggleCompletion,false);
+});
+
+test('future and unscheduled calendar dates are disabled and cannot alter completion history',()=>{
+  const future = model.describeCalendarDay({
+    goalDirection:'build',scheduled:true,future:true
+  });
+  const offSchedule = model.describeCalendarDay({
+    goalDirection:'build',scheduled:false
+  });
+  assert.equal(future.disabled,true);
+  assert.equal(future.canToggleCompletion,false);
+  assert.ok(future.className.includes('future'));
+  assert.equal(offSchedule.disabled,true);
+  assert.equal(offSchedule.canToggleCompletion,false);
+  assert.deepEqual(plain(offSchedule.stateLabels),['not completed','not scheduled for this habit']);
+});
