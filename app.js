@@ -4377,7 +4377,6 @@ function openHabitForm(habit){
     updateSummary();
   }
   trackingTypeSelect.addEventListener('change',updateTrackingUI);
-  updateGoalDirectionUI();
   trackingTargetInput.addEventListener('input',updateSummary);
   trackingUnitInput.addEventListener('input',updateSummary);
   trackingPanel.appendChild(goalDirectionLabel);
@@ -4795,6 +4794,7 @@ function openHabitForm(habit){
 
   updateScheduleUI();
   updateTrackingUI();
+  updateGoalDirectionUI();
   updateSummary();
   showModal('#habit-form-name');
 }
