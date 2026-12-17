@@ -3676,6 +3676,57 @@ function renderStats(view){
   view.appendChild(panel);
 }
 
+async function logReduceMeasurement(habit){
+  if (!habit || habit.goalDirection !== 'reduce') return false;
+  const isTimer = habit.trackingType === 'timer';
+  const isBinary = habit.trackingType === 'binary';
+  const entered = isBinary ? '1' : await showAppPrompt(
+    isTimer ? 'How many minutes did you spend?' : 'How much did you use or consume?',
+    {title:'Log usage',inputLabel:isTimer ? 'Minutes' : ('Amount ('+(habit.unit || 'units')+')'),inputType:'number',confirmLabel:'Save',cancelLabel:'Cancel'}
+  );
+  if (entered === null || entered === '') return false;
+  const amount = Number(entered);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000000){
+    showToast('Enter a valid amount greater than zero');
+    return false;
+  }
+  try {
+    goalStore.add({
+      id:newId(),habitId:habit.id,date:formatLocalDate(new Date()),kind:'measurement',
+      value:isTimer ? null : amount,
+      durationSeconds:isTimer ? Math.round(amount*60) : null,
+      trigger:'',reason:'',source:'app',createdAt:new Date().toISOString()
+    });
+    showToast('Usage recorded');
+    return true;
+  } catch (error) {
+    showToast('Could not save usage. Existing history is unchanged.');
+    console.warn('reduce measurement write failed',error);
+    return false;
+  }
+}
+function getReducePeriodStart(date, period){
+  const local = new Date(date.getFullYear(),date.getMonth(),date.getDate());
+  if (period === 'daily') return formatLocalDate(local);
+  const day = local.getDay();
+  local.setDate(local.getDate() - ((day + 6) % 7));
+  return formatLocalDate(local);
+}
+function getReduceUsage(habit,date){
+  const start = getReducePeriodStart(date,habit.limitPeriod);
+  const end = formatLocalDate(date);
+  const events = goalStore.listForHabit(habit.id).filter(event =>
+    event.kind === 'measurement' && event.date >= start && event.date <= end);
+  const total = events.reduce((sum,event) => sum + (event.durationSeconds !== null
+    ? event.durationSeconds : (event.value || 0)),0);
+  const limit = Number.isFinite(habit.limitValue) ? habit.limitValue : 0;
+  const comparableTotal = habit.trackingType === 'timer' ? total / 60 : total;
+  return {start:start,total:comparableTotal,limit:limit,remaining:Math.max(0,limit-comparableTotal),
+    withinLimit:limit > 0 && comparableTotal <= limit,
+    percent:limit > 0 ? Math.min(100,Math.round(comparableTotal/limit*100)) : 0,
+    events:events.length};
+}
+
 async function logBreakOccurrence(habit){
   if (!habit || habit.goalDirection !== 'break') return false;
   const trigger = await showAppPrompt('What was the main trigger? You can leave this blank.',{
@@ -3721,13 +3772,24 @@ function openCalendar(habitId){
     ));
 
     const acts = el('div', { class: 'row-actions' });
+    if (h.goalDirection === 'reduce'){
+      const logUsage = el('button',{class:'btn primary',type:'button',style:'margin-top:0'},'＋ Log usage');
+      logUsage.onclick = async () => { if (await logReduceMeasurement(h)) draw(); };
+      acts.appendChild(logUsage);
+      const usage = getReduceUsage(h,todayDate());
+      const unit = h.trackingType === 'timer' ? 'minutes' : (h.unit || 'units');
+      c.appendChild(el('div',{class:'habit-meta',style:'text-align:center;margin-top:10px'},
+        usage.total+' / '+usage.limit+' '+unit+' · '+(usage.withinLimit ? usage.remaining+' remaining' : 'limit exceeded')));
+      c.appendChild(el('div',{class:'habit-progress-track',role:'progressbar','aria-label':'Usage against limit','aria-valuemin':'0','aria-valuemax':'100','aria-valuenow':String(usage.percent)},
+        el('div',{class:'habit-progress-fill',style:'width:'+usage.percent+'%'})));
+    }
     if (h.goalDirection === 'break'){
       const logOccurrence = el('button',{class:'btn primary',type:'button',style:'margin-top:0'},'＋ Log occurrence');
       logOccurrence.onclick = async () => { if (await logBreakOccurrence(h)) draw(); };
       acts.appendChild(logOccurrence);
       const events = goalStore.listForHabit(h.id).filter(event => event.kind === 'occurrence');
       const last = events.length ? events[events.length - 1] : null;
-      const daysSince = last ? Math.max(0,Math.floor((Date.parse(todayDate().toISOString().slice(0,10)+'T00:00:00Z')-Date.parse(last.date+'T00:00:00Z'))/86400000)) : null;
+      const daysSince = last ? Math.max(0,Math.floor((Date.parse(formatLocalDate(todayDate())+'T00:00:00Z')-Date.parse(last.date+'T00:00:00Z'))/86400000)) : null;
       c.appendChild(el('div',{class:'habit-meta',style:'text-align:center;margin-top:10px'},
         last ? ('Last occurrence: '+last.date+' · '+daysSince+' lapse-free days') : 'No occurrences recorded yet'));
       const eventList = el('div',{class:'habit-meta',style:'margin-top:10px'});
