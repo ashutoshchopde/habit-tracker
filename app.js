@@ -6219,19 +6219,198 @@ if (window.__HT_TEST__ === true) {
   };
 }
 
+function requestVaultPassphrase(errorMessage=''){
+  const screen=document.getElementById('vault-unlock');
+  const form=document.getElementById('vault-unlock-form');
+  const input=document.getElementById('vault-unlock-passphrase');
+  const error=document.getElementById('vault-unlock-error');
+  if(!screen || !form || !input || !error){
+    return Promise.reject(new Error('The device-vault unlock interface is unavailable.'));
+  }
+  screen.hidden=false;
+  error.textContent=errorMessage;
+  input.value='';
+  return new Promise(resolve=>{
+    form.addEventListener('submit',event=>{
+      event.preventDefault();
+      const passphrase=input.value;
+      screen.hidden=true;
+      resolve(passphrase);
+    },{once:true});
+    requestAnimationFrame(()=>input.focus());
+  });
+}
+
+async function initializeProtectedStorage(){
+  const vault=await window.HabitStorage.getVaultStatus();
+  if(vault.unavailable){
+    throw new Error('This device contains protected data, but its original browser storage is unavailable. The app has not opened an unprotected fallback copy. Restore your encrypted backup in a browser profile where the original storage is available.');
+  }
+  if(!vault.enabled){
+    await window.HabitStorage.initialize();
+    return;
+  }
+  let errorMessage='';
+  while(true){
+    const passphrase=await requestVaultPassphrase(errorMessage);
+    try{
+      await window.HabitStorage.initialize({passphrase});
+      return;
+    }catch(error){
+      if(error && error.code==='VAULT_UNLOCK_FAILED'){
+        errorMessage='Incorrect passphrase. Your protected data was not changed. Try again.';
+        continue;
+      }
+      throw error;
+    }
+  }
+}
+
+function setupVaultAutoLock(){
+  if(!window.HabitStorage.isVaultEnabled) return;
+  const idleTimeout=5*60*1000;
+  let timer=null;
+  let hiddenAt=null;
+  let locking=false;
+  const lock=()=>{
+    if(locking) return;
+    locking=true;
+    if(timer) clearTimeout(timer);
+    window.HabitStorage.flush().catch(()=>{}).finally(()=>window.location.reload());
+  };
+  const reset=()=>{
+    if(locking) return;
+    if(timer) clearTimeout(timer);
+    timer=setTimeout(lock,idleTimeout);
+  };
+  ['pointerdown','keydown','touchstart'].forEach(eventName=>{
+    document.addEventListener(eventName,reset,{passive:true});
+  });
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='hidden'){
+      hiddenAt=Date.now();
+      return;
+    }
+    if(hiddenAt!==null){
+      const elapsed=Date.now()-hiddenAt;
+      hiddenAt=null;
+      if(elapsed>=idleTimeout){
+        lock();
+        return;
+      }
+    }
+    reset();
+  });
+  window.addEventListener('habitvaultstatechange',()=>window.location.reload());
+  window.addEventListener('pagehide',()=>{if(timer) clearTimeout(timer);},{once:true});
+  reset();
+}
+
+function openDeviceDataProtection(){
+  _focusRestore=document.activeElement;
+  const c=document.getElementById('modal-content');
+  c.innerHTML='';
+  c.appendChild(el('div',{class:'sheet-header'},
+    el('button',{class:'sheet-btn',type:'button',onclick:hideModal},'Done'),
+    el('div',{class:'sheet-title'},'Device data protection')));
+  const enabled=window.HabitStorage.isVaultEnabled;
+  c.appendChild(el('p',{class:'habit-meta'},
+    enabled
+      ? 'Your app-owned browser records are encrypted before they are written to persistent storage. The vault unlocks with your passphrase and automatically locks after five minutes without activity or five minutes in the background.'
+      : 'Turn on a local encrypted vault for app-owned browser records. A passphrase-derived AES-GCM key encrypts each stored record. You will need the passphrase when the app opens and after automatic locking.'));
+  c.appendChild(el('p',{class:'habit-meta'},
+    'This protects stored records against offline inspection of the browser database. It does not protect data while the app is unlocked from malicious same-origin scripts, browser extensions, malware or someone using the unlocked device.'));
+  c.appendChild(el('p',{class:'habit-meta'},
+    'Before enabling, save a separate encrypted JSON backup. Use at least 12 characters. The app does not store or recover this passphrase; if you lose it, the protected local data cannot be unlocked.'));
+  const password=el('input',{
+    id:'device-vault-passphrase',type:'password',autocomplete:'new-password',
+    placeholder:'At least 12 characters',required:true
+  });
+  const confirm=el('input',{
+    id:'device-vault-passphrase-confirm',type:'password',autocomplete:'new-password',
+    placeholder:'Confirm passphrase',required:true
+  });
+  const status=el('p',{id:'device-vault-status',class:'habit-meta','aria-live':'polite'});
+  const action=el('button',{
+    class:'btn primary',type:'button',style:'width:100%;margin-top:12px'
+  },enabled?'Change vault passphrase':'Encrypt local data on this device');
+  action.onclick=async()=>{
+    const value=password.value;
+    if(value.length<12){
+      status.textContent='Use at least 12 characters.';
+      password.focus();
+      return;
+    }
+    if(value!==confirm.value){
+      status.textContent='The passphrases do not match.';
+      confirm.focus();
+      return;
+    }
+    action.disabled=true;
+    try{
+      if(enabled) await window.HabitStorage.changeVaultPassphrase(value);
+      else await window.HabitStorage.enableEncryption(value);
+      status.textContent='Device data protection saved. Reloading into the protected session…';
+      await window.HabitStorage.flush();
+      window.location.reload();
+    }catch(error){
+      status.textContent=error.message || 'Device protection could not be enabled.';
+      action.disabled=false;
+    }
+  };
+  c.appendChild(el('label',{htmlFor:'device-vault-passphrase',class:'system-dialog-label'},enabled?'New passphrase':'Create passphrase'));
+  c.appendChild(password);
+  c.appendChild(el('label',{htmlFor:'device-vault-passphrase-confirm',class:'system-dialog-label'},'Confirm passphrase'));
+  c.appendChild(confirm);
+  c.appendChild(action);
+  c.appendChild(status);
+  if(enabled){
+    const lockButton=el('button',{class:'btn secondary',type:'button',style:'width:100%;margin-top:10px'},'Lock now');
+    lockButton.onclick=async()=>{
+      lockButton.disabled=true;
+      await window.HabitStorage.flush();
+      window.location.reload();
+    };
+    const disableButton=el('button',{class:'btn danger',type:'button',style:'width:100%;margin-top:10px'},'Turn off device encryption');
+    disableButton.onclick=async()=>{
+      const confirmed=await showAppConfirm(
+        'This writes app records back to browser storage without encryption. Your encrypted JSON backup is not affected.',
+        {title:'Turn off device encryption?',confirmLabel:'Turn off encryption',cancelLabel:'Keep protection',destructive:true}
+      );
+      if(!confirmed) return;
+      disableButton.disabled=true;
+      try{
+        await window.HabitStorage.disableEncryption();
+        showToast('Device encryption turned off');
+        render();
+        hideModal();
+      }catch(error){
+        status.textContent=error.message || 'Encryption could not be turned off.';
+        disableButton.disabled=false;
+      }
+    };
+    c.appendChild(lockButton);
+    c.appendChild(disableButton);
+  }
+  showModal('#device-vault-passphrase');
+}
+
 function bootApplication(){
   window.addEventListener('habitstorageerror',() => {
     showToast('Could not save changes. Check available device storage and retry.');
   });
   const start = async () => {
-    await window.HabitStorage.initialize();
+    await initializeProtectedStorage();
     init();
+    setupVaultAutoLock();
   };
   window.HabitAppReady = start().catch(error => {
     console.error('Habit Tracker could not initialize persistent storage.',error);
     const view = document.getElementById('view');
     if (view){
-      view.textContent = 'This browser could not open local app storage. Please enable site storage and reload.';
+      view.textContent = error && error.message
+        ? error.message
+        : 'This browser could not open local app storage. Please enable site storage and reload.';
       view.setAttribute('role','alert');
     }
     throw error;
