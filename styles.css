@@ -559,6 +559,23 @@ button.picker-choice-row > .habit-main{display:flex;flex-direction:column;gap:2p
 .vault-unlock-card button{width:100%;min-height:48px}
 .vault-unlock-error{min-height:1.4em;margin:0;color:var(--danger)!important}
 .vault-unlock-footnote{margin:18px 0 0;font-size:var(--type-caption-1)!important}
+.vault-unlock-reset{
+  display:block;margin:18px auto 0;padding:8px 10px;
+  border:0;background:transparent;color:var(--blue);
+  font:inherit;font-size:var(--type-footnote);font-weight:650;
+  text-decoration:underline;text-underline-offset:3px;
+}
+.vault-reset-confirm{
+  margin-top:16px;padding:16px;
+  border:1px solid var(--danger);border-radius:14px;
+  background:var(--fill);
+}
+.vault-reset-confirm[hidden]{display:none}
+.vault-reset-confirm h3{margin:0;color:var(--text);font-size:var(--type-title-3)}
+.vault-reset-confirm p{font-size:var(--type-footnote);line-height:1.45}
+.vault-reset-actions{display:grid;grid-template-columns:1fr;gap:9px}
+.vault-reset-actions button{min-height:46px}
+
 .modal{ position:fixed;top:var(--vv-offset-top,0px);inset-inline-start:0;inset-inline-end:0;height:var(--vv-height,100dvh);z-index:50; display:flex;align-items:flex-end;justify-content:center; }
 .modal.hidden{display:none}
 
