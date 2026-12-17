@@ -399,11 +399,12 @@
       checkTestQuota(operations);
 
       if (backend === 'localstorage'){
-        if(vaultEnabled){
-          const stored=parseVaultMetadata(fallback.getItem(VAULT_META_KEY));
-          if(!isCurrentVaultMetadata(stored)){
-            throw vaultError('VAULT_SESSION_STALE','This vault session is no longer current. Reload and unlock the device vault again before saving changes.');
-          }
+        const stored=parseVaultMetadata(fallback.getItem(VAULT_META_KEY));
+        if(vaultEnabled && !isCurrentVaultMetadata(stored)){
+          throw vaultError('VAULT_SESSION_STALE','This vault session is no longer current. Reload and unlock the device vault again before saving changes.');
+        }
+        if(!vaultEnabled && stored){
+          throw vaultError('VAULT_SESSION_STALE','This browser tab is not unlocked for the active device vault. Reload and unlock before saving changes.');
         }
         const previous = new Map();
         try {
@@ -422,10 +423,13 @@
           }
           return Promise.resolve();
         } catch (error) {
+          // Roll back only keys touched by this transaction. localStorage is
+          // shared by every app on the origin; calling clear() here could erase
+          // unrelated applications when a single write hits quota.
           try {
-            fallback.clear();
             for (const [key,value] of previous){
-              if (value !== null) fallback.setItem(key,value);
+              if (value === null) fallback.removeItem(key);
+              else fallback.setItem(key,value);
             }
           } catch (_) {}
           return Promise.reject(error);
