@@ -2051,9 +2051,9 @@ async function main() {
     await editModal.locator('#habit-summary-icon').click();
     await editModal.locator('#habit-summary-color').click();
     const editColorGroup = editModal.getByRole('group', { name: 'Color', exact: true });
-    await assertButtonSelection(editColorGroup, 1, 'Blue', 'Edit Habit restored colour');
-    await editColorGroup.getByRole('button', { name: 'Red', exact: true }).click();
-    await assertButtonSelection(editColorGroup, 1, 'Red', 'Edit Habit changed colour');
+    await assertButtonSelection(editColorGroup, 1, 'Sky', 'Edit Habit restored colour');
+    await editColorGroup.getByRole('button', { name: 'Rose', exact: true }).click();
+    await assertButtonSelection(editColorGroup, 1, 'Rose', 'Edit Habit changed colour');
 
     await formPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();
 
