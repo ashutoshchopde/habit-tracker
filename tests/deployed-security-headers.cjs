@@ -1,0 +1,77 @@
+'use strict';
+
+const SITE_URL=process.env.HABIT_TRACKER_URL || 'https://ashutoshchopde.github.io/habit-tracker/';
+const REQUIRED_POLICY={
+  'strict-transport-security':/max-age=\d+/i,
+  'x-content-type-options':/^nosniff$/i,
+  'x-frame-options':/^(deny|sameorigin)$/i,
+  'referrer-policy':/^(no-referrer|strict-origin|strict-origin-when-cross-origin)$/i,
+  'permissions-policy':/camera=\(\).*microphone=\(\).*geolocation=\(\)/i,
+  'cross-origin-opener-policy':/^same-origin$/i
+};
+
+function metaContent(html,name){
+  const expression=new RegExp('<meta\\s+name=["\\\']'+name+'["\\\']\\s+content=["\\\']([^"\\\']+)["\\\']','i');
+  const match=html.match(expression);
+  return match ? match[1] : '';
+}
+
+async function main(){
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),15000);
+  let response;
+  try{
+    response=await fetch(SITE_URL,{redirect:'follow',signal:controller.signal});
+  }finally{
+    clearTimeout(timeout);
+  }
+  if(!response.ok) throw new Error('Deployed site returned HTTP '+response.status);
+  if(!response.url.startsWith('https://')) throw new Error('Deployed site did not finish on HTTPS: '+response.url);
+  const html=await response.text();
+  const findings=[];
+  const cspHeader=response.headers.get('content-security-policy') || '';
+  const cspMeta=metaContent(html,'Content-Security-Policy');
+  const csp=cspHeader || cspMeta;
+  if(!csp){
+    throw new Error('No deployed Content-Security-Policy response header or HTML meta policy was found.');
+  }
+  for(const [header,pattern] of Object.entries(REQUIRED_POLICY)){
+    const value=response.headers.get(header) || '';
+    if(value && pattern.test(value)){
+      findings.push({header,status:'present',value});
+    }else{
+      findings.push({header,status:'missing-or-weak',value:value || '(not returned by host)'});
+    }
+  }
+  const policyChecks=[
+    ['script-src self',/script-src\\s+[^;]*'self'/i.test(csp)],
+    ['connect-src self',/connect-src\\s+[^;]*'self'/i.test(csp)],
+    ['object-src none',/object-src\\s+'none'/i.test(csp)],
+    ['frame-src none',/frame-src\\s+'none'/i.test(csp)],
+    ['base-uri none',/base-uri\\s+'none'/i.test(csp)],
+    ['form-action none',/form-action\\s+'none'/i.test(csp)]
+  ];
+  for(const [name,passed] of policyChecks){
+    if(!passed) throw new Error('Deployed CSP is missing required directive: '+name);
+  }
+  const referrer=response.headers.get('referrer-policy') || metaContent(html,'referrer');
+  if(!referrer || !/no-referrer/i.test(referrer)){
+    throw new Error('The deployed site does not enforce the expected no-referrer policy.');
+  }
+  console.log('Deployed URL:',response.url);
+  console.log('HTTP status:',response.status);
+  console.log('CSP source:',cspHeader?'HTTP response header':'HTML meta policy (GitHub Pages fallback)');
+  console.log('CSP directives:',policyChecks.map(([name])=>name).join(', '));
+  console.log('HTTP response-header audit:');
+  for(const finding of findings){
+    const line=finding.header+': '+finding.status+' '+finding.value;
+    if(finding.status==='present') console.log('  PASS '+line);
+    else console.warn('  WARN '+line);
+  }
+  console.log('Note: missing response headers are reported, not silently treated as implemented. GitHub Pages does not expose per-repository custom response-header configuration; see docs/DEPLOYED_HOST_SECURITY.md.');
+}
+
+main().catch(error=>{
+  console.error('Deployed security posture check failed:',error.message);
+  process.exitCode=1;
+});
