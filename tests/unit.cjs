@@ -3419,11 +3419,17 @@ test('rolling SLO counts weekly-frequency targets as opportunities rather than c
       startDate:'2026-01-01',trackingType:'binary'
     };
     api.activityStore.set({
+      habitId:habit.id,date:'2026-12-10',schemaVersion:1,status:'skipped',source:'app',
+      value:null,durationSeconds:null,completedAt:null,createdAt:null,
+      updatedAt:'2026-12-17T08:00:00.000Z',reason:'planned rest'
+    });
+    api.activityStore.set({
       habitId:habit.id,date:'2026-12-14',schemaVersion:1,status:'completed',source:'app',
       value:null,durationSeconds:null,completedAt:null,createdAt:null,
       updatedAt:'2026-12-17T08:00:00.000Z',reason:null
     });
     const metrics = api.getSreReliabilityMetrics(habit,new Date(2026,11,17));
+    api.activityStore.remove(habit.id,'2026-12-10');
     api.activityStore.remove(habit.id,'2026-12-14');
     return metrics;
   });
