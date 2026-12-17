@@ -645,9 +645,26 @@ select{
 .accent-swatch { width: 44px; height: 44px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; padding: 0; min-width: 44px; }
 .accent-swatch.sel { border-color: var(--text); }
 .accent-swatch:focus-visible{outline:3px solid var(--blue);outline-offset:3px;}
-.accent-custom-help{display:block;color:var(--muted);font-size:var(--type-footnote);line-height:1.4;}
-.accent-custom { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
-.accent-custom input { flex: 1; }
+.accent-custom{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;
+  gap:8px 10px;align-items:center;margin-top:8px;
+}
+.accent-custom label{
+  grid-column:1 / -1;margin:0;
+  color:var(--text);font-size:var(--type-footnote);
+  font-weight:650;text-transform:none;letter-spacing:0;
+}
+.accent-custom input{
+  grid-column:1;grid-row:2;
+  width:100%;min-width:0;flex:none;
+}
+.accent-custom-help{
+  grid-column:1 / -1;grid-row:3;
+  display:block;color:var(--muted);
+  font-size:var(--type-footnote);line-height:1.4;
+}
+.accent-custom .btn{grid-column:2;grid-row:2;align-self:stretch;}
+
 
 .btn{
   display:block;width:100%;padding:14px; border-radius:10px;border:0;
