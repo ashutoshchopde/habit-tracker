@@ -3365,6 +3365,52 @@ test('goal event validation rejects malformed dates, duplicate IDs, and unsafe q
   assert.deepEqual(result,{badDate:true,badValue:true,duplicate:true,count:1});
 });
 
+
+
+test('editing a habit updates the Start date summary through the date panel controller', async () => {
+  const originalState = await page.evaluate(() =>
+    JSON.parse(JSON.stringify(window.__HT_TEST_API__.getState()))
+  );
+  const habit = {
+    id:'start-date-panel',name:'Start date test',type:'daily',
+    color:'#E7B0B8',icon:'',order:0,archived:false,paused:false,
+    startDate:'2026-12-01',customTarget:4,specificDays:[1,2,3,4,5],
+    timeOfDay:'anytime',category:'Personal',trackingType:'binary',
+    targetValue:null,unit:'',goalDirection:'build',sloTarget:80,
+    limitPeriod:'daily',limitValue:null
+  };
+  await page.evaluate(value => {
+    const api = window.__HT_TEST_API__;
+    api.setState({...api.getState(),habits:[value]});
+    api.openHabitForm(value);
+  },habit);
+
+  await page.locator('#habit-summary-start').click();
+  const startInput = page.locator('#habit-form-start');
+  assert.equal(await startInput.isVisible(),true);
+  assert.equal(await startInput.inputValue(),'2026-12-01');
+  await startInput.fill('2026-12-10');
+
+  const result = await page.evaluate(() => {
+    const chip = document.getElementById('habit-summary-start');
+    const expectedDate = new Intl.DateTimeFormat(undefined,{
+      month:'short',day:'numeric'
+    }).format(new Date(2026,11,10));
+    return {
+      input:document.getElementById('habit-form-start').value,
+      chipText:chip.textContent,
+      chipLabel:chip.getAttribute('aria-label'),
+      expectedDate
+    };
+  });
+  assert.equal(result.input,'2026-12-10');
+  assert.equal(result.chipText,'Start: ' + result.expectedDate);
+  assert.equal(result.chipLabel,'Start date: ' + result.expectedDate);
+
+  await page.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
+  await page.evaluate(state => window.__HT_TEST_API__.setState(state),originalState);
+});
+
 test('habit form exposes Build, Break and Reduce independently of measurement type', async () => {
   await page.evaluate(() => {
     const api = window.__HT_TEST_API__;
