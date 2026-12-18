@@ -224,7 +224,8 @@ On Linux CI runners, install Chromium's system dependencies with `npx playwright
 | File | Purpose |
 |---|---|
 | `index.html` | Application shell and security policy |
-| `app.js` | Application logic and migration orchestration |
+| `app.js` | Application orchestration and migration coordination |
+| `settings-view.js` | Settings presentation and control wiring |
 | `activity-store.js` | Versioned local activity records and legacy migration |
 | `forgiving-analytics.js` | Pure local progress and recovery calculations |
 | `styles.css` | UI styling and base themes |
