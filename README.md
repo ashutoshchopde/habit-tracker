@@ -227,7 +227,7 @@ On Linux CI runners, install Chromium's system dependencies with `npx playwright
 | `app.js` | Application orchestration and migration coordination |
 | `today-view.js` | Today overview, filters, time-slot carousel, backup/empty states, and archived-habit presentation |
 | `habit-form-model.js` | Habit Form draft creation and save validation |
-| `habit-form-view.js` | Habit Form sheet chrome, setting-summary chips, Schedule panel, and Time panel presentation |
+| `habit-form-view.js` | Habit Form sheet chrome, setting-summary chips, Schedule, Time, and Category panel presentation |
 | `settings-view.js` | Settings presentation and control wiring |
 | `calendar-view.js` | Per-habit Calendar presentation and interactions |
 | `stats-view.js` | Stats, reliability, trends, and activity visualizations |
