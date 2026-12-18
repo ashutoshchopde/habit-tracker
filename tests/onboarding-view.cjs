@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root,name),'utf8');
 
-function createNode(tag,attributes = {}){
+function createNode(tag,attributes = {},...children){
   const node = {
     tag,
     attributes:{...attributes},
@@ -37,6 +37,7 @@ function createNode(tag,attributes = {}){
     if(name === 'class') node.className = value;
     else node[name] = value;
   }
+  for(const child of children) node.appendChild(child);
   return node;
 }
 
