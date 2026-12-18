@@ -19,6 +19,37 @@ test('README first screen presents the product promise, tour, live QR and accura
     'Do not document IndexedDB-backed app data as localStorage');
 });
 
+test('active Markdown docs do not describe localStorage as primary habit-data persistence',()=>{
+  function markdownFiles(directory){
+    return fs.readdirSync(directory,{withFileTypes:true}).flatMap(entry=>{
+      const filename=path.join(directory,entry.name);
+      if(entry.isDirectory()){
+        if(entry.name==='releases' && directory.endsWith('docs')) return [];
+        return markdownFiles(filename);
+      }
+      return entry.isFile() && filename.endsWith('.md') ? [filename] : [];
+    });
+  }
+  const files=[path.join(root,'README.md'),...markdownFiles(path.join(root,'docs'))];
+  const staleClaims=[
+    /Sample data is stored in (?:that )?browser['’]s local\s*storage/i,
+    /Activity records remain in browser\s+localStorage/i,
+    /Your habit data remains in the browser['’]s local\s*storage/i,
+    /(?:habit data|habit records) (?:is|are) stored in (?:the )?browser['’]s local\s*storage/i
+  ];
+  for(const filename of files){
+    const content=fs.readFileSync(filename,'utf8');
+    for(const pattern of staleClaims){
+      assert.doesNotMatch(content,pattern,
+        path.relative(root,filename)+' contains an outdated primary-storage claim');
+    }
+  }
+  const hindi=read('docs/translations/README.hi.md');
+  assert.match(hindi,/IndexedDB/);
+  assert.doesNotMatch(hindi,/localStorage.*में (?:रखा जाता|रखे जाते|सेव होता)/i,
+    'Hindi documentation must not describe localStorage as the primary habit store');
+});
+
 test('privacy documentation describes GDPR and Canadian mappings as engineering controls, not certification',()=>{
   const matrix=read('docs/PRIVACY_SECURITY_COMPLIANCE.md');
   const security=read('SECURITY.md');
