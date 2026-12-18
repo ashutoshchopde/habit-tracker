@@ -2,14 +2,9 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-
-const sandbox = { window:{} };
-const source = fs.readFileSync(path.join(__dirname,'..','today-model.js'),'utf8');
-vm.runInNewContext(source,sandbox,{filename:'today-model.js'});
-const model = sandbox.window.TodayModel;
+global.window = {};
+require('../today-model.js');
+const model = global.window.TodayModel;
 const plain = value => JSON.parse(JSON.stringify(value));
 
 function habit(id,name,category='Personal'){
