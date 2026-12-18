@@ -8,12 +8,12 @@ const net = require('node:net');
 const { spawn } = require('node:child_process');
 const { buildPwa } = require('../scripts/build-pwa.cjs');
 const packageJson = require('../package.json');
-const { chromium, webkit } = require('playwright');
+const { chromium, firefox, webkit } = require('playwright');
 
-const browserTypes = Object.freeze({ chromium, webkit });
+const browserTypes = Object.freeze({ chromium, firefox, webkit });
 const browserName = process.env.PLAYWRIGHT_BROWSER || 'chromium';
 if (!Object.prototype.hasOwnProperty.call(browserTypes, browserName)) {
-  throw new Error(`Unsupported PLAYWRIGHT_BROWSER "${browserName}". Choose chromium or webkit.`);
+  throw new Error(`Unsupported PLAYWRIGHT_BROWSER "${browserName}". Choose chromium, firefox or webkit.`);
 }
 const browserType = browserTypes[browserName];
 
@@ -1243,7 +1243,7 @@ async function main() {
     assert.equal(await statusToast.getByRole('button', { name:'Dismiss notification' }).count(), 0,
       'Routine status notifications must not require a manual close action');
     const toastDuration = await page.evaluate(() => window.__HT_TEST_API__.constants.TOAST_DURATION_MS);
-    await page.waitForTimeout(toastDuration + 350);
+    await statusToast.waitFor({ state:'detached', timeout:toastDuration + 2000 });
     assert.equal(await statusToast.count(), 0,
       'Status-only notifications must disappear automatically');
 
@@ -1271,7 +1271,7 @@ async function main() {
       nodes.map(node => node.getBoundingClientRect().top));
     assert.equal(new Set(stackedPositions).size, stackedPositions.length,
       'Coexisting notifications must occupy distinct visible stack positions');
-    await page.waitForTimeout(toastDuration + 350);
+    await newerToast.waitFor({ state:'detached', timeout:toastDuration + 2000 });
     assert.equal(await newerToast.count(), 0,
       'The routine status message must disappear automatically');
     assert.equal(await earlierToast.isVisible(), true,
@@ -1512,6 +1512,52 @@ async function main() {
     await restoredHabit.waitFor();
     assert.equal(await restoredHabit.getAttribute('aria-pressed'), 'true');
 
+    // Exercise the byte-exact 2 MiB guard once in Chromium. A valid backup padded
+    // with JSON whitespace remains valid at the upper boundary without huge fixtures.
+    if (browserName === 'chromium'){
+      const readAppSnapshot = () => page.evaluate(() => ({
+        state:JSON.stringify(window.__HT_TEST_API__.getState()),
+        records:window.HabitStorage.keys().filter(key => key.startsWith('ht:')).sort()
+          .map(key => [key,window.HabitStorage.getItem(key)])
+      }));
+      const beforeSizeGuard = await readAppSnapshot();
+      const maxImportBytes = 2 * 1024 * 1024;
+      const backupText = fs.readFileSync(backupPath,'utf8');
+      const backupBytes = Buffer.byteLength(backupText,'utf8');
+      assert.ok(backupBytes < maxImportBytes - 1,
+        'the normal backup fixture must fit below the 2 MiB import guard');
+      const underLimitText = backupText + ' '.repeat(maxImportBytes - 1 - backupBytes);
+      assert.equal(Buffer.byteLength(underLimitText,'utf8'),maxImportBytes - 1);
+      await page.locator('#tabs [data-view="settings"]').click();
+      const underLimitChooserPromise = page.waitForEvent('filechooser');
+      await page.getByText('Import',{exact:true}).click();
+      const underLimitChooser = await underLimitChooserPromise;
+      await underLimitChooser.setFiles({
+        name:'backup-under-2-mib.json',
+        mimeType:'application/json',
+        buffer:Buffer.from(underLimitText,'utf8')
+      });
+      const underLimitDialog = page.getByRole('dialog',{name:'Replace data?'});
+      await underLimitDialog.waitFor();
+      await underLimitDialog.getByRole('button',{name:'Keep current data',exact:true}).click();
+      assert.deepEqual(await readAppSnapshot(),beforeSizeGuard,
+        'a valid backup just under the 2 MiB limit may be inspected but not applied when cancelled');
+
+      const overLimitChooserPromise = page.waitForEvent('filechooser');
+      await page.getByText('Import',{exact:true}).click();
+      const overLimitChooser = await overLimitChooserPromise;
+      await overLimitChooser.setFiles({
+        name:'backup-over-2-mib.json',
+        mimeType:'application/json',
+        buffer:Buffer.alloc(maxImportBytes + 1,0x20)
+      });
+      const overLimitAlert = page.getByRole('alertdialog',{name:'File too large'});
+      await overLimitAlert.waitFor();
+      await overLimitAlert.getByRole('button',{name:'OK',exact:true}).click();
+      assert.deepEqual(await readAppSnapshot(),beforeSizeGuard,
+        'an import just over 2 MiB must be rejected without mutating existing data');
+    }
+
     // Create an automatic snapshot, remove active app data, and restore the snapshot.
     await page.locator('#tabs [data-view="settings"]').click();
     const autoBackupDownloadPromise = page.waitForEvent('download');
@@ -1600,6 +1646,36 @@ async function main() {
     );
     assert.ok(Number.isFinite(lastBackupAt) && lastBackupAt > 0, 'encrypted export must persist lastBackupAt');
     await page.getByRole('button', { name: 'Done' }).click();
+
+    // A wrong password must stop before confirmation or any destructive write.
+    if (browserName === 'chromium'){
+      const beforeWrongPassword = await page.evaluate(() => ({
+        state:JSON.stringify(window.__HT_TEST_API__.getState()),
+        records:window.HabitStorage.keys().filter(key => key.startsWith('ht:')).sort()
+          .map(key => [key,window.HabitStorage.getItem(key)])
+      }));
+      const wrongPasswordChooserPromise = page.waitForEvent('filechooser');
+      await page.getByText('Import',{exact:true}).click();
+      const wrongPasswordChooser = await wrongPasswordChooserPromise;
+      await wrongPasswordChooser.setFiles(encryptedPath);
+      const wrongPasswordPrompt = page.getByRole('dialog',{name:'Encrypted backup'});
+      await wrongPasswordPrompt.waitFor();
+      await wrongPasswordPrompt.getByLabel('Password',{exact:true}).fill('definitely-wrong-password');
+      await wrongPasswordPrompt.getByRole('button',{name:'Unlock',exact:true}).click();
+      const wrongPasswordAlert = page.getByRole('alertdialog',{name:'Unable to unlock backup'});
+      await wrongPasswordAlert.waitFor();
+      assert.equal(await page.getByRole('dialog',{name:'Replace data?'}).count(),0,
+        'wrong-password decryption must not reach the destructive import confirmation');
+      await wrongPasswordAlert.getByRole('button',{name:'OK',exact:true}).click();
+      const afterWrongPassword = await page.evaluate(() => ({
+        state:JSON.stringify(window.__HT_TEST_API__.getState()),
+        records:window.HabitStorage.keys().filter(key => key.startsWith('ht:')).sort()
+          .map(key => [key,window.HabitStorage.getItem(key)])
+      }));
+      assert.deepEqual(afterWrongPassword,beforeWrongPassword,
+        'wrong-password decryption must leave all existing habit and history records untouched');
+    }
+
     await page.locator('#tabs [data-view="today"]').click();
     assert.equal(await page.locator('.backup-banner').count(), 0, 'successful encrypted export must clear the overdue banner');
     await page.reload({ waitUntil: 'networkidle' });

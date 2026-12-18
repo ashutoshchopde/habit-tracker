@@ -79,7 +79,22 @@ async function audit(page, label) {
             .map(check => check.data)
         }))
       })),
-      incompleteCount: report.incomplete.length
+      incompleteCount: report.incomplete.length,
+      incompleteContrast: report.incomplete
+        .filter(item => item.id === 'color-contrast')
+        .map(item => ({
+          id:item.id,
+          help:item.help,
+          nodes:item.nodes.map(node => ({
+            target:node.target,
+            failureSummary:node.failureSummary,
+            checks:node.incomplete.map(check => ({
+              id:check.id,
+              message:check.message,
+              data:check.data
+            }))
+          }))
+        }))
     };
   }, WCAG_TAGS);
 
@@ -88,12 +103,19 @@ async function audit(page, label) {
       ' found WCAG A/AA violations:\n' + JSON.stringify(result.violations, null, 2);
     auditFailures.push(failure);
     console.error(failure);
-    return;
   }
-
-  console.log('[a11y] Passed ' + label + ' with axe-core ' + result.version +
-    '; no automated WCAG A/AA violations, ' +
-    result.incompleteCount + ' checks require human review.');
+  if (result.incompleteContrast.length) {
+    const failure = '[a11y] ' + label + ': axe-core returned unresolved colour-contrast checks. ' +
+      'Review the target and add a narrow documented allowlist only when manual inspection proves it is a false positive:\n' +
+      JSON.stringify(result.incompleteContrast,null,2);
+    auditFailures.push(failure);
+    console.error(failure);
+  }
+  if (!result.violations.length && !result.incompleteContrast.length) {
+    console.log('[a11y] Passed ' + label + ' with axe-core ' + result.version +
+      '; no automated WCAG A/AA violations and no unresolved contrast checks. ' +
+      result.incompleteCount + ' other checks require human review.');
+  }
 }
 
 async function main() {
@@ -315,6 +337,37 @@ async function main() {
         await audit(page, 'Settings view (' + themeId + ', ' + mode + ')');
       }
     }
+
+    // Adversarial imported custom colours are run through the same theme
+    // guard and audited in rendered UI; raw white-on-white tokens must be clamped.
+    await page.evaluate(() => {
+      const lowContrastTheme = {
+        name:'Imported low contrast audit',
+        light:{bg:'#FFFFFF',card:'#FFFFFF',text:'#FFFFFF',muted:'#EEEEEE',blue:'#FFFFFF',green:'#FFFFFF',orange:'#FFFFFF',red:'#FFFFFF'},
+        dark:{bg:'#000000',card:'#000000',text:'#000000',muted:'#111111',blue:'#000000',green:'#000000',orange:'#000000',red:'#000000'}
+      };
+      let style = document.getElementById('theme-override');
+      if (!style){
+        style = document.createElement('style');
+        style.id = 'theme-override';
+        document.head.appendChild(style);
+      }
+      style.textContent = window.__HT_TEST_API__.buildThemeStyle(lowContrastTheme);
+      document.documentElement.setAttribute('data-theme','light');
+    });
+    await page.locator('#tabs [data-view="today"]').click();
+    await audit(page,'Imported low-contrast custom theme (light)');
+
+    // Exercise the user/system increased-contrast preference in the rendered UI.
+    await page.evaluate(() => {
+      const api=window.__HT_TEST_API__;
+      api.applyThemePreset('default');
+      api.applyTheme('light');
+    });
+    await page.emulateMedia({contrast:'more'});
+    await page.locator('#tabs [data-view="today"]').click();
+    await audit(page,'Today view (prefers-contrast: more)');
+    await page.emulateMedia({contrast:'no-preference'});
 
     assert.deepEqual(
       auditFailures,
