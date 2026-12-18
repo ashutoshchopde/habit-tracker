@@ -2,6 +2,24 @@
 
 const globals = require('globals');
 
+const sharedSecurityRules = {
+  'no-undef': 'error',
+  'no-unused-vars': [
+    'error',
+    {
+      argsIgnorePattern: '^_',
+      varsIgnorePattern: '^_',
+      caughtErrorsIgnorePattern: '^_'
+    }
+  ],
+  'no-eval': 'error',
+  'no-implied-eval': 'error',
+  'no-new-func': 'error',
+  'no-script-url': 'error',
+  'no-proto': 'error',
+  'no-extend-native': 'error'
+};
+
 module.exports = [
   {
     ignores: [
@@ -9,7 +27,8 @@ module.exports = [
       'coverage/**',
       'playwright-report/**',
       'test-results/**',
-      'docs/**'
+      'docs/**',
+      '_site/**'
     ]
   },
   {
@@ -22,21 +41,29 @@ module.exports = [
         ...globals.serviceworker
       }
     },
-    rules: {
-      'no-undef': 'error',
-      'no-unused-vars': [
-        'warn',
-        {
-          argsIgnorePattern: '^_',
-          varsIgnorePattern: '^_'
-        }
-      ],
-      'no-eval': 'error',
-      'no-implied-eval': 'error',
-      'no-new-func': 'error',
-      'no-script-url': 'error',
-      'no-proto': 'error',
-      'no-extend-native': 'error'
-    }
+    rules: sharedSecurityRules
+  },
+  {
+    files: ['*.cjs', 'scripts/**/*.cjs'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'commonjs',
+      globals: {
+        ...globals.node
+      }
+    },
+    rules: sharedSecurityRules
+  },
+  {
+    files: ['tests/**/*.cjs'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'commonjs',
+      globals: {
+        ...globals.node,
+        ...globals.browser
+      }
+    },
+    rules: sharedSecurityRules
   }
 ];
