@@ -60,7 +60,6 @@ function daysInMonth(year,month){
 }
 
 function monthlyOccurrence(anchor,offset){
-  const start=toOrdinal(parseDateKey(anchor));
   const parts=parseDateKey(anchor);
   const monthIndex=parts.year*12+(parts.month-1)+offset;
   const year=Math.floor(monthIndex/12);
@@ -154,6 +153,8 @@ function sanitizeTask(value){
   if((lastCompletedDate===null)!==(lastCompletedDueDate===null)) return null;
   if(completedCount===0&&(lastCompletedDate!==null||lastCompletedDueDate!==null)) return null;
   if(completedCount>0&&(lastCompletedDate===null||lastCompletedDueDate===null)) return null;
+  if(status==='completed'&&(draft.recurrence!=='none'||completedCount===0)) return null;
+  if(status==='active'&&draft.recurrence==='none'&&completedCount>0) return null;
   if(lastCompletedDueDate!==null&&compareDateKeys(lastCompletedDueDate,draft.dueDate)>0) return null;
   if(!isScheduledOccurrence(anchorDate,draft.recurrence,draft.dueDate)) return null;
   return {
@@ -249,6 +250,9 @@ function completeTask(value,options){
   const expectedDueDate=input.expectedDueDate===undefined?task.dueDate:input.expectedDueDate;
   if(expectedDueDate!==task.dueDate){
     return {ok:false,reason:'stale-occurrence',task};
+  }
+  if(task.completedCount>=MAX_COMPLETED_COUNT){
+    return {ok:false,reason:'completion-limit',task};
   }
   const updated={
     ...task,
