@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 18 December 2026  
-> **Latest main checkpoint:** `d1895fc55574c1dda7af5d52e44acdd6903f71b5`
+> **Latest main checkpoint:** `896fba2b1e7c66c85bb5daf3ee2ccf1cf9cd7759`
 
 ## 1. What we are creating
 
@@ -178,40 +178,42 @@ The CI workflow also performs JavaScript syntax checks, ESLint security linting,
 
 ## 8. Current development checkpoint — 18 December 2026
 
-**Verified main:** `d1895fc55574c1dda7af5d52e44acdd6903f71b5` (PR #152 merge).  
-**Release target:** v7.0.0. **Current package version:** `6.0.0`; the v7 release cutover has not happened.  
-**Current `app.js`:** 5,038 lines and 9 top-level mutable `let` declarations (down from the inventory baseline of 6,244 lines and 26 bindings). The remaining bindings are `state`, `currentView`, `firstRunPending`, `showArchived`, `_monthCache`, `_lastDayKey`, `_moreExpanded`, `_doneExpanded`, and `statsPreferences`.
+**Verified main:** `896fba2b1e7c66c85bb5daf3ee2ccf1cf9cd7759` (PR #154 merge).  
+**Release target:** v7.0.0. **Current package version:** `6.0.0`; v7 release cutover has not happened.  
+**Current `app.js`:** 5,010 lines and 9 top-level mutable `let` declarations, down from 6,244 lines and 26 bindings at the original inventory baseline. The remaining bindings are `state`, `currentView`, `firstRunPending`, `showArchived`, `_monthCache`, `_lastDayKey`, `_moreExpanded`, `_doneExpanded`, and `statsPreferences`.  
+**Open pull requests:** 0.
 
-### Recently merged lifecycle work
+### Recently merged work
 
-- PR #146 — modal focus restoration and visual-viewport listener lifecycle extracted to `modal-lifecycle.js`.
+- PR #146 — modal focus restoration and visual-viewport lifecycle extracted to `modal-lifecycle.js`.
 - PR #148 — large-title/scroll-edge observers and scroll-intent listeners extracted to `view-scroll-lifecycle.js`.
-- PR #149 — browser smoke regressions for accepted/dismissed install prompts and `appinstalled` cleanup.
-- PR #150 — refreshed `docs/render-and-modal-lifecycle-inventory.md` to reflect the merged module boundaries.
-- PR #151 — closed as superseded because it duplicated PR #150's lifecycle inventory change.
-- PR #152 — extracted deferred install prompt state, platform detection and browser event ownership to `pwa-install-controller.js`.
+- PR #149 — cross-browser install-prompt regression coverage.
+- PR #150 — lifecycle ownership inventory refreshed.
+- PR #151 — duplicate lifecycle documentation PR closed as superseded.
+- PR #152 — PWA install prompt lifecycle extracted to `pwa-install-controller.js`.
+- PR #153 — v7 architecture hardening plan and project continuity documentation added/refreshed.
+- PR #154 — first-run onboarding presentation extracted to `onboarding-view.js`; sample-data and persistence orchestration remain in `app.js`.
 
-PR #152 CI [50331371973](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331371973) passed quality, Chromium, Firefox, WebKit and aggregate lint before merge. Post-merge main CI [50331907019](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331907019), Pages deployment [50331907006](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331907006), and deployed security posture [50331906931](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331906931) all completed successfully.
+PR #154 CI [50333856731](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50333856731) passed quality, Chromium, Firefox, WebKit, browser-backed unit tests, IndexedDB/storage, axe and aggregate lint. Post-merge main CI [50334583679](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50334583679), Pages deployment [50334583599](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50334583599), and deployed security posture [50334583631](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50334583631) all passed.
 
 ### Active work
 
-- PR #153 — v7 architecture plan and project-continuity documentation refresh. Documentation-only; it adds `docs/v7.0.0-architecture-hardening-plan.md` and refreshes this checkpoint. Full CI is the merge gate.
+There are no open PRs. The next implementation is a pure local date-key helper extraction, preceded by tests that characterize the existing `app.js` and `stats-model.js` formatters. The audit must distinguish local calendar-date keys, timestamps, week aggregation keys, and persisted month/note storage addresses.
 
 ## 9. Recommended next priorities
 
-1. **PR #152 post-merge verification is complete.** Main CI [50331907019](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331907019), Pages deployment [50331907006](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331907006), and deployed security posture [50331906931](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331906931) all passed.
-2. **Extract first-run onboarding presentation.** Add a small `onboarding-view.js` renderer for the first-run screen only. Keep sample-data creation, storage writes, idempotency, onboarding completion state and navigation in `app.js`. Add characterization tests before moving markup; verify fresh, existing-data, skip, sample-data and failure paths.
-3. **Consolidate local date-key helpers.** Audit every producer/consumer of `formatLocalDate()`, `dayKey()`, month keys, activity records, notes and import/export before extracting `date-key.js`. Do not change persisted representations or migration behavior incidentally. Retain the three-zone matrix and add direct boundary tests for leap days, DST, local midnight and legacy/canonical collisions.
-4. **Reduce remaining controller state deliberately.** The PWA prompt binding is now owned by `pwa-install-controller.js`. Reassess Today-only expansion state (`showArchived`, `_moreExpanded`, `_doneExpanded`) and preserve reset/navigation semantics with focused tests. Keep persisted `state` and `statsPreferences` out of ephemeral view state.
-5. **Complete physical-device evidence.** Test iPhone Safari and installed Home Screen PWA with VoiceOver, Android Chrome and installed PWA with TalkBack, installation prompts, service-worker update, offline launch, safe areas and text scaling. Record device, OS, browser, app version, date and observed outcomes. Playwright/axe are not substitutes for these checks.
-6. **Finish repository hygiene carefully.** Inventory remote branches and their unique commits/PR associations. Delete only confirmed merged or explicitly superseded branches. Recheck the repository setting for automatic head-branch deletion; do not bulk-delete by age.
-7. **Cut v7.0.0 only after all release blockers close.** Set `package.json` to `7.0.0` at release cutover, generate release metadata/precache from the build pipeline, prepare dated changelog/release notes, validate the deployed artifact and installed-PWA update/offline behavior, and tag `v7.0.0`. Keep `APP_DATA_SCHEMA_VERSION` independent of the product version.
+1. **Consolidate local date-key formatting.** Add characterization tests for the existing app and Stats formatters in `Asia/Kolkata`, `America/Los_Angeles` and `Pacific/Auckland`. Consolidate only the local `YYYY-MM-DD` formatter contract; keep timestamps, week keys, month-bucket addresses and note keys separate unless their contracts are proven equivalent.
+2. **Decide whether to normalize week keys.** `getWeekKey()` currently emits an unpadded `YYYY-M-D` value. Verify whether it is transient-only or persisted and add compatibility tests before changing it.
+3. **Reduce remaining controller state deliberately.** Reassess Today-only expansion state (`showArchived`, `_moreExpanded`, `_doneExpanded`) with tests for navigation, day rollover, archive toggles and rerender semantics. Keep persisted `state` and `statsPreferences` outside ephemeral view state.
+4. **Complete physical-device evidence.** Test iPhone Safari and installed Home Screen PWA with VoiceOver, Android Chrome and installed PWA with TalkBack, install prompts, service-worker update, offline launch, safe areas and text scaling.
+5. **Finish repository hygiene carefully.** Inventory remote branches and unique commits/PR associations. Delete only confirmed merged or explicitly superseded branches; verify automatic head-branch deletion without bulk deletion.
+6. **Cut v7.0.0 only after all release blockers close.** Set `package.json` to `7.0.0` at release cutover, generate release metadata/precache from the build pipeline, prepare dated changelog/release notes, validate deployed artifacts and installed-PWA update/offline behavior, and tag `v7.0.0`. Keep `APP_DATA_SCHEMA_VERSION` independent.
 
 ### Release blockers that automation cannot close
 
 - Physical iPhone/Android browser and installed-PWA validation.
 - VoiceOver and TalkBack acceptance evidence.
-- Privacy/legal review before making any legal-compliance or regulatory claims.
+- Privacy/legal review before making legal-compliance or regulatory claims.
 - Final deployed-site smoke test for the release candidate.
 - Branch hygiene and repository-setting review.
 
