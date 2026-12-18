@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 19 December 2026  
-> **Latest main checkpoint:** `bf12380fa855a6ada9b105beefa128a74a06369a`
+> **Latest main checkpoint:** `fbc71c0fd2e80d906cf530e468545b9b60d0df52`
 
 ## 1. What we are creating
 
