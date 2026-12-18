@@ -186,6 +186,7 @@ test('Habit Form view loads after its model and before the app bootstrap',()=>{
   assert.ok(app.includes('window.HabitFormView.renderTrackingPanel(c,{'));
   assert.ok(app.includes('window.HabitFormView.renderIconPanel(c,{'));
   assert.ok(app.includes('window.HabitFormView.renderColorPanel(c,{'));
+  assert.ok(app.includes('window.HabitFormView.renderStartDatePanel(c,{'));
 });
 
 
