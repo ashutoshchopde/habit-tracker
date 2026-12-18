@@ -45,7 +45,8 @@ test('Content Security Policy keeps executable content and network access same-o
   assert.deepEqual(csp['worker-src'], ["'self'"]);
   assert.deepEqual(csp['manifest-src'], ["'self'"]);
   assert.deepEqual(csp['script-src-attr'], ["'none'"]);
-  assert.ok(csp['upgrade-insecure-requests']);
+  assert.equal(csp['upgrade-insecure-requests'],undefined,
+    'GitHub Pages serves the app over HTTPS and all app resources are same-origin; do not upgrade localhost smoke-test requests');
   assert.ok(html.includes('<meta name="referrer" content="no-referrer">'));
   assert.ok(!csp['script-src'].includes("'unsafe-inline'"));
   assert.ok(!csp['script-src'].includes("'unsafe-eval'"));
