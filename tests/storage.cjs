@@ -107,6 +107,15 @@ async function main(){
 
     // Encrypt current IndexedDB records with a user passphrase and verify raw persisted values are ciphertext.
     const encrypted=await page.evaluate(async()=>{
+      const todo=window.TodoModel.createTask({
+        id:'vault-todo-protected',
+        title:'Pay electricity bill',
+        dueDate:'2026-12-19',
+        recurrence:'monthly'
+      });
+      const existingMeta=JSON.parse(window.HabitStorage.getItem('ht:meta:v1') || '{}');
+      existingMeta.todos=[todo];
+      window.HabitStorage.setItem('ht:meta:v1',JSON.stringify(existingMeta));
       window.HabitStorage.setItem('integration:protected','private habit data should not be visible in IndexedDB');
       window.HabitStorage.setItem('ht:test:protected-record','sensitive local note');
       await window.HabitStorage.flush();
@@ -122,11 +131,19 @@ async function main(){
         request.onsuccess=()=>resolve(request.result);
         request.onerror=()=>reject(request.error);
       });
+      const rawMeta=await new Promise((resolve,reject)=>{
+        const request=db.transaction('records','readonly').objectStore('records').get('ht:meta:v1');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      const visibleMeta=JSON.parse(window.HabitStorage.getItem('ht:meta:v1'));
       db.close();
       return {
         enabled:window.HabitStorage.isVaultEnabled,
         visible:window.HabitStorage.getItem('integration:protected'),
-        persisted:raw.value
+        persisted:raw.value,
+        metadataPersisted:rawMeta.value,
+        visibleTodoTitle:visibleMeta.todos[0] && visibleMeta.todos[0].title
       };
     });
     assert.equal(encrypted.enabled,true);
@@ -134,6 +151,11 @@ async function main(){
     assert.match(encrypted.persisted,/"__htVaultRecord":1/);
     assert.equal(encrypted.persisted.includes('private habit data'),false,
       'Raw IndexedDB values must contain authenticated ciphertext, not habit contents');
+    assert.match(encrypted.metadataPersisted,/"__htVaultRecord":1/,
+      'The To-Do app metadata record must be encrypted by the same vault boundary');
+    assert.equal(encrypted.metadataPersisted.includes('Pay electricity bill'),false,
+      'Raw encrypted metadata must not reveal a task title');
+    assert.equal(encrypted.visibleTodoTitle,'Pay electricity bill');
 
     // The app must remain locked on a wrong passphrase, then decrypt records only after a valid unlock.
     await page.reload({waitUntil:'networkidle'});
@@ -146,14 +168,20 @@ async function main(){
     await page.locator('#vault-unlock-passphrase').fill('long secure device vault passphrase');
     await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await page.evaluate(()=>window.HabitAppReady);
-    const unlocked=await page.evaluate(()=>({
-      enabled:window.HabitStorage.isVaultEnabled,
-      value:window.HabitStorage.getItem('integration:protected'),
-      note:window.HabitStorage.getItem('ht:test:protected-record')
-    }));
+    const unlocked=await page.evaluate(()=>{
+      const metadata=JSON.parse(window.HabitStorage.getItem('ht:meta:v1') || '{}');
+      return {
+        enabled:window.HabitStorage.isVaultEnabled,
+        value:window.HabitStorage.getItem('integration:protected'),
+        note:window.HabitStorage.getItem('ht:test:protected-record'),
+        todoTitle:metadata.todos && metadata.todos[0] && metadata.todos[0].title
+      };
+    });
     assert.equal(unlocked.enabled,true);
     assert.equal(unlocked.value,'private habit data should not be visible in IndexedDB');
     assert.equal(unlocked.note,'sensitive local note');
+    assert.equal(unlocked.todoTitle,'Pay electricity bill',
+      'To-Do metadata must round-trip after the device vault is unlocked');
 
     // Another tab must unlock independently and receive only decrypted values through the storage channel.
     const peer=await context.newPage();

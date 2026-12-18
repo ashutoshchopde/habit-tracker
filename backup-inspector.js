@@ -24,7 +24,7 @@
         return {
           key,label,available:false,valid:false,
           habitCount:0,activeHabits:0,archivedHabits:0,
-          completionMonths:0,noteCount:0,sizeBytes:0,clean:null
+          todoCount:0,completionMonths:0,noteCount:0,sizeBytes:0,clean:null
         };
       }
       try {
@@ -33,6 +33,8 @@
         if (!clean) throw new Error('Invalid snapshot structure');
 
         const sourceHabitCount = parsed.meta.habits.length;
+        const sourceTodoCount = Array.isArray(parsed.meta.todos) ? parsed.meta.todos.length : 0;
+        const cleanTodoCount = Array.isArray(clean.meta.todos) ? clean.meta.todos.length : 0;
         const sourceDataCount = parsed.data && typeof parsed.data === 'object'
           ? Object.keys(parsed.data).length : 0;
         const sourceNoteCount = parsed.notes && typeof parsed.notes === 'object'
@@ -43,6 +45,7 @@
           ? Object.keys(parsed.goalEvents).length : 0;
 
         if (clean.meta.habits.length !== sourceHabitCount ||
+            cleanTodoCount !== sourceTodoCount ||
             Object.keys(clean.data).length !== sourceDataCount ||
             Object.keys(clean.notes).length !== sourceNoteCount ||
             Object.keys(clean.activities).length !== sourceActivityCount ||
@@ -56,6 +59,7 @@
           key,label,available:true,valid:true,
           habitCount:clean.meta.habits.length,
           activeHabits,archivedHabits,
+          todoCount:cleanTodoCount,
           completionMonths:Object.keys(clean.data).length,
           activityMonths:Object.keys(clean.activities).length,
           goalEventMonths:Object.keys(clean.goalEvents).length,
@@ -67,7 +71,7 @@
         return {
           key,label,available:true,valid:false,
           habitCount:0,activeHabits:0,archivedHabits:0,
-          completionMonths:0,noteCount:0,
+          todoCount:0,completionMonths:0,noteCount:0,
           sizeBytes:raw.length * 2,clean:null
         };
       }
@@ -106,7 +110,8 @@
         snapshots:snapshots.map(snapshot => ({
           key:snapshot.key,label:snapshot.label,available:snapshot.available,valid:snapshot.valid,
           habitCount:snapshot.habitCount,activeHabits:snapshot.activeHabits,
-          archivedHabits:snapshot.archivedHabits,completionMonths:snapshot.completionMonths,
+          archivedHabits:snapshot.archivedHabits,todoCount:snapshot.todoCount,
+          completionMonths:snapshot.completionMonths,
           activityMonths:snapshot.activityMonths,noteCount:snapshot.noteCount,
           sizeBytes:snapshot.sizeBytes
         }))

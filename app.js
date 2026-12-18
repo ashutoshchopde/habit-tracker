@@ -14,10 +14,11 @@ const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
 const QUICK_LOG_FAVORITES_KEY = 'ht:quick_log_favorites:v1';
 const MAX_QUICK_LOG_FAVORITES = 4;
 const THEME_CACHE_KEY = 'ht:theme:v1';
-const APP_DATA_SCHEMA_VERSION = 32;
+const APP_DATA_SCHEMA_VERSION = 33;
 const FIRST_RUN_COMPLETED_KEY = 'ht:onboarding:completed:v1';
 const TOAST_DURATION_MS = 3000;
 const MAX_IMPORT_ENTRIES = 5000;
+const MAX_TODO_ENTRIES = 1000;
 const MAX_NOTE_LENGTH = 2000;
 
 // Muted pastel accents make habit colours softer while retaining clear hue distinctions.
@@ -51,9 +52,38 @@ const STARTER_TEMPLATES = [
   { name:'Meditate', icon:'🧘', color:'#AF52DE', type:'daily' }
 ];
 
+function sanitizeStoredTodos(value){
+  if(!Array.isArray(value)) return [];
+  const clean=[];
+  const seen=new Set();
+  for(const item of value.slice(0,MAX_TODO_ENTRIES)){
+    const task=window.TodoModel.sanitizeTask(item);
+    if(!task||seen.has(task.id)) continue;
+    seen.add(task.id);
+    clean.push(task);
+  }
+  return clean;
+}
+function sanitizeImportedTodos(value){
+  if(value===undefined) return [];
+  if(!Array.isArray(value)) throw new Error('Invalid To-Do task list');
+  if(value.length>MAX_TODO_ENTRIES){
+    throw new Error('Too many To-Do tasks (max '+MAX_TODO_ENTRIES+')');
+  }
+  const clean=[];
+  const seen=new Set();
+  for(let index=0;index<value.length;index++){
+    const task=window.TodoModel.sanitizeTask(value[index]);
+    if(!task) throw new Error('Invalid To-Do task at index '+(index+1));
+    if(seen.has(task.id)) throw new Error('Duplicate To-Do task ID');
+    seen.add(task.id);
+    clean.push(task);
+  }
+  return clean;
+}
 function createEmptyAppState(){
   return {
-    version:APP_DATA_SCHEMA_VERSION, habits:[], userName:'', theme:'system',
+    version:APP_DATA_SCHEMA_VERSION, habits:[], todos:[], userName:'', theme:'system',
     weekStart:1, lastBackupAt:null, accentColor:'',
     textSize:'standard', textSizeMode:'manual', hapticsEnabled:true,
     graceEnabled:false, graceUsed:{},
@@ -212,14 +242,18 @@ function loadMeta(){
     const preferences = window.SettingsModel.sanitizeAppPreferences(
       parsed,themeSettings,sanitizeName
     );
+    const todos=sanitizeStoredTodos(parsed.todos);
+    const todosChanged=JSON.stringify(parsed.todos === undefined ? null : parsed.todos) !== JSON.stringify(todos);
+    const schemaChanged=parsed.version!==APP_DATA_SCHEMA_VERSION;
     state = {
       version:APP_DATA_SCHEMA_VERSION,
       habits:parsed.habits.map(migrateHabit).filter(Boolean),
+      todos,
       ...preferences
     };
-    // Persist invalid or obsolete theme values once so they are not repeatedly
-    // normalized on every launch.
-    if (themeSettingsChanged) saveMeta();
+    // Persist invalid or obsolete theme/task values once so they are not repeatedly
+    // normalized on every launch. Legacy profiles acquire an empty To-Do list.
+    if (themeSettingsChanged || todosChanged || schemaChanged) saveMeta();
   } catch(error) {
     console.warn('meta load failed',error);
   }
@@ -304,6 +338,7 @@ function loadThemeBootstrapSettings(){
 }
 
 function saveMeta(){
+  state.todos=sanitizeStoredTodos(state.todos);
   for (const h of state.habits){
     if (h && typeof h === 'object') {
       h.category = sanitizeCategory(h.category);
@@ -1480,6 +1515,7 @@ function sanitizeImport(parsed){
     }
   }
 
+  const todos=sanitizeImportedTodos(parsed.meta.todos);
   const themeSettings = sanitizeThemeSettings(parsed.meta.themePreset, parsed.meta.customTheme);
   const sourcePreferences = parsed.preferences && typeof parsed.preferences === 'object' &&
     !Array.isArray(parsed.preferences) ? parsed.preferences : {};
@@ -1491,6 +1527,7 @@ function sanitizeImport(parsed){
     meta: {
       version: APP_DATA_SCHEMA_VERSION,
       habits,
+      todos,
       userName: sanitizeName(parsed.meta.userName),
       theme: ['system','light','dark'].includes(parsed.meta.theme) ? parsed.meta.theme : 'system',
       weekStart: [0,1].includes(parsed.meta.weekStart) ? parsed.meta.weekStart : 1,
@@ -1562,7 +1599,10 @@ function collectExportSnapshot(snapshotState = state, options = {}){
     app:'habit-tracker',
     version:APP_DATA_SCHEMA_VERSION,
     exportedAt:new Date().toISOString(),
-    meta:snapshotState,
+    meta:{
+      ...snapshotState,
+      todos:sanitizeStoredTodos(snapshotState.todos)
+    },
     preferences:{
       stats:window.SettingsModel.sanitizeStatsPreferences(preferences.stats),
       quickLogFavorites:sanitizeQuickLogFavorites(preferences.quickLogFavorites,snapshotState.habits)
@@ -1705,7 +1745,7 @@ async function eraseAllAppData(){
 }
 async function eraseAllDataOnThisDevice(){
   const confirmed=await showAppConfirm(
-    'This permanently deletes all habits, notes, completion and activity history, saved quick-log favourites, preferences, and both automatic restore points from this browser. Downloaded or shared backup files outside the app are not deleted.',
+    'This permanently deletes all habits, To-Do items, notes, completion and activity history, saved quick-log favourites, preferences, and both automatic restore points from this browser. Downloaded or shared backup files outside the app are not deleted.',
     {title:'Erase all data?',confirmLabel:'Erase all data',cancelLabel:'Keep my data',destructive:true}
   );
   if(!confirmed) return false;
@@ -4424,7 +4464,7 @@ function openPrivacy(){
     el('h3', {}, 'Your habits stay in this browser'),
     el('p', {}, 'Habit Tracker has no user account or app database. No analytics or third-party tracking is used. Habit records are stored in this browser using IndexedDB; if IndexedDB is unavailable, the app may use this site’s localStorage fallback. By default, live browser records are not encrypted at rest. Settings can enable an optional passphrase-protected device vault that encrypts app records before they are persisted and locks after five minutes without activity or in the background. While the vault is unlocked, data is available to the running app; it does not protect against malicious same-origin scripts, browser extensions or malware. A forgotten vault passphrase cannot be reset; keep a separate encrypted JSON backup. The app does not send your habit records to an app backend.'),
     el('p', {}, 'The app is hosted as a static site on GitHub Pages. Like other websites, the hosting provider may process ordinary request metadata and related security/operational metadata when your browser downloads app pages and files. The service worker also makes same-origin requests to refresh app resources.'),
-    el('p', {}, 'JSON exports include your habits, notes, activity, goal history and saved app preferences. They are plaintext unless you choose encryption. New encrypted exports use AES-GCM with PBKDF2-HMAC-SHA-256 (600,000 iterations); older encrypted backups remain supported. Use a strong password of at least 12 characters. We cannot recover it.'),
+    el('p', {}, 'JSON exports include your habits, To-Do items, notes, activity, goal history and saved app preferences. They are plaintext unless you choose encryption. New encrypted exports use AES-GCM with PBKDF2-HMAC-SHA-256 (600,000 iterations); older encrypted backups remain supported. Use a strong password of at least 12 characters. We cannot recover it.'),
     el('p', {}, 'Use Settings → Erase all data on this device to remove this app’s local records and automatic restore points. This does not delete files you previously downloaded, shared or copied outside the app; remove those separately. Clearing this site’s browser data also removes local app data.')
   ));
   showModal();
@@ -4446,7 +4486,8 @@ async function restoreAutoBackupSlot(key, label){
     showToast(snapshot.available ? 'This snapshot is damaged and cannot be restored' : 'No snapshot available');
     return false;
   }
-  const description = snapshot.habitCount + ' habits, ' + snapshot.completionMonths + ' completion months and ' + snapshot.noteCount + ' notes';
+  const description = snapshot.habitCount + ' habits, ' + snapshot.todoCount + ' To-Do items, ' +
+    snapshot.completionMonths + ' completion months and ' + snapshot.noteCount + ' notes';
   const shouldRestore = await showAppConfirm(
     'Overwrite current data with ' + label.toLowerCase() + '? Snapshot contains ' + description + '. A safety snapshot of your current data will be created first.',
     {title:'Restore snapshot?',confirmLabel:'Restore',cancelLabel:'Keep current data',destructive:true}
@@ -4721,10 +4762,13 @@ function init(){
 if (window.__HT_TEST__ === true) {
   window.__HT_TEST_API__ = {
     getState: () => state,
+    createEmptyAppState,
+    sanitizeStoredTodos,
+    sanitizeImportedTodos,
     setState: next => { state = next; _monthCache = new Map(); },
     resetMonthCache: () => { _monthCache = new Map(); },
     constants: {
-      APP_DATA_SCHEMA_VERSION, FIRST_RUN_COMPLETED_KEY, TOAST_DURATION_MS, MAX_IMPORT_ENTRIES, MAX_NOTE_LENGTH, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, GOAL_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
+      APP_DATA_SCHEMA_VERSION, FIRST_RUN_COMPLETED_KEY, TOAST_DURATION_MS, MAX_IMPORT_ENTRIES, MAX_TODO_ENTRIES, MAX_NOTE_LENGTH, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, GOAL_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
       AUTOBACKUP_2, AUTOBACKUP_TIME, BACKUP_FAILED_FLAG,
       COLORS, COLOR_NAMES, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
     },

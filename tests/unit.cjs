@@ -2326,7 +2326,14 @@ test('automatic and JSON export backups retain validated activity buckets', asyn
 test('backup inspection validates both snapshots and reports a safe preview', async () => {
   const constants = await page.evaluate(() => window.__HT_TEST_API__.constants);
   const valid = {
-    meta:{habits:[habit(),habit({id:'archived-habit',archived:true})],theme:'system',weekStart:1},
+    meta:{
+      habits:[habit(),habit({id:'archived-habit',archived:true})],
+      todos:[{
+        id:'backup-todo',title:'Pay phone bill',dueDate:'2025-01-03',anchorDate:'2025-01-03',
+        recurrence:'monthly',status:'active',completedCount:0,lastCompletedDate:null,lastCompletedDueDate:null
+      }],
+      theme:'system',weekStart:1
+    },
     data:{'ht:d:test-habit:2025-01':'3'},
     notes:{'ht:n:test-habit:2025-01-01':'Read for 20 minutes'}
   };
@@ -2341,6 +2348,7 @@ test('backup inspection validates both snapshots and reports a safe preview', as
   assert.equal(latest.habitCount, 2);
   assert.equal(latest.activeHabits, 1);
   assert.equal(latest.archivedHabits, 1);
+  assert.equal(latest.todoCount, 1);
   assert.equal(latest.completionMonths, 1);
   assert.equal(latest.noteCount, 1);
   assert.equal(previous.available, true);
@@ -3919,4 +3927,243 @@ test('IndexedDB aborted quota-like writes roll back cache, avoid broadcasts, and
     'writes must recover after the quota-like transaction failure is cleared');
   assert.equal(result.broadcastsAfterRetry,result.broadcastsBeforeFailure + 1,
     'only the successful retry should be broadcast');
+});
+
+
+test('legacy metadata migrates to an empty To-Do list and persists the new schema', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const storage = window.HabitStorage;
+    const key = api.constants.META_KEY;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalMeta = storage.getItem(key);
+    try {
+      const legacy = originalMeta ? JSON.parse(originalMeta) : originalState;
+      delete legacy.todos;
+      legacy.version = 32;
+      storage.setItem(key,JSON.stringify(legacy));
+      api.loadMeta();
+      const persisted = JSON.parse(storage.getItem(key));
+      return {
+        stateTodos:api.getState().todos,
+        persistedTodos:persisted.todos,
+        version:api.getState().version,
+        schemaVersion:api.constants.APP_DATA_SCHEMA_VERSION
+      };
+    } finally {
+      api.setState(originalState);
+      if (originalMeta === null) storage.removeItem(key);
+      else storage.setItem(key,originalMeta);
+    }
+  });
+
+  assert.deepEqual(result.stateTodos,[]);
+  assert.deepEqual(result.persistedTodos,[]);
+  assert.equal(result.version,33);
+  assert.equal(result.schemaVersion,33);
+});
+
+test('To-Do metadata is saved, exported and automatically backed up without a separate storage record', async () => {
+  const result = await page.evaluate(async () => {
+    const api = window.__HT_TEST_API__;
+    const storage = window.HabitStorage;
+    const constants = api.constants;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalMeta = storage.getItem(constants.META_KEY);
+    const originalLatest = storage.getItem(constants.AUTOBACKUP_1);
+    const originalPrevious = storage.getItem(constants.AUTOBACKUP_2);
+    const originalBackupTime = storage.getItem(constants.AUTOBACKUP_TIME);
+    const originalFailureFlag = storage.getItem(constants.BACKUP_FAILED_FLAG);
+    const task = window.TodoModel.createTask({
+      id:'todo-phone-bill',
+      title:'Pay phone bill',
+      dueDate:'2026-12-19',
+      recurrence:'monthly'
+    });
+    try {
+      api.setState({...originalState,todos:[task]});
+      api.saveMeta();
+      const persisted = JSON.parse(storage.getItem(constants.META_KEY));
+      const snapshot = api.collectExportSnapshot();
+      const clean = api.sanitizeImport(snapshot);
+      const backupSaved = await api.autoBackup();
+      const backup = JSON.parse(storage.getItem(constants.AUTOBACKUP_1));
+      return {
+        persistedTodos:persisted.todos,
+        snapshotTodos:snapshot.meta.todos,
+        importedTodos:clean.meta.todos,
+        backupSaved,
+        backupTodos:backup.meta.todos,
+        todoKeys:storage.keys().filter(key => key.startsWith('ht:todo:'))
+      };
+    } finally {
+      api.setState(originalState);
+      if (originalMeta === null) storage.removeItem(constants.META_KEY);
+      else storage.setItem(constants.META_KEY,originalMeta);
+      if (originalLatest === null) storage.removeItem(constants.AUTOBACKUP_1);
+      else storage.setItem(constants.AUTOBACKUP_1,originalLatest);
+      if (originalPrevious === null) storage.removeItem(constants.AUTOBACKUP_2);
+      else storage.setItem(constants.AUTOBACKUP_2,originalPrevious);
+      if (originalBackupTime === null) storage.removeItem(constants.AUTOBACKUP_TIME);
+      else storage.setItem(constants.AUTOBACKUP_TIME,originalBackupTime);
+      if (originalFailureFlag === null) storage.removeItem(constants.BACKUP_FAILED_FLAG);
+      else storage.setItem(constants.BACKUP_FAILED_FLAG,originalFailureFlag);
+    }
+  });
+
+  for (const todos of [result.persistedTodos,result.snapshotTodos,result.importedTodos,result.backupTodos]) {
+    assert.equal(todos.length,1);
+    assert.equal(todos[0].id,'todo-phone-bill');
+    assert.equal(todos[0].recurrence,'monthly');
+  }
+  assert.equal(result.backupSaved,true);
+  assert.deepEqual(result.todoKeys,[],
+    'To-Do records belong in app metadata and must not introduce a separate unbacked key namespace');
+});
+
+test('To-Do import sanitization defaults legacy backups and rejects malformed, duplicate or oversized lists', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const state = JSON.parse(JSON.stringify(api.getState()));
+    const base = api.collectExportSnapshot({...state,todos:[]});
+    delete base.meta.todos;
+    const legacy = api.sanitizeImport(base);
+    const first = window.TodoModel.createTask({
+      id:'todo-electricity',title:'Pay electricity bill',dueDate:'2026-12-20',recurrence:'monthly'
+    });
+    const second = window.TodoModel.createTask({
+      id:'todo-internet',title:'Pay internet bill',dueDate:'2026-12-21',recurrence:'none'
+    });
+    const valid = api.sanitizeImport({
+      ...base,
+      meta:{...base.meta,todos:[first,second]}
+    });
+    const rejected = candidate => {
+      try {
+        api.sanitizeImport({...base,meta:{...base.meta,todos:candidate}});
+        return false;
+      } catch(error) {
+        return true;
+      }
+    };
+    return {
+      legacyTodos:legacy.meta.todos,
+      validTodos:valid.meta.todos,
+      badShape:rejected({id:'not-an-array'}),
+      invalidTask:rejected([{...first,status:'pending'}]),
+      duplicateId:rejected([first,{...second,id:first.id}]),
+      oversized:rejected(Array.from({length:api.constants.MAX_TODO_ENTRIES+1},(_,index)=>({...first,id:'todo-'+index})))
+    };
+  });
+
+  assert.deepEqual(result.legacyTodos,[]);
+  assert.deepEqual(result.validTodos.map(task=>task.id),['todo-electricity','todo-internet']);
+  assert.equal(result.badShape,true);
+  assert.equal(result.invalidTask,true);
+  assert.equal(result.duplicateId,true);
+  assert.equal(result.oversized,true);
+});
+
+test('failed To-Do restore leaves the active task list and habit metadata unchanged', async () => {
+  const result = await page.evaluate(async () => {
+    const api = window.__HT_TEST_API__;
+    const storage = window.HabitStorage;
+    const constants = api.constants;
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalMeta = storage.getItem(constants.META_KEY);
+    const currentTask = window.TodoModel.createTask({
+      id:'todo-current',title:'Current task',dueDate:'2026-12-18',recurrence:'weekly'
+    });
+    const importedTask = window.TodoModel.createTask({
+      id:'todo-imported',title:'Imported task',dueDate:'2026-12-19',recurrence:'daily'
+    });
+    try {
+      api.setState({...originalState,todos:[currentTask]});
+      api.saveMeta();
+      const beforeTodos = JSON.stringify(api.getState().todos);
+      const beforeHabitIds = api.getState().habits.map(habit=>habit.id);
+      const beforePersistedTodos = JSON.stringify(JSON.parse(
+        storage.getItem(constants.META_KEY)
+      ).todos);
+      const clean = api.sanitizeImport(api.collectExportSnapshot({
+        ...api.getState(),todos:[importedTask]
+      }));
+      const realStorage = window.HabitStorage;
+      const failingStorage = Object.create(realStorage);
+      Object.defineProperty(failingStorage,'applyBatch',{
+        configurable:true,
+        value:async () => {
+          throw new Error('simulated transactional write failure');
+        }
+      });
+      window.HabitStorage = failingStorage;
+      let restored = null;
+      try { restored = await api.applyImport(clean); }
+      finally { window.HabitStorage = realStorage; }
+      return {
+        restored,
+        todosUnchanged:JSON.stringify(api.getState().todos)===beforeTodos,
+        persistedTodosUnchanged:JSON.stringify(JSON.parse(
+          storage.getItem(constants.META_KEY)
+        ).todos)===beforePersistedTodos,
+        taskIds:api.getState().todos.map(task=>task.id),
+        habitIds:api.getState().habits.map(habit=>habit.id),
+        beforeHabitIds
+      };
+    } finally {
+      window.HabitStorage = storage;
+      api.setState(originalState);
+      if (originalMeta === null) storage.removeItem(constants.META_KEY);
+      else storage.setItem(constants.META_KEY,originalMeta);
+    }
+  });
+
+  assert.equal(result.restored,false);
+  assert.equal(result.todosUnchanged,true);
+  assert.equal(result.persistedTodosUnchanged,true);
+  assert.deepEqual(result.taskIds,['todo-current']);
+  assert.deepEqual(result.habitIds,result.beforeHabitIds);
+});
+
+test('Erase all data clears persisted To-Do metadata and resets the in-memory task list', async () => {
+  const result = await page.evaluate(async () => {
+    const api = window.__HT_TEST_API__;
+    const storage = window.HabitStorage;
+    if(storage.isVaultEnabled) return {skipped:true};
+    const originalState = JSON.parse(JSON.stringify(api.getState()));
+    const originalEntries = storage.keys().map(key=>[key,storage.getItem(key)]);
+    const originalLocalStorage = Object.fromEntries(
+      Array.from({length:localStorage.length},(_,index)=>{
+        const key=localStorage.key(index);
+        return [key,localStorage.getItem(key)];
+      })
+    );
+    const task = window.TodoModel.createTask({
+      id:'todo-erase-check',title:'Remove on erase',dueDate:'2026-12-19',recurrence:'none'
+    });
+    try {
+      api.setState({...originalState,todos:[task]});
+      api.saveMeta();
+      const erased = await api.eraseAllAppData();
+      return {
+        erased,
+        resetTodos:api.getState().todos,
+        remainingAppKeys:storage.keys().filter(key=>key.startsWith('ht:'))
+      };
+    } finally {
+      const originalKeys=new Set(originalEntries.map(([key])=>key));
+      await storage.applyBatch({
+        setEntries:originalEntries,
+        removeKeys:storage.keys().filter(key=>!originalKeys.has(key))
+      });
+      api.setState(originalState);
+      localStorage.clear();
+      for(const [key,value] of Object.entries(originalLocalStorage)) localStorage.setItem(key,value);
+    }
+  });
+
+  if(result.skipped) return;
+  assert.equal(result.erased,true);
+  assert.deepEqual(result.resetTodos,[]);
+  assert.deepEqual(result.remainingAppKeys,[]);
 });
