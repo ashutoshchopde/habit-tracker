@@ -272,14 +272,43 @@ async function main() {
     await page.locator('#toast-stack .toast-transient').waitFor({state:'detached'});
     await page.locator('#tabs [data-view="today"]').click();
     await page.locator('.today-anytime-tasks').waitFor();
-    const reminderTextStyle=await page.locator('.today-anytime-task-row .habit-name').evaluate(node=>({
-      color:getComputedStyle(node).color,
-      background:getComputedStyle(node).backgroundColor
-    }));
-    assert.notEqual(reminderTextStyle.color,'rgba(0, 0, 0, 0)',
+    const reminderTextStyle=await page.locator('.today-anytime-task-row .habit-name').evaluate(node=>{
+      const describe=element=>{
+        const style=getComputedStyle(element);
+        const rect=element.getBoundingClientRect();
+        return {
+          tag:element.tagName,
+          className:typeof element.className==='string'?element.className:'',
+          color:style.color,
+          background:style.backgroundColor,
+          backgroundImage:style.backgroundImage,
+          opacity:style.opacity,
+          position:style.position,
+          zIndex:style.zIndex,
+          rect:{x:rect.x,y:rect.y,width:rect.width,height:rect.height}
+        };
+      };
+      const ancestors=[];
+      for(let element=node;element&&element!==document.body;element=element.parentElement){
+        ancestors.push(describe(element));
+      }
+      return {
+        title:describe(node),
+        ancestors,
+        before:getComputedStyle(node,'::before').content,
+        after:getComputedStyle(node,'::after').content,
+        theme:document.documentElement.getAttribute('data-theme'),
+        textColorVariable:getComputedStyle(document.documentElement).getPropertyValue('--text'),
+        cardColorVariable:getComputedStyle(document.documentElement).getPropertyValue('--card')
+      };
+    });
+    console.log('[a11y] Today reminder contrast diagnostics '+JSON.stringify(reminderTextStyle));
+    assert.notEqual(reminderTextStyle.title.color,'rgba(0, 0, 0, 0)',
       'Reminder task titles must have an explicit theme foreground color');
-    assert.notEqual(reminderTextStyle.background,'rgba(0, 0, 0, 0)',
+    assert.notEqual(reminderTextStyle.title.background,'rgba(0, 0, 0, 0)',
       'Reminder task titles must have a determinate theme surface for contrast testing');
+    assert.ok(reminderTextStyle.title.rect.width>0&&reminderTextStyle.title.rect.height>0,
+      'Reminder task titles must occupy a visible layout box during the audit');
     await audit(page,'Today with overdue To-Do reminder (light theme)');
 
     await page.locator('#tabs [data-view="settings"]').click();
