@@ -303,6 +303,21 @@ test('Browser unlock screen isolates background controls and keeps passphrases b
   assert.match(storage,/1,024 UTF-8 bytes or fewer/);
 });
 
+test('To-Do completion rollback is optional, bounded and validated by the domain model',()=>{
+  const todoModel=read('todo-model.js');
+  assert.match(todoModel,/lastCompletionUndo/);
+  assert.match(todoModel,/function undoLastCompletion\(value,options\)/);
+  assert.match(todoModel,/selectCompletedTasksForMonth/);
+  assert.match(todoModel,/getNextDueDate\(anchorDate,draft\.recurrence,snapshotDueDate,lastCompletedDate\)/);
+  assert.match(todoModel,/scheduleChanged\?\{lastCompletionUndo:null\}/);
+});
+
+test('The compact top bar no longer reserves the removed leading action or paints its separator',()=>{
+  assert.doesNotMatch(html,/topbar-leading/);
+  assert.doesNotMatch(read('styles.css'),/#topbar::after/);
+  assert.doesNotMatch(read('styles.css'),/border-bottom-color:\s*var\(--sep\)/);
+});
+
 test('Service worker only handles same-origin GET requests and reads its own cache', () => {
   assert.match(sw, /if\s*\(e\.request\.method\s*!==\s*'GET'\)\s*return;/);
   assert.match(sw, /if\s*\(url\.origin\s*!==\s*self\.location\.origin\)\s*return;/);
