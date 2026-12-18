@@ -19,6 +19,7 @@ const forgivingAnalytics = read('forgiving-analytics.js');
 const theme = read('theme.js');
 const sw = read('sw.js');
 const workflow = read('.github/workflows/ci.yaml');
+const packageJson = JSON.parse(read('package.json'));
 const postureWorkflow = read('.github/workflows/security-posture.yml');
 const deployedHeadersTest = read('tests/deployed-security-headers.cjs');
 const dependabot = read('.github/dependabot.yml');
@@ -266,7 +267,11 @@ test('Required CI gate is least-privilege, immutable, and runs security scanning
   assert.match(workflow, /gitleaks\/gitleaks-action@[a-f0-9]{40}/);
   assert.match(workflow, /GITLEAKS_ENABLE_COMMENTS:\s*"false"/);
   assert.match(workflow, /GITLEAKS_ENABLE_UPLOAD_ARTIFACT:\s*"false"/);
-  assert.match(workflow, /eslint@8\.57\.1/);
+  assert.match(workflow, /run: npm run lint/);
+  assert.match(packageJson.devDependencies.eslint, /^(?:\\^|~)?9\\./,
+    'the project must use the requested ESLint 9 major version');
+  assert.match(packageJson.scripts.test, /test:security/);
+  assert.match(packageJson.scripts.lint, /eslint/);
   const actionRefs = [...workflow.matchAll(/^\s*(?:-\s*)?uses:\s*([^\s#]+)(?:\s+#.*)?$/gm)].map(match => match[1]);
   assert.ok(actionRefs.length >= 3, 'CI must include pinned build, scan and artifact actions');
   for (const ref of actionRefs){
