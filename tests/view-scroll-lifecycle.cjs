@@ -73,7 +73,7 @@ function createHarness({observers=true}={}){
   const edgeCalls=[];
   const scrollCalls=[];
   const options={
-    scrollRoot,heading,sentinel,
+    scrollRoot,sentinel,
     onScroll:direction=>scrollCalls.push(direction),
     updateScrollEdgeIndicators:root=>edgeCalls.push(root)
   };
