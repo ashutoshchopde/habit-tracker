@@ -15,7 +15,8 @@
     "test:storage": "node tests/storage.cjs",
     "test:a11y": "node tests/accessibility.cjs",
     "test:timezone": "node scripts/test-timezone-matrix.cjs",
-    "lint": "eslint *.js"
+    "lint": "eslint *.js",
+    "build:pwa": "node scripts/build-pwa.cjs"
   },
   "devDependencies": {
     "axe-core": "4.14.1",
