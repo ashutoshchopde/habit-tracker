@@ -1983,7 +1983,8 @@ async function main() {
         throw new Error(`Expected one generated Habit Tracker cache, found: ${currentHabitCaches.join(', ')}`);
       }
       const cacheName = currentHabitCaches[0];
-      if (!new RegExp('^habit-tracker-v' + packageJson.version.replace(/\\./g,'\\\\.') + '-[a-f0-9]{12}
+      const versionedPrefix = 'habit-tracker-v' + packageJson.version + '-';
+      if (!cacheName.startsWith(versionedPrefix) || !/^[a-f0-9]{12}$/.test(cacheName.slice(versionedPrefix.length))) {
         throw new Error('The app cache must include the package version and asset fingerprint: ' + cacheName);
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
