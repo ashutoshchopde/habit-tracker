@@ -67,8 +67,8 @@ test('new To-Do form provides labelled title, due date and recurrence controls w
   assert.equal(result.dateInput.getAttribute('required'),'');
   assert.equal(result.recurrenceSelect.getAttribute('required'),'');
   assert.equal(result.recurrenceSelect.value,'none');
-  assert.deepEqual(result.recurrenceOptions.map(option=>option.value),['none','daily','weekly','monthly','yearly']);
-  assert.deepEqual(result.recurrenceOptions.map(option=>option.textContent),['Never','Daily','Weekly','Monthly','Yearly']);
+  assert.deepEqual(Array.from(result.recurrenceOptions,option=>option.value),['none','daily','weekly','monthly','yearly']);
+  assert.deepEqual(Array.from(result.recurrenceOptions,option=>option.textContent),['Never','Daily','Weekly','Monthly','Yearly']);
   assert.equal(result.saveButton.getAttribute('type'),'submit');
   assert.equal(result.cancelButton.getAttribute('type'),'button');
   assert.equal(result.titleInput.getAttribute('aria-describedby'),'todo-task-title-error');
@@ -98,7 +98,7 @@ test('form submit emits a plain draft and cancel delegates without closing the v
   result.recurrenceSelect.value='yearly';
   result.form.listeners.submit({preventDefault(){}});
   result.cancelButton.onclick();
-  assert.deepEqual(h.calls,[
+  assert.deepEqual(JSON.parse(JSON.stringify(h.calls)),[
     {title:'Pay electricity bill',dueDate:'2026-12-20',recurrence:'yearly'},
     'cancel'
   ]);
