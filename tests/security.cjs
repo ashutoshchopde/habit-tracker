@@ -20,6 +20,11 @@ const theme = read('theme.js');
 const sw = read('sw.js');
 const workflow = read('.github/workflows/ci.yaml');
 const packageJson = JSON.parse(read('package.json'));
+const { discoverAssets, renderServiceWorker } = require('../scripts/build-pwa.cjs');
+const generatedSw = renderServiceWorker(sw, {
+  cacheName:'habit-tracker-v' + packageJson.version + '-testfingerprint',
+  assets:discoverAssets(root)
+});
 const postureWorkflow = read('.github/workflows/security-posture.yml');
 const deployedHeadersTest = read('tests/deployed-security-headers.cjs');
 const dependabot = read('.github/dependabot.yml');
