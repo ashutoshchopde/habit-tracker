@@ -270,7 +270,11 @@ async function main(){
 
     // Simulate a browser without IndexedDB: the namespaced localStorage fallback
     // must encrypt app records while preserving unrelated same-origin data.
-    const fallbackPage=await context.newPage();
+    // Keep the fallback backend in an independent browser profile. localStorage
+    // is origin-shared across pages in one context; sharing it with the IndexedDB
+    // test page can let one backend contaminate the other's storage lifecycle.
+    const fallbackContext=await browser.newContext();
+    const fallbackPage=await fallbackContext.newPage();
     await fallbackPage.addInitScript(()=>{
       Object.defineProperty(window,'indexedDB',{configurable:true,value:undefined});
       if(!localStorage.getItem('ht:test:fallback-record')){
@@ -342,24 +346,8 @@ async function main(){
     await fallbackPage.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await fallbackPage.locator('#vault-unlock-error').filter({hasText:'Incorrect passphrase'}).waitFor();
     await fallbackPage.locator('#vault-unlock-passphrase').fill('strong fallback device passphrase');
-    const fallbackUnlockDiagnostic=await fallbackPage.evaluate(async()=>{
-      const raw=localStorage.getItem('ht:meta:v1');
-      let recordShape='missing';
-      try {
-        const parsed=JSON.parse(raw);
-        recordShape=parsed && typeof parsed==='object' ? Object.keys(parsed).sort().join(',') : typeof parsed;
-      } catch (_) {
-        recordShape=typeof raw;
-      }
-      try {
-        await window.HabitStorage.initialize({passphrase:'strong fallback device passphrase'});
-        return {ok:true,recordShape};
-      } catch(error) {
-        return {ok:false,code:error.code || '',recordKey:error.recordKey || '',message:error.message,recordShape};
-      }
-    });
-    assert.deepEqual(fallbackUnlockDiagnostic,{ok:true},
-      'The localStorage fallback must hydrate every encrypted record after reload');
+    // Exercise the real UI unlock path; do not initialize storage directly here,
+    // which would race the unlock form's own initialization attempt.
     await fallbackPage.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await fallbackPage.evaluate(()=>window.HabitAppReady);
     assert.equal(await fallbackPage.evaluate(()=>window.HabitStorage.getItem('ht:test:fallback-record')),
@@ -371,7 +359,7 @@ async function main(){
     assert.equal(await fallbackPage.evaluate(()=>localStorage.getItem('unrelated-app:key')),
       'leave this other app alone',
       'The localStorage fallback clear operation must not erase other same-origin applications');
-    await fallbackPage.close();
+    await fallbackContext.close();
 
     // Isolated profile exercises the real five-minute timer without making the
     // primary encryption/disable path flaky or shortening the production timer.
