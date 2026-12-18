@@ -178,10 +178,10 @@ The CI workflow also performs JavaScript syntax checks, ESLint security linting,
 
 ## 8. Current development checkpoint — 18 December 2026
 
-**Verified main:** `9aa7538bf629e4aa24beecf64b9e619f2f9ccbfe` (PR #159 merge).  
-**Open pull requests:** 0.  
+**Verified main:** `daf63729a574ea629ec9500ba4274b9289202413` (PR #163 merge).  
+**Open pull requests:** 1 — PR #164, To-Do persistence and backup/import integration.  
 **Release target:** v7.0.0. **Current package version:** `6.0.0`; release cutover has not happened.  
-**Current `app.js`:** 5,004 lines and 6 top-level mutable `let` bindings, down from 6,244 lines and 26 bindings at the original baseline. Remaining bindings: `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`.
+**Current main `app.js`:** 5,021 lines and 6 top-level mutable `let` bindings, down from 6,244 lines and 26 bindings at the original baseline. Remaining bindings: `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`.
 
 ### Merged progress since the original plan
 
@@ -192,43 +192,45 @@ The CI workflow also performs JavaScript syntax checks, ESLint security linting,
 - PR #146 — modal focus restoration/viewport lifecycle extracted to `modal-lifecycle.js`.
 - PR #148 — view scroll/observer lifecycle extracted to `view-scroll-lifecycle.js`.
 - PR #149 — browser smoke coverage for PWA install prompt outcomes.
-- PR #150 — lifecycle inventory refresh.
+- PR #150 — lifecycle ownership inventory refreshed.
 - PR #151 — duplicate lifecycle documentation proposal closed as superseded.
-- PR #152 — PWA install prompt lifecycle extracted to `pwa-install-controller.js`.
+- PR #152 — PWA install-prompt lifecycle extracted to `pwa-install-controller.js`.
 - PR #153 — architecture plan and project continuity guide added/refreshed.
 - PR #154 — first-run onboarding presentation extracted to `onboarding-view.js`; persistence/sample data remain app-owned.
-- PR #155 — plan/continuity docs refresh after onboarding.
-- PR #156 — shared local date-key helper extracted to `date-key.js` and integrated with Stats.
-- PR #157 — intermediate documentation update closed as superseded.
-- PR #158 — plan/continuity refresh for the date-key change.
-- PR #159 — archived-section visibility moved into `TodayControllerState`; removed the unused `_moreExpanded` and `_doneExpanded` flags.
+- PR #155 — v7 plan and continuity refresh after onboarding.
+- PR #156 — shared local date-key formatter extracted to `date-key.js`.
+- PR #157 — intermediate plan refresh closed as superseded.
+- PR #158 — plan/continuity refresh after date-key extraction.
+- PR #159 — archived-section visibility moved into `TodayControllerState`; removed two write-only expansion bindings.
+- PR #161 — architecture plan and continuity guide refreshed; Workstream K added for floating Add and To-Do.
+- PR #162 — Today Add Habit moved to a reusable floating action with reduced-motion, safe-area, focus and cross-browser coverage.
+- PR #163 — pure To-Do recurrence model and isolated month-navigation state added with high-coverage unit tests.
 
-PR #159 CI [50339627286](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50339627286) passed quality, Chromium/Firefox/WebKit smoke, browser-backed unit tests, IndexedDB/storage, axe and aggregate lint. Post-merge main CI [50340252191](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50340252191), Pages deployment [50340252393](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50340252393), and deployed security posture [50340252212](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50340252212) all passed.
+PR #162 CI [50344295680](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50344295680) passed quality, CodeQL, Chromium/Firefox/WebKit smoke, Chromium browser-backed unit tests, IndexedDB/storage, axe and aggregate lint. PR #163 CI [50347502411](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50347502411) passed quality, model coverage (99.35% lines / 83.16% branches / 100% functions), CodeQL, all three browser smoke suites and aggregate lint. Post-merge main CI [50348362185](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50348362185), Pages deployment [50348362222](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50348362222), and deployed security posture [50348362276](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50348362276) all passed.
 
-### Newly approved product enhancement — To-Do + floating Add
+### Active work — PR #164: To-Do persistence and backup/import
 
-The next v7 feature workstream adds:
-1. A floating, animated-but-reduced-motion-aware Add Habit `+` on Today instead of the top toolbar action.
-2. A To-Do tab with a month navigator, pending/overdue task list, Add Task `+`, required title/date and recurrence choices, and completion/close actions.
-3. Due/overdue tasks in Today's `Anytime` section, carried forward every day until completed.
-4. Completion-gated recurrence: create the next active occurrence only after the current occurrence is completed. While an occurrence is pending, no future occurrence is generated.
-5. Modular boundaries: `todo-model.js`, `todo-controller-state.js`, `todo-view.js`, `todo-form-view.js`, and a shared floating-action component. `app.js` remains the composition root.
+- Adds an additive `todos` field to the existing `ht:meta:v1` record and increments `APP_DATA_SCHEMA_VERSION` from 32 to 33.
+- Legacy metadata without `todos` migrates to an empty array; invalid locally stored records are bounded and sanitized.
+- Backup imports use a strict task sanitizer: malformed records, duplicate IDs and task collections over the 1,000-record limit are rejected before any write.
+- JSON export and automatic backups carry tasks inside metadata. Backup inspection checks task-count completeness before declaring a restore point valid.
+- Restore remains on the existing `HabitStorage.applyBatch()` transaction; tasks do not get a separate key or bypass the optional encrypted vault.
+- Erase all data clears To-Do metadata along with the rest of the app's stored records.
+- Tests cover legacy migration, task round-trip, malformed/oversized imports, failed-import atomicity and erase. The PR is open and awaiting its complete CI gate; do not treat the implementation as merged yet.
 
-The detailed data, recurrence, backup/import, accessibility and TDD contract is in [Workstream K](v7.0.0-architecture-hardening-plan.md#5-workstream-k--today-floating-add-action-and-to-do-management). No implementation PR for these two enhancements has been opened yet.
+The existing confirmed recurrence rule remains in force: a recurring task has at most one active occurrence. If it is overdue and incomplete, that same occurrence retains its due date and remains pending. Completing it is the only event that calculates and creates the next anchored occurrence.
 
 ## 9. Recommended next priorities
 
-1. **PR #162 — Today floating Add Habit action.** Extract a reusable FAB, move the Add Habit action out of the top toolbar and add reduced-motion/safe-area/accessibility regression tests.
-2. **PR #163 — To-Do domain model and controller state.** Implement pure recurrence, date filtering, month navigation and completion-gated occurrence transitions with test-first coverage.
-3. **PR #164 — To-Do persistence/backup integration.** Add the additive metadata field, schema handling, import/export/restore and erase coverage.
-4. **PR #165 — To-Do page and task form.** Add the tab, monthly planner, overdue carryovers, Add Task sheet and task lifecycle controls.
-5. **PR #166 — Today Anytime reminders.** Surface due/overdue tasks in Today and verify carry-forward and recurrence transitions across browser engines.
-6. **Complete physical-device evidence.** Test iPhone Safari/Home Screen PWA with VoiceOver, Android Chrome/installed PWA with TalkBack, install prompts, service-worker update, offline launch, safe areas and large text.
-7. **Finish repository hygiene and v7 release readiness.** Inventory remote refs; delete only proven merged/superseded branches; review auto-delete-head-branch setting; then complete release notes, deployed smoke and v7.0.0 gate.
+1. **PR #164 — To-Do persistence and backup/import integration.** Complete schema migration, bounded sanitization, encrypted metadata storage, export/import, backup completeness and erase validation; merge only after all CI gates and post-merge main CI/deployment/security pass.
+2. **PR #165 — To-Do page and form modules.** Add the first-class To-Do tab, monthly navigator, pending/overdue sections, Add Task FAB, accessible create/edit sheet, recurrence choices and complete/stop controls.
+3. **PR #166 — Today Anytime task reminders.** Surface due/overdue tasks in Today and wire completion to the pure recurrence model; prove next-occurrence gating and date carry-forward across browser engines.
+4. **Complete physical-device evidence.** Test iPhone Safari/Home Screen PWA with VoiceOver, Android Chrome/installed PWA with TalkBack, install prompts, service-worker update, offline launch, safe areas and large text.
+5. **Finish repository hygiene and v7 release readiness.** Inventory remote refs; delete only proven merged/superseded branches; review auto-delete-head-branch setting; then complete release notes, deployed smoke and the v7.0.0 gate.
 
 ### Confirmed recurrence behavior
 
-A recurring To-Do has at most one active occurrence. If the task is due on the 14th and remains incomplete, that same occurrence stays visible on the 15th, 16th and every later day. Completing it is the event that calculates and creates the next scheduled occurrence. No second occurrence is generated while the previous one is pending.
+A recurring To-Do has at most one active occurrence. If a task is due on the 14th and remains incomplete, the same occurrence stays visible on the 15th, 16th and every later day. Completing it is the event that calculates and creates the next scheduled occurrence. No second occurrence is generated while the previous one is pending.
 
 ### Release blockers that automation cannot close
 
