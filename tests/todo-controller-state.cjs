@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname,'..');
 const read = name => fs.readFileSync(path.join(root,name),'utf8');
 
-function createState(initialDate = '2026-12-18'){
+function createState(initialDate){
   const sandbox = { window:{} };
   vm.runInNewContext(read('todo-controller-state.js'),sandbox,{filename:'todo-controller-state.js'});
   return sandbox.window.TodoControllerState.create(initialDate);
