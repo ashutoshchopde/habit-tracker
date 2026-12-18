@@ -178,10 +178,10 @@ The CI workflow also performs JavaScript syntax checks, ESLint security linting,
 
 ## 8. Current development checkpoint — 18 December 2026
 
-**Verified main:** `daf63729a574ea629ec9500ba4274b9289202413` (PR #163 merge).  
-**Open pull requests:** 1 — PR #164, To-Do persistence and backup/import integration.  
+**Verified main:** `c63161c8349ce5fd550c96aaf82a7c45a3d1a87b` (PR #164 merge).  
+**Open pull requests:** 1 — PR #165, To-Do page and form modules.  
 **Release target:** v7.0.0. **Current package version:** `6.0.0`; release cutover has not happened.  
-**Current main `app.js`:** 5,021 lines and 6 top-level mutable `let` bindings, down from 6,244 lines and 26 bindings at the original baseline. Remaining bindings: `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`.
+**Current main `app.js`:** 5065 lines; the original baseline was 6,244 lines and 26 top-level mutable `let` bindings. Remaining bindings: `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`.
 
 ### Merged progress since the original plan
 
