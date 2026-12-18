@@ -11,9 +11,16 @@ const REQUIRED_POLICY={
 };
 
 function metaContent(html,name){
-  const expression=new RegExp('<meta\s+name=["\\\']'+name+'["\\\']\s+content=["\\\']([^"\\\']+)["\\\']','i');
-  const match=html.match(expression);
-  return match ? match[1] : '';
+  const tags=html.match(/<meta\b[^>]*>/gi) || [];
+  for(const tag of tags){
+    const nameMatch=tag.match(/\bname\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+    if(!nameMatch) continue;
+    const actualName=nameMatch[1] || nameMatch[2] || '';
+    if(actualName.toLowerCase()!==String(name).toLowerCase()) continue;
+    const contentMatch=tag.match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+    return contentMatch ? (contentMatch[1] || contentMatch[2] || '') : '';
+  }
+  return '';
 }
 
 async function main(){
