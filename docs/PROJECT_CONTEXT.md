@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 18 December 2026  
-> **Latest main checkpoint:** `896fba2b1e7c66c85bb5daf3ee2ccf1cf9cd7759`
+> **Latest main checkpoint:** `9aa7538bf629e4aa24beecf64b9e619f2f9ccbfe`
 
 ## 1. What we are creating
 
@@ -178,36 +178,57 @@ The CI workflow also performs JavaScript syntax checks, ESLint security linting,
 
 ## 8. Current development checkpoint — 18 December 2026
 
-**Verified main:** `34b12d8441f4fa3094d9183c2f5943763ea646cf` (PR #156 merge).  
-**Release target:** v7.0.0. **Current package version:** `6.0.0`; v7 release cutover has not happened.  
-**Current `app.js`:** 5,010 lines and 9 top-level mutable `let` declarations, down from 6,244 lines and 26 bindings at the original inventory baseline. The remaining bindings are `state`, `currentView`, `firstRunPending`, `showArchived`, `_monthCache`, `_lastDayKey`, `_moreExpanded`, `_doneExpanded`, and `statsPreferences`.  
-**Open pull requests:** 0.
+**Verified main:** `9aa7538bf629e4aa24beecf64b9e619f2f9ccbfe` (PR #159 merge).  
+**Open pull requests:** 0.  
+**Release target:** v7.0.0. **Current package version:** `6.0.0`; release cutover has not happened.  
+**Current `app.js`:** 5,004 lines and 6 top-level mutable `let` bindings, down from 6,244 lines and 26 bindings at the original baseline. Remaining bindings: `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`.
 
-### Recently merged work
+### Merged progress since the original plan
 
-- PR #146 — modal focus restoration and visual-viewport lifecycle extracted to `modal-lifecycle.js`.
-- PR #148 — large-title/scroll-edge observers and scroll-intent listeners extracted to `view-scroll-lifecycle.js`.
-- PR #149 — cross-browser install-prompt regression coverage.
-- PR #150 — lifecycle ownership inventory refreshed.
-- PR #151 — duplicate lifecycle documentation PR closed as superseded.
+- PR #142 — baseline inventory of app.js functions and mutable state.
+- PR #143 — Today transient state moved to `today-controller-state.js`.
+- PR #144 — Stats transient state moved to `stats-controller-state.js`; persisted preferences remain separate.
+- PR #145 — browser lifecycle regression coverage and ownership inventory.
+- PR #146 — modal focus restoration/viewport lifecycle extracted to `modal-lifecycle.js`.
+- PR #148 — view scroll/observer lifecycle extracted to `view-scroll-lifecycle.js`.
+- PR #149 — browser smoke coverage for PWA install prompt outcomes.
+- PR #150 — lifecycle inventory refresh.
+- PR #151 — duplicate lifecycle documentation proposal closed as superseded.
 - PR #152 — PWA install prompt lifecycle extracted to `pwa-install-controller.js`.
-- PR #153 — v7 architecture hardening plan and project continuity documentation added/refreshed.
-- PR #154 — first-run onboarding presentation extracted to `onboarding-view.js`; sample-data and persistence orchestration remain in `app.js`.
-- PR #155 — v7 plan and continuity documentation refreshed after onboarding extraction.
-- PR #156 — shared local `YYYY-MM-DD` formatter extracted to `date-key.js` and wired into `app.js` and `stats-model.js`.
+- PR #153 — architecture plan and project continuity guide added/refreshed.
+- PR #154 — first-run onboarding presentation extracted to `onboarding-view.js`; persistence/sample data remain app-owned.
+- PR #155 — plan/continuity docs refresh after onboarding.
+- PR #156 — shared local date-key helper extracted to `date-key.js` and integrated with Stats.
+- PR #157 — intermediate documentation update closed as superseded.
+- PR #158 — plan/continuity refresh for the date-key change.
+- PR #159 — archived-section visibility moved into `TodayControllerState`; removed the unused `_moreExpanded` and `_doneExpanded` flags.
 
-PR #156 CI [50337518278](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50337518278) passed quality, Chromium, Firefox, WebKit, browser-backed unit tests, IndexedDB/storage, axe and aggregate lint. Post-merge main CI [50338127094](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50338127094), Pages deployment [50338127085](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50338127085), and deployed security posture [50338127063](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50338127063) all completed successfully.
+PR #159 CI [50339627286](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50339627286) passed quality, Chromium/Firefox/WebKit smoke, browser-backed unit tests, IndexedDB/storage, axe and aggregate lint. Post-merge main CI [50340252191](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50340252191), Pages deployment [50340252393](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50340252393), and deployed security posture [50340252212](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50340252212) all passed.
 
-### Active work
+### Newly approved product enhancement — To-Do + floating Add
 
-There are no open PRs. The next code change is the Today controller-state cleanup: move the active archived-section disclosure state into `TodayControllerState`, and remove the two obsolete expansion-state bindings after tests prove they have no behavioral use.
+The next v7 feature workstream adds:
+1. A floating, animated-but-reduced-motion-aware Add Habit `+` on Today instead of the top toolbar action.
+2. A To-Do tab with a month navigator, pending/overdue task list, Add Task `+`, required title/date and recurrence choices, and completion/close actions.
+3. Due/overdue tasks in Today's `Anytime` section, carried forward every day until completed.
+4. Completion-gated recurrence: create the next active occurrence only after the current occurrence is completed. While an occurrence is pending, no future occurrence is generated.
+5. Modular boundaries: `todo-model.js`, `todo-controller-state.js`, `todo-view.js`, `todo-form-view.js`, and a shared floating-action component. `app.js` remains the composition root.
+
+The detailed data, recurrence, backup/import, accessibility and TDD contract is in [Workstream K](v7.0.0-architecture-hardening-plan.md#5-workstream-k--today-floating-add-action-and-to-do-management). No implementation PR for these two enhancements has been opened yet.
 
 ## 9. Recommended next priorities
 
-1. **Complete Today controller-state cleanup.** Move `showArchived` into the existing per-app `TodayControllerState`. Remove `_moreExpanded` and `_doneExpanded`, which have no remaining reads or functional writes beyond reset assignments. Preserve current archived disclosure behavior across navigation and rerender; add isolated-instance and show/hide tests before implementation.
-2. **Complete physical-device evidence.** Test iPhone Safari and installed Home Screen PWA with VoiceOver, Android Chrome and installed PWA with TalkBack, install prompts, service-worker update, offline launch, safe areas and text scaling.
-3. **Finish repository hygiene carefully.** Inventory remote branches and unique commits/PR associations. Delete only confirmed merged or explicitly superseded branches; verify automatic head-branch deletion without bulk deletion.
-4. **Cut v7.0.0 only after all release blockers close.** Set `package.json` to `7.0.0` at release cutover, generate release metadata/precache from the build pipeline, prepare dated changelog/release notes, validate deployed artifacts and installed-PWA update/offline behavior, and tag `v7.0.0`. Keep `APP_DATA_SCHEMA_VERSION` independent.
+1. **PR #161 — Today floating Add Habit action.** Extract a reusable FAB, move the Add Habit action out of the top toolbar and add reduced-motion/safe-area/accessibility regression tests.
+2. **PR #162 — To-Do domain model and controller state.** Implement pure recurrence, date filtering, month navigation and completion-gated occurrence transitions with test-first coverage.
+3. **PR #163 — To-Do persistence/backup integration.** Add the additive metadata field, schema handling, import/export/restore and erase coverage.
+4. **PR #164 — To-Do page and task form.** Add the tab, monthly planner, overdue carryovers, Add Task sheet and task lifecycle controls.
+5. **PR #165 — Today Anytime reminders.** Surface due/overdue tasks in Today and verify carry-forward and recurrence transitions across browser engines.
+6. **Complete physical-device evidence.** Test iPhone Safari/Home Screen PWA with VoiceOver, Android Chrome/installed PWA with TalkBack, install prompts, service-worker update, offline launch, safe areas and large text.
+7. **Finish repository hygiene and v7 release readiness.** Inventory remote refs; delete only proven merged/superseded branches; review auto-delete-head-branch setting; then complete release notes, deployed smoke and v7.0.0 gate.
+
+### Confirmed recurrence behavior
+
+A recurring To-Do has at most one active occurrence. If the task is due on the 14th and remains incomplete, that same occurrence stays visible on the 15th, 16th and every later day. Completing it is the event that calculates and creates the next scheduled occurrence. No second occurrence is generated while the previous one is pending.
 
 ### Release blockers that automation cannot close
 
