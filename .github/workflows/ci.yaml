@@ -33,6 +33,8 @@ jobs:
         run: npm ci --no-audit --no-fund --no-progress
       - name: Lint application, scripts and test harness
         run: npm run lint
+      - name: Audit locked dependencies
+        run: npm audit --audit-level=high
       - name: Scan repository history and pull request changes for secrets
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
