@@ -88,6 +88,7 @@ test('Habit Form view exposes a narrow sheet chrome API and validates dependenci
   assert.equal(typeof view.renderSummary,'function');
   assert.equal(typeof view.renderSchedulePanel,'function');
   assert.equal(typeof view.renderTimePanel,'function');
+  assert.equal(typeof view.renderCategoryPanel,'function');
   assert.throws(() => view.renderSheetChrome(container,null),/application context/);
   assert.throws(() => view.renderSheetChrome(container,{...context,isEdit:undefined}),/requires isEdit/);
   assert.throws(() => view.renderSheetChrome(container,{...context,el:null}),/requires el/);
@@ -180,6 +181,7 @@ test('Habit Form view loads after its model and before the app bootstrap',()=>{
   assert.ok(app.includes('el,isEdit'));
   assert.ok(app.includes('window.HabitFormView.renderSchedulePanel(c,{'));
   assert.ok(app.includes('window.HabitFormView.renderTimePanel(c,{'));
+  assert.ok(app.includes('window.HabitFormView.renderCategoryPanel(c,{'));
 });
 
 
@@ -381,4 +383,44 @@ test('Habit Form Time panel rejects incomplete context and malformed option coll
       {value:'anytime',label:'Anytime',icon:'✨',description:'No fixed schedule'}
     ]
   }),/valid time-of-day option/);
+});
+
+
+test('Habit Form Category panel renders sanitized selected category and labelled native select',()=>{
+  const {view,container}=createHarness();
+  const categories=['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
+  const result=view.renderCategoryPanel(container,{
+    el:createNode,
+    draft:{category:'Learning'},
+    categories,
+    selectedCategory:'Learning'
+  });
+  assert.equal(container.children[0],result.categoryPanel);
+  assert.equal(result.categoryPanel.id,'habit-panel-category');
+  assert.equal(result.categoryPanel.getAttribute('aria-label'),'Category options');
+  assert.equal(result.categoryPanel.hidden,true);
+  assert.equal(result.categoryLabel.getAttribute('for'),'habit-form-category');
+  assert.equal(result.categoryLabel.textContent,'Category');
+  assert.equal(result.categorySelect.id,'habit-form-category');
+  assert.deepEqual(result.categorySelect.children.map(option=>option.value),categories);
+  assert.deepEqual(result.categorySelect.children.map(option=>Boolean(option.selected)),[
+    false,false,true,false,false,false,false
+  ]);
+  assert.ok(result.categorySelect.children.every(option=>option.textContent===option.value));
+  assert.equal(typeof result.categorySelect.onchange,'undefined',
+    'The view must not own category mutation or summary refresh');
+});
+
+test('Habit Form Category panel rejects missing or invalid category dependencies',()=>{
+  const {view,container}=createHarness();
+  assert.throws(()=>view.renderCategoryPanel(container,null),/category context/);
+  assert.throws(()=>view.renderCategoryPanel(container,{
+    el:createNode,draft:{},categories:[],selectedCategory:'Personal'
+  }),/category options/);
+  assert.throws(()=>view.renderCategoryPanel(container,{
+    el:createNode,draft:{},categories:['Personal','Personal'],selectedCategory:'Personal'
+  }),/unique category values/);
+  assert.throws(()=>view.renderCategoryPanel(container,{
+    el:createNode,draft:{},categories:['Personal'],selectedCategory:'Other'
+  }),/selected category/);
 });
