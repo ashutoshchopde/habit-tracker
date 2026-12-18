@@ -117,6 +117,7 @@ async function audit(page, label) {
       ' found WCAG A/AA violations:\n' + JSON.stringify(result.violations, null, 2);
     auditFailures.push(failure);
     console.error(failure);
+    return;
   }
   const unreviewedContrast = result.incompleteContrast.filter(finding =>
     !finding.target.every(selector => INCOMPLETE_CONTRAST_ALLOWLIST.has(selector))
