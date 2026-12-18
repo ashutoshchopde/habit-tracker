@@ -11,6 +11,7 @@ const read = name => fs.readFileSync(path.join(root,name),'utf8');
 const sandbox = { window:{} };
 vm.runInNewContext(read('todo-model.js'),sandbox,{filename:'todo-model.js'});
 const model = sandbox.window.TodoModel;
+const plain = value => JSON.parse(JSON.stringify(value));
 
 function task(overrides = {}){
   return {
@@ -41,7 +42,7 @@ test('task dates accept only real zero-padded local calendar keys',()=>{
 });
 
 test('task draft validates required title, ID, due date and supported recurrence',()=>{
-  assert.deepEqual(model.validateTaskDraft(task()),{valid:true,errors:{}});
+  assert.deepEqual(plain(model.validateTaskDraft(task())),{valid:true,errors:{}});
   assert.equal(model.validateTaskDraft({...task(),title:'   '}).valid,false);
   assert.equal(model.validateTaskDraft({...task(),title:'x'.repeat(161)}).errors.title,'Title must be 160 characters or fewer');
   assert.equal(model.validateTaskDraft({...task(),id:' '}).errors.id,'A task ID is required');
@@ -52,7 +53,7 @@ test('task draft validates required title, ID, due date and supported recurrence
 
 test('creating a task trims its title and creates one active anchored occurrence',()=>{
   const created = model.createTask(task({title:'  Pay electricity bill  ',recurrence:'monthly'}));
-  assert.deepEqual(created,{
+  assert.deepEqual(plain(created),{
     id:'utility-bill',
     title:'Pay electricity bill',
     dueDate:'2026-12-14',
@@ -83,10 +84,10 @@ test('due and overdue selectors carry the same pending occurrence without rewrit
   const dueToday = task({id:'internet',dueDate:'2026-12-18'});
   const future = task({id:'rent',dueDate:'2026-12-21'});
   const tasks = [overdue,dueToday,future,task({id:'done',status:'completed'})];
-  assert.deepEqual(model.selectDueTasks(tasks,'2026-12-18').map(item=>item.id),['utility-bill','internet']);
-  assert.deepEqual(model.selectOverdueTasks(tasks,'2026-12-18').map(item=>item.id),['utility-bill']);
+  assert.deepEqual(Array.from(model.selectDueTasks(tasks,'2026-12-18'),item=>item.id),['utility-bill','internet']);
+  assert.deepEqual(Array.from(model.selectOverdueTasks(tasks,'2026-12-18'),item=>item.id),['utility-bill']);
   assert.equal(overdue.dueDate,'2026-12-14');
-  assert.deepEqual(model.selectDueTasks(tasks,'2026-12-13').map(item=>item.id),[]);
+  assert.deepEqual(Array.from(model.selectDueTasks(tasks,'2026-12-13'),item=>item.id),[]);
 });
 
 test('month selection returns only active stored occurrences and never materializes a future recurrence',()=>{
@@ -94,8 +95,8 @@ test('month selection returns only active stored occurrences and never materiali
   const future = task({id:'later',dueDate:'2027-01-02'});
   const completed = task({id:'done',status:'completed'});
   const stopped = task({id:'stopped',status:'stopped'});
-  assert.deepEqual(model.selectTasksForMonth([recurring,future,completed,stopped],'2026-12').map(item=>item.id),['utility-bill']);
-  assert.deepEqual(model.selectTasksForMonth([recurring],'2027-01'),[]);
+  assert.deepEqual(Array.from(model.selectTasksForMonth([recurring,future,completed,stopped],'2026-12'),item=>item.id),['utility-bill']);
+  assert.deepEqual(Array.from(model.selectTasksForMonth([recurring],'2027-01'),item=>item.id),[]);
   assert.throws(()=>model.selectTasksForMonth([recurring],'2026-13'),/valid month/);
 });
 
@@ -107,7 +108,7 @@ test('daily and weekly recurrence advance from the schedule after on-time comple
 test('late completion skips missed occurrences and selects the first scheduled date after completion',()=>{
   assert.equal(model.getNextDueDate('2026-12-14','daily','2026-12-14','2026-12-17'),'2026-12-18');
   assert.equal(model.getNextDueDate('2026-12-14','weekly','2026-12-14','2026-12-30'),'2027-01-04');
-  assert.equal(model.getNextDueDate('2026-12-14','monthly','2026-12-14','2027-03-20'),'2027-03-14');
+  assert.equal(model.getNextDueDate('2026-12-14','monthly','2026-12-14','2027-03-20'),'2027-04-14');
 });
 
 test('early completion does not regenerate the current occurrence',()=>{
@@ -162,7 +163,7 @@ test('one-time completion closes the task and cannot create a next occurrence',(
   assert.equal(result.ok,true);
   assert.equal(result.task.status,'completed');
   assert.equal(result.nextDueDate,null);
-  assert.deepEqual(model.selectDueTasks([result.task],'2026-12-18'),[]);
+  assert.deepEqual(Array.from(model.selectDueTasks([result.task],'2026-12-18'),item=>item.id),[]);
   assert.equal(model.completeTask(result.task,{completedDate:'2026-12-18',expectedDueDate:'2026-12-14'}).reason,'not-active');
 });
 
@@ -171,7 +172,7 @@ test('stopping a recurring task prevents any next occurrence',()=>{
   const stopped = model.stopTask(current,{expectedDueDate:'2026-12-14'});
   assert.equal(stopped.ok,true);
   assert.equal(stopped.task.status,'stopped');
-  assert.deepEqual(model.selectDueTasks([stopped.task],'2027-01-01'),[]);
+  assert.deepEqual(Array.from(model.selectDueTasks([stopped.task],'2027-01-01'),item=>item.id),[]);
   assert.equal(model.stopTask(stopped.task,{expectedDueDate:'2026-12-14'}).reason,'not-active');
 });
 
