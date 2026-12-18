@@ -1,47 +1,75 @@
-(function attachHabitTodoFormView(global){
+(function attachTodoFormView(global){
 'use strict';
-function requireContext(host,context){
-  if(!host||typeof host.appendChild!=='function') throw new TypeError('A host element is required');
+const RECURRENCES=Object.freeze([
+  {value:'none',label:'Never'},{value:'daily',label:'Daily'},
+  {value:'weekly',label:'Weekly'},{value:'monthly',label:'Monthly'},
+  {value:'yearly',label:'Yearly'}
+]);
+function validate(container,context){
+  if(!container||typeof container.appendChild!=='function') throw new TypeError('A container element is required');
   if(!context||typeof context!=='object') throw new TypeError('A To-Do form context is required');
-  for(const key of ['el','todayDate','onCancel','onSave']) if(context[key]===undefined||context[key]===null) throw new TypeError('To-Do form requires '+key);
+  for(const key of ['el','onCancel','onSubmit']) if(context[key]===undefined||context[key]===null) throw new TypeError('To-Do form requires '+key);
+  if(typeof context.el!=='function') throw new TypeError('A To-Do element factory is required');
+  if(typeof context.onSubmit!=='function') throw new TypeError('To-Do form requires onSubmit');
+  if(typeof context.onCancel!=='function') throw new TypeError('To-Do form requires onCancel');
 }
-function render(host,context){
-  requireContext(host,context);
-  const {el,task,todayDate,onCancel,onSave}=context;
+function validDate(value){
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+  const [year,month,day]=value.split('-').map(Number);
+  const date=new Date(Date.UTC(year,month-1,day));
+  return date.getUTCFullYear()===year&&date.getUTCMonth()===month-1&&date.getUTCDate()===day&&year>=1;
+}
+function render(container,context){
+  validate(container,context);
+  const {el,task,onCancel,onSubmit}=context;
   const form=el('form',{class:'todo-form','aria-label':task?'Edit task':'Add task'});
-  const heading=el('h2',{class:'sheet-title'},task?'Edit task':'New task');
-  const titleLabel=el('label',{for:'todo-task-title'},'Task title');
-  const title=el('input',{id:'todo-task-title',name:'title',type:'text',maxlength:'160',required:'',autocomplete:'off',placeholder:'e.g. Pay phone bill',value:task?task.title:''});
-  const dateLabel=el('label',{for:'todo-task-date'},'Due date');
-  const date=el('input',{id:'todo-task-date',name:'dueDate',type:'date',required:'',value:task?task.dueDate:todayDate});
-  const recurrenceLabel=el('label',{for:'todo-task-recurrence'},'Repeat');
-  const recurrence=el('select',{id:'todo-task-recurrence',name:'recurrence'});
-  for(const [value,label] of [['none','Never'],['daily','Daily'],['weekly','Weekly'],['monthly','Monthly'],['yearly','Yearly']]){
-    recurrence.appendChild(el('option',{value},label));
-  }
-  recurrence.value=task?task.recurrence:'none';
-  const error=el('p',{class:'todo-form-error',id:'todo-form-error',role:'alert','aria-live':'polite'});
+  const title=el('h2',{class:'sheet-title'},task?'Edit task':'Add task');
+  const titleInput=el('input',{id:'todo-title',name:'title',type:'text',maxlength:'160',required:'',autocomplete:'off',value:task?task.title:'' ,'aria-describedby':'todo-title-error'});
+  const dateInput=el('input',{id:'todo-date',name:'dueDate',type:'date',required:'',value:task?task.dueDate:'','aria-describedby':'todo-date-error'});
+  const recurrenceSelect=el('select',{id:'todo-recurrence',name:'recurrence',required:'','aria-describedby':'todo-recurrence-error'});
+  const recurrenceOptions=RECURRENCES.map(item=>el('option',{value:item.value},item.label));
+  recurrenceOptions.forEach(option=>recurrenceSelect.appendChild(option));
+  recurrenceSelect.value=task?task.recurrence:'none';
+  const titleError=el('p',{id:'todo-title-error',class:'todo-field-error'});
+  const dateError=el('p',{id:'todo-date-error',class:'todo-field-error'});
+  const recurrenceError=el('p',{id:'todo-recurrence-error',class:'todo-field-error'});
+  const errorRegion=el('div',{class:'todo-form-errors',role:'alert','aria-live':'polite',hidden:true});
   const actions=el('div',{class:'todo-form-actions'});
-  actions.appendChild(el('button',{type:'button',class:'btn secondary','aria-label':'Cancel',onclick:onCancel},'Cancel'));
-  actions.appendChild(el('button',{type:'submit',class:'btn primary'},task?'Save task':'Add task'));
-  form.appendChild(heading);form.appendChild(titleLabel);form.appendChild(title);
-  form.appendChild(dateLabel);form.appendChild(date);form.appendChild(recurrenceLabel);form.appendChild(recurrence);
-  form.appendChild(error);form.appendChild(actions);
+  const cancelButton=el('button',{type:'button',class:'btn secondary','aria-label':'Cancel',onclick:onCancel},'Cancel');
+  const saveButton=el('button',{type:'submit',class:'btn primary},task?'Save task':'Add task');
+  actions.appendChild(cancelButton);actions.appendChild(saveButton);
+  form.appendChild(title);
+  form.appendChild(el('label',{for:'todo-title'},'Task title'));form.appendChild(titleInput);form.appendChild(titleError);
+  form.appendChild(el('label',{for:'todo-date'},'Due date'));form.appendChild(dateInput);form.appendChild(dateError);
+  form.appendChild(el('label',{for:'todo-recurrence'},'Repeat'));form.appendChild(recurrenceSelect);form.appendChild(recurrenceError);
+  form.appendChild(errorRegion);form.appendChild(actions);
+  function showErrors(errors){
+    const entries=Object.entries(errors||{});
+    titleError.textContent=errors&&errors.title||'';
+    dateError.textContent=errors&&errors.dueDate||'';
+    recurrenceError.textContent=errors&&errors.recurrence||'';
+    titleInput.setAttribute('aria-invalid',String(Boolean(titleError.textContent)));
+    dateInput.setAttribute('aria-invalid',String(Boolean(dateError.textContent)));
+    recurrenceSelect.setAttribute('aria-invalid',String(Boolean(recurrenceError.textContent)));
+    const message=entries.map(([,value])=>value).join(' ');
+    errorRegion.textContent=message;
+    errorRegion.hidden=!message;
+  }
   form.addEventListener('submit',event=>{
-    if(event&&typeof event.preventDefault==='function') event.preventDefault();
-    const draft={id:task?task.id:(context.id||''),title:title.value,dueDate:date.value,recurrence:recurrence.value};
-    if(!draft.title.trim()||draft.title.trim().length>160){
-      error.textContent='Enter a task title of 1–160 characters.';title.focus();return;
-    }
-    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(draft.dueDate)){
-      error.textContent='Choose a valid due date.';date.focus();return;
-    }
-    error.textContent='';
-    onSave(draft);
+    if(event&&typeof event.preventDefault==='function')event.preventDefault();
+    const draft={title:titleInput.value,dueDate:dateInput.value,recurrence:recurrenceSelect.value};
+    const errors={};
+    if(typeof draft.title!=='string'||!draft.title.trim())errors.title='A task title is required';
+    else if(draft.title.trim().length>160)errors.title='Title must be 160 characters or fewer';
+    if(!validDate(draft.dueDate))errors.dueDate='Choose a valid date';
+    if(!RECURRENCES.some(item=>item.value===draft.recurrence))errors.recurrence='Choose a supported recurrence';
+    showErrors(errors);
+    if(Object.keys(errors).length){(errors.title?titleInput:errors.dueDate?dateInput:recurrenceSelect).focus();return;}
+    onSubmit({title:draft.title.trim(),dueDate:draft.dueDate,recurrence:draft.recurrence});
   });
-  host.replaceChildren(form);
-  title.focus();
-  return form;
+  container.replaceChildren(form);
+  titleInput.focus();
+  return {form,title,titleInput,dateInput,recurrenceSelect,recurrenceOptions,saveButton,cancelButton,errorRegion,showErrors};
 }
-global.HabitTodoFormView=Object.freeze({render});
+global.TodoFormView=Object.freeze({render});
 })(typeof window!=='undefined'?window:globalThis);
