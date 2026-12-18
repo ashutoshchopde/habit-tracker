@@ -1868,8 +1868,10 @@ async function main() {
       localStorage.setItem('ht:meta:v1',JSON.stringify(metadata));
     });
     await page.reload({waitUntil:'networkidle'});
+    await page.evaluate(() => window.HabitAppReady);
     await page.locator('#tabs [data-view="settings"]').click();
     await page.getByRole('heading',{name:'Settings',exact:true}).waitFor();
+    await page.locator('#view .grouped-row').filter({hasText:'Export JSON'}).waitFor();
 
     // Encrypted JSON export must contain ciphertext, then import with the password restores data.
     await page.getByText('Export JSON', { exact: true }).click();
