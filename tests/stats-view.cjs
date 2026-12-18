@@ -131,7 +131,9 @@ test('Stats Tasks tab presents simple task counts without habit analytics',()=>{
   assert.match(harness.view.textContent,/4/);
   assert.match(harness.view.textContent,/2/);
   assert.match(harness.view.textContent,/3/);
-  assert.doesNotMatch(harness.view.textContent,/streak|trend/i);
+  const taskPanel=harness.view.children[harness.view.children.length-1];
+  assert.equal(taskPanel.getAttribute('role'),'tabpanel');
+  assert.doesNotMatch(taskPanel.textContent,/streak|trend/i);
 });
 
 test('Stats tab activation updates selected state, rerenders and restores focus', () => {
