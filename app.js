@@ -3783,40 +3783,23 @@ function openHabitForm(habit){
   });
   customInput.oninput = () => setIcon(customInput.value.trim());
 
-  const colorPanel = el('section', {
-    id: 'habit-panel-color',
-    class: 'habit-config-panel',
-    'aria-label': 'Color options'
+  const {colorPanel,colorButtons} = window.HabitFormView.renderColorPanel(c,{
+    el,
+    colors:COLORS,
+    colorNames:COLOR_NAMES,
+    selectedColor:draft.color
   });
-  colorPanel.hidden = true;
-  const colorLabel = el('label', { id: 'habit-form-color-label' }, 'Color');
-  const swWrap = el('div', {
-    class: 'swatches habit-color-swatches',
-    role: 'group',
-    'aria-labelledby': 'habit-form-color-label'
-  });
-  COLORS.forEach((color, index) => {
-    const selected = draft.color === color;
-    const button = el('button', {
-      type: 'button',
-      class: 'swatch' + (selected ? ' sel' : ''),
-      style: 'background:' + color,
-      'aria-label': COLOR_NAMES[index],
-      'aria-pressed': String(selected)
-    });
-    button.onclick = () => {
-      draft.color = color;
-      swWrap.querySelectorAll('.swatch').forEach(swatch => {
-        const isSelected = swatch === button;
-        swatch.classList.toggle('sel', isSelected);
-        swatch.setAttribute('aria-pressed', String(isSelected));
+  colorButtons.forEach(option => {
+    option.button.onclick = () => {
+      draft.color = option.color;
+      colorButtons.forEach(colorOption => {
+        const isSelected = colorOption.color === option.color;
+        colorOption.button.classList.toggle('sel',isSelected);
+        colorOption.button.setAttribute('aria-pressed',String(isSelected));
       });
       updateSummary();
     };
-    swWrap.appendChild(button);
   });
-  colorPanel.appendChild(colorLabel);
-  colorPanel.appendChild(swWrap);
 
   let startPanel = null;
   let startInput = null;
