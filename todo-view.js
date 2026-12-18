@@ -20,8 +20,6 @@ function render(host,context){
     el('h2',{class:'todo-month-title','aria-live':'polite'},context.formatMonth?context.formatMonth(month):month),
     el('button',{class:'todo-month-button',type:'button','aria-label':'Next month',onclick:context.onNextMonth},'›'));
   root.appendChild(monthNav);
-  const add=el('button',{class:'todo-inline-add',type:'button','aria-label':'Add task',onclick:context.onAddTask},'Add task');
-  root.appendChild(add);
   function renderTasks(title,items){
     const section=el('section',{class:'todo-section','aria-label':title});
     section.appendChild(el('h3',{class:'todo-section-title'},title));
