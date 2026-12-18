@@ -408,7 +408,7 @@
         : 'Due today';
       const recurrence=recurrenceLabels[task.recurrence];
       const row=context.el('div',{
-        class:'grouped-row today-anytime-task-row',
+        class:'grouped-row today-anytime-task-row'+(overdue?' is-overdue':''),
         'data-task-id':task.id,
         'data-due-date':task.dueDate,
         'role':'listitem'
@@ -424,7 +424,6 @@
           onclick:()=>context.onComplete(task.id,task.dueDate)
         },'Complete')
       );
-      if(overdue) row.classList.add('is-overdue');
       group.appendChild(row);
     }
     section.appendChild(group);
