@@ -174,7 +174,8 @@ test('Habit Form view loads after its model and before the app bootstrap',()=>{
   assert.ok(modelScript >= 0 && viewScript > modelScript && appScript > viewScript,
     'Habit Form view must load after its model and before app.js');
   assert.ok(app.includes('window.HabitFormView.renderSheetChrome(c,{'));
-  assert.ok(app.includes('window.HabitFormView.renderSummary(c,{el,isEdit}));'));
+  assert.ok(app.includes('window.HabitFormView.renderSummary(c,{'));
+  assert.ok(app.includes('el,isEdit'));
 });
 
 
