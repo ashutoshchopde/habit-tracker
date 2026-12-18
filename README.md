@@ -1,20 +1,14 @@
-# Habit Tracker
+# Habit SLOs: miss a day, stay within budget
 
-**Build better habits. Track your progress. Own your data.**
+<p align="center">
+  <img src="docs/demo/habit-tracker-tour.gif" alt="Habit Tracker tour: Today, Stats, and Settings" width="760">
+</p>
 
-A privacy-first, offline-first habit tracker built as a lightweight Progressive Web App. Create routines, track streaks, and review your progress — without accounts, subscriptions, or cloud sync.
+<p align="center">
+  <a href="https://ashutoshchopde.github.io/habit-tracker/"><img src="docs/assets/habit-tracker-qr.svg" alt="Scan to open Habit Tracker" width="184"></a>
+</p>
 
-**Languages:** [हिंदी README (community-maintained translation)](docs/translations/README.hi.md) · English (original)
-
-[**Open the live app**](https://ashutoshchopde.github.io/habit-tracker/) · [Releases](https://github.com/ashutoshchopde/habit-tracker/releases) · [Report a bug](https://github.com/ashutoshchopde/habit-tracker/issues/new?template=bug_report.yml) · [Request a feature](https://github.com/ashutoshchopde/habit-tracker/issues/new?template=feature_request.yml)
-
-[![CI](https://github.com/ashutoshchopde/habit-tracker/actions/workflows/ci.yaml/badge.svg)](https://github.com/ashutoshchopde/habit-tracker/actions/workflows/ci.yaml)
-![Vanilla JavaScript](https://img.shields.io/badge/JavaScript-Vanilla-yellow)
-![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)
-![PWA](https://img.shields.io/badge/PWA-installable-blue)
-![License](https://img.shields.io/badge/license-MIT-lightgrey)
-
-![Short product tour: Today, Stats, and Settings in the iPhone PWA preview](docs/demo/habit-tracker-tour.gif)
+<p align="center">Your habits stay in your browser (IndexedDB, with a scoped compatibility fallback); no habit-data backend or account.</p>
 
 ---
 
