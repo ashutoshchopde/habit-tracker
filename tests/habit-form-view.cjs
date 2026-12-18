@@ -186,6 +186,7 @@ test('Habit Form view loads after its model and before the app bootstrap',()=>{
   assert.ok(app.includes('window.HabitFormView.renderTrackingPanel(c,{'));
   assert.ok(app.includes('window.HabitFormView.renderIconPanel(c,{'));
   assert.ok(app.includes('window.HabitFormView.renderColorPanel(c,{'));
+  assert.ok(app.includes('window.HabitFormView.renderStartDatePanel(c,{'));
 });
 
 
@@ -609,6 +610,44 @@ test('Habit Form Icon panel preserves the icon-less draft default without select
   assert.equal(result.customInput.value,'');
 });
 
+
+
+
+test('Habit Form Start-date panel renders a labelled date input without owning draft updates',()=>{
+  const {view,container}=createHarness();
+  const result=view.renderStartDatePanel(container,{
+    el:createNode,
+    startDate:'2026-12-01'
+  });
+  assert.equal(container.children[0],result.startPanel);
+  assert.equal(result.startPanel.id,'habit-panel-start');
+  assert.equal(result.startPanel.getAttribute('aria-label'),'Start date options');
+  assert.equal(result.startPanel.hidden,true);
+  assert.equal(result.startLabel.getAttribute('for'),'habit-form-start');
+  assert.equal(result.startLabel.textContent,'Start date');
+  assert.equal(result.startInput.id,'habit-form-start');
+  assert.equal(result.startInput.type,'date');
+  assert.equal(result.startInput.value,'2026-12-01');
+  assert.equal(typeof result.startInput.onchange,'undefined',
+    'The view must not own draft mutation or summary refresh');
+});
+
+test('Habit Form Start-date panel accepts an empty value and rejects malformed render context',()=>{
+  const {view,container}=createHarness();
+  const result=view.renderStartDatePanel(container,{
+    el:createNode,
+    startDate:''
+  });
+  assert.equal(result.startInput.value,'');
+  assert.throws(()=>view.renderStartDatePanel(container,null),/start-date context/);
+  assert.throws(()=>view.renderStartDatePanel(container,{
+    startDate:'2026-12-01'
+  }),/requires el/);
+  assert.throws(()=>view.renderStartDatePanel(container,{
+    el:createNode,
+    startDate:null
+  }),/start-date value/);
+});
 
 test('Habit Form Color panel renders the configured accessible swatches without owning selection state',()=>{
   const {view,container}=createHarness();
