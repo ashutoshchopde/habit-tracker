@@ -193,7 +193,7 @@
       throw new TypeError('Today view requires timeOfDayByValue');
     }
     requireContext(context,[
-      'el','currentTimeSlot','renderHabitRow',
+      'el','currentTimeSlot','renderHabitRow','renderTaskRow',
       'onCarouselStateChange','onCarouselEmpty','requestAnimationFrame','matchMedia'
     ]);
     const definitions = Array.isArray(slideDefs) ? slideDefs : [];
@@ -201,7 +201,7 @@
     if (!definitions.length){
       context.onCarouselEmpty();
       view.appendChild(el('div',{class:'today-slide-empty'},
-        'No matching habits are scheduled for this day.'));
+        'No matching habits or tasks are scheduled for this day.'));
       return null;
     }
 
@@ -270,10 +270,11 @@
 
     definitions.forEach((definition,index) => {
       const timeOption = context.timeOfDayByValue[definition.key];
+      const hasTasks=definition.rows.some(item=>item&&item.task);
       const slide = el('section',{
         class:'today-slide','data-slide-index':String(index),
         'data-time-of-day':definition.key,
-        'aria-label':timeOption.label + ' habits'
+        'aria-label':timeOption.label + (hasTasks?' habits and tasks':' habits')
       });
       if (!definition.rows.length){
         slide.appendChild(el('div',{class:'today-slide-empty'},
@@ -281,6 +282,10 @@
       } else {
         const group = el('div',{class:'grouped'});
         for (const item of definition.rows){
+          if(item&&item.task){
+            group.appendChild(context.renderTaskRow(item.task));
+            continue;
+          }
           group.appendChild(context.renderHabitRow(item.habit,context.viewDate,
             context.year,context.month,{
               disableSwipe:true,showWeekDots:true,completionSlot:definition.key,
@@ -382,56 +387,6 @@
     return true;
   }
 
-  function renderAnytimeTasks(view,tasks,context){
-    requireContext(context,['el','formatDueDate','onComplete']);
-    if (typeof context.todayDate!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(context.todayDate)){
-      throw new TypeError('Today Anytime tasks require a local calendar date');
-    }
-    const dueTasks=Array.isArray(tasks) ? tasks.filter(task =>
-      task && typeof task.id==='string' && task.id &&
-      typeof task.title==='string' && task.title &&
-      typeof task.dueDate==='string' && /^\d{4}-\d{2}-\d{2}$/.test(task.dueDate) &&
-      task.dueDate<=context.todayDate
-    ) : [];
-    if (!dueTasks.length) return false;
-
-    const section=context.el('section',{
-      class:'today-anytime-tasks',
-      'aria-label':'Anytime tasks'
-    });
-    section.appendChild(context.el('h2',{class:'section-header today-anytime-title'},'Anytime'));
-    const group=context.el('div',{class:'grouped today-anytime-task-list','role':'list'});
-    const recurrenceLabels={daily:'Daily',weekly:'Weekly',monthly:'Monthly',yearly:'Yearly'};
-    for(const task of dueTasks){
-      const overdue=task.dueDate<context.todayDate;
-      const dueLabel=overdue
-        ? 'Overdue · '+context.formatDueDate(task.dueDate)
-        : 'Due today';
-      const recurrence=recurrenceLabels[task.recurrence];
-      const row=context.el('div',{
-        class:'grouped-row today-anytime-task-row'+(overdue?' is-overdue':''),
-        'data-task-id':task.id,
-        'data-due-date':task.dueDate,
-        'role':'listitem'
-      },
-        context.el('div',{class:'habit-main'},
-          context.el('div',{class:'habit-name'},task.title),
-          context.el('div',{class:'habit-meta todo-reminder-meta'},
-            dueLabel+(recurrence?' · '+recurrence:''))),
-        context.el('button',{
-          class:'todo-reminder-complete btn primary',
-          type:'button',
-          'aria-label':'Mark complete: '+task.title,
-          onclick:()=>context.onComplete(task.id,task.dueDate)
-        },'Complete')
-      );
-      group.appendChild(row);
-    }
-    section.appendChild(group);
-    view.appendChild(section);
-    return section;
-  }
-
   function renderArchivedSection(view,habits,context){
     requireContext(context,['el','renderHabitRow','onShowArchived','onHideArchived']);
     const archived = Array.isArray(habits) ? habits : [];
@@ -468,7 +423,6 @@
     renderCarousel,
     renderBackupBanner,
     renderEmptyState,
-    renderAnytimeTasks,
     renderArchivedSection
   });
 })(typeof window !== 'undefined' ? window : globalThis);
