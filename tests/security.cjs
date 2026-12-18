@@ -108,7 +108,7 @@ test('IndexedDB storage loads before domain stores, is same-origin and is precac
   assert.ok(storageScript >= 0, 'The IndexedDB storage adapter must be part of the app shell');
   assert.ok(activityScript > storageScript, 'The storage adapter must load before domain stores');
   assert.ok(appScript > activityScript, 'Domain stores must load before app.js');
-  assert.match(sw, /'\.\/storage\.js'/, 'The service worker must precache IndexedDB storage');
+  assert.match(generatedSw, /'\.\/storage\.js'/, 'The service worker must precache IndexedDB storage');
   assert.match(storage,/indexedDBApi\.open\(/,'Production persistence must open an IndexedDB database');
   assert.match(storage,/database\.transaction\(RECORDS_STORE,'readwrite'\)/,'Changes must commit through IndexedDB transactions');
   assert.match(storage,/async function applyBatch\(/,'Backup/import operations must have an atomic batch boundary');
@@ -119,7 +119,7 @@ test('Backup store loads before app orchestration and is precached offline', () 
   const appScript = html.indexOf('<script src="./app.js"></script>');
   assert.ok(backupScript >= 0 && appScript > backupScript,
     'Backup persistence must load before app.js creates the backup store');
-  assert.match(sw,/\.\/backup-store\.js/,'The service worker must precache the backup store');
+  assert.match(generatedSw,/\.\/backup-store\.js/,'The service worker must precache the backup store');
   assert.match(backupStore,/async function writeSnapshot\(/);
   assert.match(backupStore,/storage\.applyBatch\(/,
     'Safety backup and rotation must commit through the shared transactional storage adapter');
@@ -133,7 +133,7 @@ test('Backup inspector loads before app orchestration and is precached offline',
   const appScript = html.indexOf('<script src="./app.js"></script>');
   assert.ok(inspectorScript > storeScript && appScript > inspectorScript,
     'Backup inspection logic must load before app.js creates its inspector');
-  assert.match(sw,/\.\/backup-inspector\.js/,'The service worker must precache the backup inspector');
+  assert.match(generatedSw,/\.\/backup-inspector\.js/,'The service worker must precache the backup inspector');
   assert.match(backupInspector,/function inspectSlot\(/);
   assert.match(backupInspector,/function getHealth\(/);
   assert.match(backupInspector,/sanitizeImport\(parsed\)/,
@@ -145,7 +145,7 @@ test('Backup crypto loads before app orchestration and is precached offline', ()
   const cryptoScript = html.indexOf('<script src="./backup-crypto.js"></script>');
   const appScript = html.indexOf('<script src="./app.js"></script>');
   assert.ok(cryptoScript > inspectorScript && appScript > cryptoScript);
-  assert.match(sw,/\.\/backup-crypto\.js/);
+  assert.match(generatedSw,/\.\/backup-crypto\.js/);
   assert.match(backupCrypto,/CURRENT_PBKDF2_ITERATIONS = 600000/);
   assert.match(backupCrypto,/LEGACY_PBKDF2_ITERATIONS = 100000/);
   assert.match(backupCrypto,/version:ENCRYPTED_BACKUP_VERSION/);
@@ -159,7 +159,7 @@ test('Goal event storage loads locally after analytics and is precached offline'
   const goalScript = html.indexOf('<script src="./goal-store.js"></script>');
   const appScript = html.indexOf('<script src="./app.js"></script>');
   assert.ok(goalScript > analyticsScript && appScript > goalScript);
-  assert.match(sw, /'\.\/goal-store\.js'/);
+  assert.match(generatedSw, /'\.\/goal-store\.js'/);
   assert.match(goalStore, /HabitGoalStore/);
 });
 
@@ -170,7 +170,7 @@ test('Forgiving analytics loads locally after activity storage and is precached 
   assert.ok(activityScript >= 0);
   assert.ok(forgivingScript > activityScript);
   assert.ok(appScript > forgivingScript);
-  assert.match(sw, /'\.\/forgiving-analytics\.js'/);
+  assert.match(generatedSw, /'\.\/forgiving-analytics\.js'/);
   assert.match(forgivingAnalytics, /HabitForgivingAnalytics/);
 });
  
