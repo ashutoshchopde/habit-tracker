@@ -88,9 +88,9 @@ jobs:
   # not a prerequisite for merging application code.
   demo-assets:
     name: demo-assets
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request' }}
     needs: quality
-    continue-on-error: true
+    continue-on-error: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
