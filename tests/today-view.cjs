@@ -15,14 +15,41 @@ function createNode(tag,attributes = {},...children){
     attributes:{...attributes},
     children:[],
     listeners:Object.create(null),
+    dataset:{},
+    style:{},
+    clientWidth:100,
+    scrollLeft:0,
+    scrollCalls:[],
+    isConnected:true,
     addEventListener(name,callback){ this.listeners[name] = callback; },
     appendChild(child){ this.children.push(child); return child; },
     getAttribute(name){ return this.attributes[name] ?? null; },
+    setAttribute(name,value){ this.attributes[name] = String(value); },
+    removeAttribute(name){ delete this.attributes[name]; },
+    getBoundingClientRect(){
+      return {left:Number(this.attributes['data-slide-index'] || 0) * 100};
+    },
+    scrollTo(options){
+      this.scrollCalls.push(options);
+      this.scrollLeft = options.left;
+    },
     get textContent(){
       return this.children.map(child =>
         typeof child === 'string' ? child : child?.textContent || ''
       ).join('');
     }
+  };
+  const classes = new Set(String(attributes.class || '').split(/\\s+/).filter(Boolean));
+  node.classList = {
+    toggle(name,force){
+      const enabled = force === undefined ? !classes.has(name) : !!force;
+      if (enabled) classes.add(name);
+      else classes.delete(name);
+      node.attributes.class = Array.from(classes).join(' ');
+      node.className = node.attributes.class;
+      return enabled;
+    },
+    contains(name){ return classes.has(name); }
   };
   for (const [name,value] of Object.entries(attributes)){
     if (name === 'class') node.className = value;
