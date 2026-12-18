@@ -350,10 +350,77 @@
     return carousel;
   }
 
+  function renderBackupBanner(view,context){
+    requireContext(context,['el','icon','onExport']);
+    if (context.show !== true) return false;
+    const banner = context.el('button',{class:'backup-banner',type:'button'},
+      context.el('span',{class:'backup-warning-label'},
+        context.icon('warning'),
+        context.el('span',{},'Backup overdue')
+      ),
+      context.el('span',{},'Tap to export')
+    );
+    banner.addEventListener('click',context.onExport);
+    view.appendChild(banner);
+    return true;
+  }
+
+  function renderEmptyState(view,templates,context){
+    requireContext(context,['el','onSelectTemplate']);
+    context.el('div',{class:'empty'},
+      'Start your first habit using the + button above.'
+    );
+    const empty = context.el('div',{class:'empty'},
+      'Start your first habit using the + button above.');
+    const grid = context.el('div',{class:'template-grid'});
+    for (const template of Array.isArray(templates) ? templates : []){
+      const button = context.el('button',{class:'template-btn',type:'button'},
+        context.el('span',{},template.icon),
+        context.el('span',{},template.name));
+      button.onclick = () => context.onSelectTemplate(template);
+      grid.appendChild(button);
+    }
+    view.appendChild(empty);
+    view.appendChild(grid);
+    return true;
+  }
+
+  function renderArchivedSection(view,habits,context){
+    requireContext(context,['el','renderHabitRow','onShowArchived','onHideArchived']);
+    const archived = Array.isArray(habits) ? habits : [];
+    if (!archived.length) return false;
+    if (context.showArchived !== true){
+      const button = context.el('button',{
+        class:'btn secondary',type:'button',style:'margin-top:18px'
+      },'Show archived (' + archived.length + ')');
+      button.onclick = context.onShowArchived;
+      view.appendChild(button);
+      return true;
+    }
+
+    view.appendChild(context.el('div',{class:'section-header'},'Archived'));
+    const group = context.el('div',{class:'grouped'});
+    for (const habit of archived){
+      group.appendChild(context.renderHabitRow(
+        habit,context.viewDate,context.year,context.month,{disableSwipe:true}
+      ));
+    }
+    view.appendChild(group);
+    const button = context.el('button',{
+      class:'btn secondary',type:'button',style:'margin-top:14px'
+    },'Hide archived');
+    button.onclick = context.onHideArchived;
+    view.appendChild(button);
+    return true;
+  }
+
   global.HabitTodayView = Object.freeze({
     renderHeader,
     renderProgress,
     renderFilters,
-    renderCarousel
+    renderCarousel,
+    renderBackupBanner,
+    renderEmptyState,
+    renderArchivedSection
   });
 })(typeof window !== 'undefined' ? window : globalThis);
