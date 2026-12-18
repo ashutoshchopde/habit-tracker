@@ -96,21 +96,20 @@ const todayControllerState = window.TodayControllerState.create();
 const statsControllerState = window.StatsControllerState.create();
 const modalLifecycle = window.ModalLifecycle.create({ document, window });
 const viewScrollLifecycle = window.ViewScrollLifecycle.create({ window });
+const pwaInstallController = window.HabitPWAInstall.create({
+  window,
+  navigator,
+  onChange:() => {
+    if (currentView === 'settings') render();
+  }
+});
+pwaInstallController.start();
 let statsPreferences = {
   monthlyCollapsed:true, yearlyCollapsed:true, weeklyCollapsed:true,
   categoriesCollapsed:true, sort:'attention'
 };
 
-let deferredInstallPrompt = null;
-window.addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault();
-  deferredInstallPrompt = e;
-  if (currentView === 'settings') render();
-});
-window.addEventListener('appinstalled', () => {
-  deferredInstallPrompt = null;
-  if (currentView === 'settings') render();
-});
+
 
 /* ---------- crypto ---------- */
 const {
@@ -4039,27 +4038,18 @@ function renderSettings(view){
 }
 /* ---------- install prompt ---------- */
 function isStandaloneMode(){
-  return window.matchMedia('(display-mode: standalone)').matches
-      || (window.navigator.standalone === true);
-}
-function isIOS(){
-  if (/iPad|iPhone|iPod/.test(navigator.userAgent)) return true;
-  if (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) return true;
-  return false;
+  return pwaInstallController.isStandaloneMode();
 }
 function installState(){
-  if (isStandaloneMode()) return 'installed';
-  if (deferredInstallPrompt) return 'chromium-ready';
-  if (isIOS()) return 'ios-guide';
-  return 'unsupported';
+  return pwaInstallController.getState();
 }
 async function triggerInstall(){
   const s = installState();
   if (s === 'chromium-ready'){
-    deferredInstallPrompt.prompt();
-    const { outcome } = await deferredInstallPrompt.userChoice;
-    deferredInstallPrompt = null;
-    showToast(outcome === 'accepted' ? 'Installed 🎉' : 'Install dismissed');
+    const outcome = await pwaInstallController.prompt();
+    if (outcome === 'accepted') showToast('Installed 🎉');
+    else if (outcome === 'dismissed') showToast('Install dismissed');
+    else if (outcome === 'failed') showToast('The install prompt could not be completed');
     render();
   } else if (s === 'ios-guide'){
     openIOSInstallGuide();
