@@ -178,11 +178,11 @@ The CI workflow also performs JavaScript syntax checks, ESLint security linting,
 
 ## 8. Current development checkpoint — 19 December 2026
 
-**Verified main:** `bf12380fa855a6ada9b105beefa128a74a06369a` (PR #166 merge).  
-**Last merged PR:** #166 — Today Anytime task reminders and completion-gated recurrence.  
-**Current work branch:** `fix/demo-assets-current-sample-data` (PR #167 preparation; not yet opened).  
+**Verified main:** `fbc71c0fd2e80d906cf530e468545b9b60d0df52` (PR #167 merge).  
+**Last merged PR:** #167 — demo screenshot capture fixture and PR validation gate.  
 **Release target:** v7.0.0. **Current package version:** `6.0.0`; release cutover has not happened.  
-**Main `app.js`:** 5,182 lines and 6 top-level mutable `let` bindings, down from 6,244 lines and 26 bindings at the original baseline. Remaining bindings: `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`.
+**Main `app.js`:** 5,182 lines and 6 top-level mutable `let` bindings, down from 6,244 lines and 26 bindings at the original baseline. Remaining bindings: `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`.  
+**Open pull requests:** 0.
 
 ### Merged progress since the original plan
 
@@ -191,12 +191,15 @@ The CI workflow also performs JavaScript syntax checks, ESLint security linting,
 - PR #164 — bounded To-Do persistence in app metadata, strict backup import/export, encrypted-storage compatibility, restore completeness and erase handling.
 - PR #165 — first-class To-Do tab, month planner, overdue carryovers, Add Task floating action, accessible create/edit form, and complete/stop controls.
 - PR #166 — accessible Today `Anytime` reminders for active due/overdue tasks, with completion delegated through the shared recurrence transition. Added browser smoke, focus-restoration, and layout/accessibility regression coverage.
+- PR #167 — fixed demo screenshot capture to use the app's date-aware scheduled sample data, aligned desktop/iPhone-emulation timezones, and made the demo-assets job run and pass on pull requests.
 
-### Verified post-merge validation for PR #166
+### Verified post-merge validation for PR #167
 
-On merge commit `bf12380fa855a6ada9b105beefa128a74a06369a`, main CI [50368552063](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50368552063) completed successfully: quality, Chromium (smoke, browser-backed unit, IndexedDB/storage and axe), Firefox, WebKit and aggregate lint all passed. GitHub Pages deployment [50368551978](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50368551978) and deployed security posture [50368552016](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50368552016) also passed.
+On merge commit `fbc71c0fd2e80d906cf530e468545b9b60d0df52`, main CI [50374041469](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50374041469) completed successfully. Quality, Chromium (smoke, browser-backed unit, IndexedDB/storage and axe), Firefox, WebKit, aggregate lint, and the `demo-assets` job all passed. GitHub Actions uploaded 8 screenshot files plus the 12-frame product tour GIF as [artifact 17260119170](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50374041469/artifacts/17260119170). Deployed security posture [50374041430](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50374041430) also passed.
 
-The main-branch `demo-assets` job failed because screenshot capture compared desktop and iPhone-emulation Today schedules while the contexts used different timezones. The Settings seed includes `Exercise`, which is weekdays-only; desktop inherited the hosted runner's timezone while the iPhone-emulation context used `Asia/Kolkata`, so the two contexts could resolve different local dates near midnight. PR #167 now sets both contexts to `Asia/Kolkata`, obtains the current local date key and scheduled habit names through the test-only date/scheduling APIs, and asserts both capture contexts use the same day and schedule. The workflow also runs screenshot capture and requires it to pass on pull requests, while remaining non-blocking on pushes to main.
+The workflow now runs `demo-assets` on pull requests and makes it merge-blocking there; on pushes to `main` it remains non-blocking so a screenshot-only issue cannot fail otherwise-green application CI. The capture harness reads the Settings sample-data records through the test-only API, filters them with the app's local-date `isScheduledOn()` selector, and asserts desktop and iPhone-emulation contexts use the same Asia/Kolkata date and scheduled set.
+
+No new GitHub Pages deployment was triggered by PR #167 because the merge changed only CI, tests and documentation—not the app/runtime or Pages build inputs. The latest deployed application remains the successful Pages deployment #31 from PR #166. Physical-device validation, VoiceOver/TalkBack evidence and the v7.0.0 release gates remain outstanding.
 
 ### Confirmed To-Do behavior
 
@@ -204,9 +207,9 @@ A recurring To-Do has at most one active occurrence. An overdue occurrence retai
 
 ## 9. Recommended next priorities
 
-1. **PR #167 — demo screenshot fixture maintenance (active branch preparation).** Make demo screenshots derive habit names from the live seeded sample data, assert desktop/iPhone captures use the same seed, and verify genuine screenshot artifacts. Open and merge only after the demo-assets job, quality, browser matrix and aggregate lint pass.
-2. **Complete physical-device evidence.** Test iPhone Safari/Home Screen PWA with VoiceOver, Android Chrome/installed PWA with TalkBack, install prompts, service-worker update, offline launch, safe areas and large text.
-3. **Finish repository hygiene and v7 release readiness.** Inventory remote refs; delete only proven merged/superseded branches; review auto-delete-head-branch setting; then complete release notes, deployed smoke and the v7.0.0 gate.
+1. **Complete physical-device evidence.** Test iPhone Safari/Home Screen PWA with VoiceOver, Android Chrome/installed PWA with TalkBack, install prompts, service-worker update, offline launch, safe areas and large text.
+2. **Finish repository hygiene.** Inventory remote refs; delete only branches proven merged or superseded; review the auto-delete-head-branch setting.
+3. **Finish v7 release readiness.** Complete release notes, final deployed-site smoke, any remaining accessibility/security review, then cut the v7.0.0 version and tag only after every release gate passes.
 
 ### Release blockers that automation cannot close
 
