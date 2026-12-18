@@ -176,60 +176,51 @@ http://localhost:4173/?selftest=1
 
 The CI workflow also performs JavaScript syntax checks, ESLint security linting, critical-function checks, Gitleaks history/secret scanning, Chromium unit/smoke/axe checks and WebKit (Safari-engine) smoke tests, CodeQL, and genuine screenshot/demo generation. `axe-core` and Playwright are test-only tools; the app has no runtime dependency installation or bundling step. The automated axe audit does not emulate VoiceOver or TalkBack speech, gestures, rotor, or installed-PWA screen-reader behavior.
 
-## 8. Current development checkpoint — 18 December 2026
+## 8. Current development checkpoint — 19 December 2026
 
-**Verified main:** `c63161c8349ce5fd550c96aaf82a7c45a3d1a87b` (PR #164 merge).  
-**Open pull requests:** 1 — PR #165, To-Do page and form modules.  
+**Verified main:** `a10a196d5549b0f0bce6277425ff76ccdfc1180c` (PR #165 merge).  
+**Current work branch:** `feat/todo-today-anytime-reminders` (PR #166 implementation in progress; not yet opened).  
+**Last merged PR:** #165 — first-class To-Do planner and task form.  
 **Release target:** v7.0.0. **Current package version:** `6.0.0`; release cutover has not happened.  
-**Current main `app.js`:** 5065 lines; the original baseline was 6,244 lines and 26 top-level mutable `let` bindings. Remaining bindings: `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`.
+**Main `app.js` at the verified checkpoint:** 5,143 lines and 6 top-level mutable `let` bindings, down from 6,244 lines and 26 bindings at the original baseline. Remaining bindings: `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`.
 
 ### Merged progress since the original plan
 
-- PR #142 — baseline inventory of app.js functions and mutable state.
-- PR #143 — Today transient state moved to `today-controller-state.js`.
-- PR #144 — Stats transient state moved to `stats-controller-state.js`; persisted preferences remain separate.
-- PR #145 — browser lifecycle regression coverage and ownership inventory.
-- PR #146 — modal focus restoration/viewport lifecycle extracted to `modal-lifecycle.js`.
-- PR #148 — view scroll/observer lifecycle extracted to `view-scroll-lifecycle.js`.
-- PR #149 — browser smoke coverage for PWA install prompt outcomes.
-- PR #150 — lifecycle ownership inventory refreshed.
-- PR #151 — duplicate lifecycle documentation proposal closed as superseded.
-- PR #152 — PWA install-prompt lifecycle extracted to `pwa-install-controller.js`.
-- PR #153 — architecture plan and project continuity guide added/refreshed.
-- PR #154 — first-run onboarding presentation extracted to `onboarding-view.js`; persistence/sample data remain app-owned.
-- PR #155 — v7 plan and continuity refresh after onboarding.
-- PR #156 — shared local date-key formatter extracted to `date-key.js`.
-- PR #157 — intermediate plan refresh closed as superseded.
-- PR #158 — plan/continuity refresh after date-key extraction.
-- PR #159 — archived-section visibility moved into `TodayControllerState`; removed two write-only expansion bindings.
-- PR #161 — architecture plan and continuity guide refreshed; Workstream K added for floating Add and To-Do.
-- PR #162 — Today Add Habit moved to a reusable floating action with reduced-motion, safe-area, focus and cross-browser coverage.
-- PR #163 — pure To-Do recurrence model and isolated month-navigation state added with high-coverage unit tests.
+- PR #162 — Today Add Habit moved to a reusable floating action.
+- PR #163 — pure To-Do recurrence domain model and isolated month-navigation state.
+- PR #164 — bounded To-Do persistence in app metadata, strict backup import/export, encrypted-storage compatibility, restore completeness and erase handling.
+- PR #165 — first-class To-Do tab, month planner, overdue carryovers, Add Task floating action, accessible create/edit form, and complete/stop controls.
 
-PR #162 CI [50344295680](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50344295680) passed quality, CodeQL, Chromium/Firefox/WebKit smoke, Chromium browser-backed unit tests, IndexedDB/storage, axe and aggregate lint. PR #163 CI [50347502411](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50347502411) passed quality, model coverage (99.35% lines / 83.16% branches / 100% functions), CodeQL, all three browser smoke suites and aggregate lint. Post-merge main CI [50348362185](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50348362185), Pages deployment [50348362222](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50348362222), and deployed security posture [50348362276](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50348362276) all passed.
+### Verified post-merge validation for PR #165
 
-### Active work — PR #164: To-Do persistence and backup/import
+The PR #165 checks passed on its head before merge. Post-merge main CI [50362840345](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50362840345) passed quality, Chromium (including browser-backed unit tests, IndexedDB/storage and axe), Firefox, WebKit and aggregate lint. GitHub Pages deployment [50362840439](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50362840439) and deployed security posture [50362840250](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50362840250) also passed on merge commit `a10a196d5549b0f0bce6277425ff76ccdfc1180c`.
 
-- Adds an additive `todos` field to the existing `ht:meta:v1` record and increments `APP_DATA_SCHEMA_VERSION` from 32 to 33.
-- Legacy metadata without `todos` migrates to an empty array; invalid locally stored records are bounded and sanitized.
-- Backup imports use a strict task sanitizer: malformed records, duplicate IDs and task collections over the 1,000-record limit are rejected before any write.
-- JSON export and automatic backups carry tasks inside metadata. Backup inspection checks task-count completeness before declaring a restore point valid.
-- Restore remains on the existing `HabitStorage.applyBatch()` transaction; tasks do not get a separate key or bypass the optional encrypted vault.
-- Erase all data clears To-Do metadata along with the rest of the app's stored records.
-- Tests cover legacy migration, task round-trip, malformed/oversized imports, failed-import atomicity and erase. The PR is open and awaiting its complete CI gate; do not treat the implementation as merged yet.
+The optional `demo-assets` job failed because `tests/capture-demo.cjs` still expects a sample habit named `Exercise`, while the current sample-data fixture creates `Morning walk`, `Read 10 pages` and `Stretch`. The job has `continue-on-error: true`; it does not affect the required CI result or deployment. Track this as a separate demo-fixture maintenance task rather than mixing it into feature work.
 
-The existing confirmed recurrence rule remains in force: a recurring task has at most one active occurrence. If it is overdue and incomplete, that same occurrence retains its due date and remains pending. Completing it is the only event that calculates and creates the next anchored occurrence.
+### Active work — PR #166: Today Anytime task reminders
 
-## 9. Recommended next priorities
+The implementation is underway on `feat/todo-today-anytime-reminders`, based on the verified main SHA above.
 
-1. **PR #165 — To-Do page and form modules (active).** Complete the first-class To-Do tab, monthly navigator, pending/overdue sections, Add Task FAB, accessible create/edit sheet, recurrence choices and complete/stop controls; merge only after full CI and post-merge main/deployment/security gates pass.
-2. **PR #166 — Today Anytime task reminders.** Surface due/overdue tasks in Today and wire completion to the pure recurrence model; prove next-occurrence gating and date carry-forward across browser engines.
-3. **Complete physical-device evidence.** Test iPhone Safari/Home Screen PWA with VoiceOver, Android Chrome/installed PWA with TalkBack, install prompts, service-worker update, offline launch, safe areas and large text.
-5. **Finish repository hygiene and v7 release readiness.** Inventory remote refs; delete only proven merged/superseded branches; review auto-delete-head-branch setting; then complete release notes, deployed smoke and the v7.0.0 gate.
+- Adds an accessible Today `Anytime` section for active tasks due today or overdue.
+- Keeps future tasks in the To-Do planner until their due date.
+- Preserves an overdue task's original due date until the active occurrence is completed.
+- Hides current-day task reminders while the user browses a historical Today date.
+- Routes completion from both Today and the To-Do planner through the same `TodoModel.completeTask()` transition and existing metadata persistence path.
+- Keeps To-Do items outside habit completion history, streaks, SLOs, and Stats aggregation.
+- Adds unit, accessibility, and cross-browser smoke coverage for overdue recurring completion, one-time completion, future-task exclusion, historical-day navigation, and reload persistence.
+
+The PR has not yet been opened. Do not merge until targeted tests, full CI, Chromium/Firefox/WebKit smoke, storage, axe and aggregate lint pass. After merge, verify main CI, Pages deployment and deployed security posture before starting another dependent workstream.
 
 ### Confirmed recurrence behavior
 
-A recurring To-Do has at most one active occurrence. If a task is due on the 14th and remains incomplete, the same occurrence stays visible on the 15th, 16th and every later day. Completing it is the event that calculates and creates the next scheduled occurrence. No second occurrence is generated while the previous one is pending.
+A recurring To-Do has at most one active occurrence. If it is due on the 14th and remains incomplete, the same occurrence stays visible as overdue while retaining the 14th as its due date. Completing it calculates one next due date from the original recurrence anchor and skips missed slots when completion is late. No next occurrence is created while the previous one remains pending.
+
+## 9. Recommended next priorities
+
+1. **PR #166 — Today Anytime task reminders (active implementation).** Finish TDD and cross-browser validation; open and merge only after all required PR checks pass, then verify post-merge main CI, deployment and security.
+2. **Repair the optional demo screenshot fixture.** Update `tests/capture-demo.cjs` to use the actual sample habit names (or derive them from the seeded fixture) and confirm the screenshot/GIF artifact is produced. Keep this separate from feature PRs.
+3. **Complete physical-device evidence.** Test iPhone Safari/Home Screen PWA with VoiceOver, Android Chrome/installed PWA with TalkBack, install prompts, service-worker update, offline launch, safe areas and large text.
+4. **Finish repository hygiene and v7 release readiness.** Inventory remote refs; delete only proven merged/superseded branches; review auto-delete-head-branch setting; then complete release notes, deployed smoke and the v7.0.0 gate.
 
 ### Release blockers that automation cannot close
 
