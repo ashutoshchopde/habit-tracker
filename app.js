@@ -3523,85 +3523,17 @@ function openHabitForm(habit){
     onCancel:hideModal
   });
 
-  const summary = el('div', {
-    class: 'habit-config-summary',
-    role: 'group',
-    'aria-label': 'Habit settings'
-  });
-  const iconChip = el('button', {
-    id: 'habit-summary-icon',
-    class: 'habit-config-chip habit-icon-chip',
-    type: 'button',
-    'aria-controls': 'habit-panel-icon',
-    'aria-expanded': 'false'
-  });
-  const iconPreview = el('span', { class: 'habit-summary-avatar', 'aria-hidden': 'true' });
-  iconChip.appendChild(iconPreview);
-
-  const trackingChip = el('button', {
-    id:'habit-summary-tracking',
-    class:'habit-config-chip',
-    type:'button',
-    'aria-controls':'habit-panel-tracking',
-    'aria-expanded':'false'
-  });
-  const scheduleChip = el('button', {
-    id: 'habit-summary-schedule',
-    class: 'habit-config-chip',
-    type: 'button',
-    'aria-controls': 'habit-panel-schedule',
-    'aria-expanded': 'false'
-  });
-  const timeChip = el('button', {
-    id: 'habit-summary-time',
-    class: 'habit-config-chip',
-    type: 'button',
-    'aria-controls': 'habit-panel-time',
-    'aria-expanded': 'false'
-  });
-  const categoryChip = el('button', {
-    id: 'habit-summary-category',
-    class: 'habit-config-chip',
-    type: 'button',
-    'aria-controls': 'habit-panel-category',
-    'aria-expanded': 'false'
-  });
-  const colorChip = el('button', {
-    id: 'habit-summary-color',
-    class: 'habit-config-chip habit-color-chip',
-    type: 'button',
-    'aria-controls': 'habit-panel-color',
-    'aria-expanded': 'false'
-  });
-  const colorDot = el('span', { class: 'habit-color-dot', 'aria-hidden': 'true' });
-  colorChip.appendChild(colorDot);
-
-  function addSummarySeparator(){
-    summary.appendChild(el('span', { class: 'habit-config-separator', 'aria-hidden': 'true' }, '·'));
-  }
-  summary.appendChild(iconChip);
-  summary.appendChild(scheduleChip);
-  addSummarySeparator();
-  summary.appendChild(trackingChip);
-  addSummarySeparator();
-  summary.appendChild(timeChip);
-  addSummarySeparator();
-  summary.appendChild(categoryChip);
-  addSummarySeparator();
-  summary.appendChild(colorChip);
-
-  let startChip = null;
-  if (isEdit){
-    startChip = el('button', {
-      id: 'habit-summary-start',
-      class: 'habit-config-chip',
-      type: 'button',
-      'aria-controls': 'habit-panel-start',
-      'aria-expanded': 'false'
-    }, 'Start date');
-    summary.appendChild(startChip);
-  }
-  c.appendChild(summary);
+  const {
+    iconChip,
+    iconPreview,
+    trackingChip,
+    scheduleChip,
+    timeChip,
+    categoryChip,
+    colorChip,
+    colorDot,
+    startChip
+  } = window.HabitFormView.renderSummary(c,{el,isEdit});
 
   const schedulePanel = el('section', {
     id: 'habit-panel-schedule',
