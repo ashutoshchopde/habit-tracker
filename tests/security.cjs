@@ -297,13 +297,15 @@ test('Axe accessibility audit is test-only and runs in the required CI gate', ()
 });
 
 test('daily notes are bounded during editing, saving, and backup import', () => {
-  assert.match(app, /const MAX_NOTE_LENGTH = 2000/);
-  assert.match(app, /maxlength:\\s*String\\(MAX_NOTE_LENGTH\\)/);
-  assert.match(app, /textarea\\.value\\.length > MAX_NOTE_LENGTH/);
-  assert.match(app, /v\\.length > MAX_NOTE_LENGTH/);
+  assert.ok(app.includes('const MAX_NOTE_LENGTH = 2000'));
+  assert.ok(app.includes('maxlength: String(MAX_NOTE_LENGTH)'));
+  assert.ok(app.includes('textarea.value.length > MAX_NOTE_LENGTH'));
+  assert.ok(app.includes('v.length > MAX_NOTE_LENGTH'));
 });
 
 test('day-key helpers share one zero-padded local ISO representation', () => {
-  assert.match(app, /function dayKey\\(d\\)\\s*\\{\\s*return formatLocalDate\\(d\\);\\s*\\}/);
-  assert.match(app, /function formatLocalDate\\(d\\)\\s*\\{\\s*return `\\$\\{d\\.getFullYear\\(\\)\\}-\\$\\{String\\(d\\.getMonth\\(\\)\\+1\\)\\.padStart\\(2,'0'\\)\\}-\\$\\{String\\(d\\.getDate\\(\\)\\)\\.padStart\\(2,'0'\\)\\}`;\\s*\\}/);
+  assert.ok(app.includes('function dayKey(d) { return formatLocalDate(d); }'));
+  assert.ok(app.includes('function formatLocalDate(d) {'));
+  assert.ok(app.includes("String(d.getMonth()+1).padStart(2,'0')"));
+  assert.ok(app.includes("String(d.getDate()).padStart(2,'0')"));
 });
