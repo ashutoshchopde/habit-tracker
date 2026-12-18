@@ -196,7 +196,7 @@ The CI workflow also performs JavaScript syntax checks, ESLint security linting,
 
 On merge commit `bf12380fa855a6ada9b105beefa128a74a06369a`, main CI [50368552063](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50368552063) completed successfully: quality, Chromium (smoke, browser-backed unit, IndexedDB/storage and axe), Firefox, WebKit and aggregate lint all passed. GitHub Pages deployment [50368551978](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50368551978) and deployed security posture [50368552016](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50368552016) also passed.
 
-The optional `demo-assets` job failed because `tests/capture-demo.cjs` still hardcodes `Drink water`, `Read`, and `Exercise`, while `createSampleData()` currently seeds `Morning walk`, `Read 10 pages`, and `Stretch`. The workflow config marks the demo-artifact job `continue-on-error: true`, so this did not fail the required CI result or deployment. A separate branch `fix/demo-assets-current-sample-data` is replacing the stale names with the actual seeded sample names obtained through the test-only API; the PR has not yet been opened.
+The main-branch `demo-assets` job failed because `tests/capture-demo.cjs` hardcoded `Drink water`, `Read`, and `Exercise`, while `createSampleData()` seeds `Morning walk`, `Read 10 pages`, and `Stretch`. PR #167 updates the capture harness to derive names from the seeded app state through the test-only API. It also changes the workflow so screenshot capture runs and must pass on pull requests, while remaining non-blocking on pushes to main.
 
 ### Confirmed To-Do behavior
 
