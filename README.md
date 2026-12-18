@@ -227,6 +227,7 @@ On Linux CI runners, install Chromium's system dependencies with `npx playwright
 | `app.js` | Application orchestration and migration coordination |
 | `settings-view.js` | Settings presentation and control wiring |
 | `calendar-view.js` | Per-habit Calendar presentation and interactions |
+| `stats-view.js` | Stats, reliability, trends, and activity visualizations |
 | `activity-store.js` | Versioned local activity records and legacy migration |
 | `forgiving-analytics.js` | Pure local progress and recovery calculations |
 | `styles.css` | UI styling and base themes |
