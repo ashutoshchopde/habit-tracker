@@ -543,6 +543,7 @@ test('weekday labels respect the selected week start and browser locale', async 
 });
 
 test('date, bitmask and identifier helpers', async () => {
+  assert.equal(await page.evaluate(() => window.HabitDateKey.toLocalDateKey(new Date(2025,0,5,23,59))), '2025-01-05');
   assert.equal(await call('formatLocalDate', {__date:'2025-01-15T00:00:00'}), '2025-01-15');
   assert.equal(await call('dayKey', {__date:'2025-01-05T00:00:00'}), '2025-01-05',
     'Internal day keys must use the same zero-padded local ISO format as persisted dates');
