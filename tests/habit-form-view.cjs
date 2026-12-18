@@ -592,3 +592,17 @@ test('Habit Form Icon panel retains a custom draft icon and rejects invalid rend
     el:createNode,draft:{},quickIcons:['📚'],initial:''
   }),/initial character/);
 });
+
+
+test('Habit Form Icon panel preserves the icon-less draft default without selecting an option',()=>{
+  const {view,container}=createHarness();
+  const result=view.renderIconPanel(container,{
+    el:createNode,
+    draft:{},
+    quickIcons:['📚','💪'],
+    initial:'A'
+  });
+  assert.deepEqual(Array.from(result.iconOptions,option=>option.el.getAttribute('aria-pressed')),
+    ['false','false','false']);
+  assert.equal(result.customInput.value,'');
+});
