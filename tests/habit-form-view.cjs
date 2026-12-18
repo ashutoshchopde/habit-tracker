@@ -659,6 +659,19 @@ test('Habit Form Color panel rejects incomplete palettes, unsafe colors and inva
     el:createNode,colors:['#E7B0B8'],colorNames:[''],selectedColor:'#E7B0B8'
   }),/valid color names/);
   assert.throws(()=>view.renderColorPanel(container,{
-    el:createNode,colors:['#E7B0B8'],colorNames:['Rose'],selectedColor:'#FFFFFF'
-  }),/selected color/);
+    el:createNode,colors:['#E7B0B8'],colorNames:['Rose'],selectedColor:'transparent'
+  }),/valid selected color/);
+});
+
+
+test('Habit Form Color panel leaves preset swatches unselected for a valid custom habit color',()=>{
+  const {view,container}=createHarness();
+  const result=view.renderColorPanel(container,{
+    el:createNode,
+    colors:['#E7B0B8','#F0C7A1'],
+    colorNames:['Rose','Peach'],
+    selectedColor:'#FFFFFF'
+  });
+  assert.deepEqual(Array.from(result.colorButtons,option=>option.button.getAttribute('aria-pressed')),
+    ['false','false']);
 });
