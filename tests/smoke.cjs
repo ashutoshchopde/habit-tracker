@@ -7,6 +7,7 @@ const path = require('node:path');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
 const { buildPwa } = require('../scripts/build-pwa.cjs');
+const packageJson = require('../package.json');
 const { chromium, webkit } = require('playwright');
 
 const browserTypes = Object.freeze({ chromium, webkit });
@@ -1982,7 +1983,1129 @@ async function main() {
         throw new Error(`Expected one generated Habit Tracker cache, found: ${currentHabitCaches.join(', ')}`);
       }
       const cacheName = currentHabitCaches[0];
-      if (!/^habit-tracker-v6\\.0\\.0-[a-f0-9]{12}$/.test(cacheName)) {
+      if (!new RegExp('^habit-tracker-v' + packageJson.version.replace(/\\./g,'\\\\.') + '-[a-f0-9]{12}
+        throw new Error('The app cache must include the package version and asset fingerprint: ' + cacheName);
+      }
+      if (!cacheNames.includes('unrelated-app-v1')) {
+        throw new Error('Service-worker activation must preserve unrelated same-origin caches');
+      }
+      const cache = await caches.open(cacheName);
+      for (const asset of ['./index.html', './styles.css', './today-model.js', './habit-form-model.js', './calendar-history-model.js', './stats-model.js', './settings-model.js', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
+        if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
+      }
+      localStorage.setItem('offline-smoke-marker', 'persisted');
+    });
+
+    const isolatedCacheRead = await offlinePage.evaluate(async () => {
+      const response = await fetch('./cache-isolation-probe');
+      return {status:response.status,text:await response.text()};
+    });
+    assert.notEqual(isolatedCacheRead.text, 'foreign cache response',
+      'The service worker must not serve entries from another same-origin cache');
+
+    await offlineContext.setOffline(true);
+    await offlinePage.reload({ waitUntil: 'domcontentloaded' });
+    await offlinePage.getByRole('heading', { name: 'Today' }).waitFor();
+    assert.equal(await offlinePage.evaluate(() => localStorage.getItem('offline-smoke-marker')), 'persisted');
+    assert.deepEqual(offlineErrors, [], `Unexpected offline browser errors: ${offlineErrors.join('; ')}`);
+    await offlineContext.close();
+
+    // Check keyboard access, accessible labels, touch targets, and narrow-screen layouts.
+    // Keep this context keyboard-capable. Touch interaction is exercised separately
+    // below so mobile emulation cannot interfere with keyboard activation in any engine.
+    const uxContext = await browser.newContext({
+      viewport: { width: 320, height: 740 }
+    });
+    const uxPage = await uxContext.newPage();
+    const uxErrors = [];
+    uxPage.on('pageerror', error => uxErrors.push(error.message));
+    await uxPage.goto(origin, { waitUntil: 'networkidle' });
+    await uxPage.getByRole('heading', { name: 'Today' }).waitFor();
+
+    // Core page landmarks and persistent navigation controls have accessible names.
+    await uxPage.getByRole('banner').waitFor();
+    await uxPage.getByRole('main').waitFor();
+    await uxPage.getByRole('navigation').waitFor();
+    assert.equal(await uxPage.locator('#btnAdd').getAttribute('aria-label'), 'Add habit');
+    for (const [view, label] of [['today', 'Today'], ['stats', 'Stats'], ['settings', 'Settings']]) {
+      const tab = uxPage.locator(`#tabs [data-view="${view}"]`);
+      assert.equal(await tab.getAttribute('aria-label'), null,
+        view + ' tab should use its visible text as its single accessible name');
+      assert.equal((await tab.innerText()).trim(), label,
+        view + ' tab should retain its visible label');
+      assert.equal(await uxPage.getByRole('button', { name:label, exact:true }).count(), 1,
+        view + ' tab should remain discoverable by its visible accessible name');
+    }
+
+    // Logical inline positioning must map to the opposite physical edge in RTL.
+    const rtlLayout = await uxPage.evaluate(() => {
+      const root = document.documentElement;
+      const tabs = document.getElementById('tabs');
+      const previousDir = root.getAttribute('dir');
+      const previousStart = tabs.style.insetInlineStart;
+      const previousEnd = tabs.style.insetInlineEnd;
+      tabs.style.insetInlineStart = '7px';
+      tabs.style.insetInlineEnd = '19px';
+      root.setAttribute('dir','ltr');
+      const ltr = { left:getComputedStyle(tabs).left, right:getComputedStyle(tabs).right };
+      root.setAttribute('dir','rtl');
+      const rtl = { left:getComputedStyle(tabs).left, right:getComputedStyle(tabs).right };
+      if (previousDir === null) root.removeAttribute('dir');
+      else root.setAttribute('dir',previousDir);
+      tabs.style.insetInlineStart = previousStart;
+      tabs.style.insetInlineEnd = previousEnd;
+      return {ltr,rtl};
+    });
+    assert.deepEqual(rtlLayout,{ltr:{left:'7px',right:'19px'},rtl:{left:'19px',right:'7px'}},
+      'logical inline positioning should mirror correctly when the document direction changes');
+
+    // Keyboard users can reach and activate the primary navigation.
+    await uxPage.keyboard.press('Tab');
+    assert.equal(await uxPage.evaluate(() => document.activeElement.id), 'btnAdd');
+    const focusStyle = await uxPage.locator('#btnAdd').evaluate(el => getComputedStyle(el).outlineWidth);
+    assert.equal(focusStyle, '3px');
+    await uxPage.locator('#tabs [data-view="today"]').focus();
+    await uxPage.keyboard.press('Tab');
+    assert.equal(
+      await uxPage.evaluate(() => document.activeElement.getAttribute('data-view')),
+      'stats'
+    );
+    await uxPage.keyboard.press('Enter');
+    await uxPage.getByRole('heading', { name: 'Stats' }).waitFor();
+    assert.equal(await uxPage.locator('#btnAdd').isVisible(), false,
+      'Floating New Habit action must be hidden outside Today');
+    await uxPage.locator('#tabs [data-view="settings"]').click();
+    await uxPage.getByRole('heading', { name: 'Settings' }).waitFor();
+    assert.equal(await uxPage.locator('#btnAdd').isVisible(), false,
+      'Floating New Habit action must remain hidden in Settings');
+    await uxPage.locator('#tabs [data-view="today"]').click();
+    await uxPage.getByRole('heading', { name: 'Today' }).waitFor();
+    assert.equal(await uxPage.locator('#btnAdd').isVisible(), true,
+      'Floating New Habit action must reappear when returning to Today');
+
+    // Add a habit so its completion control can be included in touch-target checks.
+    await uxPage.locator('#tabs [data-view="today"]').click();
+    await uxPage.getByRole('button').filter({ hasText: 'Read 10 pages' }).click();
+    const uxHabit = uxPage.locator('.today-slide.active [data-habit-id]').filter({
+      has: uxPage.getByText('Read 10 pages', { exact: true })
+    });
+    await uxHabit.waitFor();
+    // Wait for the newly rendered active carousel panel to finish any snap motion
+    // before testing the habit's keyboard-operable detail control.
+    await waitForActiveTodayWindow(uxPage);
+
+    // The habit row is a grouping container with separate native controls.
+    // The detail opener and completion toggle must remain keyboard-operable peers.
+    assert.equal(await uxHabit.getAttribute('role'), null, 'habit row must not masquerade as a button');
+    const uxOpen = uxHabit.locator('button.habit-open');
+    await uxOpen.waitFor();
+    await uxOpen.click();
+    await uxPage.getByRole('dialog').waitFor();
+    await uxPage.keyboard.press('Escape');
+    await uxOpen.focus();
+    await uxPage.keyboard.press('Enter');
+    await uxPage.getByRole('dialog').waitFor();
+    await uxPage.keyboard.press('Escape');
+
+    // Exercise Today, Stats, and Settings at phone, small-phone, and tablet widths.
+    const responsiveViews = [
+      ['today', 'Today'],
+      ['stats', 'Stats'],
+      ['settings', 'Settings']
+    ];
+    for (const [view, heading] of responsiveViews) {
+      await uxPage.locator(`#tabs [data-view="${view}"]`).click();
+      await uxPage.getByRole('heading', { name: heading }).waitFor();
+      for (const width of [320, 360, 390, 768]) {
+        await uxPage.setViewportSize({ width, height: 820 });
+        const layout = await uxPage.evaluate(() => ({
+          viewport: window.innerWidth,
+          document: document.documentElement.scrollWidth,
+          documentClient: document.documentElement.clientWidth,
+          content: document.getElementById('view').scrollWidth,
+          contentClient: document.getElementById('view').clientWidth
+        }));
+        assert.ok(
+          layout.document <= layout.documentClient + 1,
+          `${heading} view overflows the page at ${width}px: ${JSON.stringify(layout)}`
+        );
+        assert.ok(
+          layout.content <= layout.contentClient + 1,
+          `${heading} view overflows horizontally at ${width}px: ${JSON.stringify(layout)}`
+        );
+      }
+    }
+
+    // Primary mobile controls meet a 44px minimum target in the Today view.
+    await uxPage.locator('#tabs [data-view="today"]').click();
+    const touchTargets = await uxPage.locator('#btnAdd, #tabs .tab, .check, .today-icon-btn, .date-step-btn').evaluateAll(elements =>
+      elements.map(el => {
+        const rect = el.getBoundingClientRect();
+        return {
+          selector: el.id || el.className || el.dataset.view,
+          width: rect.width,
+          height: rect.height
+        };
+      })
+    );
+    assert.ok(touchTargets.length >= 5, 'Expected Add, three navigation tabs, and habit completion controls');
+    for (const target of touchTargets) {
+      assert.ok(
+        target.width >= 44 && target.height >= 44,
+        `Touch target is smaller than 44px: ${JSON.stringify(target)}`
+      );
+    }
+    const carouselDots = await uxPage.locator('.carousel-dot').evaluateAll(elements =>
+      elements.map(element => {
+        const rect = element.getBoundingClientRect();
+        return {width:rect.width,height:rect.height};
+      })
+    );
+    assert.equal(carouselDots.length,0, 'A single-page carousel should not show redundant pagination');
+    for (const dot of carouselDots){
+      assert.ok(dot.width >= 24 && dot.height >= 24,
+        `Carousel pagination target is smaller than 24px: ${JSON.stringify(dot)}`);
+    }
+
+    // A habit can also be completed with the keyboard, not only by pointer or touch.
+    const uxToggle = uxHabit.getByRole('button', { name: 'Mark Read 10 pages done' });
+    await uxToggle.focus();
+    await uxPage.keyboard.press('Space');
+    // Completed habits remain visible in their time-of-day panel.
+    const uxCompletedToggle = uxPage.getByRole('button', { name: 'Mark Read 10 pages not done' });
+    await uxCompletedToggle.waitFor();
+    assert.equal(await uxCompletedToggle.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(uxErrors, [], `Unexpected accessibility/responsive browser errors: ${uxErrors.join('; ')}`);
+    await uxContext.close();
+
+    // The four time-of-day choices must be visible, tappable, and persist
+    // correctly from both the Add and Edit Habit flows on a mobile viewport.
+    // Chromium and WebKit both run the touch-emulated mobile control checks.
+    const timeContext = await browser.newContext({
+      viewport: { width: 393, height: 852 },
+      screen: { width: 393, height: 852 },
+      deviceScaleFactor: 3,
+      isMobile: true,
+      hasTouch: true
+    });
+    const activateTimeOption = 'tap';
+    const timePage = await timeContext.newPage();
+    await timePage.addInitScript(() => { window.__HT_TEST__ = true; });
+    const timeErrors = [];
+    timePage.on('pageerror', error => timeErrors.push(error.message));
+    await timePage.goto(origin, { waitUntil: 'networkidle' });
+    await timePage.getByRole('heading', { name: 'Today' }).waitFor();
+    await timePage.getByRole('button', { name: 'Add habit' })[activateTimeOption]();
+    await timePage.getByPlaceholder('e.g. Read').fill('Time control QA');
+    await timePage.locator('#habit-summary-time')[activateTimeOption]();
+
+    const timeGroup = timePage.getByRole('group', { name: 'Time of day' });
+    const timeOptions = [
+      { label:'Morning', description:'Start your day', icon:'🌅', accessibleName:'Morning, Start your day', value:'morning' },
+      { label:'Afternoon', description:'Midday focus', icon:'☀️', accessibleName:'Afternoon, Midday focus', value:'afternoon' },
+      { label:'Evening', description:'Wind down', icon:'🌆', accessibleName:'Evening, Wind down', value:'evening' },
+      { label:'Anytime', description:'No fixed schedule', icon:'✨', accessibleName:'Anytime, No fixed schedule', value:'anytime' }
+    ];
+    for (const timeOption of timeOptions) {
+      const option = timeGroup.getByRole('button', { name: timeOption.accessibleName, exact:true });
+      const size = await option.evaluate(button => {
+        const rect = button.getBoundingClientRect();
+        return { width: rect.width, height: rect.height };
+      });
+      assert.ok(
+        size.width >= 44 && size.height >= 44,
+        `Time-of-day option ${timeOption.label} is too small to tap: ${JSON.stringify(size)}`
+      );
+      assert.equal(await option.getAttribute('data-time-of-day'), timeOption.value,
+        `${timeOption.label} must keep its existing stored value`);
+      assert.equal(await option.locator('.time-option-icon').innerText(), timeOption.icon);
+      assert.equal(await option.locator('.time-option-icon').getAttribute('aria-hidden'), 'true',
+        'Decorative time-of-day icons must not be announced by screen readers');
+      assert.equal(await option.locator('.time-option-label').innerText(), timeOption.label);
+      assert.equal(await option.locator('.time-option-description').innerText(), timeOption.description);
+      await option[activateTimeOption]();
+      assert.equal(await option.getAttribute('aria-pressed'), 'true', `${timeOption.label} should become selected`);
+      for (const otherOption of timeOptions.filter(item => item.value !== timeOption.value)) {
+        assert.equal(
+          await timeGroup.getByRole('button', { name: otherOption.accessibleName, exact:true }).getAttribute('aria-pressed'),
+          'false',
+          `Selecting ${timeOption.label} should deselect ${otherOption.label}`
+        );
+      }
+    }
+
+    await timePage.locator('#modal-content').getByRole('button', { name: 'Save' })[activateTimeOption]();
+    const storedTime = async () => timePage.evaluate(() => {
+      const meta = JSON.parse(localStorage.getItem('ht:meta:v1') || '{}');
+      return meta.habits.find(habit => habit.name === 'Time control QA')?.timeOfDay;
+    });
+    assert.equal(await storedTime(), 'anytime', 'Add Habit should persist the selected time of day');
+
+    // The Today carousel uses the same friendly names and descriptions as Add/Edit.
+    const todayTimeOptions = [
+      { index:0, label:'Anytime', description:'No fixed schedule', icon:'✨' }
+    ];
+    for (const timeOption of todayTimeOptions) {
+      const slide = timePage.locator('.today-slide[data-slide-index="' + timeOption.index + '"]');
+      assert.equal(await slide.locator('.today-slide-heading').count(),0,
+        'Time-of-day heading cards should not consume vertical space above the habits');
+      assert.equal(await slide.getAttribute('aria-label'), timeOption.label + ' habits',
+        'Each slide should retain its accessible time-of-day name');
+    }
+    assert.equal(await timePage.locator('.today-slide').count(),1,
+      'An Anytime-only schedule should render exactly one page');
+    assert.equal(await timePage.locator('.carousel-dot').count(),0,
+      'A single page should not display redundant pagination controls');
+
+    // Wait for the first Today render to settle. An Anytime-only schedule
+    // has exactly one page, so there are no hidden duplicate actionable rows.
+    await waitForActiveTodayWindow(timePage);
+    const activeTimeSlide = timePage.locator('.today-slide.active');
+    const anytimeHabitRow = activeTimeSlide.locator('[data-habit-id]').filter({
+      has:timePage.getByText('Time control QA',{exact:true})
+    });
+    await anytimeHabitRow.waitFor();
+    assert.equal(await anytimeHabitRow.count(),1,
+      'The active Today panel should contain one actionable Anytime habit row');
+    await anytimeHabitRow.locator('.habit-open')[activateTimeOption]();
+    await timePage.locator('#modal-content').getByRole('button', { name: 'Edit' })[activateTimeOption]();
+    await timePage.locator('#habit-summary-time')[activateTimeOption]();
+    const editTimeGroup = timePage.getByRole('group', { name: 'Time of day' });
+    assert.equal(
+      await editTimeGroup.getByRole('button', { name: 'Anytime, No fixed schedule' }).getAttribute('aria-pressed'),
+      'true',
+      'Edit Habit should restore the saved selection'
+    );
+    await editTimeGroup.getByRole('button', { name: 'Evening, Wind down' })[activateTimeOption]();
+    await timePage.locator('#modal-content').getByRole('button', { name: 'Save' })[activateTimeOption]();
+    assert.equal(await storedTime(), 'evening', 'Edit Habit should persist a changed time of day');
+    await timePage.reload({ waitUntil: 'networkidle' });
+    assert.equal(await storedTime(), 'evening', 'Edited time of day should survive a reload');
+
+    // A pending Morning habit carries into the next populated time window.
+    // With no Afternoon habits, only Morning and Evening pages should exist.
+    await timePage.evaluate(() => {
+      const api = window.__HT_TEST_API__;
+      const nextState = api.getState();
+      const habit = nextState.habits.find(item => item.name === 'Time control QA');
+      habit.timeOfDay = 'morning';
+      const today = new Date();
+      const dateKey = today.getFullYear() + '-' +
+        String(today.getMonth() + 1).padStart(2, '0') + '-' +
+        String(today.getDate()).padStart(2, '0');
+      nextState.habits.push(
+        {
+          ...habit,
+          id:'time-evening-qa',
+          name:'Evening control QA',
+          order:1,
+          timeOfDay:'evening',
+          startDate:dateKey
+        },
+        {
+          ...habit,
+          id:'time-anytime-qa',
+          name:'Anytime completion QA',
+          order:2,
+          timeOfDay:'anytime',
+          startDate:dateKey
+        }
+      );
+      api.setState(nextState);
+      api.saveMeta();
+    });
+    await timePage.reload({ waitUntil: 'networkidle' });
+    assert.equal(await storedTime(), 'morning');
+    assert.equal(await timePage.locator('.today-slide').count(),2,
+      'Morning and Evening habits with no Afternoon habits should produce two pages');
+    assert.equal(await timePage.locator('.today-slide-heading').count(),0,
+      'No populated carousel page should render a redundant visible time-of-day heading');
+    assert.deepEqual(
+      await timePage.locator('.today-slide').evaluateAll(slides => slides.map(slide => slide.getAttribute('aria-label'))),
+      ['Morning habits','Evening habits'],
+      'Morning and Evening slide names should remain available to assistive technology'
+    );
+    assert.equal(await timePage.getByRole('button', { name:'View Afternoon habits' }).count(),0,
+      'An empty Afternoon slot must not produce a carousel page');
+    assert.equal(await timePage.locator('.carousel-dot').count(),2,
+      'Two populated time slots should show two pagination controls');
+    await activateTodayWindow(timePage,'Evening',1);
+    const offscreenMorningIsInert = await timePage.locator('.today-slide[aria-hidden="true"]')
+      .evaluate(node => node.inert);
+    assert.equal(offscreenMorningIsInert,true,
+      'The offscreen Morning page must be inert for keyboard and screen-reader navigation');
+    await timePage.setViewportSize({width:360,height:800});
+    await waitForActiveTodayWindow(timePage,1);
+    const carriedRow = timePage.locator('.today-slide.active [data-habit-id]').filter({
+      has:timePage.getByText('Time control QA',{exact:true})
+    });
+    await carriedRow.waitFor();
+    await carriedRow.locator('.slot-pill').getByText('Morning',{exact:true}).waitFor();
+    assert.equal(await carriedRow.locator('.habit-dot').count(),7,
+      'Habit rows should show the previous seven calendar days');
+    assert.ok(await carriedRow.locator('.habit-dot').first().getAttribute('aria-label'));
+    assert.equal(await timePage.locator('.today-slide.active').getAttribute('data-slide-index'),'1');
+
+    // Completing an Anytime habit in Morning keeps it checked on that page,
+    // then removes it from the later Evening page.
+    await activateTodayWindow(timePage,'Morning',0);
+    const anytimeCompletionRow = timePage.locator('.today-slide.active [data-habit-id]').filter({
+      has:timePage.getByText('Anytime completion QA',{exact:true})
+    });
+    await anytimeCompletionRow.getByRole('button',{name:'Mark Anytime completion QA done'})[activateTimeOption]();
+    await waitForActiveTodayWindow(timePage,0);
+    assert.equal(
+      await timePage.locator('.today-slide.active [data-habit-id]').filter({
+        has:timePage.getByText('Anytime completion QA',{exact:true})
+      }).getByRole('button',{name:'Mark Anytime completion QA not done'}).getAttribute('aria-pressed'),
+      'true',
+      'The Anytime completion must remain checked in the slot where it was completed'
+    );
+    await activateTodayWindow(timePage,'Evening',1);
+    assert.equal(await timePage.locator('.today-slide.active [data-habit-id]').filter({
+      has:timePage.getByText('Anytime completion QA',{exact:true})
+    }).count(),0,'A completed Anytime habit must not appear in later time slots');
+
+    // Today keeps unfinished tasks ahead of completed tasks while preserving
+    // manual order within each group. Toggling completion must reorder in place.
+    await timePage.evaluate(() => {
+      const api = window.__HT_TEST_API__;
+      const nextState = api.getState();
+      const baseHabit = nextState.habits.find(item => item.name === 'Time control QA');
+      const today = new Date();
+      const dateKey = today.getFullYear() + '-' +
+        String(today.getMonth() + 1).padStart(2, '0') + '-' +
+        String(today.getDate()).padStart(2, '0');
+      const fixtureSpecs = [
+        { name:'Pending task A', completed:false, timeOfDay:'morning' },
+        { name:'Completed task B', completed:true, timeOfDay:'morning' },
+        { name:'Pending task C', completed:false, timeOfDay:'morning' },
+        { name:'Completed task D', completed:true, timeOfDay:'morning' },
+        { name:'Pending morning carryover', completed:false, timeOfDay:'morning' },
+        { name:'Completed afternoon task', completed:true, timeOfDay:'afternoon' }
+      ];
+      const fixtures = fixtureSpecs.map((fixture,index) => ({
+        ...baseHabit,
+        id:'today-order-' + index,
+        name:fixture.name,
+        order:index,
+        timeOfDay:fixture.timeOfDay,
+        type:'daily',
+        startDate:dateKey,
+        archived:false,
+        paused:false,
+        specificDays:[0,1,2,3,4,5,6]
+      }));
+      nextState.habits = fixtures;
+      api.setState(nextState);
+      api.saveMeta();
+      fixtureSpecs.forEach((fixture,index) => {
+        if (fixture.completed) {
+          const habit = fixtures[index];
+          const mask = api.loadMonth(habit.id,today.getFullYear(),today.getMonth());
+          api.saveMonth(habit.id,today.getFullYear(),today.getMonth(),
+            api.setBit(mask,today.getDate()-1,1));
+        }
+      });
+    });
+    await timePage.reload({ waitUntil:'networkidle' });
+    await timePage.getByRole('button', { name:'View Morning habits' })[activateTimeOption]();
+    await waitForActiveTodayWindow(timePage,0);
+    const morningSlide = timePage.locator('.today-slide.active');
+    const morningHabitOrder = () => morningSlide.locator('[data-habit-id] .habit-name').allTextContents();
+    assert.deepEqual(await morningHabitOrder(),[
+      'Pending task A','Pending task C','Pending morning carryover','Completed task B','Completed task D'
+    ],'Unfinished Morning habits should appear before completed habits, retaining manual order within each group');
+
+    await morningSlide.locator('[data-habit-id]').filter({
+      has:timePage.getByText('Pending task A',{exact:true})
+    }).getByRole('button',{name:'Mark Pending task A done'}).click();
+    await waitForActiveTodayWindow(timePage,0);
+    assert.deepEqual(await morningHabitOrder(),[
+      'Pending task C','Pending morning carryover','Pending task A','Completed task B','Completed task D'
+    ],'Marking a habit done should move it below unfinished habits immediately');
+
+    await morningSlide.locator('[data-habit-id]').filter({
+      has:timePage.getByText('Completed task B',{exact:true})
+    }).getByRole('button',{name:'Mark Completed task B not done'}).click();
+    await waitForActiveTodayWindow(timePage,0);
+    assert.deepEqual(await morningHabitOrder(),[
+      'Completed task B','Pending task C','Pending morning carryover','Pending task A','Completed task D'
+    ],'Unmarking a completed habit should move it back above completed habits');
+
+    // Carryover habits are part of the same visible Today list, so pending
+    // carryovers must not be pushed below completed habits from this time slot.
+    assert.equal(await timePage.getByRole('button', { name:'View Evening habits' }).count(),0,
+      'No Evening page should be created when the current fixture has no Evening habits');
+    await activateTodayWindow(timePage,'Afternoon',1);
+    const afternoonSlide = timePage.locator('.today-slide.active');
+    assert.deepEqual(
+      await afternoonSlide.locator('[data-habit-id] .habit-name').allTextContents(),
+      ['Completed task B','Pending task C','Pending morning carryover','Completed afternoon task'],
+      'Pending carryovers should appear before completed habits in the Afternoon slide'
+    );
+    const carryoverRow = afternoonSlide.locator('[data-habit-id]').filter({
+      has:timePage.getByText('Pending morning carryover',{exact:true})
+    });
+    await carryoverRow.locator('.slot-pill').getByText('Morning',{exact:true}).waitFor();
+
+    assert.deepEqual(timeErrors, [], `Unexpected time-of-day browser errors: ${timeErrors.join('; ')}`);
+    await timeContext.close();
+
+    // Every Add and Edit Habit control has an accessible name, and each visible
+    // label focuses its control when clicked. Checked on a narrow phone viewport
+    // in the light and dark themes.
+    const formContext = await browser.newContext({ viewport: { width: 320, height: 740 } });
+    const formPage = await formContext.newPage();
+    const formErrors = [];
+    formPage.on('pageerror', error => formErrors.push(error.message));
+    await formPage.addInitScript(() => { window.__HT_TEST__ = true; });
+    await formPage.goto(origin, { waitUntil: 'networkidle' });
+    await formPage.getByRole('heading', { name: 'Today' }).waitFor();
+
+    const assertButtonSelection = async (group, expectedCount, expectedName, description) => {
+      const buttons = group.getByRole('button');
+      const selectedNames = [];
+      const count = await buttons.count();
+      for (let i = 0; i < count; i++) {
+        const button = buttons.nth(i);
+        const ariaPressed = await button.getAttribute('aria-pressed');
+        assert.ok(
+          ariaPressed === 'true' || ariaPressed === 'false',
+          `${description}: every choice must expose aria-pressed="true" or "false"`
+        );
+        const selected = ariaPressed === 'true';
+        assert.equal(
+          await button.evaluate(node => node.classList.contains('sel')),
+          selected,
+          `${description}: visual .sel state must match aria-pressed`
+        );
+        if (selected) {
+          selectedNames.push((await button.getAttribute('aria-label')) || (await button.innerText()).trim());
+        }
+      }
+      assert.equal(selectedNames.length, expectedCount, `${description}: unexpected number of selected choices`);
+      if (expectedName !== null) {
+        assert.deepEqual(selectedNames, [expectedName], `${description}: wrong selected choice`);
+      }
+    };
+
+    const assertHabitFormLabels = async (flow) => {
+      const modal = formPage.locator('#modal-content');
+      const expectOne = async (locator, description) => {
+        assert.equal(await locator.count(), 1, flow + ': ' + description);
+      };
+
+      await expectOne(modal.getByRole('textbox', { name: 'Name', exact: true }), 'expected the Name field');
+      await expectOne(modal.getByRole('button', { name: 'Save', exact: true }), 'expected Save in the header');
+      assert.equal(await modal.getByRole('button', { name: 'Save', exact: true }).isVisible(), true);
+      assert.equal(await formPage.evaluate(() => document.activeElement.id), 'habit-form-name',
+        flow + ': Name should receive initial focus');
+
+      for (const id of ['habit-summary-schedule','habit-summary-time','habit-summary-category','habit-summary-color','habit-summary-icon']) {
+        assert.equal(await modal.locator('#' + id).isVisible(), true, flow + ': summary chip ' + id + ' should be visible');
+      }
+      if (flow.startsWith('Add Habit')) {
+        assert.equal(await modal.locator('#habit-form-start').count(), 0, 'Add Habit must not render a start-date field');
+        assert.equal(await modal.locator('#habit-summary-start').count(), 0, 'Add Habit must not show a start-date chip');
+        assert.equal(await modal.locator('#habit-summary-schedule').innerText(), 'Daily');
+        assert.equal(await modal.locator('#habit-summary-time').innerText(), 'Anytime');
+        assert.equal(await modal.locator('#habit-summary-category').innerText(), 'Personal');
+      } else {
+        await expectOne(modal.locator('#habit-summary-start'), 'Edit should expose a start-date chip');
+        await modal.locator('#habit-summary-start').click();
+        await expectOne(modal.getByRole('textbox', { name: 'Start date', exact: true }), 'Edit start date should be available when expanded');
+        assert.equal(await modal.locator('#habit-form-start').isVisible(), true);
+        await modal.locator('#habit-summary-start').click();
+        assert.equal(await modal.locator('#habit-form-start').isVisible(), false);
+      }
+
+      const scheduleChip = modal.locator('#habit-summary-schedule');
+      await scheduleChip.click();
+      const schedule = modal.getByRole('combobox', { name: 'Schedule', exact: true });
+      await expectOne(schedule, 'expected the expanded Schedule select');
+      assert.equal(await schedule.isVisible(), true);
+      const originalType = await schedule.inputValue();
+
+      await schedule.selectOption('specific_days');
+      const daysGroup = modal.getByRole('group', { name: 'Days', exact: true });
+      assert.equal(await daysGroup.isVisible(), true, flow + ': Specific Days should reveal day buttons');
+      for (const day of ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']) {
+        await expectOne(daysGroup.getByRole('button', { name: day, exact: true }), 'expected day choice ' + day);
+      }
+      assert.equal(await modal.getByRole('spinbutton', { name: 'Custom times per week', exact: true }).isVisible(), false);
+
+      await schedule.selectOption('custom_week');
+      const customTarget = modal.getByRole('spinbutton', { name: 'Custom times per week', exact: true });
+      await expectOne(customTarget, 'expected the custom weekly target');
+      assert.equal(await customTarget.isVisible(), true, flow + ': Custom should reveal its weekly target');
+      assert.equal(await daysGroup.isVisible(), false, flow + ': Custom should hide Specific Days buttons');
+
+      await schedule.selectOption(originalType);
+      assert.equal(await customTarget.isVisible(), false, flow + ': other schedules should hide the weekly target');
+      assert.equal(await daysGroup.isVisible(), false, flow + ': other schedules should hide day buttons');
+      await scheduleChip.click();
+
+      await modal.locator('#habit-summary-time').click();
+      const timeGroup = modal.getByRole('group', { name: 'Time of day', exact: true });
+      for (const name of ['Morning, Start your day','Afternoon, Midday focus','Evening, Wind down','Anytime, No fixed schedule']) {
+        await expectOne(timeGroup.getByRole('button', { name, exact: true }), 'expected time-of-day choice ' + name);
+      }
+      assert.equal(await timeGroup.isVisible(), true);
+      await modal.locator('#habit-summary-time').click();
+
+      await modal.locator('#habit-summary-category').click();
+      const categorySelect = modal.getByRole('combobox', { name: 'Category', exact: true });
+      await expectOne(categorySelect, 'expected the expanded Category select');
+      for (const category of ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other']) {
+        assert.equal(await categorySelect.locator('option[value="' + category + '"]').count(), 1);
+      }
+      await modal.locator('#habit-summary-category').click();
+
+      await modal.locator('#habit-summary-icon').click();
+      const iconGroup = modal.getByRole('group', { name: 'Icon', exact: true });
+      await expectOne(iconGroup.getByRole('button', { name: /^Initials \(/ }), 'expected the letter-avatar choice');
+      await expectOne(iconGroup.getByRole('button', { name: '📚', exact: true }), 'expected the Book quick icon');
+      assert.equal(await iconGroup.getByRole('button').count(), 9, flow + ': render initials plus eight common icons, not the full emoji grid');
+      await expectOne(modal.getByLabel('Or type emoji', { exact: true }), 'expected the custom icon input');
+      const customIconValue = await modal.getByLabel('Or type emoji', { exact: true }).inputValue();
+      await assertButtonSelection(iconGroup, customIconValue.trim() ? 0 : 1, null, flow + ': icon selection');
+      await modal.locator('#habit-summary-icon').click();
+
+      await modal.locator('#habit-summary-color').click();
+      const colorGroup = modal.getByRole('group', { name: 'Color', exact: true });
+      for (const name of ['Rose','Peach','Butter','Sage','Mint','Sky','Periwinkle','Lavender','Blush','Stone']) {
+        await expectOne(colorGroup.getByRole('button', { name, exact: true }), 'expected colour choice ' + name);
+      }
+      await assertButtonSelection(colorGroup, 1, null, flow + ': colour selection');
+      await modal.locator('#habit-summary-color').click();
+
+      const accessibilitySnapshot = await modal.ariaSnapshot();
+      const interactiveRoleLine = /^\s*-\s+(?:button|textbox|combobox|spinbutton|checkbox|radio|group)\b/;
+      const namedInteractiveRoleLine = /^\s*-\s+(?:button|textbox|combobox|spinbutton|checkbox|radio|group)\s+"[^"]+"/;
+      const unnamedInteractiveNodes = accessibilitySnapshot
+        .split('\n')
+        .filter(line => interactiveRoleLine.test(line) && !namedInteractiveRoleLine.test(line));
+      assert.deepEqual(unnamedInteractiveNodes, [], flow + ': unnamed interactive nodes in accessibility tree:\n' + accessibilitySnapshot);
+    };
+
+    assert.equal(await formPage.locator('html').getAttribute('data-theme'), 'light');
+    await formPage.getByRole('button', { name: 'Add habit' }).click();
+    await assertHabitFormLabels('Add Habit');
+
+    const addModal = formPage.locator('#modal-content');
+    await addModal.locator('#habit-summary-icon').click();
+    const addIconGroup = addModal.getByRole('group', { name: 'Icon', exact: true });
+    await assertButtonSelection(addIconGroup, 1, 'Initials (A)', 'Add Habit default icon');
+
+    await addIconGroup.getByRole('button', { name: '📚', exact: true }).click();
+    await assertButtonSelection(addIconGroup, 1, '📚', 'Add Habit preset icon');
+
+    // A custom emoji is not one of the presets, so no preset button is pressed.
+    const addCustomIcon = addModal.getByLabel('Or type emoji', { exact: true });
+    await addCustomIcon.fill('🧩');
+    await assertButtonSelection(addIconGroup, 0, null, 'Add Habit custom icon');
+
+    // Returning to a preset restores exactly one pressed icon button.
+    await addIconGroup.getByRole('button', { name: '📚', exact: true }).click();
+    await assertButtonSelection(addIconGroup, 1, '📚', 'Add Habit preset after custom icon');
+
+    await addModal.locator('#habit-summary-icon').click();
+    await addModal.locator('#habit-summary-color').click();
+    const addColorGroup = addModal.getByRole('group', { name: 'Color', exact: true });
+    await assertButtonSelection(addColorGroup, 1, null, 'Add Habit default colour');
+    await addColorGroup.getByRole('button', { name: 'Sky', exact: true }).click();
+    await assertButtonSelection(addColorGroup, 1, 'Sky', 'Add Habit changed colour');
+
+    await formPage.getByLabel('Name', { exact: true }).fill('Labelled habit');
+    await formPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
+    await formPage.getByRole('button').filter({ hasText: 'Labelled habit' }).waitFor();
+
+    await formPage.getByRole('button').filter({ hasText: 'Labelled habit' }).click();
+    await formPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
+    await assertHabitFormLabels('Edit Habit');
+
+    const editModal = formPage.locator('#modal-content');
+    await editModal.locator('#habit-summary-icon').click();
+    const editIconGroup = editModal.getByRole('group', { name: 'Icon', exact: true });
+    await assertButtonSelection(editIconGroup, 1, '📚', 'Edit Habit restored preset icon');
+
+    await editModal.getByLabel('Or type emoji', { exact: true }).fill('custom icon text');
+    await assertButtonSelection(editIconGroup, 0, null, 'Edit Habit custom icon');
+    await editIconGroup.getByRole('button', { name: /Initials/ }).click();
+    await assertButtonSelection(editIconGroup, 1, null, 'Edit Habit initials choice');
+    await editIconGroup.getByRole('button', { name: '💧', exact: true }).click();
+    await assertButtonSelection(editIconGroup, 1, '💧', 'Edit Habit new preset icon');
+    await editModal.locator('#habit-summary-icon').click();
+    await editModal.locator('#habit-summary-color').click();
+    const editColorGroup = editModal.getByRole('group', { name: 'Color', exact: true });
+    await assertButtonSelection(editColorGroup, 1, 'Sky', 'Edit Habit restored colour');
+    await editColorGroup.getByRole('button', { name: 'Rose', exact: true }).click();
+    await assertButtonSelection(editColorGroup, 1, 'Rose', 'Edit Habit changed colour');
+
+    await formPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();
+
+    await formPage.emulateMedia({ colorScheme: 'dark' });
+    await formPage.reload({ waitUntil: 'networkidle' });
+    assert.equal(await formPage.locator('html').getAttribute('data-theme'), 'dark');
+    await formPage.getByRole('button', { name: 'Add habit' }).click();
+    await assertHabitFormLabels('Add Habit (dark theme)');
+    await formPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();
+
+    // Edit uses the same form builder, so verify it remains accessible in dark mode too.
+    await formPage.getByRole('button').filter({ hasText: 'Labelled habit' }).click();
+    await formPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
+    await assertHabitFormLabels('Edit Habit (dark theme)');
+    await formPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();
+
+    // Specific Days: create a habit with a small weekday set, then edit the
+    // selection and verify the saved days survive a full page reload.
+    const savedHabit = async name => formPage.evaluate(habitName => {
+      const meta = JSON.parse(localStorage.getItem('ht:meta:v1') || '{}');
+      return (meta.habits || []).find(habit => habit.name === habitName) || null;
+    }, name);
+    const habitRow = name => formPage.locator('.today-slide.active [data-habit-id]').filter({
+      has: formPage.getByText(name, { exact: true })
+    });
+    const allDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const specificDays = ['Monday', 'Wednesday', 'Friday'];
+
+    await formPage.getByRole('button', { name: 'Add habit' }).click();
+    let scheduleModal = formPage.locator('#modal-content');
+    await scheduleModal.getByRole('textbox', { name: 'Name', exact: true }).fill('Specific days QA');
+    await scheduleModal.locator('#habit-summary-schedule').click();
+    await scheduleModal.getByRole('combobox', { name: 'Schedule', exact: true }).selectOption('specific_days');
+    let daysGroup = scheduleModal.getByRole('group', { name: 'Days', exact: true });
+    // New habits default to weekdays; clear that preset before selecting the
+    // exact set this test intends to persist.
+    for (const day of allDays) {
+      const option = daysGroup.getByRole('button', { name: day, exact: true });
+      if (await option.getAttribute('aria-pressed') === 'true') await option.click();
+    }
+    for (const day of specificDays) {
+      await daysGroup.getByRole('button', { name: day, exact: true }).click();
+    }
+    for (const day of allDays) {
+      assert.equal(
+        await daysGroup.getByRole('button', { name: day, exact: true }).getAttribute('aria-pressed'),
+        String(specificDays.includes(day)),
+        `Add Habit should expose the expected Specific Days state for ${day}`
+      );
+    }
+    await scheduleModal.getByRole('button', { name: 'Save', exact: true }).click();
+
+    let specificSaved = await savedHabit('Specific days QA');
+    assert.ok(specificSaved, 'Specific Days habit should be saved from the Add Habit UI');
+    assert.equal(specificSaved.type, 'specific_days');
+    assert.deepEqual([...specificSaved.specificDays].sort((a, b) => a - b), [1, 3, 5]);
+
+    // A specific-days habit may not be scheduled today. Open it from the
+    // searchable all-habits list instead of assuming it is in the active Today panel.
+    await formPage.locator('#tabs [data-view="stats"]').click();
+    await formPage.getByRole('tab',{name:'Habits'}).click();
+    await formPage.getByRole('searchbox',{name:'Search habits by name or category'}).fill('Specific days QA');
+    await formPage.locator('[data-stats-habit]').filter({hasText:'Specific days QA'}).click();
+    await formPage.locator('#modal-content').getByRole('button', { name: 'Edit', exact: true }).click();
+    scheduleModal = formPage.locator('#modal-content');
+    await scheduleModal.locator('#habit-summary-schedule').click();
+    daysGroup = scheduleModal.getByRole('group', { name: 'Days', exact: true });
+    for (const day of allDays) {
+      assert.equal(
+        await daysGroup.getByRole('button', { name: day, exact: true }).getAttribute('aria-pressed'),
+        String(specificDays.includes(day)),
+        `Edit Habit should restore the saved Specific Days selection for ${day}`
+      );
+    }
+    await daysGroup.getByRole('button', { name: 'Wednesday', exact: true }).click();
+    await daysGroup.getByRole('button', { name: 'Friday', exact: true }).click();
+    await daysGroup.getByRole('button', { name: 'Thursday', exact: true }).click();
+    await scheduleModal.getByRole('button', { name: 'Save', exact: true }).click();
+
+    specificSaved = await savedHabit('Specific days QA');
+    assert.deepEqual([...specificSaved.specificDays].sort((a, b) => a - b), [1, 4],
+      'Edit Habit should persist the changed Monday/Thursday schedule');
+    await formPage.reload({ waitUntil: 'networkidle' });
+    specificSaved = await savedHabit('Specific days QA');
+    assert.deepEqual([...specificSaved.specificDays].sort((a, b) => a - b), [1, 4],
+      'Edited Specific Days selection should survive reload');
+
+    // Custom (N/week): exercise the numeric target through Add and Edit,
+    // checking the stored value after both saves and after reloading.
+    await formPage.getByRole('button', { name: 'Add habit' }).click();
+    scheduleModal = formPage.locator('#modal-content');
+    await scheduleModal.getByRole('textbox', { name: 'Name', exact: true }).fill('Custom weekly QA');
+    await scheduleModal.locator('#habit-summary-schedule').click();
+    await scheduleModal.getByRole('combobox', { name: 'Schedule', exact: true }).selectOption('custom_week');
+    const customTarget = scheduleModal.getByRole('spinbutton', { name: 'Custom times per week', exact: true });
+    await customTarget.fill('3');
+    await scheduleModal.getByRole('button', { name: 'Save', exact: true }).click();
+
+    let customSaved = await savedHabit('Custom weekly QA');
+    assert.ok(customSaved, 'Custom weekly habit should be saved from the Add Habit UI');
+    assert.equal(customSaved.type, 'custom_week');
+    assert.equal(customSaved.customTarget, 3);
+
+    await habitRow('Custom weekly QA').locator('button.habit-open').click();
+    await formPage.locator('#modal-content').getByRole('button', { name: 'Edit', exact: true }).click();
+    scheduleModal = formPage.locator('#modal-content');
+    await scheduleModal.locator('#habit-summary-schedule').click();
+    const editCustomTarget = scheduleModal.getByRole('spinbutton', { name: 'Custom times per week', exact: true });
+    assert.equal(await editCustomTarget.inputValue(), '3', 'Edit Habit should restore the custom weekly target');
+    await editCustomTarget.fill('2');
+    await scheduleModal.getByRole('button', { name: 'Save', exact: true }).click();
+
+    customSaved = await savedHabit('Custom weekly QA');
+    assert.equal(customSaved.customTarget, 2, 'Edit Habit should persist the changed custom weekly target');
+    await formPage.reload({ waitUntil: 'networkidle' });
+    customSaved = await savedHabit('Custom weekly QA');
+    assert.equal(customSaved.customTarget, 2, 'Edited custom weekly target should survive reload');
+
+    // Measurable habits expose their configuration in Add/Edit and accumulate daily progress.
+    await formPage.getByRole('button', { name:'Add habit' }).click();
+    let trackingModal = formPage.locator('#modal-content');
+    await trackingModal.getByRole('textbox',{name:'Name',exact:true}).fill('Water');
+    await trackingModal.locator('#habit-summary-tracking').click();
+    assert.equal(await trackingModal.locator('#habit-form-tracking-target').isVisible(),false,
+      'Binary habits should not show an unused target field');
+    assert.equal(await trackingModal.locator('#habit-form-tracking-unit').isVisible(),false,
+      'Binary habits should not show an unused unit field');
+    await trackingModal.getByRole('combobox',{name:'Tracking type',exact:true}).selectOption('quantitative');
+    await trackingModal.getByRole('spinbutton',{name:'Daily target',exact:true}).fill('2000');
+    await trackingModal.getByRole('textbox',{name:'Unit',exact:true}).fill('ml');
+    await trackingModal.getByRole('button',{name:'Save',exact:true}).click();
+
+    let waterSaved = await savedHabit('Water');
+    await formPage.evaluate(() => document.getElementById('toast-stack')?.remove());
+    assert.equal(waterSaved.trackingType,'quantitative');
+    assert.equal(waterSaved.targetValue,2000);
+    assert.equal(waterSaved.unit,'ml');
+    let waterRow = habitRow('Water');
+    await waterRow.getByRole('button',{name:'Log Water progress'}).click();
+    await formPage.locator('#habit-progress-amount').fill('500');
+    await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
+    let waterRecord = await formPage.evaluate(habitId => {
+      const date = new Date();
+      const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
+      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
+    },waterSaved.id);
+    assert.equal(waterRecord.status,'partial');
+    assert.equal(waterRecord.value,500);
+    await formPage.evaluate(() => document.getElementById('toast-stack')?.remove());
+    await habitRow('Water').getByRole('button',{name:'Log Water progress'}).click();
+    await formPage.locator('#habit-progress-amount').fill('1500');
+    await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
+    waterRecord = await formPage.evaluate(habitId => {
+      const date = new Date();
+      const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
+      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
+    },waterSaved.id);
+    assert.equal(waterRecord.status,'completed');
+    assert.equal(waterRecord.value,2000);
+    await formPage.reload({waitUntil:'networkidle'});
+    waterSaved = await savedHabit('Water');
+    assert.equal(waterSaved.targetValue,2000,'Quantitative targets must survive reload');
+
+    // Edit restores the selected tracking mode and target without rewriting activity history.
+    await habitRow('Water').locator('button.habit-open').click();
+    await formPage.locator('#modal-content').getByRole('button',{name:'Log progress',exact:true}).waitFor();
+    await formPage.locator('#modal-content').getByRole('button',{name:'Edit',exact:true}).click();
+    trackingModal = formPage.locator('#modal-content');
+    await trackingModal.locator('#habit-summary-tracking').click();
+    assert.equal(await trackingModal.getByRole('combobox',{name:'Tracking type',exact:true}).inputValue(),'quantitative');
+    assert.equal(await trackingModal.getByRole('spinbutton',{name:'Daily target',exact:true}).inputValue(),'2000');
+    assert.equal(await trackingModal.getByRole('textbox',{name:'Unit',exact:true}).inputValue(),'ml');
+    assert.equal(await trackingModal.getByRole('combobox',{name:'Tracking type',exact:true}).isDisabled(),true,
+      'A habit with recorded progress must keep its measurement type stable');
+    assert.equal(await trackingModal.getByRole('textbox',{name:'Unit',exact:true}).isDisabled(),true,
+      'A habit with recorded progress must keep its measurement unit stable');
+    await trackingModal.getByRole('spinbutton',{name:'Daily target',exact:true}).fill('2500');
+    await trackingModal.getByRole('button',{name:'Save',exact:true}).click();
+    waterSaved = await savedHabit('Water');
+    await formPage.evaluate(() => document.getElementById('toast-stack')?.remove());
+    assert.equal(waterSaved.targetValue,2500,'Editing a measurable habit should persist its new target');
+    waterRecord = await formPage.evaluate(habitId => {
+      const date = new Date();
+      const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
+      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
+    },waterSaved.id);
+    assert.equal(waterRecord.value,2000,'Changing a target must preserve the recorded daily amount');
+    const targetEditState = await formPage.evaluate(habitId => {
+      const habit = window.__HT_TEST_API__.getState().habits.find(item => item.id === habitId);
+      return window.__HT_TEST_API__.getTrackingProgress(habit,new Date());
+    },waterSaved.id);
+    assert.equal(targetEditState.current,2000);
+    assert.equal(targetEditState.complete,false,
+      'Raising a target must recompute progress without rewriting its historical measurement');
+    assert.equal(targetEditState.ratio,0.8);
+    const targetEditCompletions = await formPage.evaluate(habitId => {
+      const api = window.__HT_TEST_API__;
+      const habit = api.getState().habits.find(item => item.id === habitId);
+      const today = new Date();
+      const year = api.computeYearActivity([habit],today.getFullYear(),today);
+      const yearDay = year.days.find(item => api.formatLocalDate(item.date) === api.formatLocalDate(today));
+      return {
+        daily:api.countDoneInRange(habit,today,today),
+        monthly:api.completedInMonth(habit,today.getFullYear(),today.getMonth()),
+        yearly:yearDay.done,
+        yearlyTotal:year.totalDone,
+        streak:api.computeStreaks(habit,today).current
+      };
+    },waterSaved.id);
+    assert.equal(targetEditCompletions.daily,0,
+      'Daily completion counts must respect the edited target');
+    assert.equal(targetEditCompletions.monthly,0,
+      'Monthly completion counts must respect the edited target');
+    assert.equal(targetEditCompletions.yearly,0,
+      'Year heatmap must respect the edited target');
+    assert.equal(targetEditCompletions.yearlyTotal,0,
+      'Yearly totals must respect the edited target');
+    assert.equal(targetEditCompletions.streak,0,
+      'Streak calculations must respect the edited target');
+
+    await formPage.getByRole('button',{name:'Add habit'}).click();
+    trackingModal = formPage.locator('#modal-content');
+    await trackingModal.getByRole('textbox',{name:'Name',exact:true}).fill('Meditation');
+    await trackingModal.locator('#habit-summary-tracking').click();
+    await trackingModal.getByRole('combobox',{name:'Tracking type',exact:true}).selectOption('timer');
+    await trackingModal.locator('#habit-form-tracking-target').fill('20');
+    await trackingModal.getByRole('button',{name:'Save',exact:true}).click();
+    const timerSaved = await savedHabit('Meditation');
+    await formPage.evaluate(() => document.getElementById('toast-stack')?.remove());
+    assert.equal(timerSaved.trackingType,'timer');
+    assert.equal(timerSaved.targetValue,1200,'Timer targets are persisted as seconds');
+    assert.equal(timerSaved.unit,'seconds');
+
+    await habitRow('Meditation').getByRole('button',{name:'Log Meditation progress'}).click();
+    await formPage.locator('#habit-progress-amount').fill('7.5');
+    await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
+    let timerRecord = await formPage.evaluate(habitId => {
+      const date = new Date();
+      const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
+      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
+    },timerSaved.id);
+    assert.equal(timerRecord.status,'partial');
+    assert.equal(timerRecord.durationSeconds,450,'Duration input is converted from minutes to seconds');
+    await formPage.evaluate(() => document.getElementById('toast-stack')?.remove());
+    await habitRow('Meditation').getByRole('button',{name:'Log Meditation progress'}).click();
+    await formPage.locator('#habit-progress-amount').fill('12.5');
+    await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
+    timerRecord = await formPage.evaluate(habitId => {
+      const date = new Date();
+      const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
+      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
+    },timerSaved.id);
+    assert.equal(timerRecord.status,'completed');
+    assert.equal(timerRecord.durationSeconds,1200);
+
+    // GDPR access/portability: the JSON snapshot must include app preferences and quick-log favourites.
+    const portability = await formPage.evaluate(async habitId=>{
+      const api=window.__HT_TEST_API__;
+      const storage=window.HabitStorage;
+      const stats={
+        categoriesCollapsed:false,weeklyCollapsed:true,monthlyCollapsed:false,
+        yearlyCollapsed:true,sort:'name'
+      };
+      const favoriteKey=habitId+'::quantity-ml';
+      storage.setItem('ht:stats_preferences:v1',JSON.stringify(stats));
+      storage.setItem('ht:quick_log_favorites:v1',JSON.stringify({
+        [favoriteKey]:[250,500,750,1000,1250,-10,'invalid'],
+        'untrusted-habit::quantity-ml':[999]
+      }));
+      await storage.flush();
+      api.loadStatsPreferences();
+      const snapshot=api.collectExportSnapshot();
+      const clean=api.sanitizeImport(snapshot);
+      // Applying an imported snapshot must replace stale local preferences.
+      storage.setItem('ht:stats_preferences:v1',JSON.stringify({sort:'attention'}));
+      storage.setItem('ht:quick_log_favorites:v1',JSON.stringify({}));
+      window.localStorage.setItem('ht:n:'+habitId+':2026-11-30','legacy-local-storage-note');
+      window.localStorage.setItem('other-app:keep','unrelated-origin-data');
+      const safetySnapshot='pre-import-safety-snapshot';
+      storage.setItem('ht:autobackup_1',safetySnapshot);
+      await storage.flush();
+      await api.applyImport(clean);
+      api.loadStatsPreferences();
+      const safetyBackupPreserved=storage.getItem('ht:autobackup_1')===safetySnapshot;
+      const automaticBackupSaved=await api.autoBackup();
+      const automaticSnapshot=JSON.parse(storage.getItem('ht:autobackup_1'));
+      return {
+        exportedStats:snapshot.preferences.stats,
+        exportedFavorites:snapshot.preferences.quickLogFavorites,
+        restoredStats:JSON.parse(storage.getItem('ht:stats_preferences:v1')),
+        restoredFavorites:JSON.parse(storage.getItem('ht:quick_log_favorites:v1')),
+        cleanFavorites:clean.preferences.quickLogFavorites,
+        safetyBackupPreserved,
+        legacyCopyRemoved:window.localStorage.getItem('ht:n:'+habitId+':2026-11-30')===null,
+        unrelatedOriginDataPreserved:window.localStorage.getItem('other-app:keep')==='unrelated-origin-data',
+        automaticBackupSaved,
+        automaticSnapshotPreferences:automaticSnapshot.preferences
+      };
+    },waterSaved.id);
+    assert.equal(portability.exportedStats.monthlyCollapsed,false,
+      'JSON export must include Trends disclosure preferences');
+    assert.equal(portability.exportedStats.sort,'name');
+    assert.deepEqual(portability.exportedFavorites[waterSaved.id+'::quantity-ml'],[250,500,750,1000],
+      'JSON export must keep only the first four valid quick-log favourites for a known measured habit');
+    assert.deepEqual(portability.restoredStats,portability.exportedStats,
+      'Import must restore user preferences rather than leave stale preferences behind');
+    assert.deepEqual(portability.restoredFavorites,portability.exportedFavorites,
+      'Import must restore saved quick-log favourites');
+    assert.deepEqual(portability.cleanFavorites,portability.exportedFavorites,
+      'The import sanitizer must discard invalid favourites and unknown habit scopes');
+    assert.equal(portability.safetyBackupPreserved,true,
+      'Applying an import must preserve the safety snapshot created immediately before replacement');
+    assert.equal(portability.legacyCopyRemoved,true,
+      'Import must remove stale app-namespaced localStorage copies when IndexedDB is active');
+    assert.equal(portability.unrelatedOriginDataPreserved,true,
+      'Import cleanup must not modify storage owned by another same-origin application');
+    assert.equal(portability.automaticBackupSaved,true,
+      'Automatic backup should save after imported records are durable');
+    assert.deepEqual(portability.automaticSnapshotPreferences.quickLogFavorites,portability.exportedFavorites,
+      'Automatic snapshots must retain quick-log favourites and disclosure preferences');
+
+    // A single-habit erasure removes all namespaced history and updates both automatic restore points.
+    const deletion = await formPage.evaluate(async habitId=>{
+      const api=window.__HT_TEST_API__;
+      const storage=window.HabitStorage;
+      const today=api.formatLocalDate(new Date());
+      const month=today.slice(0,7);
+      storage.setItem('ht:n:'+habitId+':'+today,'single-habit-private-note');
+      storage.setItem('ht:g:'+habitId+':'+month,'single-habit-private-goal-event');
+      storage.setItem('ht:d:'+habitId+':'+month,'f');
+      window.localStorage.setItem('ht:n:'+habitId+':'+today,'legacy-single-habit-note');
+      window.localStorage.setItem('other-app:keep','unrelated-origin-data');
+      storage.setItem('ht:autobackup_1',JSON.stringify({meta:{habits:[{id:habitId,name:'Water'}]}}));
+      storage.setItem('ht:autobackup_2',JSON.stringify({meta:{habits:[{id:habitId,name:'Water'}]}}));
+      storage.setItem('ht:backup_failed','1');
+      await storage.flush();
+      const deleteResult=await api.deleteHabitAndHistory(habitId);
+      const keys=storage.keys();
+      const latestRaw=storage.getItem('ht:autobackup_1');
+      const latest=latestRaw ? JSON.parse(latestRaw) : null;
+      return {
+        ...deleteResult,
+        stillInState:api.getState().habits.some(habit=>habit.id===habitId),
+        recordKeys:keys.filter(key=>
+          key.startsWith('ht:d:'+habitId+':') || key.startsWith('ht:n:'+habitId+':') ||
+          key.startsWith('ht:a:'+habitId+':') || key.startsWith('ht:g:'+habitId+':')
+        ),
+        favorites:JSON.parse(storage.getItem('ht:quick_log_favorites:v1') || '{}'),
+        previous:storage.getItem('ht:autobackup_2'),
+        failedMarker:storage.getItem('ht:backup_failed'),
+        legacyRecord:window.localStorage.getItem('ht:n:'+habitId+':'+today),
+        unrelatedOriginData:window.localStorage.getItem('other-app:keep'),
+        snapshotContainsDeletedHabit:JSON.stringify(latest).includes(habitId) ||
+          JSON.stringify(latest).includes('Water')
+      };
+    },waterSaved.id);
+    assert.equal(deletion.deleted,true,'A habit should be deletable after all its local records have been prepared for erasure');
+    assert.equal(deletion.backupSaved,true,'A fresh local restore point should contain only the remaining habits when storage permits');
+    assert.equal(deletion.stillInState,false,'Deleted habit must no longer exist in the app metadata');
+    assert.deepEqual(deletion.recordKeys,[],'Deletion must remove completion, note, activity and goal-event records');
+    assert.equal(Object.keys(deletion.favorites).some(key=>key.startsWith(waterSaved.id+'::')),false,
+      'Deletion must remove the habit’s quick-log favourites');
+    assert.equal(deletion.previous,null,'An older automatic snapshot must not retain deleted habit data');
+    assert.equal(deletion.failedMarker,null);
+    assert.equal(deletion.legacyRecord,null,'Single-habit deletion must remove its legacy localStorage history copy');
+    assert.equal(deletion.unrelatedOriginData,'unrelated-origin-data',
+      'Single-habit deletion must not clear unrelated same-origin app storage');
+    assert.equal(deletion.snapshotContainsDeletedHabit,false,
+      'The refreshed latest automatic snapshot must not contain the deleted habit');
+
+    // Full data erasure is user-confirmed, namespaced, and does not clear unrelated origin storage.
+    await formPage.locator('#tabs [data-view="settings"]').click();
+    const eraseAction=formPage.getByRole('button',{name:/Erase all data on this device/});
+    await eraseAction.click();
+    let eraseDialog=formPage.getByRole('dialog',{name:'Erase all data?'});
+    await eraseDialog.getByRole('button',{name:'Keep my data',exact:true}).click();
+    assert.ok(await formPage.evaluate(()=>window.__HT_TEST_API__.getState().habits.length)>0,
+      'Cancelling full erasure must leave user data unchanged');
+    await eraseAction.click();
+    eraseDialog=formPage.getByRole('dialog',{name:'Erase all data?'});
+    await formPage.evaluate(()=>{
+      window.localStorage.setItem('ht:legacy:full-erasure','private old copy');
+      window.localStorage.setItem('other-app:keep','unrelated-origin-data');
+    });
+    await eraseDialog.getByRole('button',{name:'Erase all data',exact:true}).click();
+    await formPage.waitForFunction(()=>window.__HT_TEST_API__.getState().habits.length===0);
+    const erasedState=await formPage.evaluate(()=>({
+      habits:window.__HT_TEST_API__.getState().habits.length,
+      appKeys:window.HabitStorage.keys().filter(key=>key.startsWith('ht:')),
+      legacyAppKeys:Array.from({length:window.localStorage.length},(_,index)=>window.localStorage.key(index)).filter(key=>key && key.startsWith('ht:')),
+      unrelatedOriginData:window.localStorage.getItem('other-app:keep'),
+      themeBootstrap:window.localStorage.getItem('ht:theme:v1')
+    }));
+    assert.equal(erasedState.habits,0);
+    assert.deepEqual(erasedState.appKeys,[],'Full erasure must remove all app-namespaced browser records and restore points');
+    assert.deepEqual(erasedState.legacyAppKeys,[],'Full erasure must remove all legacy localStorage app-namespaced records');
+    assert.equal(erasedState.unrelatedOriginData,'unrelated-origin-data',
+      'Full erasure must preserve storage owned by another same-origin application');
+    assert.equal(erasedState.themeBootstrap,null,'Full erasure must clear the legacy theme bootstrap copy');
+
+    assert.deepEqual(formErrors, [], `Unexpected habit form browser errors: ${formErrors.join('; ')}`);
+    await formContext.close();
+
+    const iosContext = await browser.newContext({
+      userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
+    });
+    const iosPage = await iosContext.newPage();
+    await iosPage.addInitScript(() => { window.__HT_TEST__ = true; });
+    await iosPage.goto(origin,{waitUntil:'networkidle'});
+    await iosPage.getByRole('button',{name:'Show iPhone install steps'}).waitFor();
+    assert.match(await iosPage.locator('[data-first-run="true"]').innerText(),
+      /Share, then Add to Home Screen/,
+      'iPhone first-run guidance must explain the Safari Share-to-install path');
+    await iosPage.getByRole('button',{name:'Show iPhone install steps'}).click();
+    await iosPage.getByText('Tap the Share button in Safari').waitFor();
+    await iosPage.getByText('Scroll and tap "Add to Home Screen"').waitFor();
+    await iosContext.close();
+
+    const sampleContext = await browser.newContext();
+    const samplePage = await sampleContext.newPage();
+    await samplePage.addInitScript(() => { window.__HT_TEST__ = true; });
+    await samplePage.goto(origin,{waitUntil:'networkidle'});
+    await samplePage.getByRole('button',{name:'Try with sample data'}).click();
+    await samplePage.waitForFunction(()=>window.__HT_TEST_API__.getState().habits.length===3);
+    const sampleState = await samplePage.evaluate(()=>{
+      const api=window.__HT_TEST_API__;
+      const habits=api.getState().habits;
+      const today=new Date();
+      let completionDays=0;
+      for(const habit of habits){
+        for(let offset=0;offset<21;offset++){
+          const date=new Date(today);
+          date.setDate(today.getDate()-offset);
+          const mask=api.loadMonth(habit.id,date.getFullYear(),date.getMonth());
+          if(api.getBit(mask,date.getDate())) completionDays++;
+        }
+      }
+      return {
+        habitCount:habits.length,
+        names:habits.map(habit=>habit.name),
+        completionDays,
+        noteKeys:window.HabitStorage.keys().filter(key=>key.startsWith('ht:n:')).length,
+        onboardingComplete:window.HabitStorage.getItem('ht:onboarding:completed:v1')
+      };
+    });
+    assert.equal(sampleState.habitCount,3,'Sample data should create three editable habits');
+    assert.ok(sampleState.completionDays>=10,'Sample data should include meaningful completion history for Stats');
+    assert.ok(sampleState.noteKeys>=1,'Sample data should include one example daily note');
+    assert.equal(sampleState.onboardingComplete,'sample');
+    await sampleContext.close();
+
+    console.log(`Browser smoke tests passed (${browserName}): first launch, habit creation + persistence, Stats, Settings, built-in self-test, time-of-day selection, Specific Days and Custom (N/week) Add/Edit persistence, and accessible Add/Edit Habit controls.`);
+  } finally {
+    if (browser) await browser.close();
+    server.kill('SIGTERM');
+    fs.rmSync(siteDir,{recursive:true,force:true});
+  }
+}
+
+main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
+).test(cacheName)) {
         throw new Error('The app cache must include the package version and asset fingerprint: ' + cacheName);
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
