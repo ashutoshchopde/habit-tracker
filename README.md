@@ -225,7 +225,7 @@ On Linux CI runners, install Chromium's system dependencies with `npx playwright
 |---|---|
 | `index.html` | Application shell and security policy |
 | `app.js` | Application orchestration and migration coordination |
-| `today-controller-state.js` | Isolated Today search, category, date-navigation, filter-panel and carousel-selection state |
+| `today-controller-state.js` | Isolated Today search, category, date-navigation, filter-panel, carousel-selection and archived-section visibility state |
 | `stats-controller-state.js` | Isolated Stats tab, heatmap month, weekly review and yearly heatmap navigation state |
 | `modal-lifecycle.js` | Modal focus restoration and visual-viewport/focus listener lifecycle |
 | `view-scroll-lifecycle.js` | Large-title/scroll-edge observers and scroll-intent listener lifecycle |
