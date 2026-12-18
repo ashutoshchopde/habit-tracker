@@ -14,6 +14,8 @@ function createNode(tag,attributes = {},...children){
     tag,
     attributes:{...attributes},
     children:[],
+    listeners:Object.create(null),
+    addEventListener(name,callback){ this.listeners[name] = callback; },
     appendChild(child){ this.children.push(child); return child; },
     getAttribute(name){ return this.attributes[name] ?? null; },
     get textContent(){
@@ -63,9 +65,11 @@ test('Today view exposes a narrow presentation API and validates injected depend
   const {view,context} = createHarness();
   assert.equal(typeof view.renderHeader,'function');
   assert.equal(typeof view.renderProgress,'function');
+  assert.equal(typeof view.renderFilters,'function');
   assert.throws(() => view.renderHeader(new Date(),null),/application context/);
   assert.throws(() => view.renderHeader(new Date(),{...context,el:null}),/requires el/);
   assert.throws(() => view.renderProgress([],new Date(),{el:createNode}),/requires summarizeProgress/);
+  assert.throws(() => view.renderFilters(createNode('main'),{el:createNode}),/requires sanitizeCategory/);
 });
 
 test('Today header renders the greeting, date navigation and collapsed filter control',()=>{
@@ -165,4 +169,117 @@ test('Today view module is loaded before app.js and app delegates overview rende
     'Today view must load after its model and before the application bootstrap');
   assert.match(app,/window\.HabitTodayView\.renderHeader\(viewDate,/);
   assert.match(app,/window\.HabitTodayView\.renderProgress\(active,viewDate,/);
+});
+
+
+
+test('Today filters render categories, preserve control state and delegate search/category/clear actions',()=>{
+  const {view,calls} = createHarness();
+  const rootNode = createNode('main');
+  const context = {
+    el:createNode,
+    habits:[
+      {name:'Read',category:'Learning'},
+      {name:'Run',category:'Fitness'},
+      {name:'Plan',category:null}
+    ],
+    filteredActive:[{name:'Read'}],
+    filteredArchived:[{name:'Archived plan'}],
+    activeCount:3,
+    query:'read',
+    categoryFilter:'Learning',
+    filtersOpen:true,
+    viewDate:new Date(2026,11,18),
+    sanitizeCategory:value => value || 'Personal',
+    isScheduledOn:() => true,
+    isRestDay:() => false,
+    onSearchInput:(value,cursor) => calls.push(['search',value,cursor]),
+    onCategoryChange:value => calls.push(['category',value]),
+    onClearFilters:() => calls.push(['clear'])
+  };
+  assert.equal(view.renderFilters(rootNode,context),true);
+  const panel = walk(rootNode,node => node.id === 'today-filter-panel')[0];
+  const search = walk(panel,node => node.id === 'today-habit-search')[0];
+  const category = walk(panel,node => node.id === 'today-habit-category')[0];
+  const clear = walk(panel,node => node.tag === 'button' && node.textContent === 'Clear filters')[0];
+  assert.ok(panel);
+  assert.equal(panel.hidden,false);
+  assert.equal(search.value,'read');
+  assert.equal(search.getAttribute('aria-label'),'Search habits by name or category');
+  assert.equal(category.value,'Learning');
+  assert.deepEqual(category.children.map(option => option.value),['all','Fitness','Learning','Personal']);
+  assert.ok(clear);
+  const summary = walk(rootNode,node => node.attributes.class === 'habit-filter-summary')[0];
+  assert.match(summary.textContent,/1 of 3 active habits match · 1 archived match/);
+  search.value = 'read later';
+  search.selectionStart = 5;
+  search.listeners.input();
+  category.value = 'Fitness';
+  category.listeners.change();
+  clear.onclick();
+  assert.deepEqual(calls,[
+    ['search','read later',5],
+    ['category','Fitness'],
+    ['clear']
+  ]);
+});
+
+test('Today filter panel remains collapsed when closed and no empty-state copy leaks without active filters',()=>{
+  const {view} = createHarness();
+  const rootNode = createNode('main');
+  const isScheduledOn = () => true;
+  const base = {
+    el:createNode,
+    habits:[],
+    filteredActive:[],
+    filteredArchived:[],
+    activeCount:0,
+    query:'',
+    categoryFilter:'all',
+    filtersOpen:false,
+    viewDate:new Date(2026,11,18),
+    sanitizeCategory:value => value || 'Personal',
+    isScheduledOn,
+    isRestDay:() => false,
+    onSearchInput:() => {},
+    onCategoryChange:() => {},
+    onClearFilters:() => {}
+  };
+  assert.equal(view.renderFilters(rootNode,base),false);
+  const panel = walk(rootNode,node => node.id === 'today-filter-panel')[0];
+  assert.equal(panel.hidden,true);
+  assert.equal(walk(rootNode,node => node.attributes.class === 'habit-filter-summary').length,0);
+  assert.equal(walk(rootNode,node => node.attributes.class === 'habit-filter-empty').length,0);
+});
+
+test('Today filters show distinct no-results and no-scheduled-day messages',()=>{
+  const {view} = createHarness();
+  const noMatches = createNode('main');
+  const base = {
+    el:createNode,
+    habits:[{name:'Walk',category:'Fitness'}],
+    filteredActive:[],
+    filteredArchived:[],
+    activeCount:1,
+    query:'missing',
+    categoryFilter:'all',
+    filtersOpen:true,
+    viewDate:new Date(2026,11,18),
+    sanitizeCategory:value => value || 'Personal',
+    isScheduledOn:() => true,
+    isRestDay:() => false,
+    onSearchInput:() => {},
+    onCategoryChange:() => {},
+    onClearFilters:() => {}
+  };
+  view.renderFilters(noMatches,base);
+  assert.match(noMatches.textContent,/No habits match your search and category filter/);
+
+  const noScheduled = createNode('main');
+  view.renderFilters(noScheduled,{
+    ...base,
+    filteredActive:[{name:'Walk'}],
+    isScheduledOn:() => false
+  });
+  assert.match(noScheduled.textContent,/No matching active habits are scheduled for this day/);
 });
