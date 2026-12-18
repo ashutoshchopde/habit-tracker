@@ -367,9 +367,6 @@
 
   function renderEmptyState(view,templates,context){
     requireContext(context,['el','onSelectTemplate']);
-    context.el('div',{class:'empty'},
-      'Start your first habit using the + button above.'
-    );
     const empty = context.el('div',{class:'empty'},
       'Start your first habit using the + button above.');
     const grid = context.el('div',{class:'template-grid'});
