@@ -81,9 +81,12 @@ function renderServiceWorker(template,metadata){
       !/^habit-tracker-v\d+\.\d+\.\d+-testfingerprint$/.test(metadata.cacheName)){
     throw new Error('Cache name must include the semantic app version and a 12-character asset fingerprint');
   }
-  const block = /const CACHE = ['"][^'"]+['"];\s*const ASSETS = \[[\s\S]*?\];/;
-  if(!block.test(template)) throw new Error('Service worker template does not contain the generated CACHE/ASSETS block');
+  const block = /const CACHE = ['"][^'"]+['"];\s*const NAVIGATION_TIMEOUT_MS = \d+;\s*const ASSETS = \[[\s\S]*?\];/;
+  if(!block.test(template)) throw new Error('Service worker template does not contain the generated CACHE/timeout/ASSETS block');
+  const timeout = template.match(/const NAVIGATION_TIMEOUT_MS = (\d+);/);
+  if(!timeout) throw new Error('Service worker navigation timeout is missing');
   const generated = 'const CACHE = ' + JSON.stringify(metadata.cacheName) + ';\n' +
+    'const NAVIGATION_TIMEOUT_MS = ' + timeout[1] + ';\n' +
     'const ASSETS = ' + JSON.stringify(metadata.assets,null,2) + ';';
   return template.replace(block,generated);
 }
@@ -127,7 +130,7 @@ function buildPwa(options = {}){
     fs.mkdirSync(path.dirname(target),{recursive:true});
     if(relative === 'sw.js') fs.writeFileSync(target,worker);
     else if(relative === 'release-version.js'){
-      fs.writeFileSync(target,'window.HabitTrackerBuild = Object.freeze({version:' + JSON.stringify(packageJson.version) + '});\\n');
+      fs.writeFileSync(target,'window.HabitTrackerBuild = Object.freeze({version:' + JSON.stringify(packageJson.version) + '});\n');
     }
     else fs.copyFileSync(source,target);
   }
