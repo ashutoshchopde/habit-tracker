@@ -2,15 +2,9 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-
-const root = path.resolve(__dirname,'..');
-const read = name => fs.readFileSync(path.join(root,name),'utf8');
-const sandbox = { window:{} };
-vm.runInNewContext(read('todo-model.js'),sandbox,{filename:'todo-model.js'});
-const model = sandbox.window.TodoModel;
+global.window = {};
+require('../todo-model.js');
+const model = global.window.TodoModel;
 const plain = value => JSON.parse(JSON.stringify(value));
 
 function task(overrides = {}){
@@ -19,6 +13,7 @@ function task(overrides = {}){
     title:'Pay electricity bill',
     dueDate:'2026-12-14',
     recurrence:'none',
+    status:'active',
     ...overrides
   };
 }
@@ -198,7 +193,7 @@ test('task sanitizer enforces completion-state consistency and bounded counters'
     lastCompletedDueDate:'2026-12-17'
   });
   assert.equal(exhausted.completedCount,1000000);
-  const result=model.completeTask(exhausted,{completedDate:'2026-12-18',expectedDueDate:'2026-12-14'});
+  const result=model.completeTask(exhausted,{completedDate:'2026-12-18',expectedDueDate:'2026-12-18'});
   assert.equal(result.ok,false);
   assert.equal(result.reason,'completion-limit');
 });
