@@ -245,7 +245,7 @@ test('To-Do occurrences are appended to each Today time-slot list and create a l
   ];
   const slots={morning:[morning],afternoon:[],evening:[evening],anytime:[]};
   const result=model.buildCarouselSlides(
-    slots,()=>true,()=>null,{
+    slots,habit=>habit.id!=='morning',()=>null,{
       morning:{label:'Morning'},evening:{label:'Evening'}
     },tasks
   );
