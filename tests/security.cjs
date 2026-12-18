@@ -274,9 +274,9 @@ test('Required CI gate is least-privilege, immutable, and runs security scanning
   assert.match(workflow, /GITLEAKS_ENABLE_UPLOAD_ARTIFACT:\s*"false"/);
   assert.match(workflow, /run: npm run lint/);
   assert.ok(packageJson.devDependencies.eslint.startsWith('^10.'),
+    'the project must use the current supported ESLint 10 major version');
   assert.equal(packageJson.engines.node, '^20.19.0 || ^22.13.0 || >=24',
     'supported Node runtimes must match ESLint 10 requirements');
-    'the project must use the current supported ESLint 10 major version');
   assert.match(packageJson.scripts.test, /test:security/);
   assert.match(packageJson.scripts.lint, /eslint/);
   const actionRefs = [...workflow.matchAll(/^\s*(?:-\s*)?uses:\s*([^\s#]+)(?:\s+#.*)?$/gm)].map(match => match[1]);
