@@ -167,3 +167,74 @@ test('Overview renders first-habit guidance when there is no activity yet', () =
   assert.match(harness.view.textContent, /Your progress starts with your first habit/);
   assert.match(harness.view.textContent, /Your overview will appear here after you add a habit/);
 });
+
+function createStatsControllerState(){
+  const appWindow = {};
+  vm.runInNewContext(read('stats-controller-state.js'), { window:appWindow });
+  return appWindow.StatsControllerState.create();
+}
+
+test('Stats controller state owns isolated transient defaults',()=>{
+  const first = createStatsControllerState();
+  const second = createStatsControllerState();
+  assert.equal(first.statsTab,'overview');
+  assert.equal(first.heatmapState.y,0);
+  assert.equal(first.heatmapState.m,0);
+  assert.equal(first.weekReviewOffset,0);
+  assert.equal(first.yearHeatmapOffset,0);
+  first.statsTab='trends';
+  first.heatmapState={y:2026,m:5};
+  first.weekReviewOffset=-2;
+  first.yearHeatmapOffset=-1;
+  assert.equal(second.statsTab,'overview');
+  assert.equal(second.heatmapState.y,0);
+  assert.equal(second.weekReviewOffset,0);
+  assert.equal(second.yearHeatmapOffset,0);
+});
+
+test('Stats controller state normalizes invalid tabs, month values and future review offsets',()=>{
+  const state = createStatsControllerState();
+  state.statsTab='unknown';
+  assert.equal(state.statsTab,'overview');
+  state.statsTab='habits';
+  assert.equal(state.statsTab,'habits');
+  state.heatmapState={y:2026,m:12};
+  assert.equal(state.heatmapState.y,2026);
+  assert.equal(state.heatmapState.m,0);
+  state.heatmapState={y:'2026',m:6};
+  assert.equal(state.heatmapState.y,0);
+  assert.equal(state.heatmapState.m,6);
+  const snapshot=state.heatmapState;
+  snapshot.y=2040;
+  assert.equal(state.heatmapState.y,0,'Reading the month state must not leak a mutable internal reference');
+  state.weekReviewOffset=-3;
+  state.yearHeatmapOffset=-2;
+  assert.equal(state.weekReviewOffset,-3);
+  assert.equal(state.yearHeatmapOffset,-2);
+  state.weekReviewOffset=1;
+  state.yearHeatmapOffset=1;
+  assert.equal(state.weekReviewOffset,0,'Weekly review must not navigate into a future week');
+  assert.equal(state.yearHeatmapOffset,0,'Year heatmap must not navigate into a future year');
+  state.weekReviewOffset=1.5;
+  state.yearHeatmapOffset=NaN;
+  assert.equal(state.weekReviewOffset,0);
+  assert.equal(state.yearHeatmapOffset,0);
+});
+
+test('Stats controller state loads before the view and app without absorbing persisted preferences',()=>{
+  const html=read('index.html');
+  const app=read('app.js');
+  const statsModel=html.indexOf('<script src="./stats-model.js"></script>');
+  const stateScript=html.indexOf('<script src="./stats-controller-state.js"></script>');
+  const statsView=html.indexOf('<script src="./stats-view.js"></script>');
+  const appScript=html.indexOf('<script src="./app.js"></script>');
+  assert.ok(statsModel>=0 && stateScript>statsModel && statsView>stateScript && appScript>statsView);
+  assert.match(app,/const statsControllerState = window\.StatsControllerState\.create\(\);/);
+  for(const name of ['statsTab','heatmapState','weekReviewOffset','yearHeatmapOffset']){
+    assert.doesNotMatch(app,new RegExp('^let\\s+'+name+'\\b','m'),
+      name+' must be owned by StatsControllerState');
+  }
+  assert.match(app,/let statsPreferences =/);
+  assert.match(app,/const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1'/);
+  assert.match(app,/get statsPreferences\(\) \{ return statsPreferences; \}/);
+});
