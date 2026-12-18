@@ -56,7 +56,8 @@ function render(container,context){
       'No tasks for '+monthLabel+'. Add task to get started.');
     root.appendChild(emptyState);
   }
-  container.replaceChildren(root);
+  if(typeof container.replaceChildren==='function') container.replaceChildren(root);
+  else {container.children.length=0;container.appendChild(root);}
   return {root,monthLabel:monthHeading,previousButton,nextButton,overdueSection,monthSection,emptyState};
 }
 global.TodoView=Object.freeze({render});
