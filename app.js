@@ -2486,105 +2486,52 @@ function buildTodayCarouselSlides(bySlot,isPending,completedInSlotFor){
 }
 
 function renderTodayHeader(viewDate){
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const name = state.userName ? ', ' + state.userName : '';
-  const dateText = formatDate(viewDate,{
-    weekday:'long',day:'numeric',month:'long'
-  });
-  const datePrefix = todayDateOffset === 0 ? 'Today' : todayDateOffset === -1 ? 'Yesterday' : '';
-  const dateLabel = datePrefix ? datePrefix + ' · ' + dateText : dateText;
-
-  const previous = el('button',{
-    class:'date-step-btn',type:'button','aria-label':'Previous day',
-    title:'View previous day'
-  },icon('chevron-left'));
-  previous.onclick = () => {
-    todayDateOffset--;
-    todayCarouselIndex = null;
-    todayCarouselSlotKey = null;
-    render();
-  };
-  const next = el('button',{
-    class:'date-step-btn',type:'button','aria-label':'Next day',
-    title:'View next day',disabled:todayDateOffset >= 0
-  },icon('chevron-right'));
-  next.onclick = () => {
-    if (todayDateOffset < 0){
-      todayDateOffset++;
+  return window.HabitTodayView.renderHeader(viewDate,{
+    hour:new Date().getHours(),
+    userName:state.userName,
+    dateOffset:todayDateOffset,
+    filtersOpen:todayFiltersOpen,
+    hasHabits:state.habits.length > 0,
+    el,
+    icon,
+    formatDate,
+    onPreviousDay:() => {
+      todayDateOffset--;
       todayCarouselIndex = null;
       todayCarouselSlotKey = null;
       render();
+    },
+    onNextDay:() => {
+      if (todayDateOffset < 0){
+        todayDateOffset++;
+        todayCarouselIndex = null;
+        todayCarouselSlotKey = null;
+        render();
+      }
+    },
+    onToggleFilters:() => {
+      todayFiltersOpen = !todayFiltersOpen;
+      render();
+      if (todayFiltersOpen){
+        const input = document.getElementById('today-habit-search');
+        if (input) input.focus();
+      }
     }
-  };
-
-  const dateNav = el('div',{class:'today-date-nav','role':'group','aria-label':'Date navigation'},
-    previous,
-    el('span',{class:'today-date-label','aria-live':'polite'},dateLabel),
-    next
-  );
-
-  const searchAndFilterButton = el('button',{
-    class:'today-icon-btn',type:'button','aria-label':'Search and filter habits',
-    'aria-expanded':String(todayFiltersOpen),'aria-controls':'today-filter-panel',
-    title:'Search and filter habits'
-  },icon('search'));
-  searchAndFilterButton.onclick = () => {
-    todayFiltersOpen = !todayFiltersOpen;
-    render();
-    if (todayFiltersOpen){
-      const input = document.getElementById('today-habit-search');
-      if (input) input.focus();
-    }
-  };
-
-  const actions = state.habits.length
-    ? el('div',{class:'today-actions'},searchAndFilterButton)
-    : el('div',{class:'today-actions','aria-hidden':'true'});
-  return el('section',{class:'today-header','aria-label':'Today overview'},
-    el('div',{class:'today-header-copy'},
-      el('div',{class:'today-greeting'},greeting + name + ' ☀️'),
-      dateNav
-    ),
-    actions
-  );
+  });
 }
 
 function renderTodayProgress(active,viewDate){
-  const summary = window.TodayModel.summarizeProgress(
-    active,
-    viewDate,
-    isScheduledOn,
-    isRestDay,
-    isCompletedOnDate
-  );
-  const title = todayDateOffset === 0 ? "Today's progress" : 'Daily progress';
-  const subtitle = summary.total === 0 ? 'No habits scheduled for this day' :
-    summary.remaining === 0 ? 'All scheduled habits completed!' :
-    summary.remaining + ' habit' + (summary.remaining === 1 ? '' : 's') + ' remaining';
-
-  const percent = Number.isFinite(summary.percent) ? Math.max(0,Math.min(100,summary.percent)) : 0;
-  return el('section',{
-    class:'today-progress-card',id:'today-progress-card','aria-label':'Daily progress'
-  },
-    el('div',{class:'today-progress-layout'},
-      el('div',{
-        class:'today-progress-ring',role:'progressbar',
-        'aria-label':'Scheduled habits completed',
-        'aria-valuemin':'0','aria-valuemax':'100',
-        'aria-valuenow':String(percent),
-        'aria-valuetext':summary.completed + ' of ' + summary.total + ' completed',
-        style:'--progress:' + percent + '%'
-      },el('span',{class:'today-progress-ring-value'},percent + '%')),
-      el('div',{class:'today-progress-details'},
-        el('div',{class:'today-progress-top'},
-          el('span',{},title),
-          el('span',{class:'today-progress-count'},summary.completed + ' / ' + summary.total)
-        ),
-        el('div',{class:'today-progress-sub','aria-live':'polite'},subtitle)
-      )
+  return window.HabitTodayView.renderProgress(active,viewDate,{
+    dateOffset:todayDateOffset,
+    el,
+    summarizeProgress:(habits,date) => window.TodayModel.summarizeProgress(
+      habits,
+      date,
+      isScheduledOn,
+      isRestDay,
+      isCompletedOnDate
     )
-  );
+  });
 }
 
 function renderMiniWeekDots(h,refDate){
