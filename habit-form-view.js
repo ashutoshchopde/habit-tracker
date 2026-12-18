@@ -303,5 +303,74 @@
     });
   }
 
-  global.HabitFormView = Object.freeze({renderSheetChrome,renderSummary,renderSchedulePanel});
+  function renderTimePanel(container,context){
+    if (!context || typeof context !== 'object'){
+      throw new TypeError('Habit Form view requires a time context');
+    }
+    if (typeof context.el !== 'function'){
+      throw new TypeError('Habit Form view requires el');
+    }
+    if (!context.draft || typeof context.draft !== 'object'){
+      throw new TypeError('Habit Form view requires draft');
+    }
+    if (!Array.isArray(context.options) || context.options.length !== 4){
+      throw new TypeError('Habit Form view requires four time-of-day options');
+    }
+
+    const values = new Set();
+    for (const option of context.options){
+      if (!option || typeof option !== 'object' ||
+          typeof option.value !== 'string' || !option.value.trim() ||
+          typeof option.label !== 'string' || !option.label.trim() ||
+          typeof option.icon !== 'string' ||
+          typeof option.description !== 'string' || !option.description.trim() ||
+          values.has(option.value)){
+        throw new TypeError('Habit Form view requires each valid time-of-day option');
+      }
+      values.add(option.value);
+    }
+
+    const el = context.el;
+    const draft = context.draft;
+    const timePanel = el('section',{
+      id:'habit-panel-time',
+      class:'habit-config-panel',
+      'aria-label':'Time of day options'
+    });
+    timePanel.hidden = true;
+
+    const timeLabel = el('label',{id:'habit-form-time-label'},'Time of day');
+    const timeSeg = el('div',{
+      class:'time-seg',
+      id:'time-of-day-segment',
+      role:'group',
+      'aria-labelledby':'habit-form-time-label'
+    });
+    const timeButtons = [];
+    for (const option of context.options){
+      const selected = (draft.timeOfDay || 'anytime') === option.value;
+      const button = el('button',{
+        type:'button',
+        class:selected ? 'sel' : '',
+        'data-time-of-day':option.value,
+        'aria-label':option.label + ', ' + option.description,
+        'aria-pressed':String(selected),
+        title:option.label + ': ' + option.description
+      },
+        el('span',{class:'time-option-icon','aria-hidden':'true'},option.icon),
+        el('span',{class:'time-option-label'},option.label),
+        el('span',{class:'time-option-description'},option.description)
+      );
+      button._slot = option.value;
+      timeButtons.push(button);
+      timeSeg.appendChild(button);
+    }
+    timePanel.appendChild(timeLabel);
+    timePanel.appendChild(timeSeg);
+    container.appendChild(timePanel);
+
+    return Object.freeze({timePanel,timeLabel,timeSeg,timeButtons});
+  }
+
+  global.HabitFormView = Object.freeze({renderSheetChrome,renderSummary,renderSchedulePanel,renderTimePanel});
 })(typeof window !== 'undefined' ? window : globalThis);
