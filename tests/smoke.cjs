@@ -92,7 +92,7 @@ async function main() {
       }
     });
 
-    // First launch: the app shell and starter habits should render.
+    // First launch: a new profile receives onboarding before entering the habit UI.
     const failedRequests = [];
     page.on('requestfailed',request => {
       failedRequests.push(request.url() + ': ' + (request.failure()?.errorText || 'request failed'));
@@ -116,6 +116,14 @@ async function main() {
     const testStorageBackend = await page.evaluate(() => window.HabitStorage.backend);
     assert.equal(testStorageBackend,'localstorage-test',
       'the UI regression harness must use its deterministic test storage adapter');
+    await page.locator('[data-first-run="true"]').waitFor();
+    assert.equal(await page.getByRole('heading',{name:'Habit SLOs: miss a day, stay within budget'}).count(),1,
+      'The first-run screen must explain the product promise');
+    assert.equal(await page.getByRole('button',{name:'Try with sample data'}).count(),1,
+      'First run must offer a safe sample-data path');
+    assert.equal(await page.locator('#tabs').isVisible(),false,
+      'Primary navigation should remain deferred until onboarding is completed');
+    await page.getByRole('button',{name:'Start with an empty tracker'}).click();
     await page.getByRole('heading', { name: 'Today' }).waitFor();
     assert.equal(await page.locator('#view .large-title').isVisible(), true,
       'Each tab must render its large title in the scrollable content');
