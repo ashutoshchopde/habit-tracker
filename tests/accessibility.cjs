@@ -6,6 +6,9 @@ const { spawn } = require('node:child_process');
 const { chromium } = require('playwright');
 
 const WCAG_TAGS = Object.freeze(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']);
+// Keep empty by default. Any exception must be tied to a concrete state/rule/target
+// and documented in docs/accessibility-testing.md with a reason and review date.
+const INCOMPLETE_CONTRAST_ALLOWLIST = new Set();
 
 async function reservePort() {
   const server = net.createServer();
@@ -79,7 +82,15 @@ async function audit(page, label) {
             .map(check => check.data)
         }))
       })),
-      incompleteCount: report.incomplete.length
+      incompleteCount: report.incomplete.length,
+      incompleteContrast: report.incomplete.flatMap(rule => rule.nodes.flatMap(node => {
+        const checks = ['any','all','none'].flatMap(kind => node[kind] || []);
+        return checks.filter(check => check.id === 'color-contrast').map(check => ({
+          ruleId:rule.id,
+          target:node.target,
+          message:check.message
+        }));
+      }))
     };
   }, WCAG_TAGS);
 
@@ -91,9 +102,23 @@ async function audit(page, label) {
     return;
   }
 
+  const unreviewedContrast = result.incompleteContrast.filter(finding => {
+    const key = label + '|' + finding.ruleId + '|' + finding.target.join(' ');
+    return !INCOMPLETE_CONTRAST_ALLOWLIST.has(key);
+  });
+  if (unreviewedContrast.length) {
+    const failure = '[a11y] ' + label + ': axe-core ' + result.version +
+      ' returned incomplete colour-contrast checks that are not allowlisted:\\n' +
+      JSON.stringify(unreviewedContrast,null,2);
+    auditFailures.push(failure);
+    console.error(failure);
+    return;
+  }
+
   console.log('[a11y] Passed ' + label + ' with axe-core ' + result.version +
     '; no automated WCAG A/AA violations, ' +
-    result.incompleteCount + ' checks require human review.');
+    result.incompleteCount + ' incomplete checks (' +
+    result.incompleteContrast.length + ' incomplete contrast checks; explicit allowlist only).');
 }
 
 async function main() {
@@ -144,6 +169,9 @@ async function main() {
     await page.addScriptTag({ url: origin + '/node_modules/axe-core/axe.min.js' });
 
     await audit(page, 'empty Today view (light theme)');
+    await page.emulateMedia({contrast:'more'});
+    await audit(page, 'empty Today view (light theme, prefers-contrast: more)');
+    await page.emulateMedia({contrast:'no-preference'});
 
     await page.getByRole('button', { name: 'Add habit' }).click();
     await page.getByRole('dialog').waitFor();
