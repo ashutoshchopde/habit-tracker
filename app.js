@@ -2267,43 +2267,15 @@ function createSampleData(){
 }
 
 function renderFirstRun(view){
-  const screen = el('section',{
-    class:'first-run-screen',
-    'data-first-run':'true',
-    'aria-labelledby':'first-run-promise'
+  window.HabitOnboardingView.render(view,{
+    el,
+    installState:installState(),
+    installShareSvg,
+    onTrySampleData:createSampleData,
+    onStartEmpty:() => finishFirstRun('empty'),
+    onShowIOSInstallGuide:openIOSInstallGuide,
+    onInstall:triggerInstall
   });
-  const hero = el('div',{class:'first-run-hero'},
-    el('div',{class:'first-run-eyebrow'},'HABIT TRACKER'),
-    el('h2',{id:'first-run-promise'},'Habit SLOs: miss a day, stay within budget'),
-    el('p',{},'Build a few meaningful habits, see your progress, and recover without turning one missed day into a lost streak.')
-  );
-  const actions = el('div',{class:'first-run-actions'});
-  const sample = el('button',{class:'first-run-primary',type:'button'},'Try with sample data');
-  sample.addEventListener('click',createSampleData);
-  const empty = el('button',{class:'first-run-secondary',type:'button'},'Start with an empty tracker');
-  empty.addEventListener('click',()=>finishFirstRun('empty'));
-  actions.append(sample,empty);
-  screen.append(hero,actions);
-
-  if(installState()==='ios-guide'){
-    const installCard = el('section',{class:'first-run-install','aria-label':'Install on iPhone'},
-      el('div',{class:'first-run-share-icon','aria-hidden':'true'},installShareSvg()),
-      el('div',{class:'first-run-install-copy'},
-        el('h3',{},'Add to Home Screen'),
-        el('p',{},'Share, then Add to Home Screen in Safari for an app-like experience.')
-      )
-    );
-    const guide = el('button',{class:'first-run-install-button',type:'button'},'Show iPhone install steps');
-    guide.addEventListener('click',openIOSInstallGuide);
-    installCard.append(guide);
-    screen.append(installCard);
-  } else if(installState()==='chromium-ready'){
-    const install = el('button',{class:'first-run-install-button',type:'button'},'Install Habit Tracker');
-    install.addEventListener('click',triggerInstall);
-    screen.append(install);
-  }
-
-  view.append(screen);
 }
 
 /* ---------- main render dispatcher ---------- */

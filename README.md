@@ -230,6 +230,7 @@ On Linux CI runners, install Chromium's system dependencies with `npx playwright
 | `modal-lifecycle.js` | Modal focus restoration and visual-viewport/focus listener lifecycle |
 | `view-scroll-lifecycle.js` | Large-title/scroll-edge observers and scroll-intent listener lifecycle |
 | `pwa-install-controller.js` | One-shot browser install-prompt lifecycle and install-state detection |
+| `onboarding-view.js` | First-run onboarding presentation and install call-to-action rendering |
 | `today-view.js` | Today overview, filters, time-slot carousel, backup/empty states, and archived-habit presentation |
 | `habit-form-model.js` | Habit Form draft creation and save validation |
 | `habit-form-view.js` | Habit Form sheet chrome, setting-summary chips, Schedule, Time, Category, Tracking, Icon, Color and Start-date panel presentation |
