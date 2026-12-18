@@ -319,7 +319,7 @@ test('Required CI gate is least-privilege, immutable, and runs security scanning
   assert.match(workflow, /GITLEAKS_ENABLE_COMMENTS:\s*"false"/);
   assert.match(workflow, /GITLEAKS_ENABLE_UPLOAD_ARTIFACT:\s*"false"/);
   assert.match(workflow, /run: npm run lint/);
-  assert.ok(packageJson.devDependencies.eslint.startsWith('^10.'));
+  assert.equal(packageJson.devDependencies.eslint, '10.17.0', 'CI lint tooling must be exactly pinned');
   assert.equal(packageJson.engines.node, '^20.19.0 || ^22.13.0 || >=24');
   assert.match(packageJson.scripts.lint, /eslint/);
   const actionRefs = [...workflow.matchAll(/^\s*(?:-\s*)?uses:\s*([^\s#]+)(?:\s+#.*)?$/gm)].map(match => match[1]);
