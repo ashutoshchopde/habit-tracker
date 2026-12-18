@@ -3804,24 +3804,16 @@ function openHabitForm(habit){
   let startPanel = null;
   let startInput = null;
   if (isEdit){
-    startPanel = el('section', {
-      id: 'habit-panel-start',
-      class: 'habit-config-panel',
-      'aria-label': 'Start date options'
+    const startDatePanel = window.HabitFormView.renderStartDatePanel(c,{
+      el,
+      startDate:draft.startDate
     });
-    startPanel.hidden = true;
-    const label = el('label', { for: 'habit-form-start' }, 'Start date');
-    startInput = el('input', {
-      id: 'habit-form-start',
-      type: 'date',
-      value: draft.startDate
-    });
+    startPanel = startDatePanel.startPanel;
+    startInput = startDatePanel.startInput;
     startInput.onchange = () => {
       draft.startDate = startInput.value;
       updateSummary();
     };
-    startPanel.appendChild(label);
-    startPanel.appendChild(startInput);
   }
 
   const panels = {
