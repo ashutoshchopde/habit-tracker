@@ -74,7 +74,8 @@ function render(container,context){
     if(Object.keys(errors).length){(errors.title?titleInput:errors.dueDate?dateInput:recurrenceSelect).focus();return;}
     onSubmit({title:draft.title.trim(),dueDate:draft.dueDate,recurrence:draft.recurrence});
   });
-  container.replaceChildren(form);
+  if(typeof container.replaceChildren==='function') container.replaceChildren(form);
+  else {container.children.length=0;container.appendChild(form);}
   titleInput.focus();
   return {form,title,titleInput,dateInput,recurrenceSelect,recurrenceOptions,saveButton,cancelButton,errorRegion,showErrors};
 }
