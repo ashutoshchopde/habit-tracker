@@ -33,11 +33,6 @@ function node(tag,attributes={},...children){
   children.forEach(child=>result.appendChild(child));
   return result;
 }
-function walk(root,predicate,found=[]){
-  if(predicate(root))found.push(root);
-  for(const child of root.children||[])if(child&&typeof child==='object')walk(child,predicate,found);
-  return found;
-}
 function createHarness(task=null){
   const window={};
   vm.runInNewContext(read('todo-form-view.js'),{window},{filename:'todo-form-view.js'});
