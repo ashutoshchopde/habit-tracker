@@ -1462,6 +1462,7 @@ async function main() {
 
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: 'networkidle' });
+    await completeFirstRun(page);
     await page.locator('#tabs [data-view="settings"]').click();
 
     const fileChooserPromise = page.waitForEvent('filechooser');
