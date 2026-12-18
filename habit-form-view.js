@@ -451,9 +451,8 @@
     if (typeof context.el !== 'function'){
       throw new TypeError('Habit Form view requires el');
     }
-    if (!context.draft || typeof context.draft !== 'object' ||
-        typeof context.draft.icon !== 'string'){
-      throw new TypeError('Habit Form view requires a draft icon');
+    if (!context.draft || typeof context.draft !== 'object'){
+      throw new TypeError('Habit Form view requires a draft');
     }
     if (!Array.isArray(context.quickIcons) || !context.quickIcons.length){
       throw new TypeError('Habit Form view requires quick icon options');
