@@ -115,6 +115,11 @@ async function main() {
     });
 
     await page.goto(origin, { waitUntil: 'networkidle' });
+    await page.evaluate(() => window.HabitAppReady);
+    // A fresh browser profile starts at the onboarding screen. Complete the
+    // explicit empty-tracker choice before auditing the empty Today view.
+    await page.getByRole('heading', { name: 'Welcome' }).waitFor();
+    await page.getByRole('button', { name: 'Start with an empty tracker' }).click();
     await page.getByRole('heading', { name: 'Today' }).waitFor();
 
     // Make the default-theme checks independent of the hosted runner's colour
