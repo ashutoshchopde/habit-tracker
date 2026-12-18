@@ -279,7 +279,7 @@ function canUndoLastCompletion(value){
 }
 
 function selectCompletedTasksForMonth(tasks,monthKey){
-  if(typeof monthKey!=='string'||!/^\\d{4}-(0[1-9]|1[0-2])$/.test(monthKey)||
+  if(typeof monthKey!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey)||
     Number(monthKey.slice(0,4))<1){
     throw new TypeError('A valid month is required');
   }
