@@ -3379,36 +3379,43 @@ test('editing a habit updates the Start date summary through the date panel cont
     targetValue:null,unit:'',goalDirection:'build',sloTarget:80,
     limitPeriod:'daily',limitValue:null
   };
-  await page.evaluate(value => {
-    const api = window.__HT_TEST_API__;
-    api.setState({...api.getState(),habits:[value]});
-    api.openHabitForm(value);
-  },habit);
 
-  await page.locator('#habit-summary-start').click();
-  const startInput = page.locator('#habit-form-start');
-  assert.equal(await startInput.isVisible(),true);
-  assert.equal(await startInput.inputValue(),'2026-12-01');
-  await startInput.fill('2026-12-10');
+  try {
+    await page.evaluate(value => {
+      const api = window.__HT_TEST_API__;
+      api.setState({...api.getState(),habits:[value]});
+      api.openHabitForm(value);
+    },habit);
 
-  const result = await page.evaluate(() => {
-    const chip = document.getElementById('habit-summary-start');
-    const expectedDate = new Intl.DateTimeFormat(undefined,{
-      month:'short',day:'numeric'
-    }).format(new Date(2026,11,10));
-    return {
-      input:document.getElementById('habit-form-start').value,
-      chipText:chip.textContent,
-      chipLabel:chip.getAttribute('aria-label'),
-      expectedDate
-    };
-  });
-  assert.equal(result.input,'2026-12-10');
-  assert.equal(result.chipText,'Start: ' + result.expectedDate);
-  assert.equal(result.chipLabel,'Start date: ' + result.expectedDate);
+    await page.locator('#habit-summary-start').click();
+    const startInput = page.locator('#habit-form-start');
+    assert.equal(await startInput.isVisible(),true);
+    assert.equal(await startInput.inputValue(),'2026-12-01');
+    await startInput.fill('2026-12-10');
 
-  await page.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
-  await page.evaluate(state => window.__HT_TEST_API__.setState(state),originalState);
+    const result = await page.evaluate(() => {
+      const chip = document.getElementById('habit-summary-start');
+      const expectedDate = new Intl.DateTimeFormat(undefined,{
+        month:'short',day:'numeric'
+      }).format(new Date(2026,11,10));
+      return {
+        input:document.getElementById('habit-form-start').value,
+        chipText:chip.textContent,
+        chipLabel:chip.getAttribute('aria-label'),
+        expectedDate
+      };
+    });
+    assert.equal(result.input,'2026-12-10');
+    assert.equal(result.chipText,'Start: ' + result.expectedDate);
+    assert.equal(result.chipLabel,'Start date: ' + result.expectedDate);
+  } finally {
+    try {
+      const cancelButton = page.locator('.habit-form-header').getByRole('button',{name:'Cancel'});
+      if (await cancelButton.count()) await cancelButton.click();
+    } finally {
+      await page.evaluate(state => window.__HT_TEST_API__.setState(state),originalState);
+    }
+  }
 });
 
 test('habit form exposes Build, Break and Reduce independently of measurement type', async () => {
