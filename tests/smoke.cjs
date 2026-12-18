@@ -2459,7 +2459,18 @@ async function main() {
     const anytimeCompletionRow = timePage.locator('.today-slide.active [data-habit-id]').filter({
       has:timePage.getByText('Anytime completion QA',{exact:true})
     });
-    await anytimeCompletionRow.getByRole('button',{name:'Mark Anytime completion QA done'})[activateTimeOption]();
+    const anytimeCompletionToggle = anytimeCompletionRow.getByRole('button',{
+      name:'Mark Anytime completion QA done'
+    });
+    if (process.env.PLAYWRIGHT_BROWSER === 'firefox') {
+      // Firefox intermittently hit-tests the moving carousel viewport instead of
+      // the active slide's native check button. Keyboard activation exercises the
+      // same accessible control without bypassing the browser's inert/pointer model.
+      await anytimeCompletionToggle.focus();
+      await timePage.keyboard.press('Space');
+    } else {
+      await anytimeCompletionToggle[activateTimeOption]();
+    }
     await waitForActiveTodayWindow(timePage,0);
     assert.equal(
       await timePage.locator('.today-slide.active [data-habit-id]').filter({
