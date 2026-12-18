@@ -108,7 +108,7 @@ test('IndexedDB storage loads before domain stores, is same-origin and is precac
   assert.ok(storageScript >= 0, 'The IndexedDB storage adapter must be part of the app shell');
   assert.ok(activityScript > storageScript, 'The storage adapter must load before domain stores');
   assert.ok(appScript > activityScript, 'Domain stores must load before app.js');
-  assert.match(generatedSw, /'\.\/storage\.js'/, 'The service worker must precache IndexedDB storage');
+  assert.match(generatedSw, /"\.\/storage\.js"/, 'The service worker must precache IndexedDB storage');
   assert.match(storage,/indexedDBApi\.open\(/,'Production persistence must open an IndexedDB database');
   assert.match(storage,/database\.transaction\(RECORDS_STORE,'readwrite'\)/,'Changes must commit through IndexedDB transactions');
   assert.match(storage,/async function applyBatch\(/,'Backup/import operations must have an atomic batch boundary');
@@ -159,7 +159,7 @@ test('Goal event storage loads locally after analytics and is precached offline'
   const goalScript = html.indexOf('<script src="./goal-store.js"></script>');
   const appScript = html.indexOf('<script src="./app.js"></script>');
   assert.ok(goalScript > analyticsScript && appScript > goalScript);
-  assert.match(generatedSw, /'\.\/goal-store\.js'/);
+  assert.match(generatedSw, /"\.\/goal-store\.js"/);
   assert.match(goalStore, /HabitGoalStore/);
 });
 
@@ -170,7 +170,7 @@ test('Forgiving analytics loads locally after activity storage and is precached 
   assert.ok(activityScript >= 0);
   assert.ok(forgivingScript > activityScript);
   assert.ok(appScript > forgivingScript);
-  assert.match(generatedSw, /'\.\/forgiving-analytics\.js'/);
+  assert.match(generatedSw, /"\.\/forgiving-analytics\.js"/);
   assert.match(forgivingAnalytics, /HabitForgivingAnalytics/);
 });
  
@@ -231,8 +231,8 @@ test('Deployed security posture check is scheduled and reports HTTP response-hea
 });
 
 test('Fallback rollback and clear operations cannot erase unrelated same-origin storage', () => {
-  const fallbackStart=storage.indexOf("if (backend === 'localstorage')");
-  const fallbackEnd=storage.indexOf("if (!database) return Promise.reject",fallbackStart);
+  const fallbackStart=storage.indexOf('    function clear(){');
+  const fallbackEnd=storage.indexOf('    function keys(){',fallbackStart);
   assert.ok(fallbackStart>=0 && fallbackEnd>fallbackStart);
   const fallbackPersistence=storage.slice(fallbackStart,fallbackEnd);
   assert.doesNotMatch(fallbackPersistence,/fallback\.clear\(\)/,
@@ -242,7 +242,7 @@ test('Fallback rollback and clear operations cannot erase unrelated same-origin 
     'localStorage hydration must not ingest data belonging to other same-origin applications');
   assert.match(fallbackPersistence,/for \(const \[key,value\] of previous\)/,
     'failed writes must roll back only touched keys');
-  assert.match(storage,/localStorage is shared by every app on the origin/);
+  assert.match(storage,/localStorage is shared across every application on this origin/);
 });
 
 test('Browser unlock screen isolates background controls and keeps passphrases bounded', () => {
