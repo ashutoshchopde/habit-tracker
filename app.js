@@ -2612,21 +2612,18 @@ function renderToday(view){
 
   view.appendChild(renderTodayHeader(viewDate));
 
-  if (active.length > 0 && (!state.lastBackupAt ||
-      (Date.now()-state.lastBackupAt > 7*86400000))){
-    const banner = el('button',{class:'backup-banner',type:'button'},
-      el('span',{class:'backup-warning-label'},icon('warning'),el('span',{},'Backup overdue')),el('span',{},'Tap to export'));
-    banner.addEventListener('click',openExportSheet);
-    view.appendChild(banner);
-  }
+  window.HabitTodayView.renderBackupBanner(view,{
+    el,
+    icon,
+    show:active.length > 0 && (!state.lastBackupAt ||
+      (Date.now()-state.lastBackupAt > 7*86400000)),
+    onExport:openExportSheet
+  });
 
   if (!active.length && !archived.length){
-    view.appendChild(el('div',{class:'empty'},'Start your first habit using the + button above.'));
-    const grid = el('div',{class:'template-grid'});
-    for (const template of STARTER_TEMPLATES){
-      const button = el('button',{class:'template-btn',type:'button'},
-        el('span',{},template.icon),el('span',{},template.name));
-      button.onclick = () => {
+    window.HabitTodayView.renderEmptyState(view,STARTER_TEMPLATES,{
+      el,
+      onSelectTemplate:template => {
         const habit = {
           ...template,id:newId(),order:state.habits.length,
           startDate:formatLocalDate(new Date()),customTarget:4,
@@ -2636,10 +2633,8 @@ function renderToday(view){
         saveMeta();
         render();
         fireConfetti();
-      };
-      grid.appendChild(button);
-    }
-    view.appendChild(grid);
+      }
+    });
     return;
   }
 
@@ -2718,27 +2713,16 @@ function renderToday(view){
     matchMedia:query => window.matchMedia ? window.matchMedia(query) : null
   });
 
-  if (filteredArchived.length){
-    if (!showArchived){
-      const button = el('button',{
-        class:'btn secondary',type:'button',style:'margin-top:18px'
-      },'Show archived (' + filteredArchived.length + ')');
-      button.onclick = () => { showArchived = true; render(); };
-      view.appendChild(button);
-    } else {
-      view.appendChild(el('div',{class:'section-header'},'Archived'));
-      const group = el('div',{class:'grouped'});
-      for (const habit of filteredArchived){
-        group.appendChild(renderHabitRow(habit,viewDate,y,m,{disableSwipe:true}));
-      }
-      view.appendChild(group);
-      const button = el('button',{
-        class:'btn secondary',type:'button',style:'margin-top:14px'
-      },'Hide archived');
-      button.onclick = () => { showArchived = false; render(); };
-      view.appendChild(button);
-    }
-  }
+  window.HabitTodayView.renderArchivedSection(view,filteredArchived,{
+    el,
+    showArchived,
+    viewDate,
+    year:y,
+    month:m,
+    renderHabitRow,
+    onShowArchived:() => { showArchived = true; render(); },
+    onHideArchived:() => { showArchived = false; render(); }
+  });
 }
 
 function renderHabitRow(h,today,y,m,options = {}){
