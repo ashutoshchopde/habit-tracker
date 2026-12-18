@@ -148,6 +148,7 @@ function sanitizeTask(value){
   if(!Number.isInteger(completedCount)||completedCount<0||completedCount>MAX_COMPLETED_COUNT) return null;
   const lastCompletedDate=value.lastCompletedDate===undefined?null:value.lastCompletedDate;
   const lastCompletedDueDate=value.lastCompletedDueDate===undefined?null:value.lastCompletedDueDate;
+  const undoValue=value.lastCompletionUndo===undefined?null:value.lastCompletionUndo;
   if(lastCompletedDate!==null&&!isValidDateKey(lastCompletedDate)) return null;
   if(lastCompletedDueDate!==null&&!isValidDateKey(lastCompletedDueDate)) return null;
   if((lastCompletedDate===null)!==(lastCompletedDueDate===null)) return null;
@@ -157,6 +158,32 @@ function sanitizeTask(value){
   if(status==='active'&&draft.recurrence==='none'&&completedCount>0) return null;
   if(lastCompletedDueDate!==null&&compareDateKeys(lastCompletedDueDate,draft.dueDate)>0) return null;
   if(!isScheduledOccurrence(anchorDate,draft.recurrence,draft.dueDate)) return null;
+  let lastCompletionUndo=null;
+  if(undoValue!==null){
+    if(!undoValue||typeof undoValue!=='object'||Array.isArray(undoValue)) return null;
+    const snapshotDueDate=undoValue.dueDate;
+    const snapshotCount=undoValue.completedCount;
+    const snapshotLastDate=undoValue.lastCompletedDate;
+    const snapshotLastDueDate=undoValue.lastCompletedDueDate;
+    if(!isValidDateKey(snapshotDueDate)||!Number.isInteger(snapshotCount)||
+      snapshotCount<0||snapshotCount!==completedCount-1||
+      (snapshotLastDate!==null&&!isValidDateKey(snapshotLastDate))||
+      (snapshotLastDueDate!==null&&!isValidDateKey(snapshotLastDueDate))||
+      ((snapshotLastDate===null)!==(snapshotLastDueDate===null))||
+      (snapshotCount===0&&(snapshotLastDate!==null||snapshotLastDueDate!==null))||
+      (snapshotCount>0&&(snapshotLastDate===null||snapshotLastDueDate===null))||
+      snapshotDueDate!==lastCompletedDueDate||
+      !isScheduledOccurrence(anchorDate,draft.recurrence,snapshotDueDate)||
+      (snapshotLastDueDate!==null&&compareDateKeys(snapshotLastDueDate,snapshotDueDate)>0)){
+      return null;
+    }
+    lastCompletionUndo={
+      dueDate:snapshotDueDate,
+      completedCount:snapshotCount,
+      lastCompletedDate:snapshotLastDate,
+      lastCompletedDueDate:snapshotLastDueDate
+    };
+  }
   return {
     id:draft.id.trim(),
     title:draft.title.trim(),
@@ -166,7 +193,8 @@ function sanitizeTask(value){
     status,
     completedCount,
     lastCompletedDate,
-    lastCompletedDueDate
+    lastCompletedDueDate,
+    lastCompletionUndo
   };
 }
 
