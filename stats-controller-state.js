@@ -1,7 +1,7 @@
 (function(global) {
   'use strict';
 
-  const VALID_TABS = new Set(['overview','habits','trends']);
+  const VALID_TABS = new Set(['overview','habits','tasks','trends']);
 
   function normalizeOffset(value) {
     return Number.isInteger(value) ? Math.min(value, 0) : 0;
