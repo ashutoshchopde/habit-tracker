@@ -89,6 +89,7 @@ test('Habit Form view exposes a narrow sheet chrome API and validates dependenci
   assert.equal(typeof view.renderSchedulePanel,'function');
   assert.equal(typeof view.renderTimePanel,'function');
   assert.equal(typeof view.renderCategoryPanel,'function');
+  assert.equal(typeof view.renderTrackingPanel,'function');
   assert.throws(() => view.renderSheetChrome(container,null),/application context/);
   assert.throws(() => view.renderSheetChrome(container,{...context,isEdit:undefined}),/requires isEdit/);
   assert.throws(() => view.renderSheetChrome(container,{...context,el:null}),/requires el/);
@@ -182,6 +183,7 @@ test('Habit Form view loads after its model and before the app bootstrap',()=>{
   assert.ok(app.includes('window.HabitFormView.renderSchedulePanel(c,{'));
   assert.ok(app.includes('window.HabitFormView.renderTimePanel(c,{'));
   assert.ok(app.includes('window.HabitFormView.renderCategoryPanel(c,{'));
+  assert.ok(app.includes('window.HabitFormView.renderTrackingPanel(c,{'));
 });
 
 
@@ -423,4 +425,114 @@ test('Habit Form Category panel rejects missing or invalid category dependencies
   assert.throws(()=>view.renderCategoryPanel(container,{
     el:createNode,draft:{},categories:['Personal'],selectedCategory:'Other'
   }),/selected category/);
+});
+
+
+test('Habit Form Tracking panel renders goal, SLO, limit and measurement controls with locked states',()=>{
+  const {view,container}=createHarness();
+  const result=view.renderTrackingPanel(container,{
+    el:createNode,
+    goalHistoryLocked:true,
+    trackingHistoryLocked:true,
+    goalDirection:'reduce',
+    sloTarget:'85',
+    limitPeriod:'weekly',
+    limitValue:'12',
+    trackingType:'quantitative',
+    trackingTarget:'250',
+    trackingUnit:'pages'
+  });
+  assert.equal(container.children[0],result.trackingPanel);
+  assert.equal(result.trackingPanel.id,'habit-panel-tracking');
+  assert.equal(result.trackingPanel.getAttribute('aria-label'),'Tracking options');
+  assert.equal(result.trackingPanel.hidden,true);
+  assert.equal(result.goalDirectionLabel.getAttribute('for'),'habit-form-goal-direction');
+  assert.equal(result.goalDirectionSelect.id,'habit-form-goal-direction');
+  assert.equal(result.goalDirectionSelect.disabled,true);
+  assert.deepEqual(result.goalDirectionSelect.children.map(option=>option.value),['build','break','reduce']);
+  assert.equal(result.goalDirectionSelect.value,'reduce');
+  assert.equal(result.goalDirectionHelp.textContent,
+    'Build consistency, record unwanted-behaviour occurrences, or manage a daily/weekly limit.');
+  assert.equal(result.sloTargetLabel.getAttribute('for'),'habit-form-slo-target');
+  assert.equal(result.sloTargetInput.id,'habit-form-slo-target');
+  assert.equal(result.sloTargetInput.min,'50');
+  assert.equal(result.sloTargetInput.max,'100');
+  assert.equal(result.sloTargetInput.value,'85');
+  assert.equal(result.sloHelp.id,'habit-form-slo-help');
+  assert.equal(result.sloExample.getAttribute('aria-live'),'polite');
+  assert.deepEqual(result.limitPeriodSelect.children.map(option=>option.value),['daily','weekly']);
+  assert.equal(result.limitPeriodSelect.value,'weekly');
+  assert.equal(result.limitValueInput.min,'0.01');
+  assert.equal(result.limitValueInput.max,'1000000000');
+  assert.equal(result.limitValueInput.value,'12');
+  assert.equal(result.trackingTypeLabel.getAttribute('for'),'habit-form-tracking-type');
+  assert.equal(result.trackingTypeSelect.id,'habit-form-tracking-type');
+  assert.equal(result.trackingTypeSelect.disabled,true);
+  assert.deepEqual(result.trackingTypeSelect.children.map(option=>option.value),['binary','quantitative','timer']);
+  assert.equal(result.trackingTypeSelect.value,'quantitative');
+  assert.equal(result.trackingTargetInput.value,'250');
+  assert.equal(result.trackingTargetInput.min,'0.01');
+  assert.equal(result.trackingTargetInput.max,'1000000000');
+  assert.equal(result.trackingUnitInput.value,'pages');
+  assert.equal(result.trackingUnitInput.maxlength,'24');
+  assert.equal(result.trackingUnitInput.disabled,true);
+  assert.equal(result.trackingUnitInput.getAttribute('autocomplete'),'off');
+  assert.equal(result.trackingUnitInput.getAttribute('placeholder'),'e.g. ml, pages, steps');
+  assert.equal(result.trackingHelp.textContent,'');
+  assert.ok([
+    [result.goalDirectionLabel,result.goalDirectionSelect],
+    [result.sloTargetLabel,result.sloTargetInput],
+    [result.limitPeriodLabel,result.limitPeriodSelect],
+    [result.limitValueLabel,result.limitValueInput],
+    [result.trackingTypeLabel,result.trackingTypeSelect],
+    [result.trackingTargetLabel,result.trackingTargetInput],
+    [result.trackingUnitLabel,result.trackingUnitInput]
+  ].every(([label,input])=>label.getAttribute('for')===input.id));
+  assert.ok([
+    result.goalDirectionSelect,result.sloTargetInput,result.limitPeriodSelect,
+    result.limitValueInput,result.trackingTypeSelect,result.trackingTargetInput,
+    result.trackingUnitInput
+  ].every(control=>typeof control.addEventListener==='function'));
+});
+
+test('Habit Form Tracking panel preserves timer target conversion and unlocked controls',()=>{
+  const {view,container}=createHarness();
+  const result=view.renderTrackingPanel(container,{
+    el:createNode,
+    goalHistoryLocked:false,
+    trackingHistoryLocked:false,
+    goalDirection:'build',
+    sloTarget:'80',
+    limitPeriod:'daily',
+    limitValue:'',
+    trackingType:'timer',
+    trackingTarget:'12.5',
+    trackingUnit:''
+  });
+  assert.equal(result.goalDirectionSelect.disabled,false);
+  assert.equal(result.trackingTypeSelect.disabled,false);
+  assert.equal(result.trackingUnitInput.disabled,false);
+  assert.equal(result.trackingTargetInput.value,'12.5');
+  assert.equal(result.trackingTargetInput.max,'1000000000');
+  assert.equal(result.trackingTargetInput.step,'0.01');
+});
+
+test('Habit Form Tracking panel rejects incomplete or malformed render context',()=>{
+  const {view,container}=createHarness();
+  assert.throws(()=>view.renderTrackingPanel(container,null),/tracking context/);
+  assert.throws(()=>view.renderTrackingPanel(container,{
+    el:createNode,goalHistoryLocked:false,trackingHistoryLocked:false
+  }),/tracking values/);
+  assert.throws(()=>view.renderTrackingPanel(container,{
+    el:createNode,
+    goalHistoryLocked:false,
+    trackingHistoryLocked:false,
+    goalDirection:'unknown',
+    sloTarget:'80',
+    limitPeriod:'daily',
+    limitValue:'',
+    trackingType:'binary',
+    trackingTarget:'',
+    trackingUnit:''
+  }),/valid goal direction/);
 });
