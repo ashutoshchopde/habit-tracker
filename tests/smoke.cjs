@@ -1989,7 +1989,7 @@ async function main() {
     await offlinePage.goto(origin, { waitUntil: 'networkidle' });
     await completeFirstRun(offlinePage);
     await offlinePage.getByRole('heading', { name: 'Today' }).waitFor();
-    await offlinePage.evaluate(async () => {
+    await offlinePage.evaluate(async packageVersion => {
       await navigator.serviceWorker.ready;
       const deadline = Date.now() + 10000;
       while (!navigator.serviceWorker.controller && Date.now() < deadline) {
@@ -2002,7 +2002,7 @@ async function main() {
         throw new Error(`Expected one generated Habit Tracker cache, found: ${currentHabitCaches.join(', ')}`);
       }
       const cacheName = currentHabitCaches[0];
-      const versionedPrefix = 'habit-tracker-v' + packageJson.version + '-';
+      const versionedPrefix = 'habit-tracker-v' + packageVersion + '-';
       if (!cacheName.startsWith(versionedPrefix) || !/^[a-f0-9]{12}$/.test(cacheName.slice(versionedPrefix.length))) {
         throw new Error('The app cache must include the package version and asset fingerprint: ' + cacheName);
       }
@@ -2014,7 +2014,7 @@ async function main() {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
       localStorage.setItem('offline-smoke-marker', 'persisted');
-    });
+    }, packageJson.version);
 
     const isolatedCacheRead = await offlinePage.evaluate(async () => {
       const response = await fetch('./cache-isolation-probe');
