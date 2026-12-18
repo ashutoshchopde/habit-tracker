@@ -85,6 +85,7 @@ function createHarness(){
 test('Habit Form view exposes a narrow sheet chrome API and validates dependencies',()=>{
   const {view,context,container} = createHarness();
   assert.equal(typeof view.renderSheetChrome,'function');
+  assert.equal(typeof view.renderSummary,'function');
   assert.throws(() => view.renderSheetChrome(container,null),/application context/);
   assert.throws(() => view.renderSheetChrome(container,{...context,isEdit:undefined}),/requires isEdit/);
   assert.throws(() => view.renderSheetChrome(container,{...context,el:null}),/requires el/);
@@ -173,4 +174,68 @@ test('Habit Form view loads after its model and before the app bootstrap',()=>{
   assert.ok(modelScript >= 0 && viewScript > modelScript && appScript > viewScript,
     'Habit Form view must load after its model and before app.js');
   assert.ok(app.includes('window.HabitFormView.renderSheetChrome(c,{'));
+  assert.ok(app.includes('window.HabitFormView.renderSummary(c,{el,isEdit}));'));
+});
+
+
+test('new Habit Form summary renders linked setting chips in the established order',()=>{
+  const {view,container} = createHarness();
+  const result = view.renderSummary(container,{
+    el:createNode,
+    isEdit:false
+  });
+  const summary = container.children[0];
+  const chips = walk(summary,node =>
+    node.tag === 'button' && String(node.attributes.class || '').includes('habit-config-chip'));
+  const separators = walk(summary,node => node.attributes.class === 'habit-config-separator');
+
+  assert.equal(summary.attributes.class,'habit-config-summary');
+  assert.equal(summary.getAttribute('role'),'group');
+  assert.equal(summary.getAttribute('aria-label'),'Habit settings');
+  assert.deepEqual(chips.map(node=>node.id),[
+    'habit-summary-icon',
+    'habit-summary-schedule',
+    'habit-summary-tracking',
+    'habit-summary-time',
+    'habit-summary-category',
+    'habit-summary-color'
+  ]);
+  assert.deepEqual(chips.map(node=>node.getAttribute('aria-controls')),[
+    'habit-panel-icon',
+    'habit-panel-schedule',
+    'habit-panel-tracking',
+    'habit-panel-time',
+    'habit-panel-category',
+    'habit-panel-color'
+  ]);
+  assert.ok(chips.every(node=>node.getAttribute('aria-expanded')==='false'));
+  assert.equal(separators.length,4);
+  assert.equal(result.startChip,null);
+  assert.equal(result.summary,summary);
+  assert.equal(result.iconChip,chips[0]);
+  assert.equal(result.scheduleChip,chips[1]);
+  assert.equal(result.trackingChip,chips[2]);
+  assert.equal(result.timeChip,chips[3]);
+  assert.equal(result.categoryChip,chips[4]);
+  assert.equal(result.colorChip,chips[5]);
+  assert.equal(result.iconPreview.attributes.class,'habit-summary-avatar');
+  assert.equal(result.colorDot.attributes.class,'habit-color-dot');
+  assert.equal(result.iconPreview.getAttribute('aria-hidden'),'true');
+  assert.equal(result.colorDot.getAttribute('aria-hidden'),'true');
+});
+
+test('editing Habit Form summary adds a Start date chip linked to the start-date panel',()=>{
+  const {view,container} = createHarness();
+  const result = view.renderSummary(container,{
+    el:createNode,
+    isEdit:true
+  });
+  const chips = walk(result.summary,node =>
+    node.tag === 'button' && String(node.attributes.class || '').includes('habit-config-chip'));
+  const startChip = chips[chips.length-1];
+  assert.equal(result.startChip,startChip);
+  assert.equal(startChip.id,'habit-summary-start');
+  assert.equal(startChip.getAttribute('aria-controls'),'habit-panel-start');
+  assert.equal(startChip.getAttribute('aria-expanded'),'false');
+  assert.equal(startChip.textContent,'Start date');
 });
