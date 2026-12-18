@@ -159,3 +159,11 @@ test('Stats view rejects missing model dependencies instead of using hidden glob
     StatsModel:null
   }), /application context/);
 });
+
+
+test('Overview renders first-habit guidance when there is no activity yet', () => {
+  const harness = createHarness('overview');
+  assert.equal(harness.render(), true);
+  assert.match(harness.view.textContent, /Your progress starts with your first habit/);
+  assert.match(harness.view.textContent, /Your overview will appear here after you add a habit/);
+});
