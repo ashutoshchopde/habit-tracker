@@ -95,9 +95,12 @@ test('start registers one scroll and one full intent listener set and initialize
   );
   assert.equal(h.edgeCalls.length,1);
   assert.equal(FakeObserver.instances.length,2);
-  assert.equal(FakeObserver.instances[0].targets[0],h.sentinel);
-  assert.equal(FakeObserver.instances[1].targets[0],h.scrollRoot);
-  assert.deepEqual(FakeObserver.instances[1].options,{
+  const [edgeObserver,titleObserver]=FakeObserver.instances;
+  assert.equal(titleObserver.targets[0],h.sentinel,
+    'The IntersectionObserver must watch the large-title sentinel');
+  assert.equal(edgeObserver.targets[0],h.scrollRoot,
+    'The MutationObserver must watch the scroll root');
+  assert.deepEqual(edgeObserver.options,{
     childList:true,subtree:true,attributes:true,attributeFilter:['hidden']
   });
 });
