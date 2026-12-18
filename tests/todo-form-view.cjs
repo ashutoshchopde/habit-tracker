@@ -71,9 +71,9 @@ test('new To-Do form provides labelled title, due date and recurrence controls w
   assert.deepEqual(result.recurrenceOptions.map(option=>option.textContent),['Never','Daily','Weekly','Monthly','Yearly']);
   assert.equal(result.saveButton.getAttribute('type'),'submit');
   assert.equal(result.cancelButton.getAttribute('type'),'button');
-  assert.equal(result.titleInput.getAttribute('aria-describedby'),'todo-title-error');
-  assert.equal(result.dateInput.getAttribute('aria-describedby'),'todo-date-error');
-  assert.equal(result.recurrenceSelect.getAttribute('aria-describedby'),'todo-recurrence-error');
+  assert.equal(result.titleInput.getAttribute('aria-describedby'),'todo-task-title-error');
+  assert.equal(result.dateInput.getAttribute('aria-describedby'),'todo-task-date-error');
+  assert.equal(result.recurrenceSelect.getAttribute('aria-describedby'),'todo-task-recurrence-error');
 });
 
 test('editing an active To-Do restores saved fields and labels the sheet Edit task',()=>{
