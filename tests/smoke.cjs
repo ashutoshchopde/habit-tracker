@@ -1604,6 +1604,7 @@ async function main() {
     // Remove current data and restore the encrypted backup through the real import flow.
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: 'networkidle' });
+    await completeFirstRun(page);
     await page.locator('#tabs [data-view="settings"]').click();
     const encryptedChooserPromise = page.waitForEvent('filechooser');
     await page.getByText('Import', { exact: true }).click();
