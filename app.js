@@ -3515,58 +3515,13 @@ function openHabitForm(habit){
   const c = document.getElementById('modal-content');
   c.innerHTML = '';
   const modalSheet=document.querySelector('#modal .modal-sheet');
-  modalSheet.classList.add('has-detents');
-  modalSheet.dataset.sheetDetent='medium';
-  const detentToggle=el('button',{
-    id:'habit-form-sheet-detent',class:'sheet-detent-toggle',type:'button',
-    'aria-label':'Expand sheet','aria-expanded':'false'
-  },el('span',{'aria-hidden':'true'}));
-  function setSheetDetent(detent){
-    const large=detent==='large';
-    modalSheet.dataset.sheetDetent=large?'large':'medium';
-    detentToggle.setAttribute('aria-label',large?'Collapse sheet':'Expand sheet');
-    detentToggle.setAttribute('aria-expanded',String(large));
-  }
-  let dragStartY=null,dragChangedDetent=false;
-  detentToggle.addEventListener('pointerdown',event=>{
-    dragStartY=event.clientY;dragChangedDetent=false;
+  const {saveButton:saveBtn,nameInput} = window.HabitFormView.renderSheetChrome(c,{
+    el,
+    isEdit,
+    draft,
+    modalSheet,
+    onCancel:hideModal
   });
-  detentToggle.addEventListener('pointerup',event=>{
-    if(dragStartY===null)return;
-    const delta=event.clientY-dragStartY;
-    dragStartY=null;
-    if(Math.abs(delta)>28){
-      setSheetDetent(delta<0?'large':'medium');
-      dragChangedDetent=true;
-    }
-  });
-  detentToggle.addEventListener('pointercancel',()=>{dragStartY=null;});
-  detentToggle.onclick=()=>{
-    if(dragChangedDetent){dragChangedDetent=false;return;}
-    setSheetDetent(modalSheet.dataset.sheetDetent==='large'?'medium':'large');
-  };
-  c.appendChild(detentToggle);
-
-  const saveBtn = el('button', { class: 'sheet-btn primary', type: 'button' }, 'Save');
-  const header = el('div', { class: 'sheet-header habit-form-header' },
-    el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Cancel'),
-    el('div', { class: 'sheet-title' }, isEdit ? 'Edit Habit' : 'New Habit'),
-    saveBtn
-  );
-  c.appendChild(header);
-
-  const nameLabel = el('label', { for: 'habit-form-name' }, 'Name');
-  const nameInput = el('input', {
-    id: 'habit-form-name',
-    type: 'text',
-    value: draft.name,
-    placeholder: 'e.g. Read',
-    maxlength: '40',
-    autocomplete: 'off',
-    enterkeyhint: 'done'
-  });
-  c.appendChild(nameLabel);
-  c.appendChild(nameInput);
 
   const summary = el('div', {
     class: 'habit-config-summary',
