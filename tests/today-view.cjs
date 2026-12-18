@@ -169,6 +169,7 @@ test('Today view module is loaded before app.js and app delegates overview rende
     'Today view must load after its model and before the application bootstrap');
   assert.match(app,/window\.HabitTodayView\.renderHeader\(viewDate,/);
   assert.match(app,/window\.HabitTodayView\.renderProgress\(active,viewDate,/);
+  assert.match(app,/window\\.HabitTodayView\\.renderFilters\\(view,/);
 });
 
 
