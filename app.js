@@ -2319,13 +2319,13 @@ function renderFirstRun(view){
 function openTodoForm(task){
   modalLifecycle.captureFocusRestore();
   const host=document.getElementById('modal-content');
-  window.HabitTodoFormView.render(host,{
+  window.TodoFormView.render(host,{
     el,
     task:task||null,
     todayDate:formatLocalDate(todayDate()),
     id:newId(),
     onCancel:hideModal,
-    onSave:draft=>{
+    onSubmit:draft=>{
       try{
         if(task){
           const updated=window.TodoModel.sanitizeTask({
@@ -2353,43 +2353,41 @@ function openTodoForm(task){
 }
 
 function renderTodo(view){
-  window.HabitTodoView.render(view,{
+  const todayKey=formatLocalDate(todayDate());
+  const selectedMonth=todoControllerState.selectedMonth;
+  const [year,month]=selectedMonth.split('-').map(Number);
+  const monthLabel=new Intl.DateTimeFormat(undefined,{month:'long',year:'numeric'}).format(new Date(year,month-1,1));
+  const overdueTasks=window.TodoModel.selectOverdueTasks(state.todos,todayKey);
+  const monthTasks=window.TodoModel.selectTasksForMonth(state.todos,selectedMonth)
+    .filter(task=>task.dueDate>=todayKey&&!overdueTasks.some(item=>item.id===task.id));
+  window.TodoView.render(view,{
     el,
-    model:window.TodoModel,
-    controllerState:todoControllerState,
-    todos:state.todos,
-    todayDate:formatLocalDate(todayDate()),
-    formatMonth:value=>{
-      const [year,month]=value.split('-').map(Number);
-      return new Intl.DateTimeFormat(undefined,{month:'long',year:'numeric'}).format(new Date(year,month-1,1));
-    },
+    selectedMonth,
+    monthLabel,
+    overdueTasks,
+    monthTasks,
     formatDate:value=>formatDate(new Date(value+'T12:00:00'),{month:'short',day:'numeric',year:'numeric'}),
     onPreviousMonth:()=>{todoControllerState.moveToPreviousMonth();render();},
     onNextMonth:()=>{todoControllerState.moveToNextMonth();render();},
-    onAddTask:()=>openTodoForm(null),
-    onCompleteTask:id=>{
+    onEdit:id=>{const task=state.todos.find(item=>item.id===id);if(task)openTodoForm(task);},
+    onComplete:(id,expectedDueDate)=>{
       const task=state.todos.find(item=>item.id===id);
-      if(!task) return;
-      const result=window.TodoModel.completeTask(task,{
-        completedDate:formatLocalDate(todayDate()),
-        expectedDueDate:task.dueDate
-      });
-      if(!result.ok){showToast('This task has already changed. Refresh the list and try again.');return;}
+      if(!task)return;
+      const result=window.TodoModel.completeTask(task,{completedDate:todayKey,expectedDueDate});
+      if(!result.ok){showToast('This task has changed. Refresh the list and try again.');return;}
       state.todos=state.todos.map(item=>item.id===id?result.task:item);
-      saveMeta();render();
-      showToast(result.nextDueDate?'Task completed. Next occurrence scheduled.':'Task completed');
+      saveMeta();render();showToast(result.nextDueDate?'Task completed. Next occurrence scheduled.':'Task completed');
     },
-    onStopTask:id=>{
+    onStop:(id,expectedDueDate)=>{
       const task=state.todos.find(item=>item.id===id);
-      if(!task) return;
-      const result=window.TodoModel.stopTask(task,{expectedDueDate:task.dueDate});
-      if(!result.ok){showToast('This task has already changed. Refresh the list and try again.');return;}
+      if(!task)return;
+      const result=window.TodoModel.stopTask(task,{expectedDueDate});
+      if(!result.ok){showToast('This task has changed. Refresh the list and try again.');return;}
       state.todos=state.todos.map(item=>item.id===id?result.task:item);
       saveMeta();render();showToast('Recurring task stopped');
     }
   });
 }
-
 function syncFloatingAction(){
   const host = document.getElementById('floating-action-slot');
   if (!host) return;
