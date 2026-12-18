@@ -18,6 +18,7 @@ const securityPolicy = read('SECURITY.md');
 const readme = read('README.md');
 const cryptoSource = read('backup-crypto.js');
 const workflow = read('.github/workflows/ci.yaml');
+const packageJson = JSON.parse(read('package.json'));
 const projectContext = read('docs/PROJECT_CONTEXT.md');
 const complianceGuide = read('docs/PRIVACY_SECURITY_COMPLIANCE.md');
 
@@ -34,7 +35,7 @@ test('GDPR data protection by design and Canadian safeguards keep habit content 
   assert.match(storage,/const DATABASE_NAME = 'habit-tracker-data'/,
     'production personal records must use the app-owned IndexedDB database');
   assert.match(storage,/indexedDBApi\.open\(/);
-  assert.match(storage,/backend = fallback \? 'localstorage' : 'memory'/,
+  assert.match(storage,/backend=fallback \? 'localstorage' : 'memory'/,
     'the compatibility fallback must be explicit and documented');
   assert.match(serviceWorker,/if\s*\(e\.request\.method\s*!==\s*'GET'\)\s*return;/);
   assert.match(serviceWorker,/if\s*\(url\.origin\s*!==\s*self\.location\.origin\)\s*return;/);
@@ -96,6 +97,9 @@ test('GDPR and Canadian privacy disclosures accurately explain storage, hosting 
   assert.match(privacy,/no analytics|no third-party tracking/i);
   assert.match(privacy,/not encrypted at rest/i,
     'the in-app notice must not imply browser records are encrypted at rest');
+  assert.match(privacy,/optional passphrase-protected device vault/i);
+  assert.match(privacy,/five minutes/i);
+  assert.match(privacy,/forgotten vault passphrase cannot be reset/i);
   assert.doesNotMatch(privacy,/100k iterations/i,
     'the privacy disclosure must describe the current backup cryptography');
   assert.match(securityPolicy,/IndexedDB/);
@@ -182,6 +186,8 @@ test('Canadian PIPEDA and provincial privacy safeguards, incident duties and era
 });
 
 test('privacy-control regression suite is part of the required merge gate', () => {
-  assert.match(workflow,/node --test tests\/privacy-compliance\.cjs/);
+  assert.match(workflow,/run: npm test/);
+  assert.match(packageJson.scripts.test,/test:security/);
+  assert.match(packageJson.scripts['test:security'],/tests\/privacy-compliance\.cjs/);
   assert.match(workflow,/node --check .*tests\/privacy-compliance\.cjs/);
 });

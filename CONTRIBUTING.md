@@ -27,10 +27,12 @@ Thank you for helping improve Habit Tracker! The project is intentionally lightw
 
 See the [Build and CI Troubleshooting Guide](docs/BUILD_TROUBLESHOOTING.md) for previously encountered failures, root causes, CI workflow details, and the pre-push checklist.
 
-The unit and browser suites use Playwright. Install the test browser dependency locally:
+The project requires Node.js `^20.19.0`, `^22.13.0`, or `>=24` (the supported runtimes required by ESLint 10). CI runs on Node.js 24.
+
+Install the project development dependencies from the repository root:
 
 ```sh
-npm install --no-save --no-audit --no-fund playwright@1.66.0 axe-core@4.14.1
+npm install
 npx playwright install chromium
 ```
 
@@ -40,12 +42,15 @@ On Linux, install Chromium's operating-system dependencies as well:
 npx playwright install --with-deps chromium
 ```
 
-Run the complete suite from the repository root:
+Run the same package-managed checks used by CI:
 
 ```sh
-node --test tests/security.cjs tests/unit.cjs tests/smoke.cjs
-node tests/accessibility.cjs
+npm run lint
+npm test
+npm run build:pwa
 ```
+
+The complete test command includes unit and browser smoke tests, storage integration tests, accessibility auditing, the Asia/Kolkata / America/Los_Angeles / Pacific/Auckland date matrix, PWA regressions, security/privacy engineering-control tests, and documentation checks. The PWA build writes a deployable site to `_site/` with a generated service-worker precache and release-version asset.
 
 The security suite checks CSP requirements, safe DOM construction, service-worker origin/cache boundaries, immutable workflow action pins, read-only CI permissions, secret scanning, and repository ownership configuration. The browser smoke suite starts its own local HTTP server and exercises key UI flows, persistence, import/export, keyboard and responsive behavior, and offline app-shell loading.
 
@@ -79,7 +84,7 @@ See [the Browser Compatibility and Real-Device Test Plan](docs/browser-compatibi
 - **Understand service-worker traffic:** `sw.js` makes same-origin requests to load or refresh navigation and cached assets. Do not describe the entire application as making no network requests.
 - **Prevent XSS:** do not pass user-controlled strings to `innerHTML`. Prefer DOM APIs, `textContent`, and the `el()` helper in `app.js`.
 - **Validate imported data:** treat backup and theme files as untrusted input; reject unexpected shapes, unsafe CSS values, and oversized files.
-- **Update PWA versions:** when changing cached assets, increment `CACHE` in `sw.js` and `APP_VERSION` in `app.js` so installed clients can receive updates.
+- **Use one release version:** update the semantic app version in `package.json` for a release. `npm run build:pwa` derives the cache name, precache asset list, and visible release-version asset; do not hand-edit a cache counter or duplicate product-version constants.
 - **Preserve filename casing:** use the exact existing filenames to avoid cross-platform checkout issues.
 - **Keep test hooks opt-in:** browser unit-test helpers must remain unavailable unless `window.__HT_TEST__ === true`.
 

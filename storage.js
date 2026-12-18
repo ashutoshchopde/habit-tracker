@@ -4,6 +4,11 @@
   const DATABASE_NAME = 'habit-tracker-data';
   const DATABASE_VERSION = 1;
   const RECORDS_STORE = 'records';
+  const VAULT_META_KEY = 'ht:__vault_meta:v1';
+  const VAULT_VERSION = 1;
+  const VAULT_KDF = 'PBKDF2-HMAC-SHA-256';
+  const VAULT_ITERATIONS = 600000;
+  const VAULT_CHECK_TEXT = 'habit-tracker-local-vault-check:v1';
 
   function quotaError(message){
     const error = new Error(message || 'The device storage quota was exceeded.');
@@ -30,6 +35,9 @@
     let initializationError = null;
     let quotaLimit = null;
     let mutationSequence = 0;
+    let vaultEnabled = false;
+    let vaultKey = null;
+    let vaultMetadata = null;
 
     function ensureReady(){
       if (!initialized) throw new Error('Habit storage has not been initialized');
@@ -122,6 +130,185 @@
       });
     }
 
+    function vaultError(code,message){
+      const error = new Error(message);
+      error.code = code;
+      error.name = 'VaultError';
+      return error;
+    }
+
+    function parseVaultMetadata(raw){
+      if(typeof raw!=='string' || !raw) return null;
+      let metadata;
+      try { metadata=JSON.parse(raw); } catch (_) { return null; }
+      if(!metadata || metadata.enabled!==true || metadata.version!==VAULT_VERSION ||
+          metadata.kdf!==VAULT_KDF || metadata.iterations!==VAULT_ITERATIONS ||
+          !['indexeddb','localstorage'].includes(metadata.backend) ||
+          typeof metadata.salt!=='string' || !metadata.check ||
+          typeof metadata.check.iv!=='string' || typeof metadata.check.data!=='string'){
+        return null;
+      }
+      return metadata;
+    }
+
+    function isCurrentVaultMetadata(metadata){
+      return Boolean(vaultEnabled && vaultMetadata && metadata &&
+        metadata.version===vaultMetadata.version &&
+        metadata.kdf===vaultMetadata.kdf &&
+        metadata.iterations===vaultMetadata.iterations &&
+        metadata.salt===vaultMetadata.salt &&
+        metadata.check && vaultMetadata.check &&
+        metadata.check.iv===vaultMetadata.check.iv &&
+        metadata.check.data===vaultMetadata.check.data);
+    }
+
+        function vaultCrypto(){
+      const cryptoApi=global.HabitBackupCrypto;
+      if(!global.crypto?.subtle || !cryptoApi ||
+          typeof cryptoApi.deriveKey!=='function' ||
+          typeof cryptoApi.u8ToB64!=='function' ||
+          typeof cryptoApi.b64ToU8!=='function'){
+        throw vaultError('VAULT_UNSUPPORTED','This browser cannot provide the cryptography required for device data protection.');
+      }
+      return cryptoApi;
+    }
+
+    async function deriveVaultKey(passphrase,salt){
+      if(typeof passphrase!=='string' || passphrase.length<12){
+        throw new TypeError('Use a device-vault passphrase with at least 12 characters.');
+      }
+      if(new TextEncoder().encode(passphrase).length>1024){
+        throw new TypeError('Device-vault passphrases must be 1,024 UTF-8 bytes or fewer.');
+      }
+      return vaultCrypto().deriveKey(passphrase,salt,VAULT_ITERATIONS);
+    }
+
+    function vaultAdditionalData(recordKey){
+      return new TextEncoder().encode('habit-tracker-vault:v1:'+recordKey);
+    }
+
+    async function encryptVaultValue(value,key,recordKey){
+      const cryptoApi=vaultCrypto();
+      const iv=global.crypto.getRandomValues(new Uint8Array(12));
+      const encrypted=await global.crypto.subtle.encrypt({
+        name:'AES-GCM',iv,additionalData:vaultAdditionalData(recordKey)
+      },key,new TextEncoder().encode(String(value)));
+      return JSON.stringify({
+        __htVaultRecord:VAULT_VERSION,
+        iv:cryptoApi.u8ToB64(iv),
+        data:cryptoApi.u8ToB64(new Uint8Array(encrypted))
+      });
+    }
+
+    async function decryptVaultValue(value,key,recordKey){
+      const cryptoApi=vaultCrypto();
+      let envelope;
+      try { envelope=JSON.parse(value); } catch (_) {
+        throw vaultError('VAULT_CORRUPT','Protected browser data is malformed.');
+      }
+      if(!envelope || envelope.__htVaultRecord!==VAULT_VERSION ||
+          typeof envelope.iv!=='string' || typeof envelope.data!=='string'){
+        throw vaultError('VAULT_CORRUPT','Protected browser data is incomplete.');
+      }
+      const iv=cryptoApi.b64ToU8(envelope.iv);
+      const ciphertext=cryptoApi.b64ToU8(envelope.data);
+      if(iv.length!==12 || ciphertext.length<16){
+        throw vaultError('VAULT_CORRUPT','Protected browser data has invalid cryptographic fields.');
+      }
+      try {
+        const plaintext=await global.crypto.subtle.decrypt({
+          name:'AES-GCM',
+          iv,
+          additionalData:vaultAdditionalData(recordKey)
+        },key,ciphertext);
+        return new TextDecoder().decode(plaintext);
+      } catch (_) {
+        throw vaultError('VAULT_CORRUPT','Protected browser data failed its integrity check.');
+      }
+    }
+
+    async function createVaultMetadata(passphrase,storageBackend){
+      const cryptoApi=vaultCrypto();
+      const salt=global.crypto.getRandomValues(new Uint8Array(16));
+      const key=await deriveVaultKey(passphrase,salt);
+      const iv=global.crypto.getRandomValues(new Uint8Array(12));
+      const check=await global.crypto.subtle.encrypt({
+        name:'AES-GCM',iv,additionalData:vaultAdditionalData('__vault_check__')
+      },key,new TextEncoder().encode(VAULT_CHECK_TEXT+':'+storageBackend));
+      return {
+        key,
+        metadata:{
+          enabled:true,
+          version:VAULT_VERSION,
+          kdf:VAULT_KDF,
+          iterations:VAULT_ITERATIONS,
+          backend:storageBackend,
+          salt:cryptoApi.u8ToB64(salt),
+          check:{
+            iv:cryptoApi.u8ToB64(iv),
+            data:cryptoApi.u8ToB64(new Uint8Array(check))
+          },
+          updatedAt:new Date().toISOString()
+        }
+      };
+    }
+
+    async function unlockVaultRecords(records,passphrase){
+      const cryptoApi=vaultCrypto();
+      const metadataRecord=records.find(record=>record && record.key===VAULT_META_KEY);
+      const metadata=parseVaultMetadata(metadataRecord && metadataRecord.value);
+      if(!metadata) throw vaultError('VAULT_METADATA_INVALID','The device-vault metadata is missing or invalid.');
+      if(typeof passphrase!=='string' || !passphrase){
+        throw vaultError('VAULT_UNLOCK_REQUIRED','Enter your device-vault passphrase to unlock this data.');
+      }
+      try {
+        const salt=cryptoApi.b64ToU8(metadata.salt);
+        const checkIv=cryptoApi.b64ToU8(metadata.check.iv);
+        const checkData=cryptoApi.b64ToU8(metadata.check.data);
+        if(salt.length!==16 || checkIv.length!==12 || checkData.length<16){
+          throw vaultError('VAULT_METADATA_INVALID','The device-vault metadata contains invalid cryptographic fields.');
+        }
+        const key=await deriveVaultKey(passphrase,salt);
+        const check=await global.crypto.subtle.decrypt({
+          name:'AES-GCM',
+          iv:checkIv,
+          additionalData:vaultAdditionalData('__vault_check__')
+        },key,checkData);
+        if(new TextDecoder().decode(check)!==VAULT_CHECK_TEXT+':'+metadata.backend){
+          throw new Error('Vault verification failed');
+        }
+        const decrypted=new Map();
+        for(const record of records){
+          if(!record || typeof record.key!=='string' || record.key===VAULT_META_KEY) continue;
+          if(metadata.backend==='localstorage' && (!record.key.startsWith('ht:') || record.key==='ht:theme:v1')) continue;
+          try {
+            decrypted.set(record.key,await decryptVaultValue(record.value,key,record.key));
+          } catch(error) {
+            // Retain the offending key for the storage integration test and
+            // internal diagnostics; never include protected values.
+            if(error && error.code==='VAULT_CORRUPT') error.recordKey=record.key;
+            throw error;
+          }
+        }
+        return {key,metadata,decrypted};
+      } catch (error) {
+        if(error && error.code==='VAULT_CORRUPT') throw error;
+        throw vaultError('VAULT_UNLOCK_FAILED','That passphrase could not unlock this device’s protected data. Your saved data has not been changed.');
+      }
+    }
+
+    function readRecord(key){
+      return new Promise((resolve,reject)=>{
+        let transaction;
+        try { transaction=database.transaction(RECORDS_STORE,'readonly'); }
+        catch(error){ reject(error); return; }
+        const request=transaction.objectStore(RECORDS_STORE).get(key);
+        request.onsuccess=()=>resolve(request.result || null);
+        request.onerror=()=>reject(request.error || new Error('Could not read protected storage metadata'));
+        transaction.onabort=()=>reject(transaction.error || new Error('Could not read protected storage metadata'));
+      });
+    }
+
     function startCrossTabSync(){
       if (backend !== 'indexeddb' || broadcastChannel) return;
       const Channel = Object.prototype.hasOwnProperty.call(config,'BroadcastChannel')
@@ -131,7 +318,15 @@
         broadcastChannel = new Channel('habit-tracker-storage:' + (config.databaseName || DATABASE_NAME));
         broadcastChannel.onmessage = event => {
           const message = event && event.data;
-          if (!message || message.type !== 'mutations' || !Array.isArray(message.operations)) return;
+          if(!message) return;
+          if(message.type==='vault-state-changed'){
+            if(typeof global.dispatchEvent==='function' && typeof global.CustomEvent==='function'){
+              global.dispatchEvent(new CustomEvent('habitvaultstatechange'));
+            }
+            return;
+          }
+          if (message.type !== 'mutations' || !Array.isArray(message.operations)) return;
+          Promise.resolve().then(async()=>{
           for (const operation of message.operations){
             if (!operation || typeof operation.key !== 'string'){
               if (operation && operation.type === 'clear'){
@@ -140,23 +335,53 @@
               }
               continue;
             }
+            if(operation.key===VAULT_META_KEY){
+              nextVersion(operation.key);
+              continue;
+            }
             if (operation.type === 'delete') cache.delete(operation.key);
-            else if (operation.type === 'put' && typeof operation.value === 'string') cache.set(operation.key,operation.value);
+            else if (operation.type === 'put' && typeof operation.value === 'string'){
+              const value=vaultEnabled
+                ? await decryptVaultValue(operation.value,vaultKey,operation.key)
+                : operation.value;
+              cache.set(operation.key,value);
+            }
             nextVersion(operation.key);
           }
           if (typeof global.CustomEvent === 'function'){
             global.dispatchEvent(new CustomEvent('habitstoragechange',{detail:{source:'remote',operations:message.operations}}));
           }
+          }).catch(error=>{
+            lastWriteError=error;
+            if(typeof global.CustomEvent==='function'){
+              global.dispatchEvent(new CustomEvent('habitstorageerror',{detail:{name:error.name,message:error.message}}));
+            }
+          });
         };
       } catch (_) {
         broadcastChannel = null;
       }
     }
 
+    async function encodePersistedOperations(operations){
+      if(!vaultEnabled) return operations;
+      const encoded=[];
+      for(const operation of operations){
+        if(operation.type==='put' && operation.key!==VAULT_META_KEY &&
+            (backend==='indexeddb' || (operation.key.startsWith('ht:') && operation.key!=='ht:theme:v1'))){
+          encoded.push({...operation,value:await encryptVaultValue(operation.value,vaultKey,operation.key)});
+        }else{
+          encoded.push(operation);
+        }
+      }
+      return encoded;
+    }
+
     async function persistAndBroadcast(operations){
-      await persistOperations(operations);
+      const persistedOperations=await encodePersistedOperations(operations);
+      await persistOperations(persistedOperations);
       if (broadcastChannel){
-        try { broadcastChannel.postMessage({type:'mutations',operations}); } catch (_) {}
+        try { broadcastChannel.postMessage({type:'mutations',operations:persistedOperations}); } catch (_) {}
       }
     }
 
@@ -194,15 +419,26 @@
       checkTestQuota(operations);
 
       if (backend === 'localstorage'){
+        const stored=parseVaultMetadata(fallback.getItem(VAULT_META_KEY));
+        if(vaultEnabled && !isCurrentVaultMetadata(stored)){
+          throw vaultError('VAULT_SESSION_STALE','This vault session is no longer current. Reload and unlock the device vault again before saving changes.');
+        }
+        if(!vaultEnabled && stored){
+          throw vaultError('VAULT_SESSION_STALE','This browser tab is not unlocked for the active device vault. Reload and unlock before saving changes.');
+        }
         const previous = new Map();
         try {
           for (const operation of operations){
             if (operation.type === 'clear'){
+              // localStorage is shared by all applications on this origin.
+              // A clear operation may only clear Habit Tracker's namespace.
               for (let index=0;index<fallback.length;index++){
                 const key = fallback.key(index);
-                if (key !== null) previous.set(key,fallback.getItem(key));
+                if(key && key.startsWith('ht:') && key!==VAULT_META_KEY){
+                  previous.set(key,fallback.getItem(key));
+                }
               }
-              fallback.clear();
+              for(const key of previous.keys()) fallback.removeItem(key);
             } else {
               if (!previous.has(operation.key)) previous.set(operation.key,fallback.getItem(operation.key));
               if (operation.type === 'delete') fallback.removeItem(operation.key);
@@ -211,10 +447,13 @@
           }
           return Promise.resolve();
         } catch (error) {
+          // Roll back only keys touched by this transaction. localStorage is
+          // shared by every app on the origin; calling clear() here could erase
+          // unrelated applications when a single write hits quota.
           try {
-            fallback.clear();
             for (const [key,value] of previous){
-              if (value !== null) fallback.setItem(key,value);
+              if (value === null) fallback.removeItem(key);
+              else fallback.setItem(key,value);
             }
           } catch (_) {}
           return Promise.reject(error);
@@ -241,11 +480,38 @@
         transaction.onabort = () => fail(transaction.error);
         try {
           const store = transaction.objectStore(RECORDS_STORE);
-          for (const operation of operations){
-            if (operation.type === 'clear') store.clear();
-            else if (operation.type === 'delete') store.delete(operation.key);
-            else store.put({key:operation.key,value:operation.value});
-          }
+          const applyOperations=()=>{
+            for (const operation of operations){
+              if (operation.type === 'clear') store.clear();
+              else if (operation.type === 'delete') store.delete(operation.key);
+              else store.put({key:operation.key,value:operation.value});
+            }
+          };
+          const metadataRequest=store.get(VAULT_META_KEY);
+          metadataRequest.onsuccess=()=>{
+            const hasStoredVault=Boolean(metadataRequest.result);
+            const current=parseVaultMetadata(metadataRequest.result && metadataRequest.result.value);
+            if(vaultEnabled && !isCurrentVaultMetadata(current)){
+              const error=vaultError('VAULT_SESSION_STALE',
+                'This vault session is no longer current. Reload and unlock the device vault again before saving changes.');
+              try { transaction.abort(); } catch (_) {}
+              fail(error);
+              return;
+            }
+            if(!vaultEnabled && hasStoredVault){
+              const error=vaultError('VAULT_SESSION_STALE',
+                'This browser tab is not unlocked for the active device vault. Reload and unlock before saving changes.');
+              try { transaction.abort(); } catch (_) {}
+              fail(error);
+              return;
+            }
+            try { applyOperations(); }
+            catch(error){
+              try { transaction.abort(); } catch (_) {}
+              fail(error);
+            }
+          };
+          metadataRequest.onerror=()=>fail(metadataRequest.error || new Error('Could not verify the active device-vault session'));
         } catch (error) {
           try { transaction.abort(); } catch (_) {}
           fail(error);
@@ -268,65 +534,176 @@
       return tracked;
     }
 
-    function initialize(){
-      if (initialized) return Promise.resolve(api);
-      if (initializationPromise) return initializationPromise;
-      initializationPromise = (async () => {
-      if (indexedDBApi && typeof indexedDBApi.open === 'function'){
+    async function getVaultStatus(){
+      if(vaultEnabled) return {enabled:true,unavailable:false,backend};
+      let markerRaw=null;
+      try { markerRaw=fallback ? fallback.getItem(VAULT_META_KEY) : null; } catch (_) {}
+      const marker=parseVaultMetadata(markerRaw);
+      if(indexedDBApi && typeof indexedDBApi.open==='function'){
         try {
-          database = await openDatabase();
-          const records = await readAllRecords();
-          for (const record of records){
-            if (record && typeof record.key === 'string' && typeof record.value === 'string'){
-              cache.set(record.key,record.value);
-            }
+          database=database || await openDatabase();
+          const record=await readRecord(VAULT_META_KEY);
+          if(record){
+            const metadata=parseVaultMetadata(record.value);
+            return metadata
+              ? {enabled:true,unavailable:false,backend:'indexeddb'}
+              : {enabled:true,unavailable:true,backend:'indexeddb'};
           }
-          backend = 'indexeddb';
-          database.onversionchange = () => {
-            database.close();
-            database = null;
-            closeCrossTabSync();
-            lastWriteError = new Error('Habit storage was upgraded in another tab. Reload this tab to continue.');
-          };
-        } catch (error) {
-          initializationError = error;
-          database = null;
-          backend = fallback ? 'localstorage' : 'memory';
-          if (backend === 'localstorage'){
-            if (global.console && typeof global.console.info === 'function') global.console.info('IndexedDB startup fallback:',error && error.name,error && error.message);
-            try {
-              for (let index = 0; index < fallback.length; index++){
-                const key = fallback.key(index);
-                if (key !== null) cache.set(key,fallback.getItem(key));
-              }
-            } catch (fallbackError) {
-              backend = 'memory';
-              lastWriteError = fallbackError;
+          if(markerRaw){
+            if(marker && marker.backend==='localstorage'){
+              return {enabled:true,unavailable:false,backend:'localstorage'};
             }
-          } else {
-            lastWriteError = error;
-          }
-        }
-      } else {
-        initializationError = new Error('IndexedDB is not available in this browser context');
-        backend = fallback ? 'localstorage' : 'memory';
-        if (backend === 'localstorage'){
-          try {
-            for (let index = 0; index < fallback.length; index++){
-              const key = fallback.key(index);
-              if (key !== null) cache.set(key,fallback.getItem(key));
+            if(marker && marker.backend==='indexeddb'){
+              // A readable IndexedDB database with no vault record means a
+              // previous disable operation committed before clearing its marker.
+              try { fallback.removeItem(VAULT_META_KEY); } catch (_) {}
+              return {enabled:false,unavailable:false,backend:'indexeddb'};
             }
-          } catch (error) {
-            backend = 'memory';
-            lastWriteError = error;
+            return {enabled:true,unavailable:true,backend:'indexeddb'};
           }
+          return {enabled:false,unavailable:false,backend:'indexeddb'};
+        }catch(_){
+          if(marker){
+            return {enabled:true,unavailable:marker.backend==='indexeddb',backend:marker.backend};
+          }
+          if(markerRaw){
+            return {enabled:true,unavailable:true,backend:'unknown'};
+          }
+          return {enabled:false,unavailable:false,backend:'unavailable'};
         }
       }
-      initialized = true;
-      startCrossTabSync();
-      return api;
+      if(markerRaw && !marker) return {enabled:true,unavailable:true,backend:'unknown'};
+      return {
+        enabled:Boolean(marker),
+        unavailable:false,
+        backend:marker ? marker.backend : (fallback ? 'localstorage' : 'memory')
+      };
+    }
+
+    function cacheLocalStorageRecords(){
+      // localStorage is shared across every application on this origin.
+      // Only hydrate Habit Tracker's own namespace into this adapter.
+      for(let index=0;index<fallback.length;index++){
+        const key=fallback.key(index);
+        if(key!==null && key.startsWith('ht:') && key!==VAULT_META_KEY){
+          cache.set(key,fallback.getItem(key));
+        }
+      }
+    }
+
+    async function hydrateEncryptedLocalStorage(passphrase){
+      const raw=fallback.getItem(VAULT_META_KEY);
+      const metadata=parseVaultMetadata(raw);
+      if(!metadata) throw vaultError('VAULT_METADATA_INVALID','The device-vault metadata is missing or invalid.');
+      if(metadata.backend!=='localstorage'){
+        throw vaultError('VAULT_STORAGE_UNAVAILABLE','Protected data belongs to IndexedDB, which is not available in this browser session. No unprotected fallback copy was opened.');
+      }
+      const records=[];
+      for(let index=0;index<fallback.length;index++){
+        const key=fallback.key(index);
+        if(key!==null) records.push({key,value:fallback.getItem(key)});
+      }
+      const unlocked=await unlockVaultRecords(records,passphrase);
+      vaultEnabled=true;
+      vaultKey=unlocked.key;
+      vaultMetadata=unlocked.metadata;
+      for(const [key,value] of unlocked.decrypted) cache.set(key,value);
+    }
+
+    function initialize(options){
+      if(initialized) return Promise.resolve(api);
+      if(initializationPromise) return initializationPromise;
+      const config=options || {};
+      const attempt=(async()=>{
+        if(indexedDBApi && typeof indexedDBApi.open==='function'){
+          try {
+            database=database || await openDatabase();
+            const records=await readAllRecords();
+            const metadataRecord=records.find(record=>record && record.key===VAULT_META_KEY);
+            const storedMetadata=parseVaultMetadata(metadataRecord && metadataRecord.value);
+            const markerRaw=fallback ? fallback.getItem(VAULT_META_KEY) : null;
+            const localMarker=parseVaultMetadata(markerRaw);
+            if(metadataRecord && !storedMetadata){
+              throw vaultError('VAULT_METADATA_INVALID','The device-vault metadata in IndexedDB is invalid. Data was not opened.');
+            }
+            if(storedMetadata){
+              const unlocked=await unlockVaultRecords(records,config.passphrase);
+              // IndexedDB is authoritative for the vault key. The localStorage
+              // sentinel is only a fail-closed availability marker and may be
+              // stale after key rotation; never use it as key metadata.
+              vaultEnabled=true;
+              vaultKey=unlocked.key;
+              vaultMetadata=unlocked.metadata;
+              for(const [key,value] of unlocked.decrypted) cache.set(key,value);
+              backend='indexeddb';
+            }else if(markerRaw){
+              if(!localMarker) throw vaultError('VAULT_METADATA_INVALID','The browser vault marker is invalid. Data was not opened.');
+              if(localMarker.backend==='indexeddb'){
+                // IndexedDB opened and no vault record exists: a previous
+                // plaintext disable transaction committed before marker cleanup.
+                try { fallback.removeItem(VAULT_META_KEY); } catch (_) {}
+                for(const record of records){
+                  if(record && typeof record.key==='string' && typeof record.value==='string' &&
+                      record.key!==VAULT_META_KEY) cache.set(record.key,record.value);
+                }
+                backend='indexeddb';
+              }else{
+                backend='localstorage';
+                await hydrateEncryptedLocalStorage(config.passphrase);
+              }
+            }else{
+              for(const record of records){
+                if(record && typeof record.key==='string' && typeof record.value==='string' &&
+                    record.key!==VAULT_META_KEY) cache.set(record.key,record.value);
+              }
+              backend='indexeddb';
+            }
+            if(database){
+              database.onversionchange=()=>{
+                database.close();
+                database=null;
+                closeCrossTabSync();
+                lastWriteError=new Error('Habit storage was upgraded in another tab. Reload this tab to continue.');
+              };
+            }
+          }catch(error){
+            if(error && typeof error.code==='string' && error.code.startsWith('VAULT_')) throw error;
+            initializationError=error;
+            database=null;
+            let markerRaw=null;
+            try { markerRaw=fallback ? fallback.getItem(VAULT_META_KEY) : null; } catch (_) {}
+            const marker=parseVaultMetadata(markerRaw);
+            if(markerRaw && !marker) throw vaultError('VAULT_METADATA_INVALID','The browser vault marker is invalid. Data was not opened.');
+            if(marker && marker.backend==='indexeddb'){
+              throw vaultError('VAULT_STORAGE_UNAVAILABLE','The protected IndexedDB database is unavailable. The app will not open an unprotected fallback copy.');
+            }
+            backend=fallback ? 'localstorage' : 'memory';
+            if(backend==='localstorage'){
+              if(global.console && typeof global.console.info==='function') global.console.info('IndexedDB startup fallback:',error && error.name,error && error.message);
+              if(marker) await hydrateEncryptedLocalStorage(config.passphrase);
+              else cacheLocalStorageRecords();
+            }else{
+              lastWriteError=error;
+            }
+          }
+        }else{
+          initializationError=new Error('IndexedDB is not available in this browser context');
+          backend=fallback ? 'localstorage' : 'memory';
+          if(backend==='localstorage'){
+            const markerRaw=fallback.getItem(VAULT_META_KEY);
+            if(markerRaw) await hydrateEncryptedLocalStorage(config.passphrase);
+            else cacheLocalStorageRecords();
+          }
+        }
+        initialized=true;
+        startCrossTabSync();
+        return api;
       })();
-      return initializationPromise;
+      initializationPromise=attempt;
+      attempt.catch(()=>{
+        if(initializationPromise===attempt && !initialized) initializationPromise=null;
+      });
+      return attempt;
     }
 
     function getItem(key){
@@ -338,6 +715,7 @@
     function setItem(key,value){
       ensureReady();
       const name = String(key), next = String(value);
+      if(name===VAULT_META_KEY) throw new Error('The reserved device-vault metadata key cannot be changed through the app storage API.');
       const hadPrevious = cache.has(name);
       const previous = cache.get(name);
       const version = nextVersion(name);
@@ -354,6 +732,7 @@
     function removeItem(key){
       ensureReady();
       const name = String(key);
+      if(name===VAULT_META_KEY) throw new Error('The reserved device-vault metadata key cannot be removed through the app storage API.');
       if (!cache.has(name)) return;
       const previous = cache.get(name);
       const version = nextVersion(name);
@@ -369,11 +748,29 @@
     function clear(){
       ensureReady();
       const previous = new Map(cache);
-      for (const key of cache.keys()) nextVersion(key);
-      cache.clear();
-      trackWrite(persistAndBroadcast([{type:'clear'}]),() => {
-        for (const [key,value] of previous){
-          if (!cache.has(key)) cache.set(key,value);
+      let operations;
+      let keysToClear;
+      if(backend==='localstorage'){
+        // The fallback backend is origin-shared. Only clear this app's records;
+        // preserve unrelated same-origin keys and the reserved vault marker.
+        keysToClear=Array.from(cache.keys()).filter(key=>
+          key.startsWith('ht:') && key!==VAULT_META_KEY
+        );
+        operations=keysToClear.map(key=>({type:'delete',key}));
+      }else{
+        keysToClear=Array.from(cache.keys());
+        operations=[{type:'clear'}];
+        if(vaultEnabled && vaultMetadata){
+          operations.push({type:'put',key:VAULT_META_KEY,value:JSON.stringify(vaultMetadata)});
+        }
+      }
+      for(const key of keysToClear){
+        cache.delete(key);
+        nextVersion(key);
+      }
+      trackWrite(persistAndBroadcast(operations),() => {
+        for(const [key,value] of previous){
+          if(!cache.has(key)) cache.set(key,value);
           nextVersion(key);
         }
       });
@@ -406,9 +803,12 @@
       const setMap = new Map();
       for (const entry of setEntries){
         if (!Array.isArray(entry) || entry.length < 2) throw new TypeError('Batch entries must be [key, value] pairs');
-        setMap.set(String(entry[0]),String(entry[1]));
+        const key=String(entry[0]);
+        if(key===VAULT_META_KEY) throw new Error('The reserved device-vault metadata key cannot be changed through the app storage API.');
+        setMap.set(key,String(entry[1]));
       }
       const removeSet = new Set(removeKeys.map(String));
+      if(removeSet.has(VAULT_META_KEY)) throw new Error('The reserved device-vault metadata key cannot be removed through the app storage API.');
       for (const key of removeSet){
         if (!setMap.has(key)) operations.push({type:'delete',key});
       }
@@ -423,6 +823,168 @@
       for (const [key,value] of setMap){
         cache.set(key,value);
         nextVersion(key);
+      }
+      return true;
+    }
+
+    function findUnprotectedLegacyKeys(){
+      if(backend!=='indexeddb' || !fallback) return [];
+      const keys=[];
+      try{
+        for(let index=0;index<fallback.length;index++){
+          const key=fallback.key(index);
+          if(key && key.startsWith('ht:') && key!=='ht:theme:v1' && key!==VAULT_META_KEY){
+            keys.push(key);
+          }
+        }
+      }catch(_){}
+      return keys;
+    }
+
+    async function discardLockedVaultData(){
+      const status=await getVaultStatus();
+      if(!status.enabled && !status.unavailable){
+        throw new Error('There is no protected device vault to erase.');
+      }
+      const previousBackend=backend;
+      if(status.backend==='indexeddb'){
+        backend='indexeddb';
+        startCrossTabSync();
+      }
+      if(status.backend==='indexeddb' || status.backend==='unknown' || database){
+        if(!database){
+          if(!indexedDBApi || typeof indexedDBApi.open!=='function'){
+            throw new Error('The original protected browser database is unavailable. Habit Tracker cannot confirm complete erasure; clear this site’s browser data or restore access to the original browser profile.');
+          }
+          database=await openDatabase();
+        }
+        await new Promise((resolve,reject)=>{
+          let transaction;
+          try { transaction=database.transaction(RECORDS_STORE,'readwrite'); }
+          catch(error){ reject(error); return; }
+          transaction.objectStore(RECORDS_STORE).clear();
+          transaction.oncomplete=resolve;
+          transaction.onerror=()=>reject(transaction.error || new Error('Could not erase protected IndexedDB records'));
+          transaction.onabort=()=>reject(transaction.error || new Error('Protected data erasure was cancelled by the browser'));
+        });
+      }
+      if(fallback){
+        const keys=[];
+        for(let index=0;index<fallback.length;index++){
+          const key=fallback.key(index);
+          if(key && key.startsWith('ht:')) keys.push(key);
+        }
+        for(const key of keys) fallback.removeItem(key);
+      }
+      for(const key of cache.keys()) nextVersion(key);
+      cache.clear();
+      vaultEnabled=false;
+      vaultKey=null;
+      vaultMetadata=null;
+      lastWriteError=null;
+      if(broadcastChannel){
+        try { broadcastChannel.postMessage({type:'vault-state-changed'}); } catch (_) {}
+      }
+      closeCrossTabSync();
+      backend=previousBackend;
+      return true;
+    }
+
+    async function enableEncryption(passphrase){
+      ensureReady();
+      if(vaultEnabled) throw new Error('Device data protection is already enabled.');
+      await flush();
+      const legacyKeys=findUnprotectedLegacyKeys();
+      if(legacyKeys.length){
+        throw vaultError('VAULT_LEGACY_COPIES',
+          'Older app records still exist in localStorage and are not part of the active IndexedDB data. Export a backup and review those legacy copies before enabling the vault. They were left untouched.');
+      }
+      const created=await createVaultMetadata(passphrase,backend);
+      const metadataValue=JSON.stringify(created.metadata);
+      const operations=[];
+      for(const [key,value] of cache.entries()){
+        if(backend==='indexeddb' || (key.startsWith('ht:') && key!=='ht:theme:v1')){
+          operations.push({type:'put',key,value:await encryptVaultValue(value,created.key,key)});
+        }
+      }
+      operations.push({type:'put',key:VAULT_META_KEY,value:metadataValue});
+      // Commit ciphertext and the vault metadata atomically in IndexedDB
+      // before writing the fail-closed sentinel to the fallback store.
+      await persistOperations(operations);
+      if(backend==='indexeddb' && fallback){
+        try { fallback.setItem(VAULT_META_KEY,metadataValue); }
+        catch(error){
+          // The encrypted DB contains its own unlock metadata, so the app can
+          // still unlock when IndexedDB is available. Do not claim to have a
+          // fallback unlock sentinel if localStorage rejected this write.
+          initializationError=error;
+        }
+      }
+      vaultEnabled=true;
+      vaultKey=created.key;
+      vaultMetadata=created.metadata;
+      if(broadcastChannel){
+        try { broadcastChannel.postMessage({type:'vault-state-changed'}); } catch (_) {}
+      }
+      return true;
+    }
+
+    async function changeVaultPassphrase(passphrase){
+      ensureReady();
+      if(!vaultEnabled || !vaultKey) throw new Error('Unlock device data protection before changing its passphrase.');
+      await flush();
+      const created=await createVaultMetadata(passphrase,backend);
+      const metadataValue=JSON.stringify(created.metadata);
+      const operations=[];
+      for(const [key,value] of cache.entries()){
+        if(backend==='indexeddb' || (key.startsWith('ht:') && key!=='ht:theme:v1')){
+          operations.push({type:'put',key,value:await encryptVaultValue(value,created.key,key)});
+        }
+      }
+      operations.push({type:'put',key:VAULT_META_KEY,value:metadataValue});
+      // Re-encrypt all records and rotate metadata in the same IDB
+      // transaction. Update the fallback sentinel only after that commits.
+      await persistOperations(operations);
+      if(backend==='indexeddb' && fallback){
+        try { fallback.setItem(VAULT_META_KEY,metadataValue); }
+        catch(error){ initializationError=error; }
+      }
+      vaultKey=created.key;
+      vaultMetadata=created.metadata;
+      if(broadcastChannel){
+        try { broadcastChannel.postMessage({type:'vault-state-changed'}); } catch (_) {}
+      }
+      return true;
+    }
+
+    async function disableEncryption(){
+      ensureReady();
+      if(!vaultEnabled) return true;
+      await flush();
+      const operations=[];
+      for(const [key,value] of cache.entries()){
+        if(backend==='indexeddb' || (key.startsWith('ht:') && key!=='ht:theme:v1')){
+          operations.push({type:'put',key,value});
+        }
+      }
+      operations.push({type:'delete',key:VAULT_META_KEY});
+      let previousMarker=null;
+      if(backend==='indexeddb' && fallback){
+        previousMarker=fallback.getItem(VAULT_META_KEY);
+      }
+      await persistOperations(operations);
+      vaultEnabled=false;
+      vaultKey=null;
+      vaultMetadata=null;
+      if(backend==='indexeddb' && fallback && previousMarker!==null){
+        // Clear the marker only after the unencrypted transaction commits.
+        // If marker removal fails, the readable IndexedDB record state is
+        // authoritative and startup can safely clear the stale sentinel.
+        try { fallback.removeItem(VAULT_META_KEY); }
+        catch(error){ initializationError=error; }
+      }
+      if(broadcastChannel){
+        try { broadcastChannel.postMessage({type:'vault-state-changed'}); } catch (_) {}
       }
       return true;
     }
@@ -461,6 +1023,8 @@
         return Number.isInteger(index) && index >= 0 ? (all[index] === undefined ? null : all[index]) : null;
       },
       keys,getItem,setItem,removeItem,clear,initialize,flush,applyBatch,usedBytes,close,
+      getVaultStatus,enableEncryption,changeVaultPassphrase,disableEncryption,discardLockedVaultData,
+      get isVaultEnabled(){ return vaultEnabled; },
       setQuotaForTests: testMode ? setQuotaForTests : undefined
     });
     return api;
@@ -487,6 +1051,16 @@
       removeItem(key){ storage.removeItem(String(key)); },
       clear(){ storage.clear(); },
       initialize(){ return Promise.resolve(api); },
+      getVaultStatus(){ return Promise.resolve({enabled:false,unavailable:false,backend:'localstorage-test'}); },
+      get isVaultEnabled(){ return false; },
+      async enableEncryption(){ throw new Error('Device-vault encryption is unavailable in the localStorage test adapter.'); },
+      async changeVaultPassphrase(){ throw new Error('Device-vault encryption is unavailable in the localStorage test adapter.'); },
+      async disableEncryption(){ return true; },
+      async discardLockedVaultData(){
+        const keys=api.keys().filter(key=>key.startsWith('ht:'));
+        for(const key of keys) storage.removeItem(key);
+        return true;
+      },
       flush(){ return Promise.resolve(); },
       usedBytes(){
         let bytes = 0;

@@ -80,6 +80,31 @@ test('theme-color starts with separate light and dark system defaults', () => {
   assert.equal(manifest.theme_color, '#F2F2F7', 'installed Android chrome uses the default app surface');
 });
 
+test('Android install metadata declares stable identity, locale, categories and verified screenshots',()=>{
+  assert.equal(manifest.id,'./');
+  assert.equal(manifest.lang,'en');
+  assert.ok(manifest.categories.includes('productivity'));
+  assert.ok(manifest.categories.includes('lifestyle'));
+  assert.equal(manifest.orientation,undefined,
+    'Do not lock tablet or desktop installations into portrait orientation');
+  assert.ok(Array.isArray(manifest.screenshots) && manifest.screenshots.length>=2);
+  for(const shot of manifest.screenshots){
+    assert.ok(['narrow','wide'].includes(shot.form_factor),
+      'Manifest screenshots must declare narrow or wide form factor');
+    assert.ok(shot.label,'Manifest screenshots must have a descriptive label');
+    assert.ok(fs.existsSync(path.join(root,shot.src)), 'Screenshot file must exist: ' + shot.src);
+  }
+});
+
+test('index metadata includes a concise description and Open Graph preview fields',()=>{
+  assert.ok(html.includes('<meta name="description"'));
+  assert.ok(html.includes('property="og:title"'));
+  assert.ok(html.includes('property="og:description"'));
+  assert.ok(html.includes('property="og:url"'));
+  assert.ok(html.includes('property="og:image"'));
+  assert.ok(html.includes('name="twitter:card"'));
+});
+
 test('PWA manifest declares opaque 192/512 PNG icons and a maskable safe-area icon', () => {
   const icons = manifest.icons || [];
   const specs = [
@@ -112,19 +137,26 @@ test('PWA manifest declares opaque 192/512 PNG icons and a maskable safe-area ic
   assert.equal(legacy.hasTransparencyChunk,false,'the iOS touch icon must not contain transparency');
 });
 
-test('service-worker precache covers every local HTML and manifest dependency', () => {
-  const match = sw.match(/const ASSETS\s*=\s*\[([\s\S]*?)\];/);
-  assert.ok(match,'service worker must declare a static ASSETS list');
-  const cached = new Set([...match[1].matchAll(/['"]([^'"]+)['"]/g)].map(item => item[1]));
-  const missing = [...referencedLocalAssets()].filter(asset => !cached.has(asset));
-  assert.deepEqual(missing,[], 'all local app-shell resources must be included in sw.js ASSETS');
-});
-
-test('UI asset releases advance the service-worker cache to invalidate stale app shells', () => {
-  const match = sw.match(/const CACHE\s*=\s*['"]habit-tracker-v(\d+)['"]/);
-  assert.ok(match,'service worker must declare a versioned app cache');
-  assert.equal(Number(match[1]),61,
-    'this UI release must advance beyond v60 so installed PWAs fetch the updated app shell and styles');
+test('deployment build derives a complete versioned precache and bypasses shared HTTP caches',()=>{
+  const {discoverAssets,renderServiceWorker}=require('../scripts/build-pwa.cjs');
+  const packageJson=JSON.parse(read('package.json'));
+  const assets=discoverAssets(root);
+  const required=[...referencedLocalAssets()];
+  for(const asset of required){
+    assert.ok(assets.includes(asset),'generated precache must include ' + asset);
+  }
+  assert.ok(assets.includes('./index.html'));
+  assert.ok(assets.includes('./sw.js'));
+  const generated=renderServiceWorker(sw,{
+    cacheName:'habit-tracker-v' + packageJson.version + '-testfingerprint',
+    assets
+  });
+  assert.match(generated,/new Request\(asset,\s*\{\s*cache:\s*['"]reload['"]\s*\}\)/,
+    "installation must bypass an intermediary's stale HTTP cache for every precache request");
+  assert.ok(generated.includes('habit-tracker-v' + packageJson.version + '-testfingerprint'));
+  assert.match(generated,/const ASSETS = \[/);
+  assert.doesNotMatch(generated,/habit-tracker-v64/,
+    'the deployed cache identity must no longer rely on a manually bumped integer');
 });
 
 test('service-worker navigation races network against a bounded timeout', async () => {
@@ -202,4 +234,24 @@ test('confetti canvas presentation is controlled by a stylesheet class', () => {
   assert.match(css,/#confetti-canvas\.is-active\s*\{[^}]*display:\s*block/);
   assert.match(read('app.js'),/canvas\.classList\.add\(['"]is-active['"]\)/);
   assert.match(read('app.js'),/canvas\.classList\.remove\(['"]is-active['"]\)/);
+});
+test('Pages release-version validation matches the generated JSON string literal',()=>{
+  const fs=require('node:fs');
+  const os=require('node:os');
+  const pagesWorkflow=read('.github/workflows/pages.yml');
+  const packageJson=JSON.parse(read('package.json'));
+  const {buildPwa}=require('../scripts/build-pwa.cjs');
+  const output=fs.mkdtempSync(path.join(os.tmpdir(),'habit-tracker-pwa-version-'));
+  try{
+    buildPwa({rootDir:root,outputDir:output});
+    const generatedVersion=fs.readFileSync(path.join(output,'release-version.js'),'utf8');
+    assert.ok(generatedVersion.includes('version:' + JSON.stringify(packageJson.version)),
+      'build-pwa.cjs must emit the package version as a JSON string literal');
+    assert.ok(pagesWorkflow.includes('grep -Fq "version:\\\"${VERSION}\\\"" _site/release-version.js'),
+      'Pages must validate the double-quoted version emitted by build-pwa.cjs');
+    assert.doesNotMatch(pagesWorkflow,/grep -q "version:'\\$\\{VERSION\\}'"/,
+      'Pages must not expect a single-quoted version literal');
+  } finally {
+    fs.rmSync(output,{recursive:true,force:true});
+  }
 });

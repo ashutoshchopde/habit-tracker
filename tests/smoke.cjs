@@ -1,8 +1,13 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
+const { buildPwa } = require('../scripts/build-pwa.cjs');
+const packageJson = require('../package.json');
 const { chromium, webkit } = require('playwright');
 
 const browserTypes = Object.freeze({ chromium, webkit });
@@ -56,11 +61,26 @@ async function activateTodayWindow(page, slot, index) {
   await waitForActiveTodayWindow(page, index);
 }
 
+async function completeFirstRun(page) {
+  const welcome = page.locator('[data-first-run="true"]');
+  if (await welcome.count()) {
+    await page.getByRole('button', { name: 'Start with an empty tracker' }).click();
+    const heading = page.locator('#view .large-title');
+    await heading.waitFor();
+    assert.equal(await heading.evaluate(node => document.activeElement === node), true,
+      'Completing onboarding should move focus to the new view heading');
+  }
+  await page.getByRole('heading', { name: 'Today' }).waitFor();
+}
+
 async function main() {
+  const rootDir = path.resolve(__dirname,'..');
+  const siteDir = fs.mkdtempSync(path.join(os.tmpdir(),'habit-tracker-smoke-'));
+  buildPwa({rootDir,outputDir:siteDir});
   const port = await reservePort();
   const origin = `http://127.0.0.1:${port}`;
   const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], {
-    cwd: process.cwd(),
+    cwd: siteDir,
     stdio: 'ignore'
   });
   let browser;
@@ -85,7 +105,7 @@ async function main() {
       }
     });
 
-    // First launch: the app shell and starter habits should render.
+    // First launch: a new profile receives onboarding before entering the habit UI.
     const failedRequests = [];
     page.on('requestfailed',request => {
       failedRequests.push(request.url() + ': ' + (request.failure()?.errorText || 'request failed'));
@@ -109,6 +129,14 @@ async function main() {
     const testStorageBackend = await page.evaluate(() => window.HabitStorage.backend);
     assert.equal(testStorageBackend,'localstorage-test',
       'the UI regression harness must use its deterministic test storage adapter');
+    await page.locator('[data-first-run="true"]').waitFor();
+    assert.equal(await page.getByRole('heading',{name:'Habit SLOs: miss a day, stay within budget'}).count(),1,
+      'The first-run screen must explain the product promise');
+    assert.equal(await page.getByRole('button',{name:'Try with sample data'}).count(),1,
+      'First run must offer a safe sample-data path');
+    assert.equal(await page.locator('#tabs').isVisible(),false,
+      'Primary navigation should remain deferred until onboarding is completed');
+    await page.getByRole('button',{name:'Start with an empty tracker'}).click();
     await page.getByRole('heading', { name: 'Today' }).waitFor();
     assert.equal(await page.locator('#view .large-title').isVisible(), true,
       'Each tab must render its large title in the scrollable content');
@@ -141,6 +169,7 @@ async function main() {
     });
     await higPage.addInitScript(() => { window.__HT_TEST__ = true; });
     await higPage.goto(origin, { waitUntil: 'networkidle' });
+    await completeFirstRun(higPage);
     const phoneLayout = await higPage.locator('#tabs').evaluate(node => {
       const rect = node.getBoundingClientRect();
       const style = getComputedStyle(node);
@@ -317,6 +346,7 @@ async function main() {
     });
     await localePage.addInitScript(() => { window.__HT_TEST__ = true; });
     await localePage.goto(origin,{waitUntil:'networkidle'});
+    await completeFirstRun(localePage);
     const localeFormatting = await localePage.evaluate(() => ({
       locale:navigator.language,
       date:window.__HT_TEST_API__.formatDate(new Date(2025,0,5),{
@@ -499,6 +529,7 @@ async function main() {
     const tabletPage = await browser.newPage({ viewport: { width: 834, height: 1112 } });
     await tabletPage.addInitScript(() => { window.__HT_TEST__ = true; });
     await tabletPage.goto(origin, { waitUntil: 'networkidle' });
+    await completeFirstRun(tabletPage);
     const tabletMargin = await tabletPage.locator('#view').evaluate(node => getComputedStyle(node).paddingLeft);
     assert.equal(tabletMargin, '20px', 'Regular-width content margins should be 20pt');
     await tabletPage.close();
@@ -523,10 +554,15 @@ async function main() {
     });
     await narrowPage.addInitScript(() => { window.__HT_TEST__ = true; });
     await narrowPage.goto(origin, { waitUntil: 'networkidle' });
+    await completeFirstRun(narrowPage);
     await narrowPage.getByRole('button').filter({ hasText: 'Read 10 pages' }).click();
     await narrowPage.locator('.today-slide.active .habit-open').first().click();
     const narrowCalendarDay = narrowPage.locator('.modal-sheet .cal button.day:not([disabled])').first();
     await narrowCalendarDay.waitFor();
+    const dailyNote = narrowPage.locator('textarea[aria-label="Daily note"]');
+    await dailyNote.waitFor();
+    assert.equal(await dailyNote.getAttribute('maxlength'),'2000',
+      'The daily note editor must expose the same 2,000-character limit as JSON import validation');
     const narrowDayTarget = await narrowCalendarDay.evaluate(node => {
       const rect = node.getBoundingClientRect();
       return { width: rect.width, height: rect.height };
@@ -548,6 +584,7 @@ async function main() {
     });
     await uiRegressionPage.addInitScript(() => { window.__HT_TEST__ = true; });
     await uiRegressionPage.goto(origin,{waitUntil:'networkidle'});
+    await completeFirstRun(uiRegressionPage);
     await uiRegressionPage.getByRole('heading',{name:'Today'}).waitFor();
 
     await uiRegressionPage.getByRole('button',{name:'Add habit'}).click();
@@ -699,6 +736,7 @@ async function main() {
     });
     await phasePage.addInitScript(() => { window.__HT_TEST__ = true; });
     await phasePage.goto(origin,{waitUntil:'networkidle'});
+    await completeFirstRun(phasePage);
     await phasePage.getByRole('heading',{name:'Today'}).waitFor();
     const starterHabit = phasePage.locator('.template-btn').filter({hasText:'Read 10 pages'}).first();
     await starterHabit.waitFor();
@@ -1428,6 +1466,7 @@ async function main() {
 
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: 'networkidle' });
+    await completeFirstRun(page);
     await page.locator('#tabs [data-view="settings"]').click();
 
     const fileChooserPromise = page.waitForEvent('filechooser');
@@ -1569,6 +1608,7 @@ async function main() {
     // Remove current data and restore the encrypted backup through the real import flow.
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: 'networkidle' });
+    await completeFirstRun(page);
     await page.locator('#tabs [data-view="settings"]').click();
     const encryptedChooserPromise = page.waitForEvent('filechooser');
     await page.getByText('Import', { exact: true }).click();
@@ -1615,6 +1655,7 @@ async function main() {
       managementRequests.push(request.url() + ': ' + request.failure()?.errorText);
     });
     await managementPage.goto(origin, { waitUntil: 'networkidle' });
+    await completeFirstRun(managementPage);
     const managementBoot = await managementPage.evaluate(async () => {
       const result = await Promise.race([
         Promise.resolve(window.HabitAppReady).then(() => 'ready').catch(error =>
@@ -1755,6 +1796,7 @@ async function main() {
     const customizationErrors = [];
     customizationPage.on('pageerror', error => customizationErrors.push(error.message));
     await customizationPage.goto(origin, { waitUntil: 'networkidle' });
+    await completeFirstRun(customizationPage);
     await customizationPage.getByRole('heading', { name: 'Today' }).waitFor();
     await customizationPage.locator('#tabs [data-view="settings"]').click();
     await customizationPage.locator('#view .grouped-row').filter({ hasText: 'Accent color' }).click();
@@ -1928,13 +1970,7 @@ async function main() {
     }));
     await seedPage.goto(origin, { waitUntil: 'load' });
     await seedPage.evaluate(async () => {
-      await caches.open('habit-tracker-v24');
-      await caches.open('habit-tracker-v27');
-      await caches.open('habit-tracker-v30');
-      await caches.open('habit-tracker-v31');
-      await caches.open('habit-tracker-v32');
-      await caches.open('habit-tracker-v34');
-      await caches.open('habit-tracker-v42');
+      await caches.open('habit-tracker-legacy-v1');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -1955,8 +1991,9 @@ async function main() {
     const offlineErrors = [];
     offlinePage.on('pageerror', error => offlineErrors.push(error.message));
     await offlinePage.goto(origin, { waitUntil: 'networkidle' });
+    await completeFirstRun(offlinePage);
     await offlinePage.getByRole('heading', { name: 'Today' }).waitFor();
-    await offlinePage.evaluate(async () => {
+    await offlinePage.evaluate(async packageVersion => {
       await navigator.serviceWorker.ready;
       const deadline = Date.now() + 10000;
       while (!navigator.serviceWorker.controller && Date.now() < deadline) {
@@ -1964,24 +2001,24 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v61')) {
-        throw new Error(`Expected the updated habit-tracker-v61 cache, found: ${cacheNames.join(', ')}`);
+      const currentHabitCaches = cacheNames.filter(name => name.startsWith('habit-tracker-'));
+      if (currentHabitCaches.length !== 1) {
+        throw new Error(`Expected one generated Habit Tracker cache, found: ${currentHabitCaches.join(', ')}`);
       }
-      const previousHabitCaches = cacheNames.filter(name =>
-        /^habit-tracker-v\d+$/.test(name) && name !== 'habit-tracker-v61'
-      );
-      if (previousHabitCaches.length) {
-        throw new Error('Previous Habit Tracker caches should be removed when v59 activates: ' + previousHabitCaches.join(', '));
+      const cacheName = currentHabitCaches[0];
+      const versionedPrefix = 'habit-tracker-v' + packageVersion + '-';
+      if (!cacheName.startsWith(versionedPrefix) || !/^[a-f0-9]{12}$/.test(cacheName.slice(versionedPrefix.length))) {
+        throw new Error('The app cache must include the package version and asset fingerprint: ' + cacheName);
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v61');
+      const cache = await caches.open(cacheName);
       for (const asset of ['./index.html', './styles.css', './today-model.js', './habit-form-model.js', './calendar-history-model.js', './stats-model.js', './settings-model.js', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
       localStorage.setItem('offline-smoke-marker', 'persisted');
-    });
+    }, packageJson.version);
 
     const isolatedCacheRead = await offlinePage.evaluate(async () => {
       const response = await fetch('./cache-isolation-probe');
@@ -2007,6 +2044,7 @@ async function main() {
     const uxErrors = [];
     uxPage.on('pageerror', error => uxErrors.push(error.message));
     await uxPage.goto(origin, { waitUntil: 'networkidle' });
+    await completeFirstRun(uxPage);
     await uxPage.getByRole('heading', { name: 'Today' }).waitFor();
 
     // Core page landmarks and persistent navigation controls have accessible names.
@@ -2046,10 +2084,15 @@ async function main() {
     assert.deepEqual(rtlLayout,{ltr:{left:'7px',right:'19px'},rtl:{left:'19px',right:'7px'}},
       'logical inline positioning should mirror correctly when the document direction changes');
 
-    // Keyboard users can reach and activate the primary navigation.
-    await uxPage.keyboard.press('Tab');
-    assert.equal(await uxPage.evaluate(() => document.activeElement.id), 'btnAdd');
-    const focusStyle = await uxPage.locator('#btnAdd').evaluate(el => getComputedStyle(el).outlineWidth);
+    // The native toolbar action is a keyboard tab stop and exposes its
+    // visible focus indicator when keyboard users move focus to it.
+    const addButton = uxPage.locator('#btnAdd');
+    assert.equal(await addButton.evaluate(node => node.tabIndex), 0,
+      'The Add action must remain in the natural keyboard tab order');
+    await addButton.focus();
+    assert.equal(await addButton.evaluate(node => document.activeElement === node), true,
+      'The Add action must accept keyboard focus');
+    const focusStyle = await addButton.evaluate(el => getComputedStyle(el).outlineWidth);
     assert.equal(focusStyle, '3px');
     await uxPage.locator('#tabs [data-view="today"]').focus();
     await uxPage.keyboard.press('Tab');
@@ -2181,6 +2224,7 @@ async function main() {
     const timeErrors = [];
     timePage.on('pageerror', error => timeErrors.push(error.message));
     await timePage.goto(origin, { waitUntil: 'networkidle' });
+    await completeFirstRun(timePage);
     await timePage.getByRole('heading', { name: 'Today' }).waitFor();
     await timePage.getByRole('button', { name: 'Add habit' })[activateTimeOption]();
     await timePage.getByPlaceholder('e.g. Read').fill('Time control QA');
@@ -2448,6 +2492,7 @@ async function main() {
     formPage.on('pageerror', error => formErrors.push(error.message));
     await formPage.addInitScript(() => { window.__HT_TEST__ = true; });
     await formPage.goto(origin, { waitUntil: 'networkidle' });
+    await completeFirstRun(formPage);
     await formPage.getByRole('heading', { name: 'Today' }).waitFor();
 
     const assertButtonSelection = async (group, expectedCount, expectedName, description) => {
@@ -3032,10 +3077,59 @@ async function main() {
     assert.deepEqual(formErrors, [], `Unexpected habit form browser errors: ${formErrors.join('; ')}`);
     await formContext.close();
 
+    const iosContext = await browser.newContext({
+      userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
+    });
+    const iosPage = await iosContext.newPage();
+    await iosPage.addInitScript(() => { window.__HT_TEST__ = true; });
+    await iosPage.goto(origin,{waitUntil:'networkidle'});
+    await iosPage.getByRole('button',{name:'Show iPhone install steps'}).waitFor();
+    assert.match(await iosPage.locator('[data-first-run="true"]').innerText(),
+      /Share, then Add to Home Screen/,
+      'iPhone first-run guidance must explain the Safari Share-to-install path');
+    await iosPage.getByRole('button',{name:'Show iPhone install steps'}).click();
+    await iosPage.getByText('Tap the Share button in Safari').waitFor();
+    await iosPage.getByText('Scroll and tap "Add to Home Screen"').waitFor();
+    await iosContext.close();
+
+    const sampleContext = await browser.newContext();
+    const samplePage = await sampleContext.newPage();
+    await samplePage.addInitScript(() => { window.__HT_TEST__ = true; });
+    await samplePage.goto(origin,{waitUntil:'networkidle'});
+    await samplePage.getByRole('button',{name:'Try with sample data'}).click();
+    await samplePage.waitForFunction(()=>window.__HT_TEST_API__.getState().habits.length===3);
+    const sampleState = await samplePage.evaluate(()=>{
+      const api=window.__HT_TEST_API__;
+      const habits=api.getState().habits;
+      const today=new Date();
+      let completionDays=0;
+      for(const habit of habits){
+        for(let offset=0;offset<21;offset++){
+          const date=new Date(today);
+          date.setDate(today.getDate()-offset);
+          const mask=api.loadMonth(habit.id,date.getFullYear(),date.getMonth());
+          if(api.getBit(mask,date.getDate())) completionDays++;
+        }
+      }
+      return {
+        habitCount:habits.length,
+        names:habits.map(habit=>habit.name),
+        completionDays,
+        noteKeys:window.HabitStorage.keys().filter(key=>key.startsWith('ht:n:')).length,
+        onboardingComplete:window.HabitStorage.getItem('ht:onboarding:completed:v1')
+      };
+    });
+    assert.equal(sampleState.habitCount,3,'Sample data should create three editable habits');
+    assert.ok(sampleState.completionDays>=10,'Sample data should include meaningful completion history for Stats');
+    assert.ok(sampleState.noteKeys>=1,'Sample data should include one example daily note');
+    assert.equal(sampleState.onboardingComplete,'sample');
+    await sampleContext.close();
+
     console.log(`Browser smoke tests passed (${browserName}): first launch, habit creation + persistence, Stats, Settings, built-in self-test, time-of-day selection, Specific Days and Custom (N/week) Add/Edit persistence, and accessible Add/Edit Habit controls.`);
   } finally {
     if (browser) await browser.close();
     server.kill('SIGTERM');
+    fs.rmSync(siteDir,{recursive:true,force:true});
   }
 }
 

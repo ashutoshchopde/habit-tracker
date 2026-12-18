@@ -1,0 +1,68 @@
+'use strict';
+
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+
+const root=path.resolve(__dirname,'..');
+const read=name=>fs.readFileSync(path.join(root,name),'utf8');
+
+test('README first screen presents the product promise, tour, live QR and accurate privacy wording',()=>{
+  const readme=read('README.md');
+  assert.match(readme,/^# Habit SLOs: miss a day, stay within budget/m);
+  assert.match(readme,/docs\/demo\/habit-tracker-tour\.gif/);
+  assert.match(readme,/docs\/assets\/habit-tracker-qr\.svg/);
+  assert.match(readme,/Your habits stay in your browser/);
+  assert.match(readme,/IndexedDB/);
+  assert.doesNotMatch(readme,/sample data (?:is|are) stored in local storage/i,
+    'Do not document IndexedDB-backed app data as localStorage');
+});
+
+test('active Markdown docs do not describe localStorage as primary habit-data persistence',()=>{
+  function markdownFiles(directory){
+    return fs.readdirSync(directory,{withFileTypes:true}).flatMap(entry=>{
+      const filename=path.join(directory,entry.name);
+      if(entry.isDirectory()){
+        if(entry.name==='releases' && directory.endsWith('docs')) return [];
+        return markdownFiles(filename);
+      }
+      return entry.isFile() && filename.endsWith('.md') ? [filename] : [];
+    });
+  }
+  const files=[path.join(root,'README.md'),...markdownFiles(path.join(root,'docs'))];
+  const staleClaims=[
+    /Sample data is stored in (?:that )?browser['’]s local\s*storage/i,
+    /Activity records remain in browser\s+localStorage/i,
+    /Your habit data remains in the browser['’]s local\s*storage/i,
+    /(?:habit data|habit records) (?:is|are) stored in (?:the )?browser['’]s local\s*storage/i
+  ];
+  for(const filename of files){
+    const content=fs.readFileSync(filename,'utf8');
+    for(const pattern of staleClaims){
+      assert.doesNotMatch(content,pattern,
+        path.relative(root,filename)+' contains an outdated primary-storage claim');
+    }
+  }
+  const hindi=read('docs/translations/README.hi.md');
+  assert.match(hindi,/IndexedDB/);
+  assert.doesNotMatch(hindi,/localStorage.*में (?:रखा जाता|रखे जाते|सेव होता)/i,
+    'Hindi documentation must not describe localStorage as the primary habit store');
+});
+
+test('privacy documentation describes GDPR and Canadian mappings as engineering controls, not certification',()=>{
+  const matrix=read('docs/PRIVACY_SECURITY_COMPLIANCE.md');
+  const security=read('SECURITY.md');
+  assert.match(matrix,/not a legal opinion/i);
+  assert.match(matrix,/does not certify legal compliance/i);
+  assert.match(security,/engineering safeguards, \*\*not a legal-compliance certification\*\*/i);
+});
+test('contributor guide uses package-managed checks and generated PWA versions',()=>{
+  const contributing=read('CONTRIBUTING.md');
+  assert.match(contributing,/npm install/);
+  assert.match(contributing,/npm run lint/);
+  assert.match(contributing,/npm test/);
+  assert.match(contributing,/npm run build:pwa/);
+  assert.match(contributing,/generated service-worker precache and release-version asset/i);
+  assert.doesNotMatch(contributing,/increment `CACHE` in `sw\.js` and `APP_VERSION` in `app\.js`/i);
+});

@@ -3,13 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Track daily habits privately with on-device storage, offline access, and simple progress insights.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Habit Tracker">
+<meta property="og:description" content="Track daily habits privately with on-device storage, offline access, and simple progress insights.">
+<meta property="og:url" content="https://ashutoshchopde.github.io/habit-tracker/">
+<meta property="og:image" content="https://ashutoshchopde.github.io/habit-tracker/docs/screenshots/today-mobile.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Habit Tracker">
+<meta name="twitter:description" content="Private, offline-first habit tracking with clear progress insights.">
 <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Habits">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; frame-src 'none'; worker-src 'self'; manifest-src 'self'; media-src 'self' blob:; base-uri 'none'; object-src 'none'; form-action 'none';">
 <meta name="referrer" content="no-referrer">
 <title>Habit Tracker</title>
 <script src="./themes.js"></script>
@@ -56,6 +65,31 @@
 </div>
 <dialog id="system-dialog" class="system-dialog" aria-modal="true"></dialog>
 <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+<section id="vault-unlock" class="vault-unlock" hidden aria-labelledby="vault-unlock-title">
+  <div class="vault-unlock-card" role="dialog" aria-modal="true" aria-describedby="vault-unlock-description">
+    <div class="vault-unlock-icon" aria-hidden="true">🔒</div>
+    <h2 id="vault-unlock-title">Unlock your protected habits</h2>
+    <p id="vault-unlock-description">This device’s Habit Tracker data is encrypted. Enter your device-vault passphrase to unlock it. Your passphrase is never sent to a server.</p>
+    <form id="vault-unlock-form">
+      <label for="vault-unlock-passphrase">Device-vault passphrase</label>
+      <input id="vault-unlock-passphrase" type="password" autocomplete="current-password" minlength="12" maxlength="256" required>
+      <p id="vault-unlock-error" class="vault-unlock-error" role="alert" aria-live="polite"></p>
+      <button class="btn primary" type="submit">Unlock Habit Tracker</button>
+    </form>
+    <button id="vault-reset-trigger" class="vault-unlock-reset" type="button">Forgot your passphrase?</button>
+    <section id="vault-reset-confirm" class="vault-reset-confirm" hidden aria-labelledby="vault-reset-title">
+      <h3 id="vault-reset-title">Erase protected data?</h3>
+      <p>This permanently deletes Habit Tracker records from this browser profile without decrypting them. It cannot be undone. You can then import a separate JSON backup. Downloaded backups are not affected.</p>
+      <p id="vault-reset-error" class="vault-unlock-error" role="alert" aria-live="polite"></p>
+      <div class="vault-reset-actions">
+        <button id="vault-reset-cancel" class="btn secondary" type="button">Keep protected data</button>
+        <button id="vault-reset-confirm-button" class="btn danger" type="button">Erase this device</button>
+      </div>
+    </section>
+    <p class="vault-unlock-footnote">Forgotten passphrases cannot be reset. Keep a separate encrypted JSON backup.</p>
+  </div>
+</section>
+
 <script src="./packs.js"></script>
 <script src="./storage.js"></script>
 <script src="./activity-store.js"></script>
@@ -69,6 +103,7 @@
 <script src="./calendar-history-model.js"></script>
 <script src="./stats-model.js"></script>
 <script src="./settings-model.js"></script>
+<script src="./release-version.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

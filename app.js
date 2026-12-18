@@ -14,9 +14,11 @@ const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
 const QUICK_LOG_FAVORITES_KEY = 'ht:quick_log_favorites:v1';
 const MAX_QUICK_LOG_FAVORITES = 4;
 const THEME_CACHE_KEY = 'ht:theme:v1';
-const APP_VERSION = 29;
+const APP_DATA_SCHEMA_VERSION = 32;
+const FIRST_RUN_COMPLETED_KEY = 'ht:onboarding:completed:v1';
 const TOAST_DURATION_MS = 3000;
 const MAX_IMPORT_ENTRIES = 5000;
+const MAX_NOTE_LENGTH = 2000;
 
 // Muted pastel accents make habit colours softer while retaining clear hue distinctions.
 const COLORS = ['#E7B0B8','#F0C7A1','#EBDD9D','#B9D0B0','#AFCFC5','#B7CDE3','#BCC3E6','#CBBBE5','#E2BED3','#C6C4BD'];
@@ -93,7 +95,7 @@ const QUOTES = [
 
 function createEmptyAppState(){
   return {
-    version:APP_VERSION, habits:[], userName:'', theme:'system',
+    version:APP_DATA_SCHEMA_VERSION, habits:[], userName:'', theme:'system',
     weekStart:1, lastBackupAt:null, accentColor:'',
     textSize:'standard', textSizeMode:'manual', hapticsEnabled:true,
     graceEnabled:false, graceUsed:{},
@@ -126,6 +128,7 @@ const backupInspector = window.HabitBackupInspector.createBackupInspector(
   }
 );
 let currentView = 'today';
+let firstRunPending = false;
 let showArchived = false;
 let heatmapState = { y: 0, m: 0 };
 let yearHeatmapOffset = 0;
@@ -235,7 +238,7 @@ function getWeekdayLabels(weekStart = state.weekStart, width = 'short', locale){
   });
 }
 function todayDate() { const d = new Date(); d.setHours(0,0,0,0); return d; }
-function dayKey(d) { return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; }
+function dayKey(d) { return formatLocalDate(d); }
 const isSameDay = (a,b) => a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
 const daysInMonth = (y,m) => new Date(y,m+1,0).getDate();
 const getBit = (m,i) => (m>>>i)&1;
@@ -269,7 +272,7 @@ function loadMeta(){
       parsed,themeSettings,sanitizeName
     );
     state = {
-      version:APP_VERSION,
+      version:APP_DATA_SCHEMA_VERSION,
       habits:parsed.habits.map(migrateHabit).filter(Boolean),
       ...preferences
     };
@@ -1569,6 +1572,7 @@ function sanitizeImport(parsed){
     for (const [k, v] of Object.entries(parsed.notes)){
       const match = k.match(/^ht:n:([A-Za-z0-9_-]+):\d{4}-\d{2}-\d{2}$/);
       if (match && validIds.has(match[1]) && typeof v === 'string'){
+        if (v.length > MAX_NOTE_LENGTH) throw new Error('Note exceeds maximum length (' + MAX_NOTE_LENGTH + ' characters)');
         if (noteCount >= MAX_IMPORT_ENTRIES) throw new Error('Too many notes (max ' + MAX_IMPORT_ENTRIES + ')');
         notes[k] = v;
         noteCount++;
@@ -1585,7 +1589,7 @@ function sanitizeImport(parsed){
   };
   return {
     meta: {
-      version: APP_VERSION,
+      version: APP_DATA_SCHEMA_VERSION,
       habits,
       userName: sanitizeName(parsed.meta.userName),
       theme: ['system','light','dark'].includes(parsed.meta.theme) ? parsed.meta.theme : 'system',
@@ -1656,7 +1660,7 @@ function collectExportSnapshot(snapshotState = state, options = {}){
   };
   const data = {
     app:'habit-tracker',
-    version:APP_VERSION,
+    version:APP_DATA_SCHEMA_VERSION,
     exportedAt:new Date().toISOString(),
     meta:snapshotState,
     preferences:{
@@ -1767,6 +1771,9 @@ async function eraseAllAppData(){
     // storage are origin-shared; never clear unrelated same-origin apps.
     const appKeys=window.HabitStorage.keys().filter(key=>key.startsWith('ht:'));
     await window.HabitStorage.applyBatch({setEntries:[],removeKeys:appKeys});
+    if(window.HabitStorage.isVaultEnabled){
+      await window.HabitStorage.disableEncryption();
+    }
     if(!removeLegacyLocalAppKeys(()=>true)) return false;
     window.localStorage.removeItem(THEME_CACHE_KEY);
     await window.HabitStorage.flush();
@@ -2269,7 +2276,7 @@ function renderLargeTitle(view,title){
   inlineTitle.textContent = title;
   topbar.classList.remove('is-scrolled');
   tabbar.classList.remove('is-minimized');
-  const heading = el('h1',{class:'large-title'},title);
+  const heading = el('h1',{class:'large-title',tabindex:'-1'},title);
   const sentinel = el('div',{class:'large-title-sentinel','aria-hidden':'true'});
   view.appendChild(heading);
   view.appendChild(sentinel);
@@ -2345,12 +2352,125 @@ function renderLargeTitle(view,title){
   }
 }
 
+function focusViewHeading(){
+  const heading = document.querySelector('#view .large-title');
+  if (heading && typeof heading.focus === 'function') heading.focus({preventScroll:true});
+}
+
+function finishFirstRun(mode='empty'){
+  window.HabitStorage.setItem(FIRST_RUN_COMPLETED_KEY,mode);
+  firstRunPending = false;
+  render();
+  focusViewHeading();
+}
+
+function createSampleData(){
+  if (state.habits.length) return;
+  const today = todayDate();
+  const definitions = [
+    {name:'Morning walk',icon:'🚶',color:COLORS[5],type:'daily',timeOfDay:'morning',category:'Fitness'},
+    {name:'Read 10 pages',icon:'📚',color:COLORS[7],type:'weekdays',timeOfDay:'evening',category:'Learning'},
+    {name:'Stretch',icon:'🧘',color:COLORS[3],type:'weekend',timeOfDay:'anytime',category:'Health'}
+  ];
+  state.habits = definitions.map((definition,index)=>({
+    ...definition,
+    id:newId(),
+    order:index,
+    startDate:formatLocalDate(new Date(today.getFullYear(),today.getMonth(),today.getDate()-20)),
+    customTarget:4,
+    specificDays:[1,2,3,4,5],
+    archived:false,
+    paused:false,
+    trackingType:'binary',
+    targetValue:null,
+    unit:'',
+    goalDirection:'build'
+  }));
+
+  state.habits.forEach((habit,index)=>{
+    const months = new Map();
+    for(let offset=20;offset>=0;offset--){
+      const date = new Date(today);
+      date.setDate(today.getDate()-offset);
+      if(!isScheduledOn(habit,date)) continue;
+      const completionInterval = index===0 ? 5 : index===1 ? 4 : 3;
+      if((offset + index*2) % completionInterval === 0) continue;
+      const key = monthKey(habit.id,date.getFullYear(),date.getMonth());
+      const mask = months.get(key) || 0;
+      months.set(key,(mask | (1 << (date.getDate()-1))) >>> 0);
+    }
+    for(const [key,mask] of months){
+      const match = key.match(/^ht:d:[^:]+:(\d{4})-(\d{2})$/);
+      if(match) saveMonth(habit.id,Number(match[1]),Number(match[2])-1,mask);
+    }
+  });
+
+  window.HabitStorage.setItem(
+    noteKey(state.habits[0].id,formatLocalDate(today)),
+    'Sample note: a short walk helped me reset and focus.'
+  );
+  window.HabitStorage.setItem(FIRST_RUN_COMPLETED_KEY,'sample');
+  saveMeta();
+  firstRunPending = false;
+  render();
+  focusViewHeading();
+  showToast('Sample habits and progress are ready to explore');
+}
+
+function renderFirstRun(view){
+  const screen = el('section',{
+    class:'first-run-screen',
+    'data-first-run':'true',
+    'aria-labelledby':'first-run-promise'
+  });
+  const hero = el('div',{class:'first-run-hero'},
+    el('div',{class:'first-run-eyebrow'},'HABIT TRACKER'),
+    el('h2',{id:'first-run-promise'},'Habit SLOs: miss a day, stay within budget'),
+    el('p',{},'Build a few meaningful habits, see your progress, and recover without turning one missed day into a lost streak.')
+  );
+  const actions = el('div',{class:'first-run-actions'});
+  const sample = el('button',{class:'first-run-primary',type:'button'},'Try with sample data');
+  sample.addEventListener('click',createSampleData);
+  const empty = el('button',{class:'first-run-secondary',type:'button'},'Start with an empty tracker');
+  empty.addEventListener('click',()=>finishFirstRun('empty'));
+  actions.append(sample,empty);
+  screen.append(hero,actions);
+
+  if(installState()==='ios-guide'){
+    const installCard = el('section',{class:'first-run-install','aria-label':'Install on iPhone'},
+      el('div',{class:'first-run-share-icon','aria-hidden':'true'},installShareSvg()),
+      el('div',{class:'first-run-install-copy'},
+        el('h3',{},'Add to Home Screen'),
+        el('p',{},'Share, then Add to Home Screen in Safari for an app-like experience.')
+      )
+    );
+    const guide = el('button',{class:'first-run-install-button',type:'button'},'Show iPhone install steps');
+    guide.addEventListener('click',openIOSInstallGuide);
+    installCard.append(guide);
+    screen.append(installCard);
+  } else if(installState()==='chromium-ready'){
+    const install = el('button',{class:'first-run-install-button',type:'button'},'Install Habit Tracker');
+    install.addEventListener('click',triggerInstall);
+    screen.append(install);
+  }
+
+  view.append(screen);
+}
+
 /* ---------- main render dispatcher ---------- */
 function render(){
   _monthCache = new Map();
   _lastDayKey = dayKey(todayDate());
   const view = document.getElementById('view');
   view.innerHTML = '';
+  if(firstRunPending){
+    renderLargeTitle(view,'Welcome');
+    renderFirstRun(view);
+    document.getElementById('tabs').hidden = true;
+    document.getElementById('btnAdd').hidden = true;
+    return;
+  }
+  document.getElementById('tabs').hidden = false;
   const title = currentView === 'today' ? 'Today' : currentView === 'stats' ? 'Stats' : 'Settings';
   renderLargeTitle(view,title);
   if (currentView === 'today') renderToday(view);
@@ -4118,6 +4238,7 @@ function openCalendar(habitId){
       `Note for ${formatDate(selectedDate,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}${hasNote ? ' · saved' : ''}`));
     const textarea = el('textarea', {
       rows: '2', placeholder: 'How did it go? Any blockers?',
+      maxlength: String(MAX_NOTE_LENGTH),
       style: 'resize:none', 'aria-label': 'Daily note'
     });
     textarea.value = window.HabitStorage.getItem(noteKey(h.id, dateStr)) || '';
@@ -4125,6 +4246,10 @@ function openCalendar(habitId){
       class: 'btn secondary', type: 'button', style: 'margin-top:10px; padding:10px'
     }, 'Save Note');
     saveNoteBtn.onclick = () => {
+      if (textarea.value.length > MAX_NOTE_LENGTH){
+        showToast('Notes are limited to ' + MAX_NOTE_LENGTH.toLocaleString() + ' characters');
+        return;
+      }
       const v = textarea.value.trim();
       if (v) window.HabitStorage.setItem(noteKey(h.id, dateStr), v);
       else window.HabitStorage.removeItem(noteKey(h.id, dateStr));
@@ -5457,6 +5582,12 @@ function renderSettings(view){
   g1.appendChild(mkRow('Import', 'Restore from file', importData));
   g1.appendChild(mkRow('Export CSV', 'For Excel / Sheets', exportCSV));
   g1.appendChild(mkRow('Restore Auto-Backup', 'Review and verify both restore points', restoreAutoBackup));
+  g1.appendChild(mkRow(
+    window.HabitStorage.isVaultEnabled ? 'Device data protection · On' : 'Device data protection',
+    window.HabitStorage.isVaultEnabled ? 'Encrypted local records · Auto-lock after 5 minutes' : 'Encrypt browser records with a passphrase',
+    openDeviceDataProtection,
+    'setting-device-data-protection'
+  ));
   g1.appendChild(mkRow('Erase all data on this device', 'Permanently removes app data and local restore points', eraseAllDataOnThisDevice));
   g1.appendChild(mkRow('Load sample data', 'Add demo habits + history', loadSampleData));
   g1.appendChild(mkRow('Habit packs', 'Starter habit collections', openPackPicker));
@@ -5479,7 +5610,7 @@ function renderSettings(view){
   view.appendChild(g3);
 
   view.appendChild(el('div', { class: 'habit-meta', style: 'text-align:center;padding:28px 20px 8px' },
-    `Version ${APP_VERSION} · Data stays on this device`));
+    `Version ${window.HabitTrackerBuild?.version || 'development'} · Data stays on this device`));
 }
 
 /* ---------- install prompt ---------- */
@@ -5890,7 +6021,7 @@ function openPrivacy(){
     el('div', { class: 'sheet-title' }, 'Privacy')));
   c.appendChild(el('div', { style: 'padding:20px;line-height:1.6' },
     el('h3', {}, 'Your habits stay in this browser'),
-    el('p', {}, 'Habit Tracker has no user account or app database. No analytics or third-party tracking is used. Habit records are stored in this browser using IndexedDB; if IndexedDB is unavailable, the app may use this site’s localStorage fallback. Browser records are not encrypted at rest by this app, so use a device lock and operating-system disk encryption. The app does not send your habit records to an app backend.'),
+    el('p', {}, 'Habit Tracker has no user account or app database. No analytics or third-party tracking is used. Habit records are stored in this browser using IndexedDB; if IndexedDB is unavailable, the app may use this site’s localStorage fallback. By default, live browser records are not encrypted at rest. Settings can enable an optional passphrase-protected device vault that encrypts app records before they are persisted and locks after five minutes without activity or in the background. While the vault is unlocked, data is available to the running app; it does not protect against malicious same-origin scripts, browser extensions or malware. A forgotten vault passphrase cannot be reset; keep a separate encrypted JSON backup. The app does not send your habit records to an app backend.'),
     el('p', {}, 'The app is hosted as a static site on GitHub Pages. Like other websites, the hosting provider may process ordinary request metadata and related security/operational metadata when your browser downloads app pages and files. The service worker also makes same-origin requests to refresh app resources.'),
     el('p', {}, 'JSON exports include your habits, notes, activity, goal history and saved app preferences. They are plaintext unless you choose encryption. New encrypted exports use AES-GCM with PBKDF2-HMAC-SHA-256 (600,000 iterations); older encrypted backups remain supported. Use a strong password of at least 12 characters. We cannot recover it.'),
     el('p', {}, 'Use Settings → Erase all data on this device to remove this app’s local records and automatic restore points. This does not delete files you previously downloaded, shared or copied outside the app; remove those separately. Clearing this site’s browser data also removes local app data.')
@@ -6068,7 +6199,7 @@ function runSelfTest(){
   const overlay = document.createElement('div');
   overlay.className = 'self-test-results';
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.9);color:#fff;z-index:9999;padding:20px;overflow:auto;font-family:monospace;font-size:0.875rem';
-  overlay.appendChild(document.createTextNode('Self-test results (v' + APP_VERSION + ')'));
+  overlay.appendChild(document.createTextNode('Self-test results (v' + (window.HabitTrackerBuild?.version || 'development') + ')'));
   overlay.appendChild(document.createElement('br'));
   overlay.appendChild(document.createElement('br'));
   for (const r of results){
@@ -6098,8 +6229,10 @@ function checkDayRollover(){
 
 /* ---------- init ---------- */
 function init(){
-  console.log(`Habit Tracker v${APP_VERSION} loaded`);
+  console.log(`Habit Tracker v${window.HabitTrackerBuild?.version || 'development'} loaded`);
   loadMeta();
+  firstRunPending = state.habits.length === 0 &&
+    !window.HabitStorage.getItem(FIRST_RUN_COMPLETED_KEY);
   loadThemeBootstrapSettings();
   loadStatsPreferences();
   applyTextSize(state.textSize || 'standard');
@@ -6194,12 +6327,12 @@ if (window.__HT_TEST__ === true) {
     setState: next => { state = next; _monthCache = new Map(); },
     resetMonthCache: () => { _monthCache = new Map(); },
     constants: {
-      APP_VERSION, TOAST_DURATION_MS, MAX_IMPORT_ENTRIES, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, GOAL_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
+      APP_DATA_SCHEMA_VERSION, FIRST_RUN_COMPLETED_KEY, TOAST_DURATION_MS, MAX_IMPORT_ENTRIES, MAX_NOTE_LENGTH, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, GOAL_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
       AUTOBACKUP_2, AUTOBACKUP_TIME, BACKUP_FAILED_FLAG,
       COLORS, COLOR_NAMES, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
     },
     u8ToB64, b64ToU8, deriveKey, encryptData, decryptData,
-    sanitizeColor, contrastTextColor, contrastSafeColor, colorContrastRatio, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate,
+    sanitizeColor, contrastTextColor, contrastSafeColor, colorContrastRatio, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate, dayKey,
     applyTheme, applyThemePreset, syncThemeColor, applyAccent, applyTextSize, sanitizeTextSize, sanitizeTextSizeMode, supportsSystemTextSize, formatDate, formatDateTime, getWeekdayLabels, refreshAccessibleAccent,
     supportsHaptics, haptic, checkMilestone,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
@@ -6207,6 +6340,7 @@ if (window.__HT_TEST__ === true) {
     loadStatsPreferences, readQuickLogFavorites, sanitizeQuickLogFavorites, deleteHabitAndHistory, eraseAllAppData,
     noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, goalStore, backupStore, backupInspector, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
     showToast, showAppAlert, showAppConfirm, showAppPrompt,
+    createSampleData, finishFirstRun,
     isScheduledOn, expectedForMonth, expectedForWeek, completedInMonth,
     countDoneInRange, statusFor, pctFor, computeStreaks,
     sanitizeHabit, sanitizeImport, applyImport, collectExportSnapshot, csvCell, buildCSVContent, icsEscape,
@@ -6219,19 +6353,263 @@ if (window.__HT_TEST__ === true) {
   };
 }
 
+function setupVaultUnlockRecovery(screen){
+  const trigger=document.getElementById('vault-reset-trigger');
+  const panel=document.getElementById('vault-reset-confirm');
+  const cancel=document.getElementById('vault-reset-cancel');
+  const confirm=document.getElementById('vault-reset-confirm-button');
+  const error=document.getElementById('vault-reset-error');
+  if(!trigger || !panel || !cancel || !confirm || !error) return;
+  trigger.hidden=false;
+  panel.hidden=true;
+  error.textContent='';
+  trigger.onclick=()=>{
+    trigger.hidden=true;
+    panel.hidden=false;
+    cancel.focus();
+  };
+  cancel.onclick=()=>{
+    panel.hidden=true;
+    trigger.hidden=false;
+    trigger.focus();
+  };
+  confirm.onclick=async()=>{
+    confirm.disabled=true;
+    error.textContent='Erasing protected app data…';
+    try{
+      await window.HabitStorage.discardLockedVaultData();
+      screen.hidden=true;
+      document.getElementById('app')?.removeAttribute('inert');
+      document.getElementById('modal')?.removeAttribute('inert');
+      document.getElementById('system-dialog')?.removeAttribute('inert');
+      window.location.reload();
+    }catch(cause){
+      error.textContent=cause && cause.message
+        ? cause.message
+        : 'Protected data could not be erased. The app has not opened an unprotected copy.';
+      confirm.disabled=false;
+    }
+  };
+}
+
+function requestVaultPassphrase(errorMessage=''){
+  const screen=document.getElementById('vault-unlock');
+  const form=document.getElementById('vault-unlock-form');
+  const input=document.getElementById('vault-unlock-passphrase');
+  const error=document.getElementById('vault-unlock-error');
+  if(!screen || !form || !input || !error){
+    return Promise.reject(new Error('The device-vault unlock interface is unavailable.'));
+  }
+  setupVaultUnlockRecovery(screen);
+  screen.hidden=false;
+  document.getElementById('app')?.setAttribute('inert','');
+  document.getElementById('modal')?.setAttribute('inert','');
+  document.getElementById('system-dialog')?.setAttribute('inert','');
+  error.textContent=errorMessage;
+  input.value='';
+  return new Promise(resolve=>{
+    form.addEventListener('submit',event=>{
+      event.preventDefault();
+      const passphrase=input.value;
+      screen.hidden=true;
+      document.getElementById('app')?.removeAttribute('inert');
+      document.getElementById('modal')?.removeAttribute('inert');
+      document.getElementById('system-dialog')?.removeAttribute('inert');
+      resolve(passphrase);
+    },{once:true});
+    requestAnimationFrame(()=>input.focus());
+  });
+}
+
+async function initializeProtectedStorage(){
+  const vault=await window.HabitStorage.getVaultStatus();
+  if(vault.unavailable){
+    throw new Error('This device contains protected data, but its original browser storage is unavailable. The app has not opened an unprotected fallback copy. Restore your encrypted backup in a browser profile where the original storage is available.');
+  }
+  if(!vault.enabled){
+    await window.HabitStorage.initialize();
+    return;
+  }
+  let errorMessage='';
+  while(true){
+    const passphrase=await requestVaultPassphrase(errorMessage);
+    try{
+      await window.HabitStorage.initialize({passphrase});
+      return;
+    }catch(error){
+      if(error && error.code==='VAULT_UNLOCK_FAILED'){
+        errorMessage='Incorrect passphrase. Your protected data was not changed. Try again.';
+        continue;
+      }
+      if(error && typeof error.code==='string' && error.code.startsWith('VAULT_')){
+        const screen=document.getElementById('vault-unlock');
+        const unlockError=document.getElementById('vault-unlock-error');
+        if(screen) screen.hidden=false;
+        if(unlockError) unlockError.textContent=error.message || 'Protected data could not be unlocked.';
+        document.getElementById('app')?.setAttribute('inert','');
+        document.getElementById('modal')?.setAttribute('inert','');
+        document.getElementById('system-dialog')?.setAttribute('inert','');
+      }
+      throw error;
+    }
+  }
+}
+
+function setupVaultAutoLock(){
+  if(!window.HabitStorage.isVaultEnabled) return;
+  const idleTimeout=5*60*1000;
+  let timer=null;
+  let hiddenAt=null;
+  let locking=false;
+  const lock=()=>{
+    if(locking) return;
+    locking=true;
+    if(timer) clearTimeout(timer);
+    window.HabitStorage.flush().catch(()=>{}).finally(()=>window.location.reload());
+  };
+  const reset=()=>{
+    if(locking) return;
+    if(timer) clearTimeout(timer);
+    timer=setTimeout(lock,idleTimeout);
+  };
+  ['pointerdown','keydown','touchstart','wheel'].forEach(eventName=>{
+    document.addEventListener(eventName,reset,{passive:true});
+  });
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='hidden'){
+      hiddenAt=Date.now();
+      return;
+    }
+    if(hiddenAt!==null){
+      const elapsed=Date.now()-hiddenAt;
+      hiddenAt=null;
+      if(elapsed>=idleTimeout){
+        lock();
+        return;
+      }
+    }
+    reset();
+  });
+  window.addEventListener('pageshow',()=>{
+    if(hiddenAt!==null && Date.now()-hiddenAt>=idleTimeout){
+      lock();
+      return;
+    }
+    reset();
+  });
+  window.addEventListener('pagehide',()=>{if(timer) clearTimeout(timer);});
+  reset();
+}
+
+function openDeviceDataProtection(){
+  _focusRestore=document.activeElement;
+  const c=document.getElementById('modal-content');
+  c.innerHTML='';
+  c.appendChild(el('div',{class:'sheet-header'},
+    el('button',{class:'sheet-btn',type:'button',onclick:hideModal},'Done'),
+    el('div',{class:'sheet-title'},'Device data protection')));
+  const enabled=window.HabitStorage.isVaultEnabled;
+  c.appendChild(el('p',{class:'habit-meta'},
+    enabled
+      ? 'Your app-owned browser records are encrypted before they are written to persistent storage. The vault unlocks with your passphrase and automatically locks after five minutes without activity or five minutes in the background.'
+      : 'Turn on a local encrypted vault for app-owned browser records. A passphrase-derived AES-GCM key encrypts each stored record. You will need the passphrase when the app opens and after automatic locking.'));
+  c.appendChild(el('p',{class:'habit-meta'},
+    'This protects stored records against offline inspection of the browser database. It does not protect data while the app is unlocked from malicious same-origin scripts, browser extensions, malware or someone using the unlocked device.'));
+  c.appendChild(el('p',{class:'habit-meta'},
+    'Before enabling, save a separate encrypted JSON backup. Use at least 12 characters; a memorable passphrase made from four or more random words is stronger than a short predictable password. The app does not store or recover this passphrase; if you lose it, the protected local data cannot be unlocked.'));
+  const password=el('input',{
+    id:'device-vault-passphrase',type:'password',autocomplete:'new-password',
+    placeholder:'At least 12 characters',minLength:12,maxLength:256,required:true
+  });
+  const confirm=el('input',{
+    id:'device-vault-passphrase-confirm',type:'password',autocomplete:'new-password',
+    placeholder:'Confirm passphrase',minLength:12,maxLength:256,required:true
+  });
+  const status=el('p',{id:'device-vault-status',class:'habit-meta','aria-live':'polite'});
+  const action=el('button',{
+    class:'btn primary',type:'button',style:'width:100%;margin-top:12px'
+  },enabled?'Change vault passphrase':'Encrypt local data on this device');
+  action.onclick=async()=>{
+    const value=password.value;
+    if(value.length<12){
+      status.textContent='Use at least 12 characters.';
+      password.focus();
+      return;
+    }
+    if(value!==confirm.value){
+      status.textContent='The passphrases do not match.';
+      confirm.focus();
+      return;
+    }
+    action.disabled=true;
+    try{
+      if(enabled) await window.HabitStorage.changeVaultPassphrase(value);
+      else await window.HabitStorage.enableEncryption(value);
+      status.textContent='Device data protection saved. Reloading into the protected session…';
+      await window.HabitStorage.flush();
+      window.location.reload();
+    }catch(error){
+      status.textContent=error.message || 'Device protection could not be enabled.';
+      action.disabled=false;
+    }
+  };
+  c.appendChild(el('label',{htmlFor:'device-vault-passphrase',class:'system-dialog-label'},enabled?'New passphrase':'Create passphrase'));
+  c.appendChild(password);
+  c.appendChild(el('label',{htmlFor:'device-vault-passphrase-confirm',class:'system-dialog-label'},'Confirm passphrase'));
+  c.appendChild(confirm);
+  c.appendChild(action);
+  c.appendChild(status);
+  if(enabled){
+    const lockButton=el('button',{class:'btn secondary',type:'button',style:'width:100%;margin-top:10px'},'Lock now');
+    lockButton.onclick=async()=>{
+      lockButton.disabled=true;
+      await window.HabitStorage.flush();
+      window.location.reload();
+    };
+    const disableButton=el('button',{class:'btn danger',type:'button',style:'width:100%;margin-top:10px'},'Turn off device encryption');
+    disableButton.onclick=async()=>{
+      const confirmed=await showAppConfirm(
+        'This writes app records back to browser storage without encryption. Your encrypted JSON backup is not affected.',
+        {title:'Turn off device encryption?',confirmLabel:'Turn off encryption',cancelLabel:'Keep protection',destructive:true}
+      );
+      if(!confirmed) return;
+      disableButton.disabled=true;
+      try{
+        await window.HabitStorage.disableEncryption();
+        showToast('Device encryption turned off');
+        render();
+        hideModal();
+      }catch(error){
+        status.textContent=error.message || 'Encryption could not be turned off.';
+        disableButton.disabled=false;
+      }
+    };
+    c.appendChild(lockButton);
+    c.appendChild(disableButton);
+  }
+  showModal('#device-vault-passphrase');
+}
+
 function bootApplication(){
+  window.addEventListener('habitvaultstatechange',()=>window.location.reload());
+  window.addEventListener('storage',event=>{
+    if(event && event.key==='ht:__vault_meta:v1') window.location.reload();
+  });
   window.addEventListener('habitstorageerror',() => {
     showToast('Could not save changes. Check available device storage and retry.');
   });
   const start = async () => {
-    await window.HabitStorage.initialize();
+    await initializeProtectedStorage();
     init();
+    setupVaultAutoLock();
   };
   window.HabitAppReady = start().catch(error => {
     console.error('Habit Tracker could not initialize persistent storage.',error);
     const view = document.getElementById('view');
     if (view){
-      view.textContent = 'This browser could not open local app storage. Please enable site storage and reload.';
+      view.textContent = error && error.message
+        ? error.message
+        : 'This browser could not open local app storage. Please enable site storage and reload.';
       view.setAttribute('role','alert');
     }
     throw error;

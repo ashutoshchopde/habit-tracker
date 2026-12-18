@@ -1,38 +1,11 @@
-const CACHE = 'habit-tracker-v61';
+const CACHE = 'habit-tracker-source';
 const NAVIGATION_TIMEOUT_MS = 1800;
-const ASSETS = [
-  './',
-  './index.html',
-  './theme.js',
-  './themes.js',
-  './packs.js',
-  './storage.js',
-  './styles.css',
-  './a11y-contrast.css',
-  './activity-store.js',
-  './forgiving-analytics.js',
-  './goal-store.js',
-  './backup-store.js',
-  './backup-inspector.js',
-  './backup-crypto.js',
-  './today-model.js',
-  './calendar-history-model.js',
-  './stats-model.js',
-  './settings-model.js',
-  './habit-form-model.js',
-  './app.js',
-  './manifest.json',
-  './icon.svg',
-  './icon-180.png',
-  './icon-192.png',
-  './icon-512.png',
-  './icon-512-maskable.png'
-];
+const ASSETS = [];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(CACHE)
-      .then(c => c.addAll(ASSETS))
+      .then(c => c.addAll(ASSETS.map(asset => new Request(asset,{cache:'reload'}))))
       .then(() => self.skipWaiting())
   );
 });

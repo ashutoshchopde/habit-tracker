@@ -8,6 +8,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const html = read('index.html');
+const styles = read('styles.css');
 const app = read('app.js');
 const storage = read('storage.js');
 const activityStore = read('activity-store.js');
@@ -19,6 +20,14 @@ const forgivingAnalytics = read('forgiving-analytics.js');
 const theme = read('theme.js');
 const sw = read('sw.js');
 const workflow = read('.github/workflows/ci.yaml');
+const packageJson = JSON.parse(read('package.json'));
+const { discoverAssets, renderServiceWorker } = require('../scripts/build-pwa.cjs');
+const generatedSw = renderServiceWorker(sw, {
+  cacheName:'habit-tracker-v' + packageJson.version + '-testfingerprint',
+  assets:discoverAssets(root)
+});
+const postureWorkflow = read('.github/workflows/security-posture.yml');
+const deployedHeadersTest = read('tests/deployed-security-headers.cjs');
 const dependabot = read('.github/dependabot.yml');
 const codeowners = read('.github/CODEOWNERS');
 
@@ -39,6 +48,13 @@ test('Content Security Policy keeps executable content and network access same-o
   assert.deepEqual(csp['object-src'], ["'none'"]);
   assert.deepEqual(csp['base-uri'], ["'none'"]);
   assert.deepEqual(csp['form-action'], ["'none'"]);
+  assert.deepEqual(csp['frame-src'], ["'none'"]);
+  assert.deepEqual(csp['worker-src'], ["'self'"]);
+  assert.deepEqual(csp['manifest-src'], ["'self'"]);
+  assert.deepEqual(csp['script-src-attr'], ["'none'"]);
+  assert.equal(csp['upgrade-insecure-requests'],undefined,
+    'GitHub Pages serves the app over HTTPS and all app resources are same-origin; do not upgrade localhost smoke-test requests');
+  assert.ok(html.includes('<meta name="referrer" content="no-referrer">'));
   assert.ok(!csp['script-src'].includes("'unsafe-inline'"));
   assert.ok(!csp['script-src'].includes("'unsafe-eval'"));
   assert.ok(csp['style-src']?.includes("'unsafe-inline'"),
@@ -93,18 +109,20 @@ test('IndexedDB storage loads before domain stores, is same-origin and is precac
   assert.ok(storageScript >= 0, 'The IndexedDB storage adapter must be part of the app shell');
   assert.ok(activityScript > storageScript, 'The storage adapter must load before domain stores');
   assert.ok(appScript > activityScript, 'Domain stores must load before app.js');
-  assert.match(sw, /'\.\/storage\.js'/, 'The service worker must precache IndexedDB storage');
+  assert.match(generatedSw, /"\.\/storage\.js"/, 'The service worker must precache IndexedDB storage');
   assert.match(storage,/indexedDBApi\.open\(/,'Production persistence must open an IndexedDB database');
   assert.match(storage,/database\.transaction\(RECORDS_STORE,'readwrite'\)/,'Changes must commit through IndexedDB transactions');
   assert.match(storage,/async function applyBatch\(/,'Backup/import operations must have an atomic batch boundary');
-  assert.match(storage,/global\.__HT_TEST__ === true/,'The localStorage adapter must remain test-only');
+  assert.match(storage,/const testMode = config\.testMode === true/,'Test controls must require explicit test mode');
+  assert.match(storage,/if \(!testMode\) throw new Error\('Test storage controls are disabled'\)/,'Test-only quota controls must be disabled in production');
 });
+
 test('Backup store loads before app orchestration and is precached offline', () => {
   const backupScript = html.indexOf('<script src="./backup-store.js"></script>');
   const appScript = html.indexOf('<script src="./app.js"></script>');
   assert.ok(backupScript >= 0 && appScript > backupScript,
     'Backup persistence must load before app.js creates the backup store');
-  assert.match(sw,/\.\/backup-store\.js/,'The service worker must precache the backup store');
+  assert.match(generatedSw,/\.\/backup-store\.js/,'The service worker must precache the backup store');
   assert.match(backupStore,/async function writeSnapshot\(/);
   assert.match(backupStore,/storage\.applyBatch\(/,
     'Safety backup and rotation must commit through the shared transactional storage adapter');
@@ -118,7 +136,7 @@ test('Backup inspector loads before app orchestration and is precached offline',
   const appScript = html.indexOf('<script src="./app.js"></script>');
   assert.ok(inspectorScript > storeScript && appScript > inspectorScript,
     'Backup inspection logic must load before app.js creates its inspector');
-  assert.match(sw,/\.\/backup-inspector\.js/,'The service worker must precache the backup inspector');
+  assert.match(generatedSw,/\.\/backup-inspector\.js/,'The service worker must precache the backup inspector');
   assert.match(backupInspector,/function inspectSlot\(/);
   assert.match(backupInspector,/function getHealth\(/);
   assert.match(backupInspector,/sanitizeImport\(parsed\)/,
@@ -130,7 +148,7 @@ test('Backup crypto loads before app orchestration and is precached offline', ()
   const cryptoScript = html.indexOf('<script src="./backup-crypto.js"></script>');
   const appScript = html.indexOf('<script src="./app.js"></script>');
   assert.ok(cryptoScript > inspectorScript && appScript > cryptoScript);
-  assert.match(sw,/\.\/backup-crypto\.js/);
+  assert.match(generatedSw,/\.\/backup-crypto\.js/);
   assert.match(backupCrypto,/CURRENT_PBKDF2_ITERATIONS = 600000/);
   assert.match(backupCrypto,/LEGACY_PBKDF2_ITERATIONS = 100000/);
   assert.match(backupCrypto,/version:ENCRYPTED_BACKUP_VERSION/);
@@ -144,7 +162,7 @@ test('Goal event storage loads locally after analytics and is precached offline'
   const goalScript = html.indexOf('<script src="./goal-store.js"></script>');
   const appScript = html.indexOf('<script src="./app.js"></script>');
   assert.ok(goalScript > analyticsScript && appScript > goalScript);
-  assert.match(sw, /'\.\/goal-store\.js'/);
+  assert.match(generatedSw, /"\.\/goal-store\.js"/);
   assert.match(goalStore, /HabitGoalStore/);
 });
 
@@ -155,10 +173,90 @@ test('Forgiving analytics loads locally after activity storage and is precached 
   assert.ok(activityScript >= 0);
   assert.ok(forgivingScript > activityScript);
   assert.ok(appScript > forgivingScript);
-  assert.match(sw, /'\.\/forgiving-analytics\.js'/);
+  assert.match(generatedSw, /"\.\/forgiving-analytics\.js"/);
   assert.match(forgivingAnalytics, /HabitForgivingAnalytics/);
 });
  
+test('Locked-vault recovery requires an explicit second action and erases only app-owned records', () => {
+  assert.match(html,/id="vault-reset-trigger"/);
+  assert.match(html,/id="vault-reset-confirm"/);
+  assert.match(html,/id="vault-reset-confirm-button"/);
+  assert.match(app,/window\.HabitStorage\.discardLockedVaultData\(\)/);
+  assert.match(storage,/async function discardLockedVaultData\(/);
+  assert.match(app,/window\.addEventListener\('storage'/);
+  assert.match(app,/event\.key==='ht:__vault_meta:v1'/);
+  assert.doesNotMatch(app,/window\.confirm\(/,
+    'locked-vault recovery must use the accessible in-app confirmation rather than a blocking browser dialog');
+});
+
+test('Encrypted device-vault storage authenticates each record and never persists the passphrase or key', () => {
+  assert.match(storage,/VAULT_ITERATIONS = 600000/);
+  assert.match(storage,/PBKDF2-HMAC-SHA-256/);
+  assert.match(storage,/name:'AES-GCM'/);
+  assert.match(storage,/getRandomValues\(new Uint8Array\(12\)\)/);
+  assert.match(storage,/getRandomValues\(new Uint8Array\(16\)\)/);
+  assert.match(storage,/additionalData:vaultAdditionalData\(recordKey\)/);
+  assert.match(storage,/VAULT_CHECK_TEXT\+':'\+storageBackend/);
+  assert.match(storage,/salt.length!==16/);
+  assert.match(storage,/checkIv.length!==12/);
+  assert.match(storage,/iv.length!==12/);
+  assert.match(storage,/decryptVaultValue\(record\.value,key,record\.key\)/);
+  assert.match(storage,/VAULT_UNLOCK_FAILED/);
+  assert.match(storage,/VAULT_CORRUPT/);
+  assert.match(storage,/VAULT_LEGACY_COPIES/);
+  assert.match(storage,/The app will not open an unprotected fallback copy/);
+  assert.doesNotMatch(storage,/localStorage\.setItem\([^\n]*passphrase/i);
+  assert.doesNotMatch(storage,/localStorage\.setItem\([^\n]*vaultKey/i);
+  assert.match(app,/function initializeProtectedStorage\(/);
+  assert.match(app,/function setupVaultAutoLock\(/);
+  assert.match(app,/const idleTimeout=5\*60\*1000/);
+  assert.match(app,/window\.HabitStorage\.enableEncryption\(value\)/);
+  assert.match(app,/window\.HabitStorage\.changeVaultPassphrase\(value\)/);
+  assert.match(app,/window\.HabitStorage\.disableEncryption\(\)/);
+  assert.match(html,/id="vault-unlock"/);
+  assert.match(html,/autocomplete="current-password"/);
+  assert.match(packageJson.scripts['test:storage'],/node tests\/storage\.cjs/);
+  assert.match(packageJson.scripts.test,/test:storage/);
+});
+
+
+test('Deployed security posture check is scheduled and reports HTTP response-header limitations', () => {
+  assert.match(postureWorkflow,/workflow_dispatch/);
+  assert.match(postureWorkflow,/schedule:/);
+  assert.match(postureWorkflow,/contents: read/);
+  assert.match(postureWorkflow,/node tests\/deployed-security-headers\.cjs/);
+  assert.match(deployedHeadersTest,/https:\/\/ashutoshchopde\.github\.io\/habit-tracker/);
+  assert.match(deployedHeadersTest,/strict-transport-security/);
+  assert.match(deployedHeadersTest,/x-content-type-options/);
+  assert.match(deployedHeadersTest,/x-frame-options/);
+  assert.match(deployedHeadersTest,/permissions-policy/);
+  assert.match(deployedHeadersTest,/Content-Security-Policy/);
+  assert.match(deployedHeadersTest,/DEPLOYED_HOST_SECURITY\.md/);
+});
+
+test('Fallback rollback and clear operations cannot erase unrelated same-origin storage', () => {
+  const fallbackStart=storage.indexOf('    function clear(){');
+  const fallbackEnd=storage.indexOf('    function keys(){',fallbackStart);
+  assert.ok(fallbackStart>=0 && fallbackEnd>fallbackStart);
+  const fallbackPersistence=storage.slice(fallbackStart,fallbackEnd);
+  assert.doesNotMatch(fallbackPersistence,/fallback\.clear\(\)/,
+    'localStorage rollback and clear must never clear the entire origin store');
+  assert.match(fallbackPersistence,/key\.startsWith\('ht:'\)/);
+  assert.match(storage,/key\.startsWith\('ht:'\) && key!==VAULT_META_KEY/,
+    'localStorage hydration must not ingest data belonging to other same-origin applications');
+  assert.match(fallbackPersistence,/for\s*\(const \[key,value\] of previous\)/,
+    'failed writes must roll back only touched keys');
+  assert.match(storage,/localStorage is shared across every application on this origin/);
+});
+
+test('Browser unlock screen isolates background controls and keeps passphrases bounded', () => {
+  assert.match(html,/id="vault-unlock-form"/);
+  assert.match(app,/setAttribute\('inert',''\)/);
+  assert.match(app,/removeAttribute\('inert'\)/);
+  assert.match(app,/maxLength:256/);
+  assert.match(storage,/1,024 UTF-8 bytes or fewer/);
+});
+
 test('Service worker only handles same-origin GET requests and reads its own cache', () => {
   assert.match(sw, /if\s*\(e\.request\.method\s*!==\s*'GET'\)\s*return;/);
   assert.match(sw, /if\s*\(url\.origin\s*!==\s*self\.location\.origin\)\s*return;/);
@@ -174,18 +272,24 @@ test('Required CI gate is least-privilege, immutable, and runs security scanning
   assert.doesNotMatch(workflow, /pull_request_target|write-all|contents:\s*write|pull-requests:\s*write/);
   assert.match(workflow, /persist-credentials:\s*false/);
   assert.match(workflow, /fetch-depth:\s*0/);
-  assert.match(workflow, /node --test tests\/security\.cjs/);
+  assert.match(workflow, /run: npm test/);
+  assert.match(packageJson.scripts.test,/test:security/);
+  assert.match(packageJson.scripts['test:security'],/tests\/security\.cjs/);
   assert.match(workflow, /gitleaks\/gitleaks-action@[a-f0-9]{40}/);
   assert.match(workflow, /GITLEAKS_ENABLE_COMMENTS:\s*"false"/);
   assert.match(workflow, /GITLEAKS_ENABLE_UPLOAD_ARTIFACT:\s*"false"/);
-  assert.match(workflow, /eslint@8\.57\.1/);
+  assert.match(workflow, /run: npm run lint/);
+  assert.ok(packageJson.devDependencies.eslint.startsWith('^10.'));
+  assert.equal(packageJson.engines.node, '^20.19.0 || ^22.13.0 || >=24');
+  assert.match(packageJson.scripts.lint, /eslint/);
   const actionRefs = [...workflow.matchAll(/^\s*(?:-\s*)?uses:\s*([^\s#]+)(?:\s+#.*)?$/gm)].map(match => match[1]);
-  assert.ok(actionRefs.length >= 3, 'CI must include pinned build, scan and artifact actions');
+  assert.ok(actionRefs.length >= 3);
   for (const ref of actionRefs){
     assert.match(ref, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[a-f0-9]{40}$/,
-      `GitHub Actions must be pinned to a full commit SHA: ${ref}`);
+      'GitHub Actions must be pinned to a full commit SHA: ' + ref);
   }
 });
+
 
 test('Dependabot tracks GitHub Actions and CODEOWNERS assigns an owner', () => {
   assert.match(dependabot, /package-ecosystem:\s*["']?github-actions/);
@@ -195,10 +299,33 @@ test('Dependabot tracks GitHub Actions and CODEOWNERS assigns an owner', () => {
 
 
 test('Axe accessibility audit is test-only and runs in the required CI gate', () => {
-  assert.match(workflow, /axe-core@4\.14\.1/);
-  assert.match(workflow, /node --check .*tests\/accessibility\.cjs/);
-  assert.match(workflow, /node tests\/accessibility\.cjs/);
+  assert.equal(packageJson.devDependencies['axe-core'],'4.14.1');
+  assert.match(packageJson.scripts.test,/test:a11y/);
+  assert.match(packageJson.scripts['test:a11y'],/tests\/accessibility\.cjs/);
+  assert.match(workflow, /run: npm test/);
   assert.doesNotMatch(html, /axe-core/i, 'axe-core must not be loaded by the production HTML');
   assert.doesNotMatch(app, /axe-core/i, 'axe-core must not become an application runtime dependency');
   assert.doesNotMatch(sw, /axe-core/i, 'axe-core must not be added to the production service-worker cache');
+});
+
+
+test('daily notes are bounded during editing, saving, and backup import', () => {
+  assert.ok(app.includes('const MAX_NOTE_LENGTH = 2000'));
+  assert.ok(app.includes('maxlength: String(MAX_NOTE_LENGTH)'));
+  assert.ok(app.includes('textarea.value.length > MAX_NOTE_LENGTH'));
+  assert.ok(app.includes('v.length > MAX_NOTE_LENGTH'));
+});
+
+test('day-key helpers share one zero-padded local ISO representation', () => {
+  assert.ok(app.includes('function dayKey(d) { return formatLocalDate(d); }'));
+  assert.ok(app.includes('function formatLocalDate(d) {'));
+  assert.ok(app.includes("String(d.getMonth()+1).padStart(2,'0')"));
+  assert.ok(app.includes("String(d.getDate()).padStart(2,'0')"));
+});
+
+test('Locked-vault recovery remains scrollable on short viewports', () => {
+  assert.match(styles,/\.vault-unlock\s*\{[^}]*display:flex;[^}]*overflow-y:auto/s,
+    'the locked-vault recovery panel must remain scrollable when its confirmation content exceeds the viewport');
+  assert.match(styles,/\.vault-unlock-card\s*\{[^}]*margin-block:auto/s,
+    'the recovery card remains vertically centered when its content fits');
 });

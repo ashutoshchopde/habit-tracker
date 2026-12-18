@@ -54,6 +54,11 @@ async function main() {
     page.on('pageerror', error => pageErrors.push(error.message));
 
     await page.goto(origin, { waitUntil: 'networkidle' });
+    await page.evaluate(() => window.HabitAppReady);
+    // A fresh browser profile starts with onboarding. Complete the explicit
+    // empty-tracker choice before capturing the Today view.
+    await page.getByRole('heading', { name: 'Welcome' }).waitFor();
+    await page.getByRole('button', { name: 'Start with an empty tracker' }).click();
     await page.getByRole('heading', { name: 'Today' }).waitFor();
 
     // Build reproducible, non-personal demo content using the actual app UI.
@@ -165,6 +170,11 @@ async function main() {
     const iphonePageErrors = [];
     iphonePage.on('pageerror', error => iphonePageErrors.push(error.message));
     await iphonePage.goto(origin, { waitUntil: 'networkidle' });
+    await iphonePage.evaluate(() => window.HabitAppReady);
+    // The iPhone context is also a fresh profile and must complete onboarding.
+    await iphonePage.getByRole('heading', { name: 'Welcome' }).waitFor();
+    await iphonePage.getByRole('button', { name: 'Start with an empty tracker' }).click();
+    await iphonePage.getByRole('heading', { name: 'Today' }).waitFor();
     await iphonePage.locator('#tabs [data-view="settings"]').click();
     await iphonePage.locator('#view .grouped-row').filter({ hasText: 'Load sample data' }).click();
     await iphonePage.locator('.toast').waitFor({ state: 'detached' });

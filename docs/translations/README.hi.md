@@ -20,7 +20,7 @@
 
 Habit Tracker को इस तरह बनाया गया है कि रोज़ाना नियमितता बनाए रखना आसान हो और आपका डेटा आपके डिवाइस पर ही रहे। इसे फ़ोन या डेस्कटॉप पर इंस्टॉल करें, अपनी दिनचर्या बनाएँ और प्रगति देखें। ऐप लोड होकर कैश हो जाने के बाद, इंटरनेट कनेक्शन न होने पर भी इसका उपयोग किया जा सकता है।
 
-- **डिज़ाइन से ही निजी:** आदतों का डेटा आपके ब्राउज़र के `localStorage` में रखा जाता है।
+- **डिज़ाइन से ही निजी:** आदतों का डेटा आपके ब्राउज़र के IndexedDB में रखा जाता है। IndexedDB उपलब्ध न होने पर ही `localStorage` compatibility fallback इस्तेमाल होता है।
 - **ऑफ़लाइन उपयोग:** Service Worker ऐप की मुख्य फ़ाइलों (app shell) और assets को कैश करता है।
 - **अकाउंट की ज़रूरत नहीं:** रजिस्ट्रेशन, सब्सक्रिप्शन या क्लाउड अकाउंट की आवश्यकता नहीं है।
 - **हल्का और सरल:** HTML, CSS और vanilla JavaScript से बना है; कोई runtime package dependencies नहीं हैं।
@@ -89,11 +89,11 @@ Service Worker ऐप की मुख्य फ़ाइलों और assets
 4. **Settings → Appearance** में Light और Dark के बीच बदलाव करें।
 5. **Settings → Theme** में पहले से उपलब्ध palette देखें या अपनी custom theme इम्पोर्ट करें।
 
-Sample data उसी ब्राउज़र के `localStorage` में सेव होता है। साफ़ डेमो के लिए अलग browser profile इस्तेमाल करें। Site storage साफ़ करने से पहले अपना व्यक्तिगत डेटा export कर लें।
+Sample data उसी ब्राउज़र के IndexedDB में सेव होता है। IndexedDB उपलब्ध न होने पर ही `localStorage` fallback इस्तेमाल होता है। साफ़ डेमो के लिए अलग browser profile इस्तेमाल करें। Site storage साफ़ करने से पहले अपना व्यक्तिगत डेटा export कर लें।
 
 ## गोपनीयता और ऑफ़लाइन व्यवस्था
 
-Habit Tracker के लिए अकाउंट या किसी remote data service की आवश्यकता नहीं है। आदतों के रिकॉर्ड ब्राउज़र के `localStorage` में रखे जाते हैं।
+Habit Tracker के लिए अकाउंट या किसी remote data service की आवश्यकता नहीं है। आदतों के रिकॉर्ड ब्राउज़र के IndexedDB में रखे जाते हैं; IndexedDB उपलब्ध न होने पर `localStorage` fallback इस्तेमाल होता है।
 
 Service Worker:
 - केवल same-origin GET requests को संभालता है।
@@ -109,7 +109,7 @@ Content Security Policy कनेक्शन को ऐप के अपने 
 - HTML5
 - CSS3
 - Vanilla JavaScript
-- Browser `localStorage`
+- Browser IndexedDB (localStorage compatibility fallback only if IndexedDB is unavailable)
 - Service Workers
 - Web App Manifest
 - Web Crypto API
@@ -148,7 +148,7 @@ http://localhost:4173/?selftest=1
 ```mermaid
 flowchart TD
     User[User in browser] --> UI[Habit Tracker interface]
-    UI --> Store[(Browser localStorage)]
+    UI --> Store[(Browser IndexedDB / localStorage fallback)]
     UI --> Crypto[Web Crypto API for encrypted backups]
     UI --> Export[JSON, CSV and calendar exports]
     Worker[Service worker] --> Cache[(Cached app shell and assets)]

@@ -36,10 +36,12 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Install project dependencies
+        run: npm install --no-audit --no-fund
       - name: Syntax check
-        run: node --check app.js && node --check today-model.js && node --check tests/today-model.cjs && node --check calendar-history-model.js && node --check tests/calendar-history-model.cjs && node --check stats-model.js && node --check tests/stats-model.cjs && node --check settings-model.js && node --check tests/settings-model.cjs && node --check habit-form-model.js && node --check backup-store.js && node --check backup-inspector.js && node --check backup-crypto.js && node --check storage.js && node --check themes.js && node --check activity-store.js && node --check goal-store.js && node --check forgiving-analytics.js && node --check theme.js && node --check sw.js && node --check tests/security.cjs && node --check tests/privacy-compliance.cjs && node --check tests/unit.cjs && node --check tests/habit-form-model.cjs && node --check tests/smoke.cjs && node --check tests/storage.cjs && node --check tests/accessibility.cjs && node --check tests/pwa-regressions.cjs && node --check tests/css-logical-properties.cjs && node --check tests/capture-demo.cjs
+        run: node --check app.js && node --check today-model.js && node --check tests/today-model.cjs && node --check calendar-history-model.js && node --check tests/calendar-history-model.cjs && node --check stats-model.js && node --check tests/stats-model.cjs && node --check settings-model.js && node --check tests/settings-model.cjs && node --check habit-form-model.js && node --check backup-store.js && node --check backup-inspector.js && node --check backup-crypto.js && node --check storage.js && node --check themes.js && node --check activity-store.js && node --check goal-store.js && node --check forgiving-analytics.js && node --check theme.js && node --check sw.js && node --check tests/security.cjs && node --check tests/deployed-security-headers.cjs && node --check tests/privacy-compliance.cjs && node --check tests/unit.cjs && node --check tests/habit-form-model.cjs && node --check tests/smoke.cjs && node --check tests/storage.cjs && node --check tests/accessibility.cjs && node --check tests/pwa-regressions.cjs && node --check tests/css-logical-properties.cjs && node --check tests/capture-demo.cjs
       - name: Security lint
-        run: npx --yes eslint@8.57.1 app.js today-model.js calendar-history-model.js stats-model.js settings-model.js habit-form-model.js backup-store.js backup-inspector.js backup-crypto.js storage.js activity-store.js goal-store.js forgiving-analytics.js theme.js sw.js
+        run: npm run lint
       - name: Verify critical functions exist
         run: |
           for fn in "function render" "function checkAutoBackup" "function openThemePicker" "function openWeekStartPicker" "function moveHabit" "function newId" "function migrateAccent"; do
@@ -49,14 +51,6 @@ jobs:
             fi
           done
           echo "All critical functions present"
-      - name: Run security policy and regression tests
-        run: node --test tests/security.cjs
-      - name: Run GDPR and Canadian privacy-control regression tests
-        run: node --test tests/privacy-compliance.cjs
-      - name: Run PWA reliability regression tests
-        run: node --test tests/pwa-regressions.cjs
-      - name: Run logical CSS regression tests
-        run: node --test tests/css-logical-properties.cjs
       - name: Scan repository history and pull request changes for secrets
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
@@ -66,18 +60,14 @@ jobs:
           BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
           GITLEAKS_ENABLE_COMMENTS: "false"
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
-      - name: Install Playwright
-        run: npm install --no-save --no-audit --no-fund playwright@1.66.0 axe-core@4.14.1
       - name: Remove unavailable Microsoft apt feed
         run: sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list.d 2>/dev/null | sudo xargs -0 -r rm -f
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Run unit and browser smoke tests
-        run: node --test tests/today-model.cjs tests/calendar-history-model.cjs tests/stats-model.cjs tests/settings-model.cjs tests/habit-form-model.cjs tests/unit.cjs tests/smoke.cjs
-      - name: Verify production IndexedDB persistence
-        run: node tests/storage.cjs
-      - name: Run automated WCAG accessibility audit
-        run: node tests/accessibility.cjs
+      - name: Run complete test suite
+        run: npm test
+      - name: Validate generated Pages build
+        run: npm run build:pwa
       - name: Capture genuine product screenshots
         run: node tests/capture-demo.cjs
       - name: Build compact product tour GIF
@@ -112,8 +102,8 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Install Playwright
-        run: npm install --no-save --no-audit --no-fund playwright@1.66.0
+      - name: Install project dependencies
+        run: npm install --no-audit --no-fund
       - name: Remove unavailable Microsoft apt feed
         run: sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list.d 2>/dev/null | sudo xargs -0 -r rm -f
       - name: Install ${{ matrix.browser }}

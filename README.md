@@ -1,20 +1,14 @@
-# Habit Tracker
+# Habit SLOs: miss a day, stay within budget
 
-**Build better habits. Track your progress. Own your data.**
+<p align="center">
+  <img src="docs/demo/habit-tracker-tour.gif" alt="Habit Tracker tour: Today, Stats, and Settings" width="760">
+</p>
 
-A privacy-first, offline-first habit tracker built as a lightweight Progressive Web App. Create routines, track streaks, and review your progress — without accounts, subscriptions, or cloud sync.
+<p align="center">
+  <a href="https://ashutoshchopde.github.io/habit-tracker/"><img src="docs/assets/habit-tracker-qr.svg" alt="Scan to open Habit Tracker" width="184"></a>
+</p>
 
-**Languages:** [हिंदी README (community-maintained translation)](docs/translations/README.hi.md) · English (original)
-
-[**Open the live app**](https://ashutoshchopde.github.io/habit-tracker/) · [Releases](https://github.com/ashutoshchopde/habit-tracker/releases) · [Report a bug](https://github.com/ashutoshchopde/habit-tracker/issues/new?template=bug_report.yml) · [Request a feature](https://github.com/ashutoshchopde/habit-tracker/issues/new?template=feature_request.yml)
-
-[![CI](https://github.com/ashutoshchopde/habit-tracker/actions/workflows/ci.yaml/badge.svg)](https://github.com/ashutoshchopde/habit-tracker/actions/workflows/ci.yaml)
-![Vanilla JavaScript](https://img.shields.io/badge/JavaScript-Vanilla-yellow)
-![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)
-![PWA](https://img.shields.io/badge/PWA-installable-blue)
-![License](https://img.shields.io/badge/license-MIT-lightgrey)
-
-![Short product tour: Today, Stats, and Settings in the iPhone PWA preview](docs/demo/habit-tracker-tour.gif)
+<p align="center">Your habits stay in your browser (IndexedDB, with a scoped compatibility fallback); no habit-data backend or account.</p>
 
 ---
 
@@ -78,7 +72,7 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 - CSV export for spreadsheets, including partial/completed measured values, targets, units, and rest-day records.
 - Calendar export using `.ics`.
 - Two rotating local auto-backups with snapshot validation and pre-restore safety copies.
-- Backup health summary for habits, completion history, notes, and approximate local storage use.
+- Backup health summary for habits, completion history, notes, and approximate on-device app storage use.
 
 ## Try it now
 
@@ -112,7 +106,7 @@ For a quick product tour, open the app in a fresh browser profile and:
 4. In **Settings → Appearance**, switch between Light and Dark.
 5. In **Settings → Theme**, preview a built-in palette or import a custom theme.
 
-Sample data is stored in that browser's local storage. Use a separate browser profile for a clean demo, and export any personal data before clearing site storage.
+Sample data and habit records are stored in that browser's IndexedDB database (with a localStorage compatibility fallback only when IndexedDB cannot be opened). Use a separate browser profile for a clean demo, and export any personal data before clearing site storage.
 
 ## Screenshots
 
@@ -153,7 +147,7 @@ The service worker:
 
 The Content Security Policy restricts connections to the app's own origin. The application does not include analytics or third-party tracking.
 
-**Back up and erase your data:** browser storage is not permanent. Export JSON includes habits, notes, activity and goal history plus saved app preferences. Use Settings → Erase all data on this device to remove the app's local records and automatic restore points. That action cannot delete backup files already downloaded, shared or copied outside the app; remove those separately.
+**Protect, back up and erase your data:** live browser records are unencrypted by default. Settings → Device data protection can enable an optional passphrase-protected encrypted vault for app-owned records, with a five-minute inactivity/background auto-lock. Save a separate encrypted JSON backup first; a lost vault passphrase cannot be recovered. The locked screen can erase protected local data so you can restore that external backup. Browser storage is not permanent. Export JSON includes habits, notes, activity and goal history plus saved app preferences. Use Settings → Erase all data on this device to remove the app's local records and automatic restore points. That action cannot delete backup files already downloaded, shared or copied outside the app; remove those separately.
 
 ## Technology
 
