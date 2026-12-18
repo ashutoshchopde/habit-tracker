@@ -1,0 +1,108 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.resolve(__dirname,'..');
+const read = name => fs.readFileSync(path.join(root,name),'utf8');
+
+function createNode(tag,attributes = {},...children){
+  const node = {
+    tag,
+    attributes:{...attributes},
+    children:[],
+    listeners:Object.create(null),
+    classList:{
+      values:new Set(String(attributes.class || '').split(/\s+/).filter(Boolean)),
+      add(name){ this.values.add(name); },
+      contains(name){ return this.values.has(name); }
+    },
+    addEventListener(name,callback){ this.listeners[name] = callback; },
+    appendChild(child){ this.children.push(child); return child; },
+    setAttribute(name,value){ this.attributes[name] = String(value); },
+    getAttribute(name){ return this.attributes[name] ?? null; },
+    get textContent(){ return this.children.map(child => child?.textContent || '').join(''); }
+  };
+  for(const [name,value] of Object.entries(attributes)) node[name] = value;
+  for(const child of children) node.appendChild(child);
+  return node;
+}
+
+function createHarness(){
+  const appWindow={};
+  vm.runInNewContext(read('floating-action-view.js'),{window:appWindow},{filename:'floating-action-view.js'});
+  const host=createNode('div');
+  const calls=[];
+  const plusIcon=createNode('svg');
+  const context={
+    el:createNode,
+    icon:name=>{
+      assert.equal(name,'plus');
+      return plusIcon;
+    },
+    label:'Add habit',
+    id:'floating-add-habit',
+    action:'habit',
+    onClick:()=>calls.push('add-habit')
+  };
+  return {view:appWindow.HabitFloatingActionView,host,calls,plusIcon,context};
+}
+
+test('floating action renderer validates its host and explicit dependencies',()=>{
+  const h=createHarness();
+  assert.equal(typeof h.view.render,'function');
+  assert.throws(()=>h.view.render(null,h.context),/host element/);
+  assert.throws(()=>h.view.render(h.host,null),/context/);
+  assert.throws(()=>h.view.render(h.host,{...h.context,el:null}),/element factory/);
+  assert.throws(()=>h.view.render(h.host,{...h.context,icon:null}),/icon factory/);
+  assert.throws(()=>h.view.render(h.host,{...h.context,onClick:null}),/click callback/);
+  assert.equal(h.host.children.length,0);
+});
+
+test('floating action renders an accessible circular button and delegates one activation',()=>{
+  const h=createHarness();
+  const button=h.view.render(h.host,h.context);
+
+  assert.equal(h.host.children.length,1);
+  assert.equal(button.tag,'button');
+  assert.equal(button.id,'floating-add-habit');
+  assert.equal(button.getAttribute('type'),'button');
+  assert.equal(button.getAttribute('aria-label'),'Add habit');
+  assert.equal(button.getAttribute('title'),'Add habit');
+  assert.equal(button.getAttribute('data-floating-action'),'habit');
+  assert.equal(button.classList.contains('floating-action'),true);
+  assert.equal(button.children.length,1);
+  assert.equal(button.children[0],h.plusIcon);
+
+  button.listeners.click();
+  assert.deepEqual(h.calls,['add-habit']);
+});
+
+test('renderer does not mutate the host or register duplicate actions on its own',()=>{
+  const h=createHarness();
+  const first=h.view.render(h.host,h.context);
+  const second=h.view.render(h.host,{...h.context,id:'floating-add-task',label:'Add task',action:'todo'});
+
+  assert.equal(h.host.children.length,2);
+  assert.equal(first.getAttribute('aria-label'),'Add habit');
+  assert.equal(second.getAttribute('aria-label'),'Add task');
+  assert.deepEqual(h.calls,[]);
+});
+
+test('app uses the shared FAB only on Today and no longer embeds Add in the topbar',()=>{
+  const html=read('index.html');
+  const app=read('app.js');
+  const controllerIndex=html.indexOf('<script src="./floating-action-view.js"></script>');
+  const appIndex=html.indexOf('<script src="./app.js"></script>');
+
+  assert.ok(controllerIndex>=0 && appIndex>controllerIndex);
+  assert.match(html,/id="floating-action-slot"/);
+  assert.doesNotMatch(html,/id="btnAdd"/);
+  assert.match(app,/function syncFloatingAction\(\)/);
+  assert.match(app,/window\.HabitFloatingActionView\.render\(/);
+  assert.match(app,/onClick:\s*\(\)\s*=>\s*openHabitForm\(null\)/);
+  assert.doesNotMatch(app,/getElementById\('btnAdd'\)/);
+});
