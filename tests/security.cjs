@@ -321,6 +321,19 @@ test('Required CI gate is least-privilege, immutable, and runs security scanning
   assert.match(workflow, /run: npm run lint/);
   assert.equal(packageJson.devDependencies.eslint, '10.17.0', 'CI lint tooling must be exactly pinned');
   assert.equal(packageJson.engines.node, '^20.19.0 || ^22.13.0 || >=24');
+  assert.match(workflow, /browser:\s*\[chromium, firefox, webkit\]/,
+    'the required cross-browser matrix must include Firefox');
+  assert.match(workflow, /needs: \[quality, test-suite, browser-compatibility\]/,
+    'the stable required lint check must aggregate every required CI job');
+  assert.match(workflow, /name: Optional demo capture[\s\S]*?continue-on-error: true/,
+    'demo capture must remain optional and non-blocking');
+  assert.doesNotMatch(workflow, /grep -q ["']function (?:render|checkAutoBackup|openThemePicker)/,
+    'CI must use behavior tests rather than checking source function names');
+  assert.doesNotMatch(packageJson.scripts['test:unit'], /tests\/smoke\.cjs/,
+    'browser smoke must not be run again inside the unit-test command');
+  assert.match(packageJson.scripts['test:models:coverage'], /--experimental-test-coverage/);
+  assert.match(packageJson.scripts.lint, /\.cjs.*max-warnings=0|\.cjs.*--max-warnings=0/);
+  assert.match(read('eslint.config.cjs'), /'no-unused-vars':\s*\[\s*'error'/);
   assert.match(packageJson.scripts.lint, /eslint/);
   const actionRefs = [...workflow.matchAll(/^\s*(?:-\s*)?uses:\s*([^\s#]+)(?:\s+#.*)?$/gm)].map(match => match[1]);
   assert.ok(actionRefs.length >= 3);
