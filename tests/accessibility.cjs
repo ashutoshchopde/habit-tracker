@@ -85,10 +85,14 @@ async function audit(page, label) {
         .map(item => ({
           id:item.id,
           help:item.help,
-          nodes:item.nodes.map(node => ({
+          nodes:(item.nodes || []).map(node => ({
             target:node.target,
             failureSummary:node.failureSummary,
-            checks:node.incomplete.map(check => ({
+            checks:[
+              ...(node.any || []),
+              ...(node.all || []),
+              ...(node.none || [])
+            ].map(check => ({
               id:check.id,
               message:check.message,
               data:check.data
