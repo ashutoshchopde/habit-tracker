@@ -43,7 +43,7 @@ const TIME_OF_DAY_BY_VALUE = Object.freeze(Object.fromEntries(
 ));
 const SLOT_ORDER = TIME_OF_DAY_OPTIONS.map(option => option.value);
 const TRACKING_TYPES = ['binary','quantitative','timer'];
-const {TEXT_SIZE_OPTIONS,TEXT_SIZE_MODES} = window.SettingsModel;
+const {TEXT_SIZE_OPTIONS} = window.SettingsModel;
 const STARTER_TEMPLATES = [
   { name:'Drink water', icon:'💧', color:'#00C7BE', type:'daily' },
   { name:'Read 10 pages', icon:'📚', color:'#FF9500', type:'daily' },
@@ -761,7 +761,6 @@ function computeForgivingWindow(active,start,end){
         }
         const target = weeklyTarget * scheduledDays / 7;
         const excluded = Math.min(target,weeklyTarget * skippedDays / 7);
-        const eligible = Math.max(0,target-excluded);
         totals.scheduled += target;
         totals.excused += excluded;
         totals.earned += Math.min(weeklyTarget,earnedRecords);
