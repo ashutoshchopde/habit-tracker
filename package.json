@@ -9,7 +9,7 @@
   },
   "scripts": {
     "test": "npm run test:models:coverage && npm run test:unit && npm run test:security && npm run test:pwa && npm run test:timezone && npm run test:docs && npm run test:backup-crypto",
-    "test:unit": "node --test tests/today-view.cjs tests/habit-form-view.cjs tests/calendar-view.cjs tests/stats-view.cjs tests/settings-view.cjs",
+    "test:unit": "node --test tests/today-view.cjs tests/habit-form-view.cjs tests/calendar-view.cjs tests/stats-view.cjs tests/modal-lifecycle.cjs tests/settings-view.cjs",
     "test:security": "node --test tests/security.cjs tests/privacy-compliance.cjs",
     "test:pwa": "node --test tests/pwa-regressions.cjs tests/css-logical-properties.cjs",
     "test:storage": "node tests/storage.cjs",
