@@ -5,6 +5,7 @@ All notable project changes are documented here.
 ## [Unreleased]
 
 ### Added
+- Extracted the Settings screen into `settings-view.js` with an explicit application context and focused control, backup, install, privacy and script-order tests.
 - Optional passphrase-protected device data vault for app-owned IndexedDB/localStorage records, with AES-GCM authenticated encryption, PBKDF2-HMAC-SHA-256 key derivation, startup unlock, five-minute auto-lock, passphrase rotation, and explicit disable controls. The locked screen also offers a two-step erase-and-restore route for users who lose the passphrase.
 - Scheduled/manual deployed-host security posture audit for HTTPS, CSP and response headers; documents GitHub Pages response-header limitations and the required proxy/host decision for full server-header enforcement.
 - Privacy-complete JSON backups now include Trends disclosure preferences and quick-log favourites; import validates/restores them and clears stale app-namespaced keys.
