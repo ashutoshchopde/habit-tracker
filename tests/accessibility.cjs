@@ -107,9 +107,45 @@ async function audit(page, label) {
         return checks.filter(check => check.id === 'color-contrast').map(check => ({
           ruleId:rule.id,
           target:node.target,
-          message:check.message
+          message:check.message,
+          data:check.data
         }));
-      }))
+      })),
+      taskContrastDiagnostics: Array.from(document.querySelectorAll('.today-anytime-task-row .habit-name')).map(element => {
+        const chain=[];
+        let current=element;
+        for(let depth=0;current&&depth<5;depth++,current=current.parentElement){
+          const style=getComputedStyle(current);
+          const rect=current.getBoundingClientRect();
+          chain.push({
+            tag:current.tagName,
+            className:typeof current.className==='string'?current.className:'',
+            color:style.color,
+            backgroundColor:style.backgroundColor,
+            backgroundImage:style.backgroundImage,
+            opacity:style.opacity,
+            filter:style.filter,
+            mixBlendMode:style.mixBlendMode,
+            position:style.position,
+            zIndex:style.zIndex,
+            overflow:style.overflow,
+            rect:{x:rect.x,y:rect.y,width:rect.width,height:rect.height}
+          });
+        }
+        const rect=element.getBoundingClientRect();
+        const x=Math.max(0,Math.min(innerWidth-1,rect.left+Math.min(rect.width/2,24)));
+        const y=Math.max(0,Math.min(innerHeight-1,rect.top+Math.min(rect.height/2,12)));
+        const hit=document.elementFromPoint(x,y);
+        return {
+          text:element.textContent,
+          chain,
+          hit:hit?{
+            tag:hit.tagName,
+            className:typeof hit.className==='string'?hit.className:'',
+            text:hit.textContent?.slice(0,80)
+          }:null
+        };
+      })
     };
   }, WCAG_TAGS);
 
@@ -126,7 +162,10 @@ async function audit(page, label) {
   if (unreviewedContrast.length) {
     const failure = '[a11y] ' + label + ': axe-core ' + result.version +
       ' returned incomplete colour-contrast checks that are not allowlisted:\n' +
-      JSON.stringify(unreviewedContrast,null,2);
+      JSON.stringify({
+        findings:unreviewedContrast,
+        taskContrastDiagnostics:result.taskContrastDiagnostics
+      },null,2);
     auditFailures.push(failure);
     console.error(failure);
     return;
