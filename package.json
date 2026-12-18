@@ -15,7 +15,7 @@
     "test:storage": "node tests/storage.cjs",
     "test:a11y": "node tests/accessibility.cjs",
     "test:timezone": "node scripts/test-timezone-matrix.cjs",
-    "lint": "eslint . --ext .js,.cjs --max-warnings=0",
+    "lint": "eslint . --max-warnings=0",
     "build:pwa": "node scripts/build-pwa.cjs",
     "test:docs": "node --test tests/docs-regressions.cjs",
     "test:unit-browser": "node --test tests/unit.cjs",
