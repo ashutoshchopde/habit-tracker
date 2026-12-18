@@ -59,7 +59,7 @@ test('privacy documentation describes GDPR and Canadian mappings as engineering 
 });
 test('contributor guide uses package-managed checks and generated PWA versions',()=>{
   const contributing=read('CONTRIBUTING.md');
-  assert.match(contributing,/npm install/);
+  assert.match(contributing,/npm ci/);
   assert.match(contributing,/npm run lint/);
   assert.match(contributing,/npm test/);
   assert.match(contributing,/npm run build:pwa/);
