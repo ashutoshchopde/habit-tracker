@@ -512,7 +512,8 @@ test('Today renders due and overdue To-Do occurrences in an accessible Anytime s
   const todayDate='2026-12-18';
   const tasks=[
     {id:'phone',title:'Pay phone bill',dueDate:'2026-12-14',recurrence:'weekly'},
-    {id:'electricity',title:'Pay electricity bill',dueDate:'2026-12-18',recurrence:'none'}
+    {id:'electricity',title:'Pay electricity bill',dueDate:'2026-12-18',recurrence:'none'},
+    {id:'future',title:'Future task',dueDate:'2026-12-19',recurrence:'none'}
   ];
   const section=view.renderAnytimeTasks(host,tasks,{
     el:createNode,
@@ -527,6 +528,8 @@ test('Today renders due and overdue To-Do occurrences in an accessible Anytime s
   assert.match(section.textContent,/Due today/);
   const rows=walk(section,node=>node.getAttribute?.('data-task-id'));
   assert.deepEqual(rows.map(row=>row.getAttribute('data-task-id')),['phone','electricity']);
+  assert.equal(section.textContent.includes('Future task'),false,
+    'Future occurrences must not be included in Today reminders');
   assert.equal(rows[0].getAttribute('data-due-date'),'2026-12-14');
   assert.equal(rows[1].getAttribute('data-due-date'),'2026-12-18');
   const actions=walk(section,node=>node.getAttribute?.('aria-label')?.startsWith('Mark complete:'));
