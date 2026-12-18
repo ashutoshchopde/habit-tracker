@@ -333,11 +333,17 @@ test('Axe accessibility audit is test-only and runs in the required CI gate', ()
 });
 
 
-test('daily notes are bounded during editing, saving, and backup import', () => {
-  assert.ok(app.includes('const MAX_NOTE_LENGTH = 2000'));
-  assert.ok(app.includes('maxlength: String(MAX_NOTE_LENGTH)'));
-  assert.ok(app.includes('textarea.value.length > MAX_NOTE_LENGTH'));
-  assert.ok(app.includes('v.length > MAX_NOTE_LENGTH'));
+test('daily notes remain bounded across the extracted Calendar view and backup import', () => {
+  assert.ok(app.includes('const MAX_NOTE_LENGTH = 2000'),
+    'the application owns the canonical daily-note limit');
+  assert.match(app, /maxNoteLength:MAX_NOTE_LENGTH/,
+    'the controller must pass the canonical limit into the Calendar view');
+  assert.match(calendarView, /maxlength:\s*String\(maxNoteLength\)/,
+    'the extracted note editor must expose the limit to the browser');
+  assert.match(calendarView, /textarea\.value\.length\s*>\s*maxNoteLength/,
+    'the extracted save action must reject over-limit content');
+  assert.ok(app.includes('v.length > MAX_NOTE_LENGTH'),
+    'backup import must reject over-limit notes before applying imported data');
 });
 
 test('day-key helpers share one zero-padded local ISO representation', () => {
