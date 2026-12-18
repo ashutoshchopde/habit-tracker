@@ -1863,3 +1863,118 @@ input.settings-switch{width:51px;height:31px;min-width:51px;min-height:31px;flex
 @media(max-width:360px){
   .stats-sre-metrics{grid-template-columns:1fr}
 }
+
+/* ---------- first-run onboarding ---------- */
+.first-run-screen{
+  width:min(100%,720px);
+  margin:clamp(18px,5vh,52px) auto 32px;
+  padding:0 var(--content-inset) calc(24px + env(safe-area-inset-bottom));
+  display:grid;
+  gap:16px;
+}
+.first-run-hero{
+  padding:clamp(24px,6vw,42px);
+  border:1px solid var(--sep);
+  border-radius:24px;
+  background:linear-gradient(145deg,var(--card),color-mix(in srgb,var(--blue) 7%,var(--card)));
+  box-shadow:0 10px 32px rgba(0,0,0,.045);
+}
+.first-run-eyebrow{
+  margin-bottom:16px;
+  color:var(--muted);
+  font-size:.72rem;
+  font-weight:750;
+  letter-spacing:.13em;
+}
+.first-run-hero h2{
+  max-width:15ch;
+  margin:0;
+  color:var(--text);
+  font-size:clamp(2rem,7vw,3.25rem);
+  line-height:1.04;
+  letter-spacing:-.045em;
+  font-weight:760;
+}
+.first-run-hero p{
+  max-width:48ch;
+  margin:18px 0 0;
+  color:var(--muted);
+  font-size:var(--type-body);
+  line-height:1.55;
+}
+.first-run-actions{
+  display:grid;
+  grid-template-columns:1fr;
+  gap:10px;
+}
+.first-run-primary,.first-run-secondary,.first-run-install-button{
+  min-height:48px;
+  width:100%;
+  border-radius:var(--radius-control);
+  font:inherit;
+  font-size:var(--type-body);
+  font-weight:650;
+  cursor:pointer;
+}
+.first-run-primary{
+  border:1px solid var(--blue);
+  background:var(--blue);
+  color:#fff;
+}
+.first-run-primary:focus-visible,.first-run-secondary:focus-visible,.first-run-install-button:focus-visible{
+  outline:3px solid color-mix(in srgb,var(--blue) 55%,transparent);
+  outline-offset:3px;
+}
+.first-run-secondary{
+  border:1px solid var(--sep);
+  background:var(--card);
+  color:var(--text);
+}
+.first-run-install{
+  display:grid;
+  grid-template-columns:44px minmax(0,1fr);
+  align-items:center;
+  gap:14px;
+  padding:18px;
+  border:1px solid var(--sep);
+  border-radius:18px;
+  background:var(--card);
+}
+.first-run-share-icon{
+  width:44px;
+  height:44px;
+  display:grid;
+  place-items:center;
+  border-radius:13px;
+  background:color-mix(in srgb,var(--blue) 10%,var(--card));
+  color:var(--blue);
+}
+.first-run-share-icon svg{width:26px;height:26px}
+.first-run-install-copy h3{
+  margin:0;
+  color:var(--text);
+  font-size:var(--type-headline);
+}
+.first-run-install-copy p{
+  margin:5px 0 0;
+  color:var(--muted);
+  font-size:var(--type-subhead);
+  line-height:1.45;
+}
+.first-run-install-button{
+  grid-column:1/-1;
+  min-height:44px;
+  border:1px solid var(--sep);
+  background:var(--fill);
+  color:var(--text);
+}
+@media(min-width:560px){
+  .first-run-actions{grid-template-columns:1fr 1fr}
+}
+@media(prefers-reduced-motion:no-preference){
+  .first-run-hero{animation:first-run-enter .35s ease-out both}
+  @keyframes first-run-enter{
+    from{opacity:0;transform:translateY(8px)}
+    to{opacity:1;transform:translateY(0)}
+  }
+}
