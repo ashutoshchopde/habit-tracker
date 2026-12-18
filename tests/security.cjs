@@ -112,8 +112,10 @@ test('IndexedDB storage loads before domain stores, is same-origin and is precac
   assert.match(storage,/indexedDBApi\.open\(/,'Production persistence must open an IndexedDB database');
   assert.match(storage,/database\.transaction\(RECORDS_STORE,'readwrite'\)/,'Changes must commit through IndexedDB transactions');
   assert.match(storage,/async function applyBatch\(/,'Backup/import operations must have an atomic batch boundary');
-  assert.match(storage,/global\.__HT_TEST__ === true/,'The localStorage adapter must remain test-only');
+  assert.match(storage,/const testMode = config\.testMode === true/,'Test controls must require explicit test mode');
+  assert.match(storage,/if \(!testMode\) throw new Error\('Test storage controls are disabled'\)/,'Test-only quota controls must be disabled in production');
 });
+
 test('Backup store loads before app orchestration and is precached offline', () => {
   const backupScript = html.indexOf('<script src="./backup-store.js"></script>');
   const appScript = html.indexOf('<script src="./app.js"></script>');
@@ -193,8 +195,7 @@ test('Encrypted device-vault storage authenticates each record and never persist
   assert.match(storage,/getRandomValues\(new Uint8Array\(12\)\)/);
   assert.match(storage,/getRandomValues\(new Uint8Array\(16\)\)/);
   assert.match(storage,/additionalData:vaultAdditionalData\(recordKey\)/);
-  assert.match(storage,/VAULT_CHECK_TEXT\+':'\+storageBackend/,
-    'the selected storage backend must be authenticated by the vault check record');
+  assert.match(storage,/VAULT_CHECK_TEXT\+':'\+storageBackend/);
   assert.match(storage,/salt.length!==16/);
   assert.match(storage,/checkIv.length!==12/);
   assert.match(storage,/iv.length!==12/);
@@ -213,8 +214,10 @@ test('Encrypted device-vault storage authenticates each record and never persist
   assert.match(app,/window\.HabitStorage\.disableEncryption\(\)/);
   assert.match(html,/id="vault-unlock"/);
   assert.match(html,/autocomplete="current-password"/);
-  assert.match(workflow,/node tests\/storage\.cjs/);
+  assert.match(packageJson.scripts['test:storage'],/node tests\/storage\.cjs/);
+  assert.match(packageJson.scripts.test,/test:storage/);
 });
+
 
 test('Deployed security posture check is scheduled and reports HTTP response-header limitations', () => {
   assert.match(postureWorkflow,/workflow_dispatch/);
@@ -268,24 +271,24 @@ test('Required CI gate is least-privilege, immutable, and runs security scanning
   assert.doesNotMatch(workflow, /pull_request_target|write-all|contents:\s*write|pull-requests:\s*write/);
   assert.match(workflow, /persist-credentials:\s*false/);
   assert.match(workflow, /fetch-depth:\s*0/);
-  assert.match(workflow, /node --test tests\/security\.cjs/);
+  assert.match(workflow, /run: npm test/);
+  assert.match(packageJson.scripts.test,/test:security/);
+  assert.match(packageJson.scripts['test:security'],/tests\/security\.cjs/);
   assert.match(workflow, /gitleaks\/gitleaks-action@[a-f0-9]{40}/);
   assert.match(workflow, /GITLEAKS_ENABLE_COMMENTS:\s*"false"/);
   assert.match(workflow, /GITLEAKS_ENABLE_UPLOAD_ARTIFACT:\s*"false"/);
   assert.match(workflow, /run: npm run lint/);
-  assert.ok(packageJson.devDependencies.eslint.startsWith('^10.'),
-    'the project must use the current supported ESLint 10 major version');
-  assert.equal(packageJson.engines.node, '^20.19.0 || ^22.13.0 || >=24',
-    'supported Node runtimes must match ESLint 10 requirements');
-  assert.match(packageJson.scripts.test, /test:security/);
+  assert.ok(packageJson.devDependencies.eslint.startsWith('^10.'));
+  assert.equal(packageJson.engines.node, '^20.19.0 || ^22.13.0 || >=24');
   assert.match(packageJson.scripts.lint, /eslint/);
   const actionRefs = [...workflow.matchAll(/^\s*(?:-\s*)?uses:\s*([^\s#]+)(?:\s+#.*)?$/gm)].map(match => match[1]);
-  assert.ok(actionRefs.length >= 3, 'CI must include pinned build, scan and artifact actions');
+  assert.ok(actionRefs.length >= 3);
   for (const ref of actionRefs){
     assert.match(ref, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[a-f0-9]{40}$/,
-      `GitHub Actions must be pinned to a full commit SHA: ${ref}`);
+      'GitHub Actions must be pinned to a full commit SHA: ' + ref);
   }
 });
+
 
 test('Dependabot tracks GitHub Actions and CODEOWNERS assigns an owner', () => {
   assert.match(dependabot, /package-ecosystem:\s*["']?github-actions/);
@@ -295,13 +298,15 @@ test('Dependabot tracks GitHub Actions and CODEOWNERS assigns an owner', () => {
 
 
 test('Axe accessibility audit is test-only and runs in the required CI gate', () => {
-  assert.match(workflow, /axe-core@4\.14\.1/);
-  assert.match(workflow, /node --check .*tests\/accessibility\.cjs/);
-  assert.match(workflow, /node tests\/accessibility\.cjs/);
+  assert.equal(packageJson.devDependencies['axe-core'],'4.14.1');
+  assert.match(packageJson.scripts.test,/test:a11y/);
+  assert.match(packageJson.scripts['test:a11y'],/tests\/accessibility\.cjs/);
+  assert.match(workflow, /run: npm test/);
   assert.doesNotMatch(html, /axe-core/i, 'axe-core must not be loaded by the production HTML');
   assert.doesNotMatch(app, /axe-core/i, 'axe-core must not become an application runtime dependency');
   assert.doesNotMatch(sw, /axe-core/i, 'axe-core must not be added to the production service-worker cache');
 });
+
 
 test('daily notes are bounded during editing, saving, and backup import', () => {
   assert.ok(app.includes('const MAX_NOTE_LENGTH = 2000'));
