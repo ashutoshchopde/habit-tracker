@@ -3799,25 +3799,15 @@ function openHabitForm(habit){
     };
   });
 
-  const categoryPanel = el('section', {
-    id: 'habit-panel-category',
-    class: 'habit-config-panel',
-    'aria-label': 'Category options'
+  const {categoryPanel,categorySelect} = window.HabitFormView.renderCategoryPanel(c,{
+    el,
+    categories:HABIT_CATEGORIES,
+    selectedCategory:sanitizeCategory(draft.category)
   });
-  categoryPanel.hidden = true;
-  const categoryLabel = el('label', { for: 'habit-form-category' }, 'Category');
-  const categorySelect = el('select', { id: 'habit-form-category' });
-  for (const category of HABIT_CATEGORIES){
-    const option = el('option', { value: category }, category);
-    if (sanitizeCategory(draft.category) === category) option.selected = true;
-    categorySelect.appendChild(option);
-  }
   categorySelect.onchange = () => {
     draft.category = sanitizeCategory(categorySelect.value);
     updateSummary();
   };
-  categoryPanel.appendChild(categoryLabel);
-  categoryPanel.appendChild(categorySelect);
 
   const iconPanel = el('section', {
     id: 'habit-panel-icon',
