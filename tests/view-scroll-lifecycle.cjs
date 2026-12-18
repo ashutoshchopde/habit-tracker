@@ -42,7 +42,7 @@ class FakeObserver {
     this.disconnected=false;
     FakeObserver.instances.push(this);
   }
-  observe(target){this.targets.push(target);}
+  observe(target,options){this.targets.push(target);this.observeOptions=options;}
   disconnect(){this.disconnected=true;}
   trigger(records=[]){
     if(!this.disconnected)this.callback(records,this);
@@ -100,7 +100,7 @@ test('start registers one scroll and one full intent listener set and initialize
     'The IntersectionObserver must watch the large-title sentinel');
   assert.equal(edgeObserver.targets[0],h.scrollRoot,
     'The MutationObserver must watch the scroll root');
-  assert.deepEqual(edgeObserver.options,{
+  assert.deepEqual(edgeObserver.observeOptions,{
     childList:true,subtree:true,attributes:true,attributeFilter:['hidden']
   });
 });
