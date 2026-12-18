@@ -16,8 +16,10 @@ function validate(container,context){
 function validDate(value){
   if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
   const [year,month,day]=value.split('-').map(Number);
-  const date=new Date(Date.UTC(year,month-1,day));
-  return date.getUTCFullYear()===year&&date.getUTCMonth()===month-1&&date.getUTCDate()===day&&year>=1;
+  if(year<1||month<1||month>12)return false;
+  const leap=year%4===0&&(year%100!==0||year%400===0);
+  const days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
+  return day>=1&&day<=days[month-1];
 }
 function render(container,context){
   validate(container,context);
@@ -43,17 +45,21 @@ function render(container,context){
   form.appendChild(el('label',{for:'todo-date'},'Due date'));form.appendChild(dateInput);form.appendChild(dateError);
   form.appendChild(el('label',{for:'todo-recurrence'},'Repeat'));form.appendChild(recurrenceSelect);form.appendChild(recurrenceError);
   form.appendChild(errorRegion);form.appendChild(actions);
+  function setText(node,text){
+    if(typeof node.replaceChildren==='function') node.replaceChildren(text?el('span',{},text):null);
+    else {node.children.length=0;if(text)node.appendChild(el('span',{},text));}
+  }
   function showErrors(errors){
     const entries=Object.entries(errors||{});
-    titleError.textContent=errors&&errors.title||'';
-    dateError.textContent=errors&&errors.dueDate||'';
-    recurrenceError.textContent=errors&&errors.recurrence||'';
+    setText(titleError,errors&&errors.title||'');
+    setText(dateError,errors&&errors.dueDate||'');
+    setText(recurrenceError,errors&&errors.recurrence||'');
     for(const [control,message] of [[titleInput,titleError.textContent],[dateInput,dateError.textContent],[recurrenceSelect,recurrenceError.textContent]]){
       if(message) control.setAttribute('aria-invalid','true');
       else if(typeof control.removeAttribute==='function') control.removeAttribute('aria-invalid');
     }
     const message=entries.map(([,value])=>value).join(' ');
-    errorRegion.textContent=message;
+    setText(errorRegion,message);
     errorRegion.hidden=!message;
   }
   form.addEventListener('submit',event=>{
