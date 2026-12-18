@@ -1,19 +1,19 @@
 (function(global){
   'use strict';
 
-  function requireContext(context,required){
+  function requireContext(context){
     if (!context || typeof context !== 'object'){
       throw new TypeError('Habit Form view requires an application context');
     }
-    for (const name of required){
-      if (!context[name] || (name === 'modalSheet' && typeof context[name] !== 'object')){
-        throw new TypeError('Habit Form view requires ' + name);
-      }
-    }
+    if (typeof context.el !== 'function') throw new TypeError('Habit Form view requires el');
+    if (typeof context.isEdit !== 'boolean') throw new TypeError('Habit Form view requires isEdit');
+    if (!context.draft || typeof context.draft !== 'object') throw new TypeError('Habit Form view requires draft');
+    if (!context.modalSheet || typeof context.modalSheet !== 'object') throw new TypeError('Habit Form view requires modalSheet');
+    if (typeof context.onCancel !== 'function') throw new TypeError('Habit Form view requires onCancel');
   }
 
   function renderSheetChrome(container,context){
-    requireContext(context,['el','isEdit','draft','modalSheet','onCancel']);
+    requireContext(context);
     const el = context.el;
     const modalSheet = context.modalSheet;
     modalSheet.classList.add('has-detents');
