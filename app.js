@@ -14,7 +14,8 @@ const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
 const QUICK_LOG_FAVORITES_KEY = 'ht:quick_log_favorites:v1';
 const MAX_QUICK_LOG_FAVORITES = 4;
 const THEME_CACHE_KEY = 'ht:theme:v1';
-const APP_VERSION = 32;
+const APP_DATA_SCHEMA_VERSION = 32;
+const FIRST_RUN_COMPLETED_KEY = 'ht:onboarding:completed:v1';
 const TOAST_DURATION_MS = 3000;
 const MAX_IMPORT_ENTRIES = 5000;
 const MAX_NOTE_LENGTH = 2000;
@@ -94,7 +95,7 @@ const QUOTES = [
 
 function createEmptyAppState(){
   return {
-    version:APP_VERSION, habits:[], userName:'', theme:'system',
+    version:APP_DATA_SCHEMA_VERSION, habits:[], userName:'', theme:'system',
     weekStart:1, lastBackupAt:null, accentColor:'',
     textSize:'standard', textSizeMode:'manual', hapticsEnabled:true,
     graceEnabled:false, graceUsed:{},
@@ -127,6 +128,7 @@ const backupInspector = window.HabitBackupInspector.createBackupInspector(
   }
 );
 let currentView = 'today';
+let firstRunPending = false;
 let showArchived = false;
 let heatmapState = { y: 0, m: 0 };
 let yearHeatmapOffset = 0;
@@ -270,7 +272,7 @@ function loadMeta(){
       parsed,themeSettings,sanitizeName
     );
     state = {
-      version:APP_VERSION,
+      version:APP_DATA_SCHEMA_VERSION,
       habits:parsed.habits.map(migrateHabit).filter(Boolean),
       ...preferences
     };
@@ -1587,7 +1589,7 @@ function sanitizeImport(parsed){
   };
   return {
     meta: {
-      version: APP_VERSION,
+      version: APP_DATA_SCHEMA_VERSION,
       habits,
       userName: sanitizeName(parsed.meta.userName),
       theme: ['system','light','dark'].includes(parsed.meta.theme) ? parsed.meta.theme : 'system',
@@ -1658,7 +1660,7 @@ function collectExportSnapshot(snapshotState = state, options = {}){
   };
   const data = {
     app:'habit-tracker',
-    version:APP_VERSION,
+    version:APP_DATA_SCHEMA_VERSION,
     exportedAt:new Date().toISOString(),
     meta:snapshotState,
     preferences:{
@@ -2350,12 +2352,118 @@ function renderLargeTitle(view,title){
   }
 }
 
+function finishFirstRun(mode='empty'){
+  window.HabitStorage.setItem(FIRST_RUN_COMPLETED_KEY,mode);
+  firstRunPending = false;
+  render();
+}
+
+function createSampleData(){
+  if (state.habits.length) return;
+  const today = todayDate();
+  const definitions = [
+    {name:'Morning walk',icon:'🚶',color:COLORS[5],type:'daily',timeOfDay:'morning',category:'Fitness'},
+    {name:'Read 10 pages',icon:'📚',color:COLORS[7],type:'weekdays',timeOfDay:'evening',category:'Learning'},
+    {name:'Stretch',icon:'🧘',color:COLORS[3],type:'weekend',timeOfDay:'anytime',category:'Health'}
+  ];
+  state.habits = definitions.map((definition,index)=>({
+    ...definition,
+    id:newId(),
+    order:index,
+    startDate:formatLocalDate(new Date(today.getFullYear(),today.getMonth(),today.getDate()-20)),
+    customTarget:4,
+    specificDays:[1,2,3,4,5],
+    archived:false,
+    paused:false,
+    trackingType:'binary',
+    targetValue:null,
+    unit:'',
+    goalDirection:'build'
+  }));
+
+  state.habits.forEach((habit,index)=>{
+    const months = new Map();
+    for(let offset=20;offset>=0;offset--){
+      const date = new Date(today);
+      date.setDate(today.getDate()-offset);
+      if(!isScheduledOn(habit,date)) continue;
+      const completionInterval = index===0 ? 5 : index===1 ? 4 : 3;
+      if((offset + index*2) % completionInterval === 0) continue;
+      const key = monthKey(habit.id,date.getFullYear(),date.getMonth());
+      const mask = months.get(key) || 0;
+      months.set(key,(mask | (1 << (date.getDate()-1))) >>> 0);
+    }
+    for(const [key,mask] of months){
+      const match = key.match(/^ht:d:[^:]+:(\d{4})-(\d{2})$/);
+      if(match) saveMonth(habit.id,Number(match[1]),Number(match[2])-1,mask);
+    }
+  });
+
+  window.HabitStorage.setItem(
+    noteKey(state.habits[0].id,formatLocalDate(today)),
+    'Sample note: a short walk helped me reset and focus.'
+  );
+  window.HabitStorage.setItem(FIRST_RUN_COMPLETED_KEY,'sample');
+  saveMeta();
+  firstRunPending = false;
+  render();
+  showToast('Sample habits and progress are ready to explore');
+}
+
+function renderFirstRun(view){
+  const screen = el('section',{
+    class:'first-run-screen',
+    'data-first-run':'true',
+    'aria-labelledby':'first-run-promise'
+  });
+  const hero = el('div',{class:'first-run-hero'},
+    el('div',{class:'first-run-eyebrow'},'HABIT TRACKER'),
+    el('h2',{id:'first-run-promise'},'Habit SLOs: miss a day, stay within budget'),
+    el('p',{},'Build a few meaningful habits, see your progress, and recover without turning one missed day into a lost streak.')
+  );
+  const actions = el('div',{class:'first-run-actions'});
+  const sample = el('button',{class:'first-run-primary',type:'button'},'Try with sample data');
+  sample.addEventListener('click',createSampleData);
+  const empty = el('button',{class:'first-run-secondary',type:'button'},'Start with an empty tracker');
+  empty.addEventListener('click',()=>finishFirstRun('empty'));
+  actions.append(sample,empty);
+  screen.append(hero,actions);
+
+  if(installState()==='ios-guide'){
+    const installCard = el('section',{class:'first-run-install','aria-label':'Install on iPhone'},
+      el('div',{class:'first-run-share-icon','aria-hidden':'true'},installShareSvg()),
+      el('div',{class:'first-run-install-copy'},
+        el('h3',{},'Add to Home Screen'),
+        el('p',{},'Share, then Add to Home Screen in Safari for an app-like experience.')
+      )
+    );
+    const guide = el('button',{class:'first-run-install-button',type:'button'},'Show iPhone install steps');
+    guide.addEventListener('click',openIOSInstallGuide);
+    installCard.append(guide);
+    screen.append(installCard);
+  } else if(installState()==='chromium-ready'){
+    const install = el('button',{class:'first-run-install-button',type:'button'},'Install Habit Tracker');
+    install.addEventListener('click',triggerInstall);
+    screen.append(install);
+  }
+
+  view.append(screen);
+}
+
 /* ---------- main render dispatcher ---------- */
 function render(){
   _monthCache = new Map();
   _lastDayKey = dayKey(todayDate());
   const view = document.getElementById('view');
   view.innerHTML = '';
+  if(firstRunPending){
+    renderLargeTitle(view,'Welcome');
+    renderFirstRun(view);
+    document.getElementById('tabs').hidden = true;
+    document.getElementById('btnAdd').hidden = true;
+    return;
+  }
+  document.getElementById('tabs').hidden = false;
   const title = currentView === 'today' ? 'Today' : currentView === 'stats' ? 'Stats' : 'Settings';
   renderLargeTitle(view,title);
   if (currentView === 'today') renderToday(view);
@@ -5495,7 +5603,7 @@ function renderSettings(view){
   view.appendChild(g3);
 
   view.appendChild(el('div', { class: 'habit-meta', style: 'text-align:center;padding:28px 20px 8px' },
-    `Version ${APP_VERSION} · Data stays on this device`));
+    `Version ${window.HabitTrackerBuild?.version || 'development'} · Data stays on this device`));
 }
 
 /* ---------- install prompt ---------- */
@@ -6084,7 +6192,7 @@ function runSelfTest(){
   const overlay = document.createElement('div');
   overlay.className = 'self-test-results';
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.9);color:#fff;z-index:9999;padding:20px;overflow:auto;font-family:monospace;font-size:0.875rem';
-  overlay.appendChild(document.createTextNode('Self-test results (v' + APP_VERSION + ')'));
+  overlay.appendChild(document.createTextNode('Self-test results (v' + (window.HabitTrackerBuild?.version || 'development') + ')'));
   overlay.appendChild(document.createElement('br'));
   overlay.appendChild(document.createElement('br'));
   for (const r of results){
@@ -6114,8 +6222,10 @@ function checkDayRollover(){
 
 /* ---------- init ---------- */
 function init(){
-  console.log(`Habit Tracker v${APP_VERSION} loaded`);
+  console.log(`Habit Tracker v${window.HabitTrackerBuild?.version || 'development'} loaded`);
   loadMeta();
+  firstRunPending = !window.HabitStorage.getItem(META_KEY) &&
+    !window.HabitStorage.getItem(FIRST_RUN_COMPLETED_KEY);
   loadThemeBootstrapSettings();
   loadStatsPreferences();
   applyTextSize(state.textSize || 'standard');
@@ -6210,7 +6320,7 @@ if (window.__HT_TEST__ === true) {
     setState: next => { state = next; _monthCache = new Map(); },
     resetMonthCache: () => { _monthCache = new Map(); },
     constants: {
-      APP_VERSION, TOAST_DURATION_MS, MAX_IMPORT_ENTRIES, MAX_NOTE_LENGTH, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, GOAL_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
+      APP_DATA_SCHEMA_VERSION, FIRST_RUN_COMPLETED_KEY, TOAST_DURATION_MS, MAX_IMPORT_ENTRIES, MAX_NOTE_LENGTH, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, GOAL_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
       AUTOBACKUP_2, AUTOBACKUP_TIME, BACKUP_FAILED_FLAG,
       COLORS, COLOR_NAMES, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
     },
@@ -6223,6 +6333,7 @@ if (window.__HT_TEST__ === true) {
     loadStatsPreferences, readQuickLogFavorites, sanitizeQuickLogFavorites, deleteHabitAndHistory, eraseAllAppData,
     noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, goalStore, backupStore, backupInspector, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
     showToast, showAppAlert, showAppConfirm, showAppPrompt,
+    createSampleData, finishFirstRun,
     isScheduledOn, expectedForMonth, expectedForWeek, completedInMonth,
     countDoneInRange, statusFor, pctFor, computeStreaks,
     sanitizeHabit, sanitizeImport, applyImport, collectExportSnapshot, csvCell, buildCSVContent, icsEscape,
