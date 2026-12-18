@@ -252,6 +252,53 @@ function selectTasksForMonth(tasks,monthKey){
   ));
 }
 
+function completionUndoSnapshot(value){
+  const task=sanitizeTask(value);
+  if(!task||task.completedCount<1||task.lastCompletedDueDate===null) return null;
+  if(task.lastCompletionUndo) return task.lastCompletionUndo;
+  if(task.completedCount!==1) return null;
+  if(task.recurrence==='none'){
+    return task.status==='completed'&&task.dueDate===task.lastCompletedDueDate
+      ? {dueDate:task.lastCompletedDueDate,completedCount:0,lastCompletedDate:null,lastCompletedDueDate:null}
+      : null;
+  }
+  if(task.status!=='active') return null;
+  try{
+    const next=getNextDueDate(task.anchorDate,task.recurrence,
+      task.lastCompletedDueDate,task.lastCompletedDate);
+    return next===task.dueDate
+      ? {dueDate:task.lastCompletedDueDate,completedCount:0,lastCompletedDate:null,lastCompletedDueDate:null}
+      : null;
+  }catch(_){
+    return null;
+  }
+}
+
+function canUndoLastCompletion(value){
+  return completionUndoSnapshot(value)!==null;
+}
+
+function selectCompletedTasksForMonth(tasks,monthKey){
+  if(typeof monthKey!=='string'||!/^\\d{4}-(0[1-9]|1[0-2])$/.test(monthKey)||
+    Number(monthKey.slice(0,4))<1){
+    throw new TypeError('A valid month is required');
+  }
+  return (Array.isArray(tasks)?tasks:[])
+    .map(value=>sanitizeTask(value))
+    .filter(task=>task&&task.status!=='stopped'&&task.completedCount>0&&
+      (task.status==='completed'||task.status==='active')&&
+      task.lastCompletedDueDate&&task.lastCompletedDueDate.slice(0,7)===monthKey)
+    .map(task=>({
+      ...task,
+      completedDueDate:task.lastCompletedDueDate,
+      completedDate:task.lastCompletedDate,
+      activeDueDate:task.dueDate,
+      canUndo:canUndoLastCompletion(task)
+    }))
+    .sort((left,right)=>compareDateKeys(left.completedDueDate,right.completedDueDate)||
+      left.title.localeCompare(right.title)||left.id.localeCompare(right.id));
+}
+
 function selectDueTasks(tasks,referenceDate){
   if(!isValidDateKey(referenceDate)) throw new TypeError('A valid reference date is required');
   return sortTasks((Array.isArray(tasks)?tasks:[]).filter(item=>
@@ -286,7 +333,13 @@ function completeTask(value,options){
     ...task,
     completedCount:task.completedCount+1,
     lastCompletedDate:completedDate,
-    lastCompletedDueDate:task.dueDate
+    lastCompletedDueDate:task.dueDate,
+    lastCompletionUndo:{
+      dueDate:task.dueDate,
+      completedCount:task.completedCount,
+      lastCompletedDate:task.lastCompletedDate,
+      lastCompletedDueDate:task.lastCompletedDueDate
+    }
   };
   if(task.recurrence==='none'){
     updated.status='completed';
@@ -307,6 +360,31 @@ function completeTask(value,options){
   };
 }
 
+
+function undoLastCompletion(value,options){
+  const task=sanitizeTask(value);
+  if(!task) return {ok:false,reason:'invalid-task',task:null};
+  if(task.status!=='active'&&task.status!=='completed'){
+    return {ok:false,reason:'not-reversible',task};
+  }
+  const input=options&&typeof options==='object'?options:{};
+  const expectedDueDate=input.expectedDueDate===undefined?task.dueDate:input.expectedDueDate;
+  const expectedCompletedDueDate=input.expectedCompletedDueDate===undefined
+    ?task.lastCompletedDueDate:input.expectedCompletedDueDate;
+  if(expectedDueDate!==task.dueDate||expectedCompletedDueDate!==task.lastCompletedDueDate){
+    return {ok:false,reason:'stale-completion',task};
+  }
+  const snapshot=completionUndoSnapshot(task);
+  if(!snapshot) return {ok:false,reason:'undo-unavailable',task};
+  const restored=sanitizeTask({
+    ...task,
+    ...snapshot,
+    status:'active',
+    lastCompletionUndo:null
+  });
+  if(!restored) return {ok:false,reason:'invalid-undo',task};
+  return {ok:true,task:restored};
+}
 
 function updateTask(value,draft){
   const task=sanitizeTask(value);
@@ -339,7 +417,8 @@ function updateTask(value,draft){
     title:nextTitle.trim(),
     dueDate:nextDueDate,
     recurrence:nextRecurrence,
-    anchorDate
+    anchorDate,
+    ...(scheduleChanged?{lastCompletionUndo:null}:{})
   });
   if(!updated) return {ok:false,reason:'invalid-update',task};
   return {ok:true,task:updated};
@@ -367,9 +446,12 @@ global.TodoModel=Object.freeze({
   isScheduledOccurrence,
   getNextDueDate,
   selectTasksForMonth,
+  selectCompletedTasksForMonth,
   selectDueTasks,
   selectOverdueTasks,
   completeTask,
+  canUndoLastCompletion,
+  undoLastCompletion,
   updateTask,
   stopTask
 });
