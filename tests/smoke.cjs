@@ -215,6 +215,56 @@ async function main() {
       'Primary navigation should remain deferred until onboarding is completed');
     await page.getByRole('button',{name:'Start with an empty tracker'}).click();
     await page.getByRole('heading', { name: 'Today' }).waitFor();
+    // To-Do navigation, task creation, overdue carry-forward and completion-gated recurrence.
+    const todoTab = page.locator('#tabs [data-view="todo"]');
+    assert.equal(await todoTab.count(),1,'The primary navigation must include To-Do');
+    assert.equal(await todoTab.innerText(),'To-Do');
+    await todoTab.click();
+    await page.getByRole('heading',{name:'To-Do',exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Add task',exact:true}).count(),1,
+      'The To-Do page must own its Add Task floating action');
+    assert.equal(await page.getByRole('button',{name:'Previous month'}).count(),1);
+    assert.equal(await page.getByRole('button',{name:'Next month'}).count(),1);
+    const todoDate = await page.evaluate(() => {
+      const date = new Date();
+      date.setDate(date.getDate()-3);
+      return window.HabitDateKey.toLocalDateKey(date);
+    });
+    await page.getByRole('button',{name:'Add task',exact:true}).click();
+    await page.getByRole('heading',{name:'Add task',exact:true}).waitFor();
+    await page.locator('#todo-task-title').fill('Pay phone bill');
+    await page.locator('#todo-task-date').fill(todoDate);
+    await page.locator('#todo-task-recurrence').selectOption('weekly');
+    await page.getByRole('button',{name:'Save task',exact:true}).click();
+    await page.getByRole('heading',{name:'To-Do',exact:true}).waitFor();
+    const phoneTask = page.locator('.todo-task-row').filter({hasText:'Pay phone bill'});
+    await phoneTask.waitFor();
+    assert.equal(await phoneTask.getAttribute('data-due-date'),todoDate);
+    await page.getByRole('heading',{name:'Overdue',exact:true}).waitFor();
+    const todoBeforeCompletion = await page.evaluate(() => {
+      const tasks=window.__HT_TEST_API__.getState().todos;
+      return tasks.map(task=>({id:task.id,dueDate:task.dueDate,recurrence:task.recurrence,status:task.status,completedCount:task.completedCount}));
+    });
+    assert.equal(todoBeforeCompletion.length,1);
+    assert.equal(todoBeforeCompletion[0].dueDate,todoDate);
+    assert.equal(todoBeforeCompletion[0].completedCount,0);
+    await phoneTask.getByRole('button',{name:/Mark complete: Pay phone bill/}).click();
+    const todoAfterCompletion = await page.evaluate(() => {
+      const tasks=window.__HT_TEST_API__.getState().todos;
+      return tasks.map(task=>({id:task.id,dueDate:task.dueDate,recurrence:task.recurrence,status:task.status,completedCount:task.completedCount}));
+    });
+    assert.equal(todoAfterCompletion.length,1,
+      'Completing a recurring item advances the same series; it must not pre-create multiple active occurrences');
+    assert.equal(todoAfterCompletion[0].status,'active');
+    assert.equal(todoAfterCompletion[0].recurrence,'weekly');
+    assert.equal(todoAfterCompletion[0].completedCount,1);
+    assert.ok(todoAfterCompletion[0].dueDate > todoDate,
+      'The next occurrence becomes active only after the previous one is completed');
+    await page.locator('#tabs [data-view="today"]').click();
+    await page.getByRole('heading',{name:'Today'}).waitFor();
+    assert.equal(await page.locator('#floating-add-habit').isVisible(),true);
+    assert.equal(await page.locator('#floating-add-task').count(),0,
+      'The Add Task action must be removed when leaving To-Do');
     const initialLifecycle = await page.evaluate(() => {
       const registry = window.__HT_LIFECYCLE__;
       const titleObservers = registry.intersection.filter(record =>

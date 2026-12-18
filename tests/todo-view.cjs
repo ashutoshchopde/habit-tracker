@@ -1,0 +1,130 @@
+'use strict';
+
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+
+const root=path.resolve(__dirname,'..');
+const read=name=>fs.readFileSync(path.join(root,name),'utf8');
+
+function node(tag,attributes={},...children){
+  const result={
+    tag,attributes:{...attributes},children:[],listeners:Object.create(null),
+    dataset:{},
+    classNames:new Set(String(attributes.class||'').split(/\s+/).filter(Boolean)),
+    classList:{
+      add(name){result.classNames.add(name);},
+      remove(name){result.classNames.delete(name);},
+      contains(name){return result.classNames.has(name);}
+    },
+    appendChild(child){if(child&&typeof child==='object')child.parentNode=result;result.children.push(child);return child;},
+    addEventListener(name,callback){this.listeners[name]=callback;},
+    setAttribute(name,value){this.attributes[name]=String(value);},
+    getAttribute(name){return this.attributes[name]??null;},
+    get textContent(){return this.children.map(child=>typeof child==='string'?child:child?.textContent||'').join('');}
+  };
+  for(const [key,value] of Object.entries(attributes)){
+    if(key==='class')result.className=value;
+    else result[key]=value;
+    if(key.startsWith('data-'))result.dataset[key.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=String(value);
+  }
+  children.forEach(child=>result.appendChild(child));
+  return result;
+}
+function walk(root,predicate,found=[]){
+  if(predicate(root))found.push(root);
+  for(const child of root.children||[])if(child&&typeof child==='object')walk(child,predicate,found);
+  return found;
+}
+function createHarness(){
+  const window={};
+  vm.runInNewContext(read('todo-view.js'),{window},{filename:'todo-view.js'});
+  const container=node('main');
+  const calls=[];
+  const task=(id,title,dueDate,recurrence='none')=>({
+    id,title,dueDate,anchorDate:dueDate,recurrence,status:'active',
+    completedCount:0,lastCompletedDate:null,lastCompletedDueDate:null
+  });
+  const context={
+    el:node,
+    selectedMonth:'2026-12',
+    monthLabel:'December 2026',
+    overdueTasks:[task('overdue-phone','Pay phone bill','2026-12-14','weekly')],
+    monthTasks:[task('rent','Pay rent','2026-12-20','monthly')],
+    formatDate:key=>'Date '+key,
+    onPreviousMonth:()=>calls.push('previous'),
+    onNextMonth:()=>calls.push('next'),
+    onEdit:id=>calls.push('edit:'+id),
+    onComplete:(id,dueDate)=>calls.push('complete:'+id+':'+dueDate),
+    onStop:(id,dueDate)=>calls.push('stop:'+id+':'+dueDate)
+  };
+  return {view:window.TodoView,container,context,calls};
+}
+
+test('To-Do view validates its host and application dependencies',()=>{
+  const h=createHarness();
+  assert.equal(typeof h.view.render,'function');
+  assert.throws(()=>h.view.render(null,h.context),/container/);
+  assert.throws(()=>h.view.render(h.container,null),/context/);
+  assert.throws(()=>h.view.render(h.container,{...h.context,el:null}),/element factory/);
+  assert.throws(()=>h.view.render(h.container,{...h.context,onComplete:null}),/onComplete/);
+  assert.equal(h.container.children.length,0);
+});
+
+test('To-Do view renders month navigation and separates overdue carryovers from selected-month tasks',()=>{
+  const h=createHarness();
+  const result=h.view.render(h.container,h.context);
+  assert.equal(result.monthLabel.textContent,'December 2026');
+  assert.equal(result.previousButton.getAttribute('aria-label'),'Previous month');
+  assert.equal(result.nextButton.getAttribute('aria-label'),'Next month');
+  assert.equal(result.overdueSection.getAttribute('aria-label'),'Overdue tasks');
+  assert.equal(result.monthSection.getAttribute('aria-label'),'December 2026 tasks');
+  assert.equal(walk(h.container,n=>n.getAttribute?.('data-task-id')==='overdue-phone').length,1);
+  assert.equal(walk(h.container,n=>n.getAttribute?.('data-task-id')==='rent').length,1);
+  assert.match(h.container.textContent,/Overdue/);
+  assert.match(h.container.textContent,/December 2026/);
+});
+
+test('month and task actions delegate identifiers and expected due dates without mutating supplied tasks',()=>{
+  const h=createHarness();
+  const result=h.view.render(h.container,h.context);
+  result.previousButton.onclick();
+  result.nextButton.onclick();
+  const overdueRow=walk(h.container,n=>n.getAttribute?.('data-task-id')==='overdue-phone')[0];
+  const edit=walk(overdueRow,n=>n.getAttribute?.('aria-label')==='Edit task: Pay phone bill')[0];
+  const complete=walk(overdueRow,n=>n.getAttribute?.('aria-label')==='Mark complete: Pay phone bill')[0];
+  const stop=walk(overdueRow,n=>n.getAttribute?.('aria-label')==='Stop recurring task: Pay phone bill')[0];
+  edit.onclick();
+  complete.onclick();
+  stop.onclick();
+  assert.deepEqual(h.calls,[
+    'previous','next','edit:overdue-phone',
+    'complete:overdue-phone:2026-12-14',
+    'stop:overdue-phone:2026-12-14'
+  ]);
+  assert.equal(h.context.overdueTasks[0].dueDate,'2026-12-14');
+});
+
+test('one-time task rows do not render a recurrence stop action',()=>{
+  const h=createHarness();
+  h.context.overdueTasks=[];
+  const result=h.view.render(h.container,h.context);
+  const row=walk(h.container,n=>n.getAttribute?.('data-task-id')==='rent')[0];
+  assert.ok(row);
+  assert.equal(walk(row,n=>String(n.getAttribute?.('aria-label')||'').startsWith('Stop recurring task:')).length,0);
+  assert.equal(result.overdueSection,null);
+});
+
+test('empty To-Do view exposes a clear month-specific empty state',()=>{
+  const h=createHarness();
+  h.context.overdueTasks=[];
+  h.context.monthTasks=[];
+  const result=h.view.render(h.container,h.context);
+  assert.equal(result.overdueSection,null);
+  assert.equal(result.monthSection,null);
+  assert.equal(result.emptyState.getAttribute('role'),'status');
+  assert.match(result.emptyState.textContent,/December 2026/);
+  assert.match(result.emptyState.textContent,/Add task/);
+});
