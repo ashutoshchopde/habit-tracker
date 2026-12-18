@@ -15,10 +15,9 @@
     "test:storage": "node tests/storage.cjs",
     "test:a11y": "node tests/accessibility.cjs",
     "test:timezone": "node scripts/test-timezone-matrix.cjs",
-    "lint": "eslint ."
+    "lint": "eslint *.js"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.0",
     "axe-core": "4.14.1",
     "eslint": "^10.0.0",
     "globals": "^17.0.0",
