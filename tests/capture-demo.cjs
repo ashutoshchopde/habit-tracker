@@ -101,11 +101,11 @@ async function main() {
     const moreToday = page.locator('#view .expander').filter({ hasText: 'more today' });
     if (await moreToday.count()) await moreToday.click();
     // Anytime habits are intentionally repeated in multiple time windows.
-    // Check that each sample habit exists in the carousel without assuming a
-    // page-wide locator is unique.
+    // Confirm every seeded habit is present in the carousel DOM. Earlier time
+    // slots are intentionally inert while another panel is selected.
     const desktopSampleHabitNames=await readSampleHabitNames(page);
     for (const name of desktopSampleHabitNames){
-      await page.locator('#view .today-slide .habit-name').filter({hasText:name}).first().waitFor();
+      await page.locator('#view .today-slide .habit-name').filter({hasText:name}).first().waitFor({state:'attached'});
     }
     await page.screenshot({
       path: path.join(outputDir, 'today-desktop.png'),
@@ -223,7 +223,7 @@ async function main() {
     assert.deepEqual(iphoneSampleHabitNames,desktopSampleHabitNames,
       'Desktop and iPhone captures must use the same deterministic sample-data fixture');
     for (const name of iphoneSampleHabitNames){
-      await iphonePage.locator('#view .today-slide .habit-name').filter({hasText:name}).first().waitFor();
+      await iphonePage.locator('#view .today-slide .habit-name').filter({hasText:name}).first().waitFor({state:'attached'});
     }
     await iphonePage.screenshot({
       path: path.join(outputDir, 'today-iphone-pwa.png'),
