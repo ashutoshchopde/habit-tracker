@@ -110,7 +110,7 @@ async function main() {
     await page.addInitScript(() => {
       window.__HT_TEST__ = true;
       const registry = window.__HT_LIFECYCLE__ = {
-        intersection:[], mutation:[], viewportListeners:[]
+        intersection:[], mutation:[], viewportListeners:[], scrollIntentListeners:[]
       };
       for (const [name,key] of [
         ['IntersectionObserver','intersection'],
@@ -138,18 +138,28 @@ async function main() {
         };
       }
       const viewport = window.visualViewport;
-      if (viewport && window.EventTarget){
+      if (window.EventTarget){
         const nativeAdd = EventTarget.prototype.addEventListener;
         const nativeRemove = EventTarget.prototype.removeEventListener;
+        const scrollEvents = ['scroll','wheel','touchstart','touchmove','touchend','touchcancel','keydown'];
         EventTarget.prototype.addEventListener = function(type,listener,options){
           if (this === viewport && ['resize','scroll'].includes(type)){
             registry.viewportListeners.push({type,listener,active:true});
+          }
+          if (this && this.id === 'view' && scrollEvents.includes(type)){
+            registry.scrollIntentListeners.push({type,listener,active:true});
           }
           return nativeAdd.call(this,type,listener,options);
         };
         EventTarget.prototype.removeEventListener = function(type,listener,options){
           if (this === viewport && ['resize','scroll'].includes(type)){
             const entry = [...registry.viewportListeners].reverse().find(item =>
+              item.active && item.type === type && item.listener === listener
+            );
+            if (entry) entry.active = false;
+          }
+          if (this && this.id === 'view' && scrollEvents.includes(type)){
+            const entry = [...registry.scrollIntentListeners].reverse().find(item =>
               item.active && item.type === type && item.listener === listener
             );
             if (entry) entry.active = false;
@@ -217,12 +227,25 @@ async function main() {
       );
       registry.initialTitleObservers = titleObservers;
       registry.initialEdgeObservers = edgeObservers;
-      return { titleObserverCount:titleObservers.length, edgeObserverCount:edgeObservers.length };
+      const activeScrollListeners = registry.scrollIntentListeners.filter(record => record.active);
+      registry.initialScrollIntentListeners = activeScrollListeners;
+      return {
+        titleObserverCount:titleObservers.length,
+        edgeObserverCount:edgeObservers.length,
+        scrollListenerCounts:Object.fromEntries(
+          ['scroll','wheel','touchstart','touchmove','touchend','touchcancel','keydown'].map(type => [
+            type,activeScrollListeners.filter(record => record.type === type).length
+          ])
+        )
+      };
     });
     assert.equal(initialLifecycle.titleObserverCount,1,
       'The active view should own one large-title observer');
     assert.equal(initialLifecycle.edgeObserverCount,1,
       'The active view should own one scroll-edge observer');
+    assert.deepEqual(initialLifecycle.scrollListenerCounts,{
+      scroll:1,wheel:1,touchstart:1,touchmove:1,touchend:1,touchcancel:1,keydown:1
+    },'The active view should own exactly one handler for each scroll-intent event');
     await page.locator('#tabs [data-view="stats"]').click();
     await page.getByRole('heading',{name:'Stats'}).waitFor();
     await page.evaluate(() => new Promise(resolve =>
@@ -240,7 +263,13 @@ async function main() {
         previousTitleObserversDisconnected:registry.initialTitleObservers.every(record => record.disconnected === true),
         previousEdgeObserversDisconnected:registry.initialEdgeObservers.every(record => record.disconnected === true),
         activeTitleObservers:titleObservers.filter(record => record.disconnected !== true).length,
-        activeEdgeObservers:edgeObservers.filter(record => record.disconnected !== true).length
+        activeEdgeObservers:edgeObservers.filter(record => record.disconnected !== true).length,
+        previousScrollIntentListenersRemoved:registry.initialScrollIntentListeners.every(record => !record.active),
+        activeScrollListenerCounts:Object.fromEntries(
+          ['scroll','wheel','touchstart','touchmove','touchend','touchcancel','keydown'].map(type => [
+            type,registry.scrollIntentListeners.filter(record => record.active && record.type === type).length
+          ])
+        )
       };
     });
     assert.equal(transitionedLifecycle.previousTitleObserversDisconnected,true,
@@ -251,6 +280,11 @@ async function main() {
       'Only the current view may retain a large-title observer');
     assert.equal(transitionedLifecycle.activeEdgeObservers,1,
       'Only the current view may retain a scroll-edge observer');
+    assert.equal(transitionedLifecycle.previousScrollIntentListenersRemoved,true,
+      'A view transition must remove every scroll-intent listener from the previous render');
+    assert.deepEqual(transitionedLifecycle.activeScrollListenerCounts,{
+      scroll:1,wheel:1,touchstart:1,touchmove:1,touchend:1,touchcancel:1,keydown:1
+    },'A view transition must leave one active scroll-intent listener set, not accumulate handlers');
     await page.locator('#tabs [data-view="today"]').click();
     await page.getByRole('heading',{name:'Today'}).waitFor();
     assert.equal(await page.locator('#view .large-title').isVisible(), true,
