@@ -202,6 +202,8 @@ test('Stats controller state owns isolated transient defaults',()=>{
   assert.equal(first.heatmapState.m,0);
   assert.equal(first.weekReviewOffset,0);
   assert.equal(first.yearHeatmapOffset,0);
+  first.statsTab='tasks';
+  assert.equal(first.statsTab,'tasks');
   first.statsTab='trends';
   first.heatmapState={y:2026,m:5};
   first.weekReviewOffset=-2;
