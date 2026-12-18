@@ -191,7 +191,7 @@ test('Device protection, install guidance, and privacy disclosures delegate to t
     ['Install app', 'triggerInstall'],
     ['Privacy', 'openPrivacy']
   ];
-  for (const [label, command] of actions) {
+  for (const [label] of actions) {
     const row = walk(view, node =>
       node.tag === 'button' && node.textContent.includes(label)
     )[0];

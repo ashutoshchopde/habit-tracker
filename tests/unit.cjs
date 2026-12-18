@@ -1817,7 +1817,7 @@ test('habit categories are validated and legacy records default safely', async (
 
 test('auto-backup reports failure without overwriting prior snapshots and success after atomic save', async () => {
   const constants = await page.evaluate(() => window.__HT_TEST_API__.constants);
-  await page.evaluate(() => {
+  await page.evaluate(c => {
     localStorage.clear();
     localStorage.setItem(c.AUTOBACKUP_1, 'current');
     localStorage.setItem(c.AUTOBACKUP_2, 'previous');
@@ -2287,7 +2287,7 @@ test('verified restore can be retried successfully after quota pressure is relea
 
 test('automatic and JSON export backups retain validated activity buckets', async () => {
   const constants = await page.evaluate(() => window.__HT_TEST_API__.constants);
-  await page.evaluate(c => {
+  await page.evaluate(() => {
     localStorage.clear();
     const api = window.__HT_TEST_API__;
     const state = api.getState();

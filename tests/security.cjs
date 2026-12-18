@@ -77,7 +77,7 @@ test('HTML has no inline JavaScript, inline event handlers, or third-party scrip
   }
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'Inline event-handler attributes are prohibited');
   const blockedScheme = ['java','script'].join('') + '\\s*:';
-  assert.doesNotMatch(html, new RegExp(blockedScheme,'i'), 'javascript: URLs are prohibited');
+  assert.doesNotMatch(html, new RegExp(blockedScheme,'i'), 'unsafe script URL is prohibited');
 });
 
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
