@@ -324,8 +324,8 @@ test('day-key helpers share one zero-padded local ISO representation', () => {
 });
 
 test('Locked-vault recovery remains scrollable on short viewports', () => {
-  assert.match(styles,/\.vault-unlock\\s*\\{[^}]*display:flex;[^}]*overflow-y:auto/s,
+  assert.match(styles,/\.vault-unlock\s*\{[^}]*display:flex;[^}]*overflow-y:auto/s,
     'the locked-vault recovery panel must remain scrollable when its confirmation content exceeds the viewport');
-  assert.match(styles,/\.vault-unlock-card\\s*\\{[^}]*margin-block:auto/s,
+  assert.match(styles,/\.vault-unlock-card\s*\{[^}]*margin-block:auto/s,
     'the recovery card remains vertically centered when its content fits');
 });
