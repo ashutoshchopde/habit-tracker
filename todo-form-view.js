@@ -38,7 +38,7 @@ function render(container,context){
   const errorRegion=el('div',{class:'todo-form-errors',role:'alert','aria-live':'polite',hidden:true});
   const actions=el('div',{class:'todo-form-actions'});
   const cancelButton=el('button',{type:'button',class:'btn secondary','aria-label':'Cancel',onclick:onCancel},'Cancel');
-  const saveButton=el('button',{type:'submit',class:'btn primary'},task?'Save task':'Add task');
+  const saveButton=el('button',{type:'submit',class:'btn primary'},'Save task');
   actions.appendChild(cancelButton);actions.appendChild(saveButton);
   form.appendChild(title);
   form.appendChild(el('label',{for:'todo-task-title'},'Task title'));form.appendChild(titleInput);form.appendChild(titleError);
