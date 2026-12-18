@@ -53,11 +53,17 @@ function createHarness(){
     monthLabel:'December 2026',
     overdueTasks:[task('overdue-phone','Pay phone bill','2026-12-14','weekly')],
     monthTasks:[task('rent','Pay rent','2026-12-20','monthly')],
+    completedTasks:[{
+      ...task('done-electricity','Pay electricity bill','2026-12-12'),
+      completedDate:'2026-12-13',completedDueDate:'2026-12-12',
+      activeDueDate:'2026-12-12',canUndo:true
+    }],
     formatDate:key=>'Date '+key,
     onPreviousMonth:()=>calls.push('previous'),
     onNextMonth:()=>calls.push('next'),
     onEdit:id=>calls.push('edit:'+id),
     onComplete:(id,dueDate)=>calls.push('complete:'+id+':'+dueDate),
+    onUndoComplete:(id,activeDueDate,completedDueDate)=>calls.push('undo:'+id+':'+activeDueDate+':'+completedDueDate),
     onStop:(id,dueDate)=>calls.push('stop:'+id+':'+dueDate)
   };
   return {view:window.TodoView,container,context,calls};
@@ -73,7 +79,7 @@ test('To-Do view validates its host and application dependencies',()=>{
   assert.equal(h.container.children.length,0);
 });
 
-test('To-Do view renders month navigation and separates overdue carryovers from selected-month tasks',()=>{
+test('To-Do view renders month navigation, pending tasks and a completed section below',()=>{
   const h=createHarness();
   const result=h.view.render(h.container,h.context);
   assert.equal(result.monthLabel.textContent,'December 2026');
@@ -81,10 +87,17 @@ test('To-Do view renders month navigation and separates overdue carryovers from 
   assert.equal(result.nextButton.getAttribute('aria-label'),'Next month');
   assert.equal(result.overdueSection.getAttribute('aria-label'),'Overdue tasks');
   assert.equal(result.monthSection.getAttribute('aria-label'),'December 2026 tasks');
+  assert.equal(result.completedSection.getAttribute('aria-label'),'Completed tasks');
+  assert.equal(result.completedSection.children[0].textContent,'Completed');
   assert.equal(walk(h.container,n=>n.getAttribute?.('data-task-id')==='overdue-phone').length,1);
   assert.equal(walk(h.container,n=>n.getAttribute?.('data-task-id')==='rent').length,1);
+  const completedRow=walk(h.container,n=>n.getAttribute?.('data-task-id')==='done-electricity')[0];
+  assert.ok(completedRow);
+  assert.ok(completedRow.classList.contains('todo-task-completed'));
+  assert.ok(walk(completedRow,n=>n.classList?.contains('todo-task-toggle')).length===1);
   assert.match(h.container.textContent,/Overdue/);
   assert.match(h.container.textContent,/December 2026/);
+  assert.match(h.container.textContent,/Completed/);
 });
 
 test('month and task actions delegate identifiers and expected due dates without mutating supplied tasks',()=>{
@@ -99,10 +112,14 @@ test('month and task actions delegate identifiers and expected due dates without
   edit.onclick();
   complete.onclick();
   stop.onclick();
+  const completedRow=walk(h.container,n=>n.getAttribute?.('data-task-id')==='done-electricity')[0];
+  const undo=walk(completedRow,n=>n.getAttribute?.('aria-label')==='Reopen task: Pay electricity bill')[0];
+  undo.onclick();
   assert.deepEqual(h.calls,[
     'previous','next','edit:overdue-phone',
     'complete:overdue-phone:2026-12-14',
-    'stop:overdue-phone:2026-12-14'
+    'stop:overdue-phone:2026-12-14',
+    'undo:done-electricity:2026-12-12:2026-12-12'
   ]);
   assert.equal(h.context.overdueTasks[0].dueDate,'2026-12-14');
 });
@@ -111,6 +128,7 @@ test('one-time task rows do not render a recurrence stop action',()=>{
   const h=createHarness();
   h.context.overdueTasks=[];
   h.context.monthTasks[0].recurrence='none';
+  h.context.completedTasks=[];
   const result=h.view.render(h.container,h.context);
   const row=walk(h.container,n=>n.getAttribute?.('data-task-id')==='rent')[0];
   assert.ok(row);
@@ -122,9 +140,11 @@ test('empty To-Do view exposes a clear month-specific empty state',()=>{
   const h=createHarness();
   h.context.overdueTasks=[];
   h.context.monthTasks=[];
+  h.context.completedTasks=[];
   const result=h.view.render(h.container,h.context);
   assert.equal(result.overdueSection,null);
   assert.equal(result.monthSection,null);
+  assert.equal(result.completedSection,null);
   assert.equal(result.emptyState.getAttribute('role'),'status');
   assert.match(result.emptyState.textContent,/December 2026/);
   assert.match(result.emptyState.textContent,/Add task/);
