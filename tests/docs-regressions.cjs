@@ -57,3 +57,12 @@ test('privacy documentation describes GDPR and Canadian mappings as engineering 
   assert.match(matrix,/does not certify legal compliance/i);
   assert.match(security,/engineering safeguards, \*\*not a legal-compliance certification\*\*/i);
 });
+test('contributor guide uses package-managed checks and generated PWA versions',()=>{
+  const contributing=read('CONTRIBUTING.md');
+  assert.match(contributing,/npm install/);
+  assert.match(contributing,/npm run lint/);
+  assert.match(contributing,/npm test/);
+  assert.match(contributing,/npm run build:pwa/);
+  assert.match(contributing,/generated service-worker precache and release-version asset/i);
+  assert.doesNotMatch(contributing,/increment `CACHE` in `sw\.js` and `APP_VERSION` in `app\.js`/i);
+});
