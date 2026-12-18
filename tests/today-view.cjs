@@ -608,3 +608,106 @@ test('Today archived section handles no results, collapsed CTA and expanded rows
   hideButton.onclick();
   assert.equal(hideCalls,1);
 });
+
+
+function createTodayControllerState(){
+  const window = {};
+  vm.runInNewContext(read('today-controller-state.js'),{window});
+  return window.TodayControllerState.create();
+}
+
+test('Today controller state owns isolated query, category, date and carousel defaults',()=>{
+  const first = createTodayControllerState();
+  const second = createTodayControllerState();
+  assert.equal(first.searchQuery,'');
+  assert.equal(first.categoryFilter,'all');
+  assert.equal(first.dateOffset,0);
+  assert.equal(first.filtersOpen,false);
+  assert.equal(first.carouselSlotKey,null);
+  assert.equal(Object.isFrozen(first),true);
+
+  first.searchQuery = 'read';
+  first.categoryFilter = 'Learning';
+  first.setCarouselSlotKey('evening');
+  assert.equal(first.searchQuery,'read');
+  assert.equal(first.categoryFilter,'Learning');
+  assert.equal(first.carouselSlotKey,'evening');
+  assert.equal(second.searchQuery,'');
+  assert.equal(second.categoryFilter,'all');
+  assert.equal(second.carouselSlotKey,null);
+});
+
+test('Today controller date navigation clamps at Today and resets carousel selection only when moving',()=>{
+  const state = createTodayControllerState();
+  state.setCarouselSlotKey('evening');
+  assert.equal(state.moveToPreviousDay(),-1);
+  assert.equal(state.dateOffset,-1);
+  assert.equal(state.carouselSlotKey,null);
+
+  state.setCarouselSlotKey('morning');
+  assert.equal(state.moveToNextDay(),true);
+  assert.equal(state.dateOffset,0);
+  assert.equal(state.carouselSlotKey,null);
+
+  state.setCarouselSlotKey('afternoon');
+  assert.equal(state.moveToNextDay(),false,
+    'Today must not move into a future date');
+  assert.equal(state.dateOffset,0);
+  assert.equal(state.carouselSlotKey,'afternoon',
+    'A rejected future navigation must not discard the selected carousel slot');
+});
+
+test('Today controller filter transitions preserve toggle and clear semantics',()=>{
+  const state = createTodayControllerState();
+  state.searchQuery = '  read ';
+  state.categoryFilter = 'Learning';
+  assert.equal(state.toggleFilters(),true);
+  assert.equal(state.filtersOpen,true);
+  assert.equal(state.toggleFilters(),false);
+  assert.equal(state.filtersOpen,false);
+  assert.equal(state.openFilters(),true);
+
+  state.clearFilters();
+  assert.equal(state.searchQuery,'');
+  assert.equal(state.categoryFilter,'all');
+  assert.equal(state.filtersOpen,true);
+});
+
+test('Today controller state normalizes invalid external values at its boundary',()=>{
+  const state = createTodayControllerState();
+  state.searchQuery = null;
+  state.categoryFilter = '';
+  assert.equal(state.searchQuery,'');
+  assert.equal(state.categoryFilter,'all');
+  assert.equal(state.setCarouselSlotKey(''),null);
+  assert.equal(state.carouselSlotKey,null);
+  assert.equal(state.setCarouselSlotKey(7),null);
+  assert.equal(state.carouselSlotKey,null);
+  state.setCarouselSlotKey('anytime');
+  state.resetCarouselSlot();
+  assert.equal(state.carouselSlotKey,null);
+});
+
+test('Today controller state loads before app.js and replaces the five file-scoped Today bindings',()=>{
+  const html = read('index.html');
+  const app = read('app.js');
+  const modelScript = html.indexOf('<script src="./today-model.js"></script>');
+  const stateScript = html.indexOf('<script src="./today-controller-state.js"></script>');
+  const viewScript = html.indexOf('<script src="./today-view.js"></script>');
+  const appScript = html.indexOf('<script src="./app.js"></script>');
+  assert.ok(modelScript >= 0 && stateScript > modelScript && viewScript > stateScript &&
+    appScript > viewScript,
+  'Today controller state must load after its model and before its view/app composition');
+  assert.match(app,/const todayControllerState = window\.TodayControllerState\.create\(\);/);
+  for (const name of [
+    'todaySearchQuery','todayCategoryFilter','todayDateOffset',
+    'todayFiltersOpen','todayCarouselSlotKey'
+  ]){
+    assert.doesNotMatch(app,new RegExp('^let\\s+' + name + '\\b','m'),
+      name + ' must be owned by TodayControllerState rather than app.js');
+  }
+  assert.match(app,/todayControllerState\.moveToPreviousDay\(\)/);
+  assert.match(app,/todayControllerState\.moveToNextDay\(\)/);
+  assert.match(app,/todayControllerState\.clearFilters\(\)/);
+  assert.match(app,/todayControllerState\.setCarouselSlotKey\(key\)/);
+});

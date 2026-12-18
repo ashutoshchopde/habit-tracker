@@ -97,11 +97,7 @@ let _focusRestore = null;
 let _modalViewportCleanup = null;
 let _moreExpanded = false;
 let _doneExpanded = false;
-let todaySearchQuery = '';
-let todayCategoryFilter = 'all';
-let todayDateOffset = 0;
-let todayFiltersOpen = false;
-let todayCarouselSlotKey = null;
+const todayControllerState = window.TodayControllerState.create();
 let _titleObserver = null;
 let _scrollEdgeObserver = null;
 let _titleScrollRoot = null;
@@ -2461,7 +2457,7 @@ function rerenderTodayFilters(focusId, cursorPosition){
 
 /* ---------- today ---------- */
 function getTodayViewDate(){
-  return window.TodayModel.getViewDate(todayDate(),todayDateOffset);
+  return window.TodayModel.getViewDate(todayDate(),todayControllerState.dateOffset);
 }
 
 function isCompletedOnDate(habit,date){
@@ -2488,28 +2484,23 @@ function renderTodayHeader(viewDate){
   return window.HabitTodayView.renderHeader(viewDate,{
     hour:new Date().getHours(),
     userName:state.userName,
-    dateOffset:todayDateOffset,
-    filtersOpen:todayFiltersOpen,
+    dateOffset:todayControllerState.dateOffset,
+    filtersOpen:todayControllerState.filtersOpen,
     hasHabits:state.habits.length > 0,
     el,
     icon,
     formatDate,
     onPreviousDay:() => {
-      todayDateOffset--;
-      todayCarouselSlotKey = null;
+      todayControllerState.moveToPreviousDay();
       render();
     },
     onNextDay:() => {
-      if (todayDateOffset < 0){
-        todayDateOffset++;
-          todayCarouselSlotKey = null;
-        render();
-      }
+      if (todayControllerState.moveToNextDay()) render();
     },
     onToggleFilters:() => {
-      todayFiltersOpen = !todayFiltersOpen;
+      todayControllerState.toggleFilters();
       render();
-      if (todayFiltersOpen){
+      if (todayControllerState.filtersOpen){
         const input = document.getElementById('today-habit-search');
         if (input) input.focus();
       }
@@ -2519,7 +2510,7 @@ function renderTodayHeader(viewDate){
 
 function renderTodayProgress(active,viewDate){
   return window.HabitTodayView.renderProgress(active,viewDate,{
-    dateOffset:todayDateOffset,
+    dateOffset:todayControllerState.dateOffset,
     el,
     summarizeProgress:(habits,date) => window.TodayModel.summarizeProgress(
       habits,
@@ -2607,8 +2598,8 @@ function renderToday(view){
   const y = viewDate.getFullYear(), m = viewDate.getMonth();
   const active = state.habits.filter(h => !h.archived).sort((a,b) => a.order-b.order);
   const archived = state.habits.filter(h => h.archived).sort((a,b) => a.order-b.order);
-  const filteredActive = filterTodayHabits(active,todaySearchQuery,todayCategoryFilter);
-  const filteredArchived = filterTodayHabits(archived,todaySearchQuery,todayCategoryFilter);
+  const filteredActive = filterTodayHabits(active,todayControllerState.searchQuery,todayControllerState.categoryFilter);
+  const filteredArchived = filterTodayHabits(archived,todayControllerState.searchQuery,todayControllerState.categoryFilter);
 
   view.appendChild(renderTodayHeader(viewDate));
 
@@ -2646,30 +2637,28 @@ function renderToday(view){
     filteredActive,
     filteredArchived,
     activeCount:active.length,
-    query:todaySearchQuery,
-    categoryFilter:todayCategoryFilter,
-    filtersOpen:todayFiltersOpen,
+    query:todayControllerState.searchQuery,
+    categoryFilter:todayControllerState.categoryFilter,
+    filtersOpen:todayControllerState.filtersOpen,
     viewDate,
     sanitizeCategory,
     isScheduledOn,
     isRestDay,
     onSearchInput:(value,cursorPosition) => {
-      todaySearchQuery = value;
+      todayControllerState.searchQuery = value;
       rerenderTodayFilters('today-habit-search',cursorPosition);
     },
     onCategoryChange:value => {
-      todayCategoryFilter = value;
+      todayControllerState.categoryFilter = value;
       rerenderTodayFilters('today-habit-category');
     },
     onClearFilters:() => {
-      todaySearchQuery = '';
-      todayCategoryFilter = 'all';
-      todayFiltersOpen = true;
+      todayControllerState.clearFilters();
       rerenderTodayFilters('today-habit-search',0);
     }
   });
 
-  if (todayDateOffset === 0){
+  if (todayControllerState.dateOffset === 0){
     const backfillSlot = el('div',{id:'backfill-slot'});
     view.appendChild(backfillSlot);
     syncBackfillBtn(active,today);
@@ -2697,16 +2686,16 @@ function renderToday(view){
     el,
     timeOfDayByValue:TIME_OF_DAY_BY_VALUE,
     currentTimeSlot,
-    carouselSlotKey:todayCarouselSlotKey,
+    carouselSlotKey:todayControllerState.carouselSlotKey,
     viewDate,
     year:y,
     month:m,
     renderHabitRow,
     onCarouselStateChange:(_index,key) => {
-      todayCarouselSlotKey = key;
+      todayControllerState.setCarouselSlotKey(key);
     },
     onCarouselEmpty:() => {
-      todayCarouselSlotKey = null;
+      todayControllerState.resetCarouselSlot();
     },
     requestAnimationFrame:callback => window.requestAnimationFrame(callback),
     ResizeObserver:window.ResizeObserver,
