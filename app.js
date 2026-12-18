@@ -87,11 +87,8 @@ const backupInspector = window.HabitBackupInspector.createBackupInspector(
 );
 let currentView = 'today';
 let firstRunPending = false;
-let showArchived = false;
 let _monthCache = new Map();
 let _lastDayKey = '';
-let _moreExpanded = false;
-let _doneExpanded = false;
 const todayControllerState = window.TodayControllerState.create();
 const statsControllerState = window.StatsControllerState.create();
 const modalLifecycle = window.ModalLifecycle.create({ document, window });
@@ -2576,13 +2573,13 @@ function renderToday(view){
 
   window.HabitTodayView.renderArchivedSection(view,filteredArchived,{
     el,
-    showArchived,
+    showArchived:todayControllerState.archivedSectionVisible,
     viewDate,
     year:y,
     month:m,
     renderHabitRow,
-    onShowArchived:() => { showArchived = true; render(); },
-    onHideArchived:() => { showArchived = false; render(); }
+    onShowArchived:() => { todayControllerState.showArchivedSection(); render(); },
+    onHideArchived:() => { todayControllerState.hideArchivedSection(); render(); }
   });
 }
 
@@ -4606,8 +4603,6 @@ function checkDayRollover(){
   if (document.visibilityState !== 'visible') return;
   if (dayKey(todayDate()) !== _lastDayKey){
     _lastDayKey = dayKey(todayDate());
-    _moreExpanded = false;
-    _doneExpanded = false;
     void autoBackup();
     render();
   }
@@ -4642,7 +4637,6 @@ function init(){
   document.querySelectorAll('#tabs .tab').forEach(t => {
     t.onclick = () => {
       currentView = t.dataset.view;
-      if (currentView === 'today') { _moreExpanded = false; _doneExpanded = false; }
       render();
     };
   });
