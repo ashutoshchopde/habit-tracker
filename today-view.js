@@ -384,13 +384,13 @@
 
   function renderAnytimeTasks(view,tasks,context){
     requireContext(context,['el','formatDueDate','onComplete']);
-    if (typeof context.todayDate!=='string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(context.todayDate)){
+    if (typeof context.todayDate!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(context.todayDate)){
       throw new TypeError('Today Anytime tasks require a local calendar date');
     }
     const dueTasks=Array.isArray(tasks) ? tasks.filter(task =>
       task && typeof task.id==='string' && task.id &&
       typeof task.title==='string' && task.title &&
-      typeof task.dueDate==='string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(task.dueDate) &&
+      typeof task.dueDate==='string' && /^\d{4}-\d{2}-\d{2}$/.test(task.dueDate) &&
       task.dueDate<=context.todayDate
     ) : [];
     if (!dueTasks.length) return false;
