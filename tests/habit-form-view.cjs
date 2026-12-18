@@ -87,6 +87,7 @@ test('Habit Form view exposes a narrow sheet chrome API and validates dependenci
   assert.equal(typeof view.renderSheetChrome,'function');
   assert.equal(typeof view.renderSummary,'function');
   assert.equal(typeof view.renderSchedulePanel,'function');
+  assert.equal(typeof view.renderTimePanel,'function');
   assert.throws(() => view.renderSheetChrome(container,null),/application context/);
   assert.throws(() => view.renderSheetChrome(container,{...context,isEdit:undefined}),/requires isEdit/);
   assert.throws(() => view.renderSheetChrome(container,{...context,el:null}),/requires el/);
@@ -178,6 +179,7 @@ test('Habit Form view loads after its model and before the app bootstrap',()=>{
   assert.ok(app.includes('window.HabitFormView.renderSummary(c,{'));
   assert.ok(app.includes('el,isEdit'));
   assert.ok(app.includes('window.HabitFormView.renderSchedulePanel(c,{'));
+  assert.ok(app.includes('window.HabitFormView.renderTimePanel(c,{'));
 });
 
 
@@ -317,4 +319,66 @@ test('Habit Form Schedule panel rejects incomplete context and weekday label arr
     dayLabels:['Mon'],
     dayNames:['Monday']
   }),/seven weekday labels/);
+});
+
+
+test('Habit Form Time panel renders accessible time-of-day choices without owning selection state',()=>{
+  const {view,container} = createHarness();
+  const draft = {timeOfDay:'evening'};
+  const options = [
+    {value:'morning',label:'Morning',icon:'🌅',description:'Start your day'},
+    {value:'afternoon',label:'Afternoon',icon:'☀️',description:'Midday focus'},
+    {value:'evening',label:'Evening',icon:'🌆',description:'Wind down'},
+    {value:'anytime',label:'Anytime',icon:'✨',description:'No fixed schedule'}
+  ];
+  const result = view.renderTimePanel(container,{el:createNode,draft,options});
+  assert.equal(container.children[0],result.timePanel);
+  assert.equal(result.timePanel.id,'habit-panel-time');
+  assert.equal(result.timePanel.getAttribute('aria-label'),'Time of day options');
+  assert.equal(result.timePanel.hidden,true);
+  assert.equal(result.timeLabel.getAttribute('id'),'habit-form-time-label');
+  assert.equal(result.timeSeg.getAttribute('id'),'time-of-day-segment');
+  assert.equal(result.timeSeg.getAttribute('role'),'group');
+  assert.equal(result.timeSeg.getAttribute('aria-labelledby'),'habit-form-time-label');
+  assert.deepEqual(Array.from(result.timeButtons,button=>button._slot),[
+    'morning','afternoon','evening','anytime'
+  ]);
+  assert.deepEqual(Array.from(result.timeButtons,button=>button.getAttribute('aria-pressed')),[
+    'false','false','true','false'
+  ]);
+  assert.deepEqual(Array.from(result.timeButtons,button=>button.getAttribute('aria-label')),[
+    'Morning, Start your day',
+    'Afternoon, Midday focus',
+    'Evening, Wind down',
+    'Anytime, No fixed schedule'
+  ]);
+  assert.deepEqual(Array.from(result.timeButtons,button=>button.getAttribute('title')),[
+    'Morning: Start your day',
+    'Afternoon: Midday focus',
+    'Evening: Wind down',
+    'Anytime: No fixed schedule'
+  ]);
+  assert.ok(result.timeButtons.every(button=>button.type==='button'));
+  assert.ok(result.timeButtons.every(button=>typeof button.onclick==='undefined'),
+    'The view must not own draft mutation or summary refresh');
+  assert.equal(result.timeButtons[2].classList.contains('sel'),true);
+  assert.equal(result.timeButtons[2].children[0].textContent,'🌆');
+  assert.equal(result.timeButtons[2].children[1].textContent,'Evening');
+  assert.equal(result.timeButtons[2].children[2].textContent,'Wind down');
+});
+
+test('Habit Form Time panel rejects incomplete context and malformed option collections',()=>{
+  const {view,container} = createHarness();
+  assert.throws(()=>view.renderTimePanel(container,null),/time context/);
+  assert.throws(()=>view.renderTimePanel(container,{el:createNode,draft:{},options:[]}),/time-of-day options/);
+  assert.throws(()=>view.renderTimePanel(container,{
+    el:createNode,
+    draft:{},
+    options:[
+      {value:'morning',label:'Morning',icon:'🌅'},
+      {value:'afternoon',label:'Afternoon',icon:'☀️',description:'Midday focus'},
+      {value:'evening',label:'Evening',icon:'🌆',description:'Wind down'},
+      {value:'anytime',label:'Anytime',icon:'✨',description:'No fixed schedule'}
+    ]
+  }),/valid time-of-day option/);
 });

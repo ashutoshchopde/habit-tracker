@@ -3778,49 +3778,26 @@ function openHabitForm(habit){
   trackingPanel.appendChild(trackingUnitInput);
   trackingPanel.appendChild(trackingHelp);
 
-  const timePanel = el('section', {
-    id: 'habit-panel-time',
-    class: 'habit-config-panel',
-    'aria-label': 'Time of day options'
+  const {
+    timePanel,
+    timeButtons:timeBtns
+  } = window.HabitFormView.renderTimePanel(c,{
+    el,
+    draft,
+    options:TIME_OF_DAY_OPTIONS
   });
-  timePanel.hidden = true;
-  const timeLabel = el('label', { id: 'habit-form-time-label' }, 'Time of day');
-  const timeSeg = el('div', {
-    class: 'time-seg',
-    id: 'time-of-day-segment',
-    role: 'group',
-    'aria-labelledby': 'habit-form-time-label'
-  });
-  const timeBtns = [];
-  for (const option of TIME_OF_DAY_OPTIONS){
-    const selected = (draft.timeOfDay || 'anytime') === option.value;
-    const button = el('button', {
-      type: 'button',
-      class: selected ? 'sel' : '',
-      'data-time-of-day': option.value,
-      'aria-label': option.label + ', ' + option.description,
-      'aria-pressed': String(selected),
-      title: option.label + ': ' + option.description
-    },
-      el('span', { class:'time-option-icon', 'aria-hidden':'true' }, option.icon),
-      el('span', { class:'time-option-label' }, option.label),
-      el('span', { class:'time-option-description' }, option.description)
-    );
-    button._slot = option.value;
+  timeBtns.forEach(button => {
+    const value = button._slot;
     button.onclick = () => {
-      draft.timeOfDay = option.value;
+      draft.timeOfDay = value;
       timeBtns.forEach(timeButton => {
-        const isSelected = timeButton._slot === option.value;
-        timeButton.classList.toggle('sel', isSelected);
-        timeButton.setAttribute('aria-pressed', String(isSelected));
+        const isSelected = timeButton._slot === value;
+        timeButton.classList.toggle('sel',isSelected);
+        timeButton.setAttribute('aria-pressed',String(isSelected));
       });
       updateSummary();
     };
-    timeBtns.push(button);
-    timeSeg.appendChild(button);
-  }
-  timePanel.appendChild(timeLabel);
-  timePanel.appendChild(timeSeg);
+  });
 
   const categoryPanel = el('section', {
     id: 'habit-panel-category',
