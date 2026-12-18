@@ -2648,7 +2648,7 @@ function renderToday(view){
 
   view.appendChild(renderTodayProgress(active,viewDate));
 
-  const filtersActive = window.HabitTodayView.renderFilters(view,{
+  window.HabitTodayView.renderFilters(view,{
     el,
     habits:state.habits,
     filteredActive,
