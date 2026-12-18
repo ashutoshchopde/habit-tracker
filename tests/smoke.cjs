@@ -2227,7 +2227,9 @@ async function main() {
 
     // The four time-of-day choices must be visible, tappable, and persist
     // correctly from both the Add and Edit Habit flows on a mobile viewport.
-    // Chromium and WebKit both run the touch-emulated mobile control checks.
+    // Chromium and WebKit run touch-emulated mobile controls. Firefox uses mouse clicks
+    // for the same responsive controls because Playwright's Firefox touch path can
+    // report the carousel's overlay as the hit target even after the slide is active.
     const timeContext = await browser.newContext({
       viewport: { width: 393, height: 852 },
       screen: { width: 393, height: 852 },
@@ -2235,7 +2237,7 @@ async function main() {
       isMobile: true,
       hasTouch: true
     });
-    const activateTimeOption = 'tap';
+    const activateTimeOption = process.env.PLAYWRIGHT_BROWSER === 'firefox' ? 'click' : 'tap';
     const timePage = await timeContext.newPage();
     await timePage.addInitScript(() => { window.__HT_TEST__ = true; });
     const timeErrors = [];
