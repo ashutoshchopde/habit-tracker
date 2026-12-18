@@ -191,7 +191,7 @@ The CI workflow also performs JavaScript syntax checks, ESLint security linting,
 - PR #151 — closed as superseded because it duplicated PR #150's lifecycle inventory change.
 - PR #152 — extracted deferred install prompt state, platform detection and browser event ownership to `pwa-install-controller.js`.
 
-PR #152 CI [50331371973](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331371973) passed quality, Chromium, Firefox, WebKit and aggregate lint before merge. Post-merge main CI [50331907019](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331907019), Pages deployment [50331907006](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331907006), and deployed security posture [50331906931](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331906931) were triggered by the merge and were still running when this checkpoint was refreshed.
+PR #152 CI [50331371973](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331371973) passed quality, Chromium, Firefox, WebKit and aggregate lint before merge. Post-merge main CI [50331907019](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331907019), Pages deployment [50331907006](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331907006), and deployed security posture [50331906931](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331906931) all completed successfully.
 
 ### Active work
 
@@ -199,7 +199,7 @@ PR #152 CI [50331371973](https://github.com/ashutoshchopde/habit-tracker/actions
 
 ## 9. Recommended next priorities
 
-1. **Verify PR #152 post-merge CI.** Its PR matrix passed and the Pages deployment and deployed security posture passed; the post-merge main CI run [50331907019](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331907019) was still running at this checkpoint.
+1. **PR #152 post-merge verification is complete.** Main CI [50331907019](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331907019), Pages deployment [50331907006](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331907006), and deployed security posture [50331906931](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331906931) all passed.
 2. **Extract first-run onboarding presentation.** Add a small `onboarding-view.js` renderer for the first-run screen only. Keep sample-data creation, storage writes, idempotency, onboarding completion state and navigation in `app.js`. Add characterization tests before moving markup; verify fresh, existing-data, skip, sample-data and failure paths.
 3. **Consolidate local date-key helpers.** Audit every producer/consumer of `formatLocalDate()`, `dayKey()`, month keys, activity records, notes and import/export before extracting `date-key.js`. Do not change persisted representations or migration behavior incidentally. Retain the three-zone matrix and add direct boundary tests for leap days, DST, local midnight and legacy/canonical collisions.
 4. **Reduce remaining controller state deliberately.** The PWA prompt binding is now owned by `pwa-install-controller.js`. Reassess Today-only expansion state (`showArchived`, `_moreExpanded`, `_doneExpanded`) and preserve reset/navigation semantics with focused tests. Keep persisted `state` and `statsPreferences` out of ephemeral view state.
