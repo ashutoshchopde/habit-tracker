@@ -66,6 +66,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run complete test suite
         run: npm test
+      - name: Validate generated Pages build
+        run: npm run build:pwa
       - name: Capture genuine product screenshots
         run: node tests/capture-demo.cjs
       - name: Build compact product tour GIF
