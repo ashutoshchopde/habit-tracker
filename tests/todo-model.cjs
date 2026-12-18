@@ -352,3 +352,43 @@ test('undo completion rejects stale commands and never guesses older recurring h
     expectedCompletedDueDate:legacy.lastCompletedDueDate
   }).reason,'undo-unavailable');
 });
+
+
+test('import sanitizer rejects malformed or schedule-inconsistent completion undo snapshots',()=>{
+  const initial=model.createTask(task({recurrence:'weekly'}));
+  const completed=model.completeTask(initial,{
+    completedDate:'2026-12-17',
+    expectedDueDate:'2026-12-14'
+  }).task;
+  assert.ok(model.sanitizeTask(completed));
+  assert.equal(model.sanitizeTask({
+    ...completed,
+    lastCompletionUndo:{...completed.lastCompletionUndo,dueDate:'2026-12-21'}
+  }),null,'A snapshot must identify the occurrence that was actually completed');
+  assert.equal(model.sanitizeTask({
+    ...completed,
+    lastCompletionUndo:{...completed.lastCompletionUndo,completedCount:0.5}
+  }),null,'Completion counters must remain integers');
+  assert.equal(model.sanitizeTask({
+    ...completed,
+    lastCompletionUndo:{...completed.lastCompletionUndo,dueDate:'2026-12-15'}
+  }),null,'The restored occurrence must follow the original recurrence anchor');
+});
+
+test('changing a recurring schedule invalidates the old completion undo snapshot',()=>{
+  const initial=model.createTask(task({recurrence:'weekly'}));
+  const completed=model.completeTask(initial,{
+    completedDate:'2026-12-17',
+    expectedDueDate:'2026-12-14'
+  }).task;
+  const titleOnly=model.updateTask(completed,{title:'Pay revised phone bill'});
+  assert.equal(titleOnly.ok,true);
+  assert.ok(titleOnly.task.lastCompletionUndo);
+  const changed=model.updateTask(titleOnly.task,{
+    dueDate:'2026-12-22',
+    recurrence:'daily'
+  });
+  assert.equal(changed.ok,true);
+  assert.equal(changed.task.lastCompletionUndo,null);
+  assert.equal(model.canUndoLastCompletion(changed.task),false);
+});
