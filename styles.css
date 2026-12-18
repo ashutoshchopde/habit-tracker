@@ -152,8 +152,7 @@ body{
 }
 #topbar.is-scrolled .topbar-title{opacity:1;}
 .toolbar-add{
-  display:flex;align-items:flex-start;justify-content:center;
-  overflow-y:auto;overscroll-behavior:contain;width:46px;height:46px;min-width:46px;min-height:46px;
+  display:grid;place-items:center;width:46px;height:46px;min-width:46px;min-height:46px;
   padding:0;border:0;border-radius:50%;background:var(--blue);color:var(--blue-foreground,#fff);
   cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
   transition:transform .12s ease,background-color .12s ease;
@@ -536,7 +535,8 @@ button.picker-choice-row > .habit-main{display:flex;flex-direction:column;gap:2p
 
 .vault-unlock{
   position:fixed;inset:0;z-index:200;
-  display:grid;place-items:center;
+  display:flex;align-items:flex-start;justify-content:center;
+  overflow-y:auto;overscroll-behavior:contain;
   padding:calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
   background:var(--bg);
   color:var(--text);
