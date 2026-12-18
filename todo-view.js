@@ -47,11 +47,11 @@ function render(container,context){
         'aria-label':completed?'Reopen task: '+task.title:'Mark complete: '+task.title,
         'aria-pressed':String(completed),
         'title':completed?'Undo completion':'Mark complete',
+        ...(completed?{style:'background:var(--blue);border-color:var(--blue)'}:{}),
         disabled:completed&&!task.canUndo,
         ...(completed?{...(task.canUndo?{}:{'aria-description':'This older completion does not have enough saved history to restore safely.'})}:{})
       });
       if(completed){
-        toggle.style='background:var(--blue);border-color:var(--blue)';
         toggle.appendChild(el('span',{class:'todo-checkmark','aria-hidden':'true'},'✓'));
         if(task.canUndo) toggle.onclick=()=>context.onUndoComplete(
           task.id,task.activeDueDate,task.completedDueDate
