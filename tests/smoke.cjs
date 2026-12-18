@@ -527,6 +527,10 @@ async function main() {
     await narrowPage.locator('.today-slide.active .habit-open').first().click();
     const narrowCalendarDay = narrowPage.locator('.modal-sheet .cal button.day:not([disabled])').first();
     await narrowCalendarDay.waitFor();
+    const dailyNote = narrowPage.locator('textarea[aria-label="Daily note"]');
+    await dailyNote.waitFor();
+    assert.equal(await dailyNote.getAttribute('maxlength'),'2000',
+      'The daily note editor must expose the same 2,000-character limit as JSON import validation');
     const narrowDayTarget = await narrowCalendarDay.evaluate(node => {
       const rect = node.getBoundingClientRect();
       return { width: rect.width, height: rect.height };
