@@ -188,8 +188,12 @@
   }
 
   function renderCarousel(view,slideDefs,context){
+    if (!context || typeof context !== 'object' ||
+        !context.timeOfDayByValue || typeof context.timeOfDayByValue !== 'object'){
+      throw new TypeError('Today view requires timeOfDayByValue');
+    }
     requireContext(context,[
-      'el','timeOfDayByValue','currentTimeSlot','renderHabitRow',
+      'el','currentTimeSlot','renderHabitRow',
       'onCarouselStateChange','onCarouselEmpty','requestAnimationFrame','matchMedia'
     ]);
     const definitions = Array.isArray(slideDefs) ? slideDefs : [];
