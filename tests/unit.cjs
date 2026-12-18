@@ -4085,15 +4085,14 @@ test('failed To-Do restore leaves the active task list and habit metadata unchan
         ...api.getState(),todos:[importedTask]
       }));
       const realStorage = window.HabitStorage;
-      window.HabitStorage = new Proxy(realStorage,{
-        get(target,property){
-          if(property==='applyBatch') return async () => {
-            throw new Error('simulated transactional write failure');
-          };
-          const value=Reflect.get(target,property);
-          return typeof value==='function'?value.bind(target):value;
+      const failingStorage = Object.create(realStorage);
+      Object.defineProperty(failingStorage,'applyBatch',{
+        configurable:true,
+        value:async () => {
+          throw new Error('simulated transactional write failure');
         }
       });
+      window.HabitStorage = failingStorage;
       let restored = null;
       try { restored = await api.applyImport(clean); }
       finally { window.HabitStorage = realStorage; }
