@@ -344,7 +344,7 @@ async function main(){
     await fallbackPage.locator('#vault-unlock-passphrase').fill('strong fallback device passphrase');
     const fallbackUnlockDiagnostic=await fallbackPage.evaluate(async()=>{
       try {
-        await window.HabitStorage.initialize('strong fallback device passphrase');
+        await window.HabitStorage.initialize({passphrase:'strong fallback device passphrase'});
         return {ok:true};
       } catch(error) {
         return {ok:false,code:error.code || '',recordKey:error.recordKey || '',message:error.message};
