@@ -2294,7 +2294,7 @@ async function main() {
       isMobile: true,
       hasTouch: true
     });
-    const activateTimeOption = 'tap';
+    const activateTimeOption = browserName === 'firefox' ? 'click' : 'tap';
     const timePage = await timeContext.newPage();
     await timePage.addInitScript(() => { window.__HT_TEST__ = true; });
     const timeErrors = [];

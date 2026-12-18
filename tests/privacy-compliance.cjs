@@ -18,6 +18,7 @@ const securityPolicy = read('SECURITY.md');
 const readme = read('README.md');
 const cryptoSource = read('backup-crypto.js');
 const workflow = read('.github/workflows/ci.yaml');
+const eslintConfig = read('eslint.config.cjs');
 const packageJson = JSON.parse(read('package.json'));
 const projectContext = read('docs/PROJECT_CONTEXT.md');
 const complianceGuide = read('docs/PRIVACY_SECURITY_COMPLIANCE.md');
@@ -189,5 +190,8 @@ test('privacy-control regression suite is part of the required merge gate', () =
   assert.match(workflow,/run: npm test/);
   assert.match(packageJson.scripts.test,/test:security/);
   assert.match(packageJson.scripts['test:security'],/tests\/privacy-compliance\.cjs/);
-  assert.match(workflow,/node --check .*tests\/privacy-compliance\.cjs/);
+  assert.match(workflow,/run: npm run lint/);
+  assert.match(eslintConfig,/files: \['\*\*\/\*\.cjs'\]/,
+    'the privacy regression suite must be included in the strict Node test-harness lint scope');
+  assert.match(eslintConfig,/'no-unused-vars': \[\s*'error'/);
 });
