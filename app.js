@@ -3611,7 +3611,7 @@ function openHabitForm(habit){
   const c = document.getElementById('modal-content');
   c.innerHTML = '';
   const modalSheet=document.querySelector('#modal .modal-sheet');
-  const {saveButton:saveBtn,nameInput} = window.HabitFormView.renderSheetChrome(c,{
+  const {saveButton:saveBtn,nameInput,actionFooter} = window.HabitFormView.renderSheetChrome(c,{
     el,
     isEdit,
     draft,
@@ -4122,6 +4122,7 @@ function openHabitForm(habit){
     c.appendChild(actions);
   }
 
+  c.appendChild(actionFooter);
   updateScheduleUI();
   updateTrackingUI();
   updateGoalDirectionUI();
