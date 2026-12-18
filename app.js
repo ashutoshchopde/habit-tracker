@@ -3589,12 +3589,6 @@ function openHabitForm(habit){
   };
 
 
-  const trackingPanel = el('section',{
-    id:'habit-panel-tracking',
-    class:'habit-config-panel',
-    'aria-label':'Tracking options'
-  });
-  trackingPanel.hidden = true;
   const goalHistoryLocked = isEdit ? (() => {
     try { return goalStore.listForHabit(draft.id).length > 0; }
     catch (_) { return true; }
@@ -3613,22 +3607,28 @@ function openHabitForm(habit){
       return true;
     }
   })() : false;
-  const goalDirectionLabel = el('label',{for:'habit-form-goal-direction'},'Goal direction');
-  const goalDirectionSelect = el('select',{id:'habit-form-goal-direction',disabled:goalHistoryLocked});
-  [{value:'build',label:'Build — establish a behaviour'},{value:'break',label:'Break — stop an unwanted behaviour'},{value:'reduce',label:'Reduce — stay within a limit'}].forEach(option => goalDirectionSelect.appendChild(el('option',{value:option.value},option.label)));
-  goalDirectionSelect.value = ['build','break','reduce'].includes(draft.goalDirection) ? draft.goalDirection : 'build';
-  const goalDirectionHelp = el('p',{class:'habit-meta habit-tracking-form-help'},'Build consistency, record unwanted-behaviour occurrences, or manage a daily/weekly limit.');
-  const sloTargetLabel = el('label',{for:'habit-form-slo-target'},'Weekly SLO objective (%)');
-  const sloTargetInput = el('input',{id:'habit-form-slo-target',type:'number',min:'50',max:'100',step:'1',value:Number.isFinite(draft.sloTarget) ? String(draft.sloTarget) : '80'});
-  const sloHelp = el('p',{id:'habit-form-slo-help',class:'habit-meta habit-slo-help'},
-    'This is the minimum completion rate across scheduled opportunities in the last seven complete days. Today is excluded; unscheduled days and recorded rest days do not count. The error budget is the number of scheduled opportunities you can miss while still meeting the objective. SLO attainment and error budget are independent of streaks: one missed opportunity can reset a consecutive streak even when the SLO is still met.');
-  const sloExample = el('p',{id:'habit-form-slo-example',class:'habit-meta habit-slo-example','aria-live':'polite'});
-  const limitPeriodLabel = el('label',{for:'habit-form-limit-period'},'Limit period');
-  const limitPeriodSelect = el('select',{id:'habit-form-limit-period'});
-  [{value:'daily',label:'Daily'},{value:'weekly',label:'Weekly'}].forEach(option => limitPeriodSelect.appendChild(el('option',{value:option.value},option.label)));
-  limitPeriodSelect.value = draft.limitPeriod === 'weekly' ? 'weekly' : 'daily';
-  const limitValueLabel = el('label',{for:'habit-form-limit-value'},'Maximum allowed');
-  const limitValueInput = el('input',{id:'habit-form-limit-value',type:'number',min:'0.01',max:'1000000000',step:'0.01',value:Number.isFinite(draft.limitValue) ? String(draft.limitValue) : ''});
+
+  const {
+    trackingPanel,
+    goalDirectionLabel,goalDirectionSelect,goalDirectionHelp,
+    sloTargetLabel,sloTargetInput,sloHelp,sloExample,
+    limitPeriodLabel,limitPeriodSelect,limitValueLabel,limitValueInput,
+    trackingTypeLabel,trackingTypeSelect,trackingTargetLabel,trackingTargetInput,
+    trackingUnitLabel,trackingUnitInput,trackingHelp
+  } = window.HabitFormView.renderTrackingPanel(c,{
+    el,
+    goalHistoryLocked,
+    trackingHistoryLocked,
+    goalDirection:['build','break','reduce'].includes(draft.goalDirection) ? draft.goalDirection : 'build',
+    sloTarget:Number.isFinite(draft.sloTarget) ? String(draft.sloTarget) : '80',
+    limitPeriod:draft.limitPeriod === 'weekly' ? 'weekly' : 'daily',
+    limitValue:Number.isFinite(draft.limitValue) ? String(draft.limitValue) : '',
+    trackingType:TRACKING_TYPES.includes(draft.trackingType) ? draft.trackingType : 'binary',
+    trackingTarget:draft.trackingType === 'timer' && Number.isFinite(draft.targetValue)
+      ? String(draft.targetValue / 60)
+      : Number.isFinite(draft.targetValue) ? String(draft.targetValue) : '',
+    trackingUnit:draft.trackingType === 'quantitative' ? draft.unit : ''
+  });
   function updateSloExplanation(){
     if (goalDirectionSelect.value !== 'build') return;
     const target=Number(sloTargetInput.value);
@@ -3695,42 +3695,6 @@ function openHabitForm(habit){
     updateSummary();
   }
   goalDirectionSelect.addEventListener('change',updateGoalDirectionUI);
-  const trackingTypeLabel = el('label',{for:'habit-form-tracking-type'},'Tracking type');
-  const trackingTypeSelect = el('select',{
-    id:'habit-form-tracking-type',
-    disabled:trackingHistoryLocked
-  });
-  [
-    {value:'binary',label:'Yes / No'},
-    {value:'quantitative',label:'Quantity'},
-    {value:'timer',label:'Duration'}
-  ].forEach(option => trackingTypeSelect.appendChild(
-    el('option',{value:option.value},option.label)
-  ));
-  trackingTypeSelect.value = TRACKING_TYPES.includes(draft.trackingType)
-    ? draft.trackingType : 'binary';
-  const trackingTargetLabel = el('label',{for:'habit-form-tracking-target'},'Daily target');
-  const trackingTargetInput = el('input',{
-    id:'habit-form-tracking-target',
-    type:'number',
-    min:'0.01',
-    max:'1000000000',
-    step:'0.01',
-    value:draft.trackingType === 'timer' && Number.isFinite(draft.targetValue)
-      ? String(draft.targetValue / 60)
-      : Number.isFinite(draft.targetValue) ? String(draft.targetValue) : ''
-  });
-  const trackingUnitLabel = el('label',{for:'habit-form-tracking-unit'},'Unit');
-  const trackingUnitInput = el('input',{
-    id:'habit-form-tracking-unit',
-    type:'text',
-    maxlength:'24',
-    disabled:trackingHistoryLocked,
-    autocomplete:'off',
-    placeholder:'e.g. ml, pages, steps',
-    value:draft.trackingType === 'quantitative' ? draft.unit : ''
-  });
-  const trackingHelp = el('p',{class:'habit-meta habit-tracking-form-help'});
   function updateTrackingUI(){
     const type = trackingTypeSelect.value;
     const isQuantity = type === 'quantitative';
@@ -3759,25 +3723,6 @@ function openHabitForm(habit){
   trackingTargetInput.addEventListener('input',updateSummary);
   trackingUnitInput.addEventListener('input',updateSummary);
   sloTargetInput.addEventListener('input',updateSloExplanation);
-  trackingPanel.appendChild(goalDirectionLabel);
-  trackingPanel.appendChild(goalDirectionSelect);
-  trackingPanel.appendChild(goalDirectionHelp);
-  trackingPanel.appendChild(sloTargetLabel);
-  trackingPanel.appendChild(sloTargetInput);
-  trackingPanel.appendChild(sloHelp);
-  trackingPanel.appendChild(sloExample);
-  trackingPanel.appendChild(limitPeriodLabel);
-  trackingPanel.appendChild(limitPeriodSelect);
-  trackingPanel.appendChild(limitValueLabel);
-  trackingPanel.appendChild(limitValueInput);
-  trackingPanel.appendChild(trackingTypeLabel);
-  trackingPanel.appendChild(trackingTypeSelect);
-  trackingPanel.appendChild(trackingTargetLabel);
-  trackingPanel.appendChild(trackingTargetInput);
-  trackingPanel.appendChild(trackingUnitLabel);
-  trackingPanel.appendChild(trackingUnitInput);
-  trackingPanel.appendChild(trackingHelp);
-
   const {
     timePanel,
     timeButtons:timeBtns
