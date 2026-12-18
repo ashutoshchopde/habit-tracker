@@ -64,6 +64,7 @@ test('contributor guide uses package-managed checks and generated PWA versions',
   assert.match(contributing,/npm test/);
   assert.match(contributing,/npm run build:pwa/);
   assert.match(contributing,/npm run test:smoke/);
-  assert.match(contributing,/generated service-worker precache and release-version asset/i);
+  assert.match(contributing,/generated service-worker precache/i);
+  assert.match(contributing,/generated release-version asset/i);
   assert.doesNotMatch(contributing,/increment `CACHE` in `sw\.js` and `APP_VERSION` in `app\.js`/i);
 });
