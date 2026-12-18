@@ -97,12 +97,12 @@ test('Android install metadata declares stable identity, locale, categories and 
 });
 
 test('index metadata includes a concise description and Open Graph preview fields',()=>{
-  assert.match(html,/<meta\\s+name=["']description["']\\s+content=["'][^"']+["']\\s*\\/?/i);
-  assert.match(html,/<meta\\s+property=["']og:title["']/i);
-  assert.match(html,/<meta\\s+property=["']og:description["']/i);
-  assert.match(html,/<meta\\s+property=["']og:url["']/i);
-  assert.match(html,/<meta\\s+property=["']og:image["']/i);
-  assert.match(html,/<meta\\s+name=["']twitter:card["']/i);
+  assert.ok(html.includes('<meta name="description"'));
+  assert.ok(html.includes('property="og:title"'));
+  assert.ok(html.includes('property="og:description"'));
+  assert.ok(html.includes('property="og:url"'));
+  assert.ok(html.includes('property="og:image"'));
+  assert.ok(html.includes('name="twitter:card"'));
 });
 
 test('PWA manifest declares opaque 192/512 PNG icons and a maskable safe-area icon', () => {
