@@ -265,6 +265,10 @@ async function main() {
     await page.getByRole('button',{name:'Next day'}).click();
     await phoneReminder.waitFor();
     await phoneReminder.getByRole('button',{name:'Mark complete: Pay phone bill'}).click();
+    await page.waitForFunction(() =>
+      document.activeElement?.classList?.contains('large-title') ||
+      document.activeElement?.matches('.today-anytime-task-row .todo-reminder-complete')
+    );
 
     const todoAfterTodayCompletion = await page.evaluate(() => {
       const tasks=window.__HT_TEST_API__.getState().todos;
@@ -299,6 +303,10 @@ async function main() {
     assert.match(await electricityReminder.innerText(),/Due today/);
     assert.equal(await electricityReminder.getAttribute('data-due-date'),todayKey);
     await electricityReminder.getByRole('button',{name:'Mark complete: Pay electricity bill'}).click();
+    await page.waitForFunction(() =>
+      document.activeElement?.classList?.contains('large-title') ||
+      document.activeElement?.matches('.today-anytime-task-row .todo-reminder-complete')
+    );
     assert.equal(await page.locator('.today-anytime-task-row').filter({hasText:'Pay electricity bill'}).count(),0,
       'A completed one-time To-Do must be removed from Today reminders');
 
