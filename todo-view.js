@@ -27,7 +27,7 @@ function render(container,context){
     section.appendChild(el('h3',{class:'todo-section-title'},label));
     const list=el('ul',{class:'todo-list'});
     for(const task of items){
-      const row=el('li',{class:'todo-row','data-task-id':task.id});
+      const row=el('li',{class:'todo-row todo-task-row','data-task-id':task.id,'data-due-date':task.dueDate});
       const details=el('div',{class:'todo-task-details'},
         el('span',{class:'todo-task-title'},task.title),
         el('span',{class:'todo-task-due'},context.formatDate(task.dueDate)+
@@ -56,8 +56,7 @@ function render(container,context){
       'No tasks for '+monthLabel+'. Add task to get started.');
     root.appendChild(emptyState);
   }
-  if(typeof container.replaceChildren==='function') container.replaceChildren(root);
-  else {container.children.length=0;container.appendChild(root);}
+  container.appendChild(root);
   return {root,monthLabel:monthHeading,previousButton,nextButton,overdueSection,monthSection,emptyState};
 }
 global.TodoView=Object.freeze({render});
