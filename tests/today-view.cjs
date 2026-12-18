@@ -39,7 +39,7 @@ function createNode(tag,attributes = {},...children){
       ).join('');
     }
   };
-  const classes = new Set(String(attributes.class || '').split(/\\s+/).filter(Boolean));
+  const classes = new Set(String(attributes.class || '').split(/\s+/).filter(Boolean));
   node.classList = {
     toggle(name,force){
       const enabled = force === undefined ? !classes.has(name) : !!force;
