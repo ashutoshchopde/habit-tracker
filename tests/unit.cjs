@@ -527,6 +527,8 @@ test('weekday labels respect the selected week start and browser locale', async 
 
 test('date, bitmask and identifier helpers', async () => {
   assert.equal(await call('formatLocalDate', {__date:'2025-01-15T00:00:00'}), '2025-01-15');
+  assert.equal(await call('dayKey', {__date:'2025-01-05T00:00:00'}), '2025-01-05',
+    'Internal day keys must use the same zero-padded local ISO format as persisted dates');
   assert.equal(await call('daysInMonth', 2024, 1), 29);
   assert.equal(await call('daysInMonth', 2025, 1), 28);
   assert.equal(await call('getBit', 8, 3), 1);
@@ -988,6 +990,38 @@ test('JSON import rejects history sections above the explicit 5,000-entry safety
   assert.match(errors.data,/Too many completion buckets \(max 5000\)/);
   assert.match(errors.notes,/Too many notes \(max 5000\)/);
   assert.match(errors.activities,/Too many activity buckets \(max 5000\)/);
+});
+
+test('daily notes enforce a 2,000-character limit for JSON imports', async () => {
+  const result = await page.evaluate(() => {
+    const api = window.__HT_TEST_API__;
+    const meta = {habits:[{
+      id:'bounded-note',name:'Bounded note',type:'daily',color:'#E7B0B8',
+      icon:'',order:0,archived:false,paused:false,startDate:'2026-01-01',
+      customTarget:4,specificDays:[1,2,3,4,5],timeOfDay:'anytime'
+    }]};
+    const inspect = length => {
+      try {
+        const clean = api.sanitizeImport({
+          meta,
+          notes:{'ht:n:bounded-note:2026-01-01':'x'.repeat(length)}
+        });
+        return {accepted:true,length:clean.notes['ht:n:bounded-note:2026-01-01'].length};
+      } catch (error) {
+        return {accepted:false,error:error.message};
+      }
+    };
+    return {
+      limit:api.constants.MAX_NOTE_LENGTH,
+      boundary:inspect(2000),
+      overflow:inspect(2001)
+    };
+  });
+  assert.equal(result.limit,2000);
+  assert.deepEqual(result.boundary,{accepted:true,length:2000});
+  assert.deepEqual(result.overflow,{
+    accepted:false,error:'Note exceeds maximum length (2000 characters)'
+  });
 });
 
 test('progress status and percentages handle zero, thresholds and over-completion', async () => {
