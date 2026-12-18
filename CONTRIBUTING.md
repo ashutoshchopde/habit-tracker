@@ -17,22 +17,18 @@ Thank you for helping improve Habit Tracker! The project is intentionally lightw
    python3 -m http.server 4173
    ```
 
-3. Open http://localhost:4173 in your browser.
+3. Open http://localhost:4173 in your browser. Opening `index.html` through `file://` prevents service-worker and full PWA behavior from working.
 
-   Opening `index.html` through `file://` will prevent service-worker and full PWA behavior from working.
+4. For a realistic walkthrough, open **Settings → Load sample data** in a separate browser profile.
 
-4. For a realistic walkthrough, open **Settings → Load sample data**, then explore Today, Stats, and the theme settings. Use a separate browser profile so personal data is not mixed with demo data.
+## Install and run the checks
 
-## Run the tests
+The project requires Node.js `^20.19.0`, `^22.13.0`, or `>=24`. CI runs Node.js 24.
 
-See the [Build and CI Troubleshooting Guide](docs/BUILD_TROUBLESHOOTING.md) for previously encountered failures, root causes, CI workflow details, and the pre-push checklist.
-
-The project requires Node.js `^20.19.0`, `^22.13.0`, or `>=24` (the supported runtimes required by ESLint 10). CI runs on Node.js 24.
-
-Install the project development dependencies from the repository root:
+Install the exact dependency graph committed in `package-lock.json`:
 
 ```sh
-npm install
+npm ci
 npx playwright install chromium
 ```
 
@@ -42,7 +38,7 @@ On Linux, install Chromium's operating-system dependencies as well:
 npx playwright install --with-deps chromium
 ```
 
-Run the same package-managed checks used by CI:
+Run the fast, browser-independent quality checks:
 
 ```sh
 npm run lint
@@ -50,32 +46,37 @@ npm test
 npm run build:pwa
 ```
 
-The complete test command includes unit and browser smoke tests, storage integration tests, accessibility auditing, the Asia/Kolkata / America/Los_Angeles / Pacific/Auckland date matrix, PWA regressions, security/privacy engineering-control tests, and documentation checks. The PWA build writes a deployable site to `_site/` with a generated service-worker precache and release-version asset.
+`npm test` runs model/view tests that do not launch a browser, security and privacy regressions, PWA/build checks, the three-zone date matrix (Asia/Kolkata, America/Los_Angeles and Pacific/Auckland), documentation assertions, and encrypted-backup cryptography tests.
 
-The security suite checks CSP requirements, safe DOM construction, service-worker origin/cache boundaries, immutable workflow action pins, read-only CI permissions, secret scanning, and repository ownership configuration. The browser smoke suite starts its own local HTTP server and exercises key UI flows, persistence, import/export, keyboard and responsive behavior, and offline app-shell loading.
+Browser-backed checks are deliberately separated so Chromium-only integration suites run once rather than once per browser:
 
-Every pull request runs the security suite, Gitleaks secret/history scanning, ESLint security rules, unit tests and browser smoke tests inside the required `lint` check. The main-branch ruleset requires that check before merge. Do not bypass or rename the `lint` job without updating the repository ruleset and these tests.
-
-The axe-core audit is a test-only dependency and is not loaded by the application. See [the accessibility test and manual validation backlog](docs/accessibility-testing.md) for its coverage, colour-contrast caveat, and deferred physical-device screen-reader checks.
-
-The app also has a built-in functional self-test. With the local server running, open:
-
-```text
-http://localhost:4173/?selftest=1
+```sh
+npm run test:unit-browser
+npm run test:smoke
+npm run test:storage
+npm run test:a11y
 ```
+
+The shared smoke suite runs in Chromium, Firefox and Playwright WebKit in CI. `test:unit-browser`, storage integration and axe accessibility auditing run once in the Chromium matrix job. The smoke harness also invokes the built-in `?selftest=1` checks and asserts that application flows do not invoke native blocking browser dialogs.
+
+The required branch-protection status check remains named **`lint`**. It aggregates the quality job and all three browser engines, which execute in parallel. Screenshot capture and Python/Pillow GIF generation run separately on pushes to `main`; they are non-blocking and do not delay pull-request merges.
+
+The security suite checks CSP requirements, safe DOM construction, IndexedDB/storage boundaries, service-worker origin/cache boundaries, immutable workflow action pins, read-only CI permissions, secret scanning and lockfile consistency. The PWA regression suite compares the generated service-worker precache with the assets referenced by the HTML and manifest, and verifies the generated release-version asset.
+
+See the [Build and CI Troubleshooting Guide](docs/BUILD_TROUBLESHOOTING.md) for failure triage and the [accessibility testing guide](docs/accessibility-testing.md) for axe coverage and remaining physical-device checks.
 
 ## Cross-browser and real-device testing
 
-The required Chromium smoke suite runs with the main CI gate. Pull requests also run the same shared smoke suite in Firefox and Playwright WebKit through a browser matrix. Run an engine locally with:
+Run a particular browser engine locally after installing it:
 
 ```sh
-PLAYWRIGHT_BROWSER=firefox node tests/smoke.cjs
-PLAYWRIGHT_BROWSER=webkit node tests/smoke.cjs
+npx playwright install chromium firefox webkit
+PLAYWRIGHT_BROWSER=chromium npm run test:smoke
+PLAYWRIGHT_BROWSER=firefox npm run test:smoke
+PLAYWRIGHT_BROWSER=webkit npm run test:smoke
 ```
 
-Install the selected browser first with `npx playwright install firefox webkit`. The harness defaults to Chromium when the environment variable is not set.
-
-See [the Browser Compatibility and Real-Device Test Plan](docs/browser-compatibility.md) for the physical-device checklist, offline/PWA lifecycle steps, accessibility checks, and a results template. Playwright WebKit is not a substitute for testing native Safari; physical iPhone Safari, installed iPhone PWA, and Android Chrome checks must be recorded separately.
+Playwright WebKit is a useful Safari-engine signal, not a substitute for native Safari. Physical iPhone Safari, installed iPhone PWA, Android Chrome, and assistive-technology checks must be recorded separately. See [the Browser Compatibility and Real-Device Test Plan](docs/browser-compatibility.md).
 
 ## Project conventions
 
@@ -93,28 +94,26 @@ See [the Browser Compatibility and Real-Device Test Plan](docs/browser-compatibi
 Genuine captures from the running app are more useful than mockups. To prepare them:
 
 1. Run the app locally and load the sample data from Settings.
-2. Capture the Today view with a mix of completed and pending habits, the Stats heatmap, and the Settings/theme screens.
-3. Capture at least one phone-sized viewport and one desktop-sized viewport.
-4. Keep personal names, browser notifications, open tabs, and unrelated desktop content out of the capture.
-5. Save optimized images under `docs/screenshots/` and reference them with relative Markdown paths.
-6. Keep a demo GIF short and focused on one workflow; reduce its dimensions and frame rate so it loads quickly in the README.
+2. Capture the Today view, Stats heatmap, and Settings/theme screens on phone and desktop sizes.
+3. Keep personal data, browser notifications, and unrelated desktop content out of captures.
+4. Save optimized images under `docs/screenshots/` and reference them with relative Markdown paths.
+5. Keep demo GIFs short and focused on one workflow.
 
 Do not add an image and describe it as an app screenshot unless it was captured from the actual application.
 
 ## Before opening a pull request
 
-- Run `node --test tests/security.cjs tests/unit.cjs tests/smoke.cjs` when changing app or CI code.
+- Run `npm ci`, `npm run lint`, `npm test`, and `npm run build:pwa`.
+- Run `npm run test:smoke` in Chromium when changing app, CSS, navigation or PWA behavior.
 - Check the diff for accidental secrets and credentials before pushing.
-- Run the built-in self-test at `?selftest=1`.
-- Check light and dark themes, a narrow/mobile viewport, and a desktop viewport.
+- Check light/dark themes, a narrow/mobile viewport, and a desktop viewport.
 - Verify offline behavior after the app has been loaded and cached when changing PWA resources.
-- Add or update automated tests for bug fixes and new user-facing behavior.
-- Include a concise summary, motivation, and exact testing notes in the pull request.
-- Include screenshots or a short recording for visible UI changes when practical, using demo data only.
+- Add or update automated tests for bug fixes and user-facing behavior.
+- Include a concise summary, motivation, and exact test evidence in the pull request.
 
 ## Where to discuss ideas
 
-Use GitHub Discussions for open-ended feature ideas, usage questions, and examples of how you use the app. Use GitHub Issues for reproducible bugs and implementation work that needs to be tracked. The Ideas and Q&A discussion forms are in `.github/DISCUSSION_TEMPLATE/`; the repository owner must enable Discussions and create matching categories before those forms appear.
+Use GitHub Discussions for open-ended feature ideas and usage questions. Use GitHub Issues for reproducible bugs and tracked implementation work.
 
 ## Good first contributions
 
