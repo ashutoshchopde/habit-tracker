@@ -154,6 +154,9 @@ test('Today view exposes a narrow presentation API and validates injected depend
   assert.equal(typeof view.renderProgress,'function');
   assert.equal(typeof view.renderFilters,'function');
   assert.equal(typeof view.renderCarousel,'function');
+  assert.equal(typeof view.renderBackupBanner,'function');
+  assert.equal(typeof view.renderEmptyState,'function');
+  assert.equal(typeof view.renderArchivedSection,'function');
   assert.throws(() => view.renderHeader(new Date(),null),/application context/);
   assert.throws(() => view.renderHeader(new Date(),{...context,el:null}),/requires el/);
   assert.throws(() => view.renderProgress([],new Date(),{el:createNode}),/requires summarizeProgress/);
@@ -260,6 +263,9 @@ test('Today view module is loaded before app.js and app delegates overview rende
   assert.match(app,/window\.HabitTodayView\.renderProgress\(active,viewDate,/);
   assert.ok(app.includes('window.HabitTodayView.renderFilters(view,'));
   assert.ok(app.includes('window.HabitTodayView.renderCarousel(view,slideDefs,'));
+  assert.ok(app.includes('window.HabitTodayView.renderBackupBanner(view,'));
+  assert.ok(app.includes('window.HabitTodayView.renderEmptyState(view,STARTER_TEMPLATES,'));
+  assert.ok(app.includes('window.HabitTodayView.renderArchivedSection(view,filteredArchived,'));
 });
 
 
@@ -495,4 +501,110 @@ test('Today carousel renders an empty schedule and clears remembered slide state
   assert.equal(state.key,null);
   assert.deepEqual(calls,[['empty']]);
   assert.match(rootNode.textContent,/No matching habits are scheduled for this day/);
+});
+
+
+test('Today backup banner is omitted unless overdue and delegates export action',()=>{
+  const {view} = createHarness();
+  const hidden = createNode('main');
+  let exports = 0;
+  assert.equal(view.renderBackupBanner(hidden,{
+    el:createNode,
+    icon:name => createNode('svg',{'data-icon':name}),
+    show:false,
+    onExport:() => exports++
+  }),false);
+  assert.equal(hidden.children.length,0);
+
+  const visible = createNode('main');
+  assert.equal(view.renderBackupBanner(visible,{
+    el:createNode,
+    icon:name => createNode('svg',{'data-icon':name}),
+    show:true,
+    onExport:() => exports++
+  }),true);
+  assert.equal(visible.children.length,1);
+  const banner = visible.children[0];
+  assert.equal(banner.attributes.class,'backup-banner');
+  assert.match(banner.textContent,/Backup overdue/);
+  assert.match(banner.textContent,/Tap to export/);
+  banner.listeners.click();
+  assert.equal(exports,1);
+});
+
+test('Today starter empty state renders choices and delegates habit creation without owning state',()=>{
+  const {view} = createHarness();
+  const rootNode = createNode('main');
+  const templates = [
+    {id:'starter-read',name:'Read',icon:'📚'},
+    {id:'starter-walk',name:'Walk',icon:'🚶'}
+  ];
+  const selected = [];
+  assert.equal(view.renderEmptyState(rootNode,templates,{
+    el:createNode,
+    onSelectTemplate:template => selected.push(template)
+  }),true);
+
+  const empty = walk(rootNode,node => node.attributes.class === 'empty')[0];
+  const grid = walk(rootNode,node => node.attributes.class === 'template-grid')[0];
+  const buttons = walk(rootNode,node => node.attributes.class === 'template-btn');
+  assert.match(empty.textContent,/Start your first habit/);
+  assert.ok(grid);
+  assert.equal(buttons.length,2);
+  assert.match(buttons[0].textContent,/Read/);
+  assert.match(buttons[1].textContent,/Walk/);
+  buttons[0].onclick();
+  assert.deepEqual(selected,[templates[0]]);
+});
+
+test('Today archived section handles no results, collapsed CTA and expanded rows',()=>{
+  const {view} = createHarness();
+  const noResults = createNode('main');
+  const base = {
+    el:createNode,
+    viewDate:new Date(2026,11,18),
+    year:2026,
+    month:11,
+    renderHabitRow:(habit,date,year,month,options) =>
+      createNode('div',{'data-habit-id':habit.id},habit.name),
+    onShowArchived:() => {},
+    onHideArchived:() => {}
+  };
+  assert.equal(view.renderArchivedSection(noResults,[],base),false);
+  assert.equal(noResults.children.length,0);
+
+  const archived = [
+    {id:'archived-read',name:'Read'},
+    {id:'archived-walk',name:'Walk'}
+  ];
+  const collapsed = createNode('main');
+  let showCalls = 0;
+  assert.equal(view.renderArchivedSection(collapsed,archived,{
+    ...base,
+    showArchived:false,
+    onShowArchived:() => showCalls++
+  }),true);
+  const showButton = walk(collapsed,node => node.tag === 'button')[0];
+  assert.match(showButton.textContent,/Show archived \(2\)/);
+  showButton.onclick();
+  assert.equal(showCalls,1);
+
+  const expanded = createNode('main');
+  let hideCalls = 0;
+  assert.equal(view.renderArchivedSection(expanded,archived,{
+    ...base,
+    showArchived:true,
+    onHideArchived:() => hideCalls++
+  }),true);
+  const rows = walk(expanded,node => node.attributes['data-habit-id']);
+  const sectionHeader = walk(expanded,node => node.attributes.class === 'section-header')[0];
+  const hideButton = walk(expanded,node => node.tag === 'button')[0];
+  assert.match(sectionHeader.textContent,/Archived/);
+  assert.deepEqual(rows.map(row => row.getAttribute('data-habit-id')),[
+    'archived-read','archived-walk'
+  ]);
+  assert.equal(rows.length,2);
+  assert.equal(hideButton.textContent,'Hide archived');
+  hideButton.onclick();
+  assert.equal(hideCalls,1);
 });
