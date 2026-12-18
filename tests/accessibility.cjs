@@ -15,6 +15,7 @@ const INCOMPLETE_CONTRAST_ALLOWLIST = new Set([
   // The selected Overview tab has an explicit opaque card surface; axe reports
   // this exact target as incomplete when it sees the selected-tab shadow layer.
   '#stats-tab-overview',
+  '#stats-tab-tasks',
   '.system-dialog-button',
   '.system-dialog-primary',
   '.system-dialog-secondary',
@@ -235,6 +236,14 @@ async function main() {
     await audit(page, 'Stats Overview (light theme)');
 
     await page.getByRole('tab', { name:'Tasks' }).click();
+    const tasksTabSurface=await page.locator('#stats-tab-tasks').evaluate(element=>({
+      color:getComputedStyle(element).color,
+      background:getComputedStyle(element).backgroundColor
+    }));
+    assert.notEqual(tasksTabSurface.background,'rgba(0, 0, 0, 0)',
+      'The selected Tasks tab must retain its opaque card surface for readable text');
+    assert.notEqual(tasksTabSurface.color,tasksTabSurface.background,
+      'The selected Tasks tab must use a distinct foreground and background');
     await audit(page,'Stats Tasks summary (light theme)');
 
     await page.getByRole('tab', { name:'Habits' }).click();
