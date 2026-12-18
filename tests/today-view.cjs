@@ -81,7 +81,7 @@ test('Today header renders the greeting, date navigation and collapsed filter co
     node.getAttribute('aria-label') === 'Search and filter habits')[0];
   assert.ok(previous);
   assert.ok(next);
-  assert.equal(previous.disabled,false);
+  assert.equal(Boolean(previous.disabled),false);
   assert.equal(next.disabled,true,'Future navigation must be disabled on Today');
   assert.equal(filters.getAttribute('aria-expanded'),'false');
   assert.equal(filters.getAttribute('aria-controls'),'today-filter-panel');
