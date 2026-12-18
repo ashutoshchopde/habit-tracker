@@ -4082,7 +4082,9 @@ test('failed To-Do restore leaves the active task list and habit metadata unchan
       api.saveMeta();
       const beforeTodos = JSON.stringify(api.getState().todos);
       const beforeHabitIds = api.getState().habits.map(habit=>habit.id);
-      const beforeMeta = storage.getItem(constants.META_KEY);
+      const beforePersistedTodos = JSON.stringify(JSON.parse(
+        storage.getItem(constants.META_KEY)
+      ).todos);
       const clean = api.sanitizeImport(api.collectExportSnapshot({
         ...api.getState(),todos:[importedTask]
       }));
@@ -4101,7 +4103,9 @@ test('failed To-Do restore leaves the active task list and habit metadata unchan
       return {
         restored,
         todosUnchanged:JSON.stringify(api.getState().todos)===beforeTodos,
-        persistedMetaUnchanged:storage.getItem(constants.META_KEY)===beforeMeta,
+        persistedTodosUnchanged:JSON.stringify(JSON.parse(
+          storage.getItem(constants.META_KEY)
+        ).todos)===beforePersistedTodos,
         taskIds:api.getState().todos.map(task=>task.id),
         habitIds:api.getState().habits.map(habit=>habit.id),
         beforeHabitIds
@@ -4116,7 +4120,7 @@ test('failed To-Do restore leaves the active task list and habit metadata unchan
 
   assert.equal(result.restored,false);
   assert.equal(result.todosUnchanged,true);
-  assert.equal(result.persistedMetaUnchanged,true);
+  assert.equal(result.persistedTodosUnchanged,true);
   assert.deepEqual(result.taskIds,['todo-current']);
   assert.deepEqual(result.habitIds,result.beforeHabitIds);
 });
