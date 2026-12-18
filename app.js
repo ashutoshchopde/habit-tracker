@@ -6224,7 +6224,7 @@ function checkDayRollover(){
 function init(){
   console.log(`Habit Tracker v${window.HabitTrackerBuild?.version || 'development'} loaded`);
   loadMeta();
-  firstRunPending = !window.HabitStorage.getItem(META_KEY) &&
+  firstRunPending = state.habits.length === 0 &&
     !window.HabitStorage.getItem(FIRST_RUN_COMPLETED_KEY);
   loadThemeBootstrapSettings();
   loadStatsPreferences();
