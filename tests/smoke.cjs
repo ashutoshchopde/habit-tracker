@@ -1536,7 +1536,7 @@ async function main() {
     assert.equal(await page.locator('.today-slide.active').getAttribute('data-time-of-day'), 'evening');
     assert.equal(await page.locator('.today-slide-heading').count(), 0,
       'Time-of-day title cards should be omitted to preserve vertical screen space');
-    assert.equal(await page.locator('.today-slide.active').getAttribute('aria-label'), 'Evening habits',
+    assert.equal(await page.locator('.today-slide.active').getAttribute('aria-label'), 'Evening habits and tasks',
       'The slide should retain its accessible time-of-day name without a visible heading');
     assert.equal(await page.locator('.carousel-dot').count(), 0,
       'A single page should not display redundant pagination controls');
