@@ -592,6 +592,36 @@
     });
   }
 
+  function renderStartDatePanel(container,context){
+    if (!context || typeof context !== 'object'){
+      throw new TypeError('Habit Form view requires a start-date context');
+    }
+    if (typeof context.el !== 'function'){
+      throw new TypeError('Habit Form view requires el');
+    }
+    if (typeof context.startDate !== 'string'){
+      throw new TypeError('Habit Form view requires a start-date value');
+    }
+
+    const el = context.el;
+    const startPanel = el('section',{
+      id:'habit-panel-start',
+      class:'habit-config-panel',
+      'aria-label':'Start date options'
+    });
+    startPanel.hidden = true;
+    const startLabel = el('label',{for:'habit-form-start'},'Start date');
+    const startInput = el('input',{
+      id:'habit-form-start',
+      type:'date',
+      value:context.startDate
+    });
+    startPanel.appendChild(startLabel);
+    startPanel.appendChild(startInput);
+    container.appendChild(startPanel);
+    return Object.freeze({startPanel,startLabel,startInput});
+  }
+
   function renderCategoryPanel(container,context){
     if (!context || typeof context !== 'object'){
       throw new TypeError('Habit Form view requires a category context');
@@ -704,5 +734,5 @@
     return Object.freeze({timePanel,timeLabel,timeSeg,timeButtons});
   }
 
-  global.HabitFormView = Object.freeze({renderSheetChrome,renderSummary,renderSchedulePanel,renderTimePanel,renderCategoryPanel,renderTrackingPanel,renderIconPanel,renderColorPanel});
+  global.HabitFormView = Object.freeze({renderSheetChrome,renderSummary,renderSchedulePanel,renderTimePanel,renderCategoryPanel,renderTrackingPanel,renderIconPanel,renderColorPanel,renderStartDatePanel});
 })(typeof window !== 'undefined' ? window : globalThis);
