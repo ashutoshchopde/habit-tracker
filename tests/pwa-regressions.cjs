@@ -112,19 +112,26 @@ test('PWA manifest declares opaque 192/512 PNG icons and a maskable safe-area ic
   assert.equal(legacy.hasTransparencyChunk,false,'the iOS touch icon must not contain transparency');
 });
 
-test('service-worker precache covers every local HTML and manifest dependency', () => {
-  const match = sw.match(/const ASSETS\s*=\s*\[([\s\S]*?)\];/);
-  assert.ok(match,'service worker must declare a static ASSETS list');
-  const cached = new Set([...match[1].matchAll(/['"]([^'"]+)['"]/g)].map(item => item[1]));
-  const missing = [...referencedLocalAssets()].filter(asset => !cached.has(asset));
-  assert.deepEqual(missing,[], 'all local app-shell resources must be included in sw.js ASSETS');
-});
-
-test('UI asset releases advance the service-worker cache to invalidate stale app shells', () => {
-  const match = sw.match(/const CACHE\s*=\s*['"]habit-tracker-v(\d+)['"]/);
-  assert.ok(match,'service worker must declare a versioned app cache');
-  assert.equal(Number(match[1]),64,
-    'this UI release must advance beyond v63 so installed PWAs fetch the updated app shell and styles');
+test('deployment build derives a complete versioned precache and bypasses shared HTTP caches',()=>{
+  const {discoverAssets,renderServiceWorker}=require('../scripts/build-pwa.cjs');
+  const packageJson=JSON.parse(read('package.json'));
+  const assets=discoverAssets(root);
+  const required=[...referencedLocalAssets()];
+  for(const asset of required){
+    assert.ok(assets.includes(asset),'generated precache must include ' + asset);
+  }
+  assert.ok(assets.includes('./index.html'));
+  assert.ok(assets.includes('./sw.js'));
+  const generated=renderServiceWorker(sw,{
+    cacheName:'habit-tracker-v' + packageJson.version + '-testfingerprint',
+    assets
+  });
+  assert.match(generated,/new Request\(asset,\s*\{\s*cache:\s*['"]reload['"]\s*\}\)/,
+    'installation must bypass an intermediary's stale HTTP cache for every precache request');
+  assert.match(generated,/const CACHE = ['"]habit-tracker-v6\.0\.0-testfingerprint['"]/);
+  assert.match(generated,/const ASSETS = \[/);
+  assert.doesNotMatch(generated,/habit-tracker-v64/,
+    'the deployed cache identity must no longer rely on a manually bumped integer');
 });
 
 test('service-worker navigation races network against a bounded timeout', async () => {
