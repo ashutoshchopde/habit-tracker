@@ -121,6 +121,12 @@ test('theme CSS generation preserves contrast adjustment and gradient token gene
   assert.match(css,/--green-foreground:#000000/);
   assert.match(css,/--grad:linear-gradient\(135deg,#336699 0%,#99AABB 100%\)/);
   assert.equal(calls.some(call=>call.minimum===4.6),true);
+  const primaryTextCall=calls.find(call=>call.color==='#111111' && call.minimum===4.5);
+  assert.ok(primaryTextCall,'primary text must be contrast-checked');
+  assert.ok(primaryTextCall.surfaces.length>2,
+    'primary text must be checked against status badges and banner surfaces as well as page/card surfaces');
+  assert.ok(primaryTextCall.surfaces.includes('#F5F5F5'),
+    'the configured card surface remains part of the contrast guard');
   assert.throws(()=>model.buildThemeStyle(theme,{}),/contrast helpers/);
 });
 
