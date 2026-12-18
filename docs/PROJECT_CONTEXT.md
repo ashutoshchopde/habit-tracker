@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 17 December 2026  
-> **Latest main checkpoint:** `c1a8b9d0c08768fc8017b679a9f9886ced76793a`
+> **Latest main checkpoint:** `d1895fc55574c1dda7af5d52e44acdd6903f71b5`
 
 ## 1. What we are creating
 
@@ -176,81 +176,44 @@ http://localhost:4173/?selftest=1
 
 The CI workflow also performs JavaScript syntax checks, ESLint security linting, critical-function checks, Gitleaks history/secret scanning, Chromium unit/smoke/axe checks and WebKit (Safari-engine) smoke tests, CodeQL, and genuine screenshot/demo generation. `axe-core` and Playwright are test-only tools; the app has no runtime dependency installation or bundling step. The automated axe audit does not emulate VoiceOver or TalkBack speech, gestures, rotor, or installed-PWA screen-reader behavior.
 
-## 8. Current development checkpoint
+## 8. Current development checkpoint — 18 December 2026
 
-At the latest main commit above, the following work is merged into `main`: 
+**Verified main:** `d1895fc55574c1dda7af5d52e44acdd6903f71b5` (PR #152 merge).  
+**Release target:** v7.0.0. **Current package version:** `6.0.0`; the v7 release cutover has not happened.  
+**Current `app.js`:** 5,038 lines and 9 top-level mutable `let` declarations (down from the inventory baseline of 6,244 lines and 26 bindings). The remaining bindings are `state`, `currentView`, `firstRunPending`, `showArchived`, `_monthCache`, `_lastDayKey`, `_moreExpanded`, `_doneExpanded`, and `statsPreferences`.
 
-- PR #42 — GitHub Actions `setup-node` dependency update.
-- PR #46 — yearly consistency analytics.
-- PR #47 — habit categories and category insights.
-- PR #48 — Backup Center and local data health.
-- PR #49 — keyboard navigation, dialog focus handling, and screen-reader-oriented accessibility semantics.
-- PR #50 — weekly habit review.
-- PR #51 — Today habit search and category filters.
-- PR #52 — first-habit quick-start, backup/restore guide, and project continuity documentation.
-- PR #53 — Firefox and Playwright WebKit smoke coverage, required through the existing `lint` gate.
-- PR #55 — automated axe-core accessibility regression coverage, semantic habit-row controls, and keyboard-focusable yearly heatmap scrolling.
-- PR #57 — local plain/encrypted JSON file export, with successful backup timestamp and overdue-warning handling corrected for iPhone PWA usage. Issue #56 is closed.
-- PR #29 — Playwright Add/Edit coverage for Specific Days and Custom (N/week) schedules, including reload persistence.
-- PR #60 — colour-contrast remediation across default light/dark UI states, with contrast failures now merge-blocking in the axe audit.
-- PR #63 — versioned activity-record foundation, legacy completion migration, and backup/import compatibility.
-- PR #64 — compact Stats dashboard with Overview, Habits, and Trends views.
-- PR #65 — forgiving progress analytics, partial-activity credit, planned rest days, and recovery insights.
-- PR #66 — persistent New Habit floating action button with keyboard-accessible placement.
-- PR #67 — date-aware Today time-window carousel, progress card, Anytime availability, pending-task carryover, and seven-day activity context.
-- PR #77 — iOS HIG visual foundation: collapsing large titles, toolbar Add action, semantic typography, unified SVG icons, and inset-grouped Settings.
-- PR #78 — app-owned native HTML dialog sheets for alerts, confirmations, password prompts, focus containment, and restoration.
-- PR #79 — semantic Theme, Accent, Appearance, Week Start, and Habit Pack picker controls with explicit selected state.
-- PR #80 — native keyboard-operable overdue-backup action button that opens the existing export sheet.
-- PR #81 — preference- and capability-guarded 8ms haptic feedback for planned rest-day mark and undo actions.
-- PR #82 — refreshed the continuity checkpoint and documented the physical-device VoiceOver/TalkBack gate (issue #58).
-- PR #83 — PWA reliability and accessibility hardening: theme-color synchronization, install icons, keyboard-aware sheets, offline navigation fallback, asset-drift checks, and stronger accessibility coverage; service-worker cache advanced to v43.
-- PR #84 — RTL readiness through CSS logical properties and direction-aware controls; this does not add a translation dictionary.
-- PR #85 — optional Apple system text sizing alongside the existing manual text-size presets.
-- PR #86 — locale-aware date/time and weekday formatting across calendar, history, scheduling, and insights.
-- PR #87 — atomic import/restore rollback when local storage writes fail partway through.
-- PR #88 — clear the obsolete auto-backup failure warning after a subsequent snapshot is successfully persisted.
-- PR #90 — Backup Center recovery guidance for a damaged/missing latest snapshot when the previous snapshot is verified; the user explicitly chooses the previous snapshot and current data is safety-backed up before restore.
-- PR #91 — browser regression coverage proving import and restore cancel before replacing data when a quota error prevents the required safety backup.
-- PR #92 — ten-year legacy migration and 1,200-entry-per-section export/import coverage; import limits raised to 5,000 valid entries per history section with explicit overflow rejection; new habits now use a muted pastel colour palette while existing colours are preserved.
-- PR #93 — byte-accounted storage-quota tests for latest-snapshot writes and best-effort previous-slot rotation; no production runtime or cache changes.
-- PR #94 — recovery tests for failed latest writes and successful restore retry after storage capacity is released; no production runtime or cache changes.
-- PR #95 — backup restore integrity coverage and recovery hardening.
-- PR #97 — exception-text safety regression coverage; the tested message path uses text nodes, and no production runtime code changed.
+### Recently merged lifecycle work
 
-PRs #44 and #45 were closed as superseded after their documentation work was rebuilt in PR #52. Issues #28, #30, and #56 are closed.
+- PR #146 — modal focus restoration and visual-viewport listener lifecycle extracted to `modal-lifecycle.js`.
+- PR #148 — large-title/scroll-edge observers and scroll-intent listeners extracted to `view-scroll-lifecycle.js`.
+- PR #149 — browser smoke regressions for accepted/dismissed install prompts and `appinstalled` cleanup.
+- PR #150 — refreshed `docs/render-and-modal-lifecycle-inventory.md` to reflect the merged module boundaries.
+- PR #151 — closed as superseded because it duplicated PR #150's lifecycle inventory change.
+- PR #152 — extracted deferred install prompt state, platform detection and browser event ownership to `pwa-install-controller.js`.
 
-The shared browser smoke suite runs on Chromium and Playwright WebKit using Playwright 1.66.0. Chromium is exercised in the required `lint` job and browser-compatibility matrix; WebKit is exercised in the browser-compatibility matrix as the Safari-engine signal. The strict axe-core 4.14.1 audit runs in the required `lint` job and covers representative empty/filled Today, Add Habit, habit-detail, Stats, and Settings states in the default light/dark modes, plus Today and Settings across each built-in preset in both appearances. Unit tests enforce contrast thresholds for built-in theme tokens and accent foregrounds. Contrast failures are blocking. User-imported custom theme text/accent tokens are adjusted at render time without rewriting saved theme data, but impossible combinations of background/card surfaces still require manual review. Passing automated checks is not a formal WCAG certification or a substitute for native assistive-technology testing.
+PR #152 CI [50331371973](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331371973) passed quality, Chromium, Firefox, WebKit and aggregate lint before merge. Post-merge main CI [50331907019](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331907019), Pages deployment [50331907006](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331907006), and deployed security posture [50331906931](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50331906931) were triggered by the merge and were still running when this checkpoint was refreshed.
 
-The latest main commit before this security branch is the PR #121 merge `c1a8b9d0c08768fc8017b679a9f9886ced76793a`, with `APP_VERSION` 28 and service-worker cache `habit-tracker-v60`. PR #121 completed the remaining PWA Phase 2/3 work: per-habit quick-log favourites, scroll-edge fades, reduced-motion handling, schedule-aware rolling SLO calculations, schedule-specific SLO explanation, and separate SLO/error-budget/streak metrics. It also verified Trends disclosure ordering and persisted individual expansion states. The current security hardening branch proposes `APP_VERSION` 29 and service-worker cache `habit-tracker-v61`, with a versioned 600,000-iteration PBKDF2-HMAC-SHA-256 default for new encrypted exports (legacy 100,000-iteration backups remain readable), more complete JSON portability for preferences/favourites, explicit in-app app-data erasure, and complete single-habit erasure that refreshes automatic snapshots. It adds regression tests for GDPR/PIPEDA/provincial privacy engineering controls; these tests do not certify legal compliance. The iPhone HIG rollout Phases 1–5 are merged in PRs #77–#81; physical-device VoiceOver and TalkBack validation remains outstanding in reopened issue #58. Increment the cache when changing cached application assets; increment the app version when shipped application behavior changes.
+### Active work
+
+- PR #153 — v7 architecture plan and project-continuity documentation refresh. Documentation-only; it adds `docs/v7.0.0-architecture-hardening-plan.md` and refreshes this checkpoint. Full CI is the merge gate.
 
 ## 9. Recommended next priorities
 
-### Priority 1 — Maintain automated browser and accessibility coverage
+1. **Finish PR #152 safely.** Review the six-file diff, run the new PWA controller tests through `npm run test:pwa`, and require the complete quality/browser/storage/axe/lint matrix. Merge only when all required checks pass; then verify main CI and deployed security posture.
+2. **Extract first-run onboarding presentation.** Add a small `onboarding-view.js` renderer for the first-run screen only. Keep sample-data creation, storage writes, idempotency, onboarding completion state and navigation in `app.js`. Add characterization tests before moving markup; verify fresh, existing-data, skip, sample-data and failure paths.
+3. **Consolidate local date-key helpers.** Audit every producer/consumer of `formatLocalDate()`, `dayKey()`, month keys, activity records, notes and import/export before extracting `date-key.js`. Do not change persisted representations or migration behavior incidentally. Retain the three-zone matrix and add direct boundary tests for leap days, DST, local midnight and legacy/canonical collisions.
+4. **Reduce remaining controller state deliberately.** After the PWA extraction, reassess the remaining app-level bindings. Move Today-only expansion state into a per-app Today controller-state module only after tests establish reset and navigation semantics. Keep persisted `state` and `statsPreferences` out of ephemeral view state. Avoid a broad singleton context that simply re-exports globals.
+5. **Complete physical-device evidence.** Test iPhone Safari and installed Home Screen PWA with VoiceOver, Android Chrome and installed PWA with TalkBack, installation prompts, service-worker update, offline launch, safe areas and text scaling. Record device, OS, browser, app version, date and observed outcomes. Playwright/axe are not substitutes for these checks.
+6. **Finish repository hygiene carefully.** Inventory remote branches and their unique commits/PR associations. Delete only confirmed merged or explicitly superseded branches. Recheck the repository setting for automatic head-branch deletion; do not bulk-delete by age.
+7. **Cut v7.0.0 only after all release blockers close.** Set `package.json` to `7.0.0` at release cutover, generate release metadata/precache from the build pipeline, prepare dated changelog/release notes, validate the deployed artifact and installed-PWA update/offline behavior, and tag `v7.0.0`. Keep `APP_DATA_SCHEMA_VERSION` independent of the product version.
 
-Keep Chromium and Playwright WebKit smoke tests required through the stable `lint` gate. Retain the axe-core 4.14.1 audit as a merge-blocking check for WCAG A/AA automated violations across default light/dark states and Today/Settings in every built-in preset and appearance. Keep unit contrast checks for all built-in theme tokens and generated accent foregrounds. Do not suppress contrast results or weaken the audit to make CI pass; inspect foreground/background measurements and fix the component styling.
+### Release blockers that automation cannot close
 
-Use [the Browser Compatibility and Real-Device Test Plan](browser-compatibility.md) for remaining physical-device browser checks. Playwright WebKit is not a substitute for native iOS Safari, Android Chrome, or installed-PWA testing.
-
-### Phase 6 — Real-device VoiceOver and TalkBack validation
-
-Issue [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58) tracks the required physical-device matrix: iPhone Safari and installed Home Screen PWA with VoiceOver; Android Chrome and installed PWA with TalkBack. This phase cannot be completed from GitHub or browser automation alone and requires a tester to operate actual devices with each screen reader enabled. No real-device VoiceOver or TalkBack validation has been completed. Do not claim native screen-reader support or WCAG conformance from axe or Playwright results alone. Follow [the Accessibility Test Guide](accessibility-testing.md), record device/browser/screen-reader versions and outcomes, and file reproducible defects before marking this phase complete.
-
-The iPhone HIG rollout Phases 1–5 are complete and merged in PRs #77–#81. Phase 6 remains blocked until the four device/app-mode combinations in issue #58 have been tested and recorded.
-
-### Priority 2 — Data recovery and long-term reliability
-
-PR #87 protects import/restore from mid-write storage failures, PR #88 clears a stale backup warning after recovery, PR #90 guides users to a verified previous snapshot when the latest is corrupt, and PR #91 verifies cancellation when the safety copy cannot be written. PR #92 adds ten-year migration and 1,200-entry-per-section import/export coverage. PR #93 and PR #94 add storage-wide byte-quota tests for snapshot-write failure, deferred rotation, capacity recovery, and restore retry. Continue validating on real browsers with accumulated local data; every fix must preserve existing habits, notes, completions, and at least one verified recovery point.
-
-### Priority 3 — Product usability
-
-The next product improvements should be based on user feedback and repeatable browser/device tests, particularly onboarding, measurable-progress analytics, and mobile layout refinements. Keep new features focused and avoid adding complexity that weakens the app's speed or privacy model.
-
-### Merged feature — quantitative and duration tracking
-
-PR #98 is merged into `main` at `8dc72e1d1cb4b67047d0f047a472d923afaa6786`. It adds Binary, Quantity, and Duration tracking modes; additive daily measurement/time entries; partial-to-completed target progress; Today and history-calendar progress entry; yesterday backfill; and measured-value CSV export. Existing habits remain binary by default, and the feature reuses activity schema v1 without migrating or rewriting stored history. A habit's tracking mode and unit lock once activity exists, while its target can still be edited; all completion summaries, streaks and heatmaps recalculate against the current target.
-
-Validation for PR #98 passed Chromium, WebKit, lint, CodeQL, JavaScript/TypeScript analysis, Python analysis, and Actions analysis. Post-merge CI run [#50011744779](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50011744779) completed successfully, including both browser engines, lint, build and deployment. GitHub Pages deployment also completed successfully.
+- Physical iPhone/Android browser and installed-PWA validation.
+- VoiceOver and TalkBack acceptance evidence.
+- Privacy/legal review before making any legal-compliance or regulatory claims.
+- Final deployed-site smoke test for the release candidate.
+- Branch hygiene and repository-setting review.
 
 ## 10. How to resume in a future session
 
