@@ -108,6 +108,9 @@ test('month and task actions delegate identifiers and expected due dates without
   const overdueRow=walk(h.container,n=>n.getAttribute?.('data-task-id')==='overdue-phone')[0];
   const edit=walk(overdueRow,n=>n.getAttribute?.('aria-label')==='Edit task: Pay phone bill')[0];
   const complete=walk(overdueRow,n=>n.getAttribute?.('aria-label')==='Mark complete: Pay phone bill')[0];
+  assert.ok(complete.classList.contains('check'),
+    'Active To-Do completion must use the same circular check affordance as a habit');
+  assert.equal(complete.textContent,'','The active completion control must not show a Complete text label');
   const stop=walk(overdueRow,n=>n.getAttribute?.('aria-label')==='Stop recurring task: Pay phone bill')[0];
   edit.onclick();
   complete.onclick();
