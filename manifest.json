@@ -5,7 +5,6 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
   "background_color": "#F2F2F7",
   "theme_color": "#F2F2F7",
   "icons": [
@@ -52,6 +51,25 @@
           "sizes": "180x180"
         }
       ]
+    }
+  ],
+  "id": "./",
+  "lang": "en",
+  "categories": [
+    "productivity",
+    "lifestyle",
+    "health"
+  ],
+  "screenshots": [
+    {
+      "src": "docs/screenshots/today-mobile.png",
+      "form_factor": "narrow",
+      "label": "Today — daily habit tracking"
+    },
+    {
+      "src": "docs/screenshots/stats-desktop.png",
+      "form_factor": "wide",
+      "label": "Stats — progress and trends"
     }
   ]
 }
