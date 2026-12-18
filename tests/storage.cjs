@@ -323,6 +323,19 @@ async function main(){
     assert.equal(fallbackEnable.raw.includes('fallback private note'),false);
     assert.equal(fallbackEnable.unrelated,'leave this other app alone');
     assert.equal(fallbackEnable.marker.backend,'localstorage');
+    const fallbackCiphertextAudit=await fallbackPage.evaluate(()=>{
+      const excluded=new Set(['ht:theme:v1','ht:__vault_meta:v1']);
+      return Object.keys(localStorage)
+        .filter(key=>key.startsWith('ht:') && !excluded.has(key))
+        .filter(key=>{
+          let record;
+          try { record=JSON.parse(localStorage.getItem(key)); } catch (_) { return true; }
+          return !record || record.__htVaultRecord!==1 ||
+            typeof record.iv!=='string' || typeof record.data!=='string';
+        });
+    });
+    assert.deepEqual(fallbackCiphertextAudit,[],
+      'Every namespaced localStorage record except the documented theme cache must be encrypted before reload');
     await fallbackPage.reload({waitUntil:'networkidle'});
     await fallbackPage.locator('#vault-unlock').waitFor({state:'visible'});
     await fallbackPage.locator('#vault-unlock-passphrase').fill('wrong fallback passphrase');
