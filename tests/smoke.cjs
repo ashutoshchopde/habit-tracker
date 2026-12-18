@@ -2157,24 +2157,52 @@ async function main() {
     assert.match(await customizationPage.locator('#theme-override').textContent(), /#101820/);
     assert.match(await customizationPage.locator('#theme-override').textContent(), /#123456/);
 
-    // The browser install prompt is captured and invoked only when the browser offers it.
-    const installEventPrevented = await customizationPage.evaluate(() => {
+    // beforeinstallprompt is deferred, consumed after both userChoice outcomes, and cleared on appinstalled.
+    await customizationPage.locator('#tabs [data-view="settings"]').click();
+    const installRowFor = () =>
+      customizationPage.locator('#view .grouped-row').filter({ hasText: 'Install app' });
+    const dispatchInstallPrompt = outcome => customizationPage.evaluate(outcome => {
       window.__installPromptCalls = 0;
-      const event = new Event('beforeinstallprompt', { cancelable: true });
+      const event = new Event('beforeinstallprompt', { cancelable:true });
       event.prompt = async () => { window.__installPromptCalls += 1; };
-      event.userChoice = Promise.resolve({ outcome: 'accepted' });
+      event.userChoice = Promise.resolve({ outcome });
       window.dispatchEvent(event);
       return event.defaultPrevented;
-    });
-    assert.equal(installEventPrevented, true, 'The app should defer the browser install prompt');
-    await customizationPage.locator('#tabs [data-view="settings"]').click();
-    const installRow = customizationPage.locator('#view .grouped-row').filter({ hasText: 'Install app' });
+    },outcome);
+
+    const acceptedEventPrevented = await dispatchInstallPrompt('accepted');
+    assert.equal(acceptedEventPrevented,true,
+      'The app must prevent the browser default and defer the accepted install prompt');
+    let installRow = installRowFor();
     await installRow.waitFor();
     await installRow.click();
     await customizationPage.waitForFunction(() => window.__installPromptCalls === 1);
-    await customizationPage.waitForFunction(() =>
-      !Array.from(document.querySelectorAll('#view .grouped-row')).some(row => row.textContent.includes('Install app'))
-    );
+    await installRow.waitFor({state:'detached'});
+    assert.equal(await installRow.count(),0,
+      'An accepted install prompt must be consumed and remove the install action');
+
+    const dismissedEventPrevented = await dispatchInstallPrompt('dismissed');
+    assert.equal(dismissedEventPrevented,true,
+      'The app must defer a subsequent browser install prompt after a dismissal');
+    installRow = installRowFor();
+    await installRow.waitFor();
+    await installRow.click();
+    await customizationPage.waitForFunction(() => window.__installPromptCalls === 1);
+    await installRow.waitFor({state:'detached'});
+    assert.equal(await installRow.count(),0,
+      'A dismissed install prompt must also be consumed to prevent repeated prompting');
+
+    const pendingEventPrevented = await dispatchInstallPrompt('accepted');
+    assert.equal(pendingEventPrevented,true);
+    installRow = installRowFor();
+    await installRow.waitFor();
+    await customizationPage.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+    await installRow.waitFor({state:'detached'});
+    assert.equal(await installRow.count(),0,
+      'The appinstalled event must clear any still-pending browser install prompt');
+    assert.equal(await customizationPage.evaluate(() => window.__installPromptCalls),0,
+      'A cleared appinstalled prompt must not be invoked');
+
     assert.deepEqual(
       customizationErrors, [],
       `Unexpected customization browser errors: ${customizationErrors.join('; ')}`
