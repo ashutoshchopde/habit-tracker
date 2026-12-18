@@ -2276,7 +2276,7 @@ function renderLargeTitle(view,title){
   inlineTitle.textContent = title;
   topbar.classList.remove('is-scrolled');
   tabbar.classList.remove('is-minimized');
-  const heading = el('h1',{class:'large-title'},title);
+  const heading = el('h1',{class:'large-title',tabindex:'-1'},title);
   const sentinel = el('div',{class:'large-title-sentinel','aria-hidden':'true'});
   view.appendChild(heading);
   view.appendChild(sentinel);
@@ -2352,10 +2352,16 @@ function renderLargeTitle(view,title){
   }
 }
 
+function focusViewHeading(){
+  const heading = document.querySelector('#view .large-title');
+  if (heading && typeof heading.focus === 'function') heading.focus({preventScroll:true});
+}
+
 function finishFirstRun(mode='empty'){
   window.HabitStorage.setItem(FIRST_RUN_COMPLETED_KEY,mode);
   firstRunPending = false;
   render();
+  focusViewHeading();
 }
 
 function createSampleData(){
@@ -2407,6 +2413,7 @@ function createSampleData(){
   saveMeta();
   firstRunPending = false;
   render();
+  focusViewHeading();
   showToast('Sample habits and progress are ready to explore');
 }
 
