@@ -25,7 +25,7 @@ function render(container,context){
   const form=el('form',{class:'todo-form','aria-label':task?'Edit task':'Add task'});
   const title=el('h2',{class:'sheet-title'},task?'Edit task':'Add task');
   const titleInput=el('input',{id:'todo-title',name:'title',type:'text',maxlength:'160',required:'',autocomplete:'off',value:task?task.title:'' ,'aria-describedby':'todo-title-error'});
-  const dateInput=el('input',{id:'todo-date',name:'dueDate',type:'date',required:'',value:task?task.dueDate:'','aria-describedby':'todo-date-error'});
+  const dateInput=el('input',{id:'todo-date',name:'dueDate',type:'date',required:'',value:task?task.dueDate:(context.todayDate||''),'aria-describedby':'todo-date-error'});
   const recurrenceSelect=el('select',{id:'todo-recurrence',name:'recurrence',required:'','aria-describedby':'todo-recurrence-error'});
   const recurrenceOptions=RECURRENCES.map(item=>el('option',{value:item.value},item.label));
   recurrenceOptions.forEach(option=>recurrenceSelect.appendChild(option));
@@ -36,7 +36,7 @@ function render(container,context){
   const errorRegion=el('div',{class:'todo-form-errors',role:'alert','aria-live':'polite',hidden:true});
   const actions=el('div',{class:'todo-form-actions'});
   const cancelButton=el('button',{type:'button',class:'btn secondary','aria-label':'Cancel',onclick:onCancel},'Cancel');
-  const saveButton=el('button',{type:'submit',class:'btn primary},task?'Save task':'Add task');
+  const saveButton=el('button',{type:'submit',class:'btn primary'},task?'Save task':'Add task');
   actions.appendChild(cancelButton);actions.appendChild(saveButton);
   form.appendChild(title);
   form.appendChild(el('label',{for:'todo-title'},'Task title'));form.appendChild(titleInput);form.appendChild(titleError);
@@ -48,9 +48,10 @@ function render(container,context){
     titleError.textContent=errors&&errors.title||'';
     dateError.textContent=errors&&errors.dueDate||'';
     recurrenceError.textContent=errors&&errors.recurrence||'';
-    titleInput.setAttribute('aria-invalid',String(Boolean(titleError.textContent)));
-    dateInput.setAttribute('aria-invalid',String(Boolean(dateError.textContent)));
-    recurrenceSelect.setAttribute('aria-invalid',String(Boolean(recurrenceError.textContent)));
+    for(const [control,message] of [[titleInput,titleError.textContent],[dateInput,dateError.textContent],[recurrenceSelect,recurrenceError.textContent]]){
+      if(message) control.setAttribute('aria-invalid','true');
+      else if(typeof control.removeAttribute==='function') control.removeAttribute('aria-invalid');
+    }
     const message=entries.map(([,value])=>value).join(' ');
     errorRegion.textContent=message;
     errorRegion.hidden=!message;
