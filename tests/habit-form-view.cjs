@@ -536,3 +536,59 @@ test('Habit Form Tracking panel rejects incomplete or malformed render context',
     trackingUnit:''
   }),/valid goal direction/);
 });
+
+
+test('Habit Form Icon panel renders accessible quick choices and a custom emoji input without owning selection state',()=>{
+  const {view,container}=createHarness();
+  const result=view.renderIconPanel(container,{
+    el:createNode,
+    draft:{icon:'🧘'},
+    quickIcons:['📚','💪','💧','🧘'],
+    initial:'R'
+  });
+  assert.equal(container.children[0],result.iconPanel);
+  assert.equal(result.iconPanel.id,'habit-panel-icon');
+  assert.equal(result.iconPanel.getAttribute('aria-label'),'Icon options');
+  assert.equal(result.iconPanel.hidden,true);
+  assert.equal(result.iconLabel.getAttribute('id'),'habit-form-icon-label');
+  assert.equal(result.iconLabel.textContent,'Icon');
+  assert.equal(result.iconWrap.getAttribute('role'),'group');
+  assert.equal(result.iconWrap.getAttribute('aria-labelledby'),'habit-form-icon-label');
+  assert.deepEqual(result.iconOptions.map(option=>option.val),['','📚','💪','💧','🧘']);
+  assert.deepEqual(result.iconOptions.map(option=>option.el.getAttribute('aria-pressed')),
+    ['false','false','false','false','true']);
+  assert.equal(result.iconOptions[0].el.textContent,'R');
+  assert.equal(result.iconOptions[0].el.getAttribute('aria-label'),'Initials (R)');
+  assert.ok(result.iconOptions.every(option=>option.el.type==='button'));
+  assert.ok(result.iconOptions.every(option=>typeof option.el.onclick==='undefined'),
+    'The view must not own icon mutation or summary refresh');
+  assert.equal(result.customIconLabel.getAttribute('for'),'habit-form-icon-custom');
+  assert.equal(result.customInput.id,'habit-form-icon-custom');
+  assert.equal(result.customInput.type,'text');
+  assert.equal(result.customInput.placeholder,'Or type emoji');
+  assert.equal(result.customInput.value,'');
+  assert.equal(typeof result.customInput.oninput,'undefined');
+});
+
+test('Habit Form Icon panel retains a custom draft icon and rejects invalid render dependencies',()=>{
+  const {view,container}=createHarness();
+  const result=view.renderIconPanel(container,{
+    el:createNode,
+    draft:{icon:'🎯'},
+    quickIcons:['📚','💪'],
+    initial:'A'
+  });
+  assert.equal(result.customInput.value,'🎯');
+  assert.equal(result.iconOptions[0].el.classList.contains('sel'),false);
+  assert.equal(result.iconOptions[0].el.getAttribute('aria-pressed'),'false');
+  assert.throws(()=>view.renderIconPanel(container,null),/icon context/);
+  assert.throws(()=>view.renderIconPanel(container,{
+    el:createNode,draft:{},quickIcons:[],initial:'A'
+  }),/quick icon options/);
+  assert.throws(()=>view.renderIconPanel(container,{
+    el:createNode,draft:{},quickIcons:['📚','📚'],initial:'A'
+  }),/unique quick icon values/);
+  assert.throws(()=>view.renderIconPanel(container,{
+    el:createNode,draft:{},quickIcons:['📚'],initial:''
+  }),/initial character/);
+});
