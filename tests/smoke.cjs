@@ -255,6 +255,10 @@ async function main() {
     const todayTaskRows = page.locator('.today-slide.active .today-anytime-task-row');
     const phoneReminder = todayTaskRows.filter({hasText:'Pay phone bill'});
     await phoneReminder.waitFor();
+    assert.equal(await page.locator('.today-anytime-tasks').count(),0,
+      'To-Do rows must not be rendered in a separate Anytime section');
+    assert.equal(await phoneReminder.locator('button.check.todo-reminder-complete').count(),1,
+      'Today To-Do completion must use the circular habit-style control');
     assert.equal(await phoneReminder.getAttribute('data-due-date'),todoDate,
       'An overdue reminder must retain its original due date until completion');
     assert.match(await phoneReminder.innerText(),/Overdue/);
@@ -991,6 +995,12 @@ async function main() {
     }
 
     await uiRegressionPage.locator('#tabs [data-view="stats"]').click();
+    await uiRegressionPage.locator('#stats-tab-tasks').click();
+    await uiRegressionPage.locator('.stats-task-metrics').waitFor();
+    const taskMetrics=await uiRegressionPage.locator('.stats-task-metrics').innerText();
+    assert.match(taskMetrics,/Total tasks/);
+    assert.match(taskMetrics,/Pending/);
+    assert.match(taskMetrics,/Completed occurrences/);
     await uiRegressionPage.locator('#stats-tab-trends').click();
     const trendsOrder=await uiRegressionPage.locator('.stats-collapsible').evaluateAll(nodes=>
       nodes.map(node=>node.dataset.statsSection)
@@ -2982,6 +2992,9 @@ async function main() {
 
       await expectOne(modal.getByRole('textbox', { name: 'Name', exact: true }), 'expected the Name field');
       await expectOne(modal.getByRole('button', { name: 'Save', exact: true }), 'expected Save in the footer');
+      assert.equal(await modal.locator('.habit-form-actions').evaluate(node=>
+        node===node.parentElement.lastElementChild
+      ),true,flow+': Save and Cancel must be positioned after all form fields');
       assert.equal(await modal.getByRole('button', { name: 'Save', exact: true }).isVisible(), true);
       assert.equal(await formPage.evaluate(() => document.activeElement.id), 'habit-form-name',
         flow + ': Name should receive initial focus');
