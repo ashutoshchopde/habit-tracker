@@ -236,13 +236,22 @@ test('confetti canvas presentation is controlled by a stylesheet class', () => {
   assert.match(read('app.js'),/canvas\.classList\.remove\(['"]is-active['"]\)/);
 });
 test('Pages release-version validation matches the generated JSON string literal',()=>{
+  const fs=require('node:fs');
+  const os=require('node:os');
   const pagesWorkflow=read('.github/workflows/pages.yml');
   const packageJson=JSON.parse(read('package.json'));
-  const generatedVersion='window.HabitTrackerBuild = Object.freeze({version:' +
-    JSON.stringify(packageJson.version) + '});';
-  assert.match(generatedVersion,new RegExp('version:' + JSON.stringify(packageJson.version).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
-  assert.ok(pagesWorkflow.includes('grep -Fq "version:\\\"${VERSION}\\\"" _site/release-version.js'),
-    'Pages must validate the double-quoted version emitted by build-pwa.cjs');
-  assert.doesNotMatch(pagesWorkflow,/grep -q "version:'\\$\\{VERSION\\}'"/,
-    'Pages must not expect a single-quoted version literal');
+  const {buildPwa}=require('../scripts/build-pwa.cjs');
+  const output=fs.mkdtempSync(path.join(os.tmpdir(),'habit-tracker-pwa-version-'));
+  try{
+    buildPwa({rootDir:root,outputDir:output});
+    const generatedVersion=fs.readFileSync(path.join(output,'release-version.js'),'utf8');
+    assert.ok(generatedVersion.includes('version:' + JSON.stringify(packageJson.version)),
+      'build-pwa.cjs must emit the package version as a JSON string literal');
+    assert.ok(pagesWorkflow.includes('grep -Fq "version:\\\"${VERSION}\\\"" _site/release-version.js'),
+      'Pages must validate the double-quoted version emitted by build-pwa.cjs');
+    assert.doesNotMatch(pagesWorkflow,/grep -q "version:'\\$\\{VERSION\\}'"/,
+      'Pages must not expect a single-quoted version literal');
+  } finally {
+    fs.rmSync(output,{recursive:true,force:true});
+  }
 });
