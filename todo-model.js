@@ -178,7 +178,7 @@ function getNextDueDate(anchorDate,recurrence,currentDueDate,completedDate){
     throw new TypeError('A valid anchor, current due date and completion date are required');
   }
   if(!['daily','weekly','monthly','yearly'].includes(recurrence)){
-    throw new TypeError('A recurring schedule is required');
+    throw new TypeError('A supported recurrence is required');
   }
   if(!isScheduledOccurrence(anchorDate,recurrence,currentDueDate)){
     throw new TypeError('The current due date is not on the anchored recurrence schedule');
