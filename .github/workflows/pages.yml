@@ -47,7 +47,7 @@ jobs:
           test -s _site/manifest.json
           test -s _site/sw.js
           test -s _site/release-version.js
-          VERSION="$(node -p "require('./package.json').version")"
+          VERSION=$(node -p 'require("./package.json").version')
           grep -q "habit-tracker-v${VERSION}-" _site/sw.js
           grep -q "cache:'reload'" _site/sw.js
           grep -q "version:'${VERSION}'" _site/release-version.js
