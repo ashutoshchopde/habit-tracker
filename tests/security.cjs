@@ -243,7 +243,7 @@ test('Fallback rollback and clear operations cannot erase unrelated same-origin 
   assert.match(fallbackPersistence,/key\.startsWith\('ht:'\)/);
   assert.match(storage,/key\.startsWith\('ht:'\) && key!==VAULT_META_KEY/,
     'localStorage hydration must not ingest data belonging to other same-origin applications');
-  assert.match(fallbackPersistence,/for \(const \[key,value\] of previous\)/,
+  assert.match(fallbackPersistence,/for\s*\(const \[key,value\] of previous\)/,
     'failed writes must roll back only touched keys');
   assert.match(storage,/localStorage is shared across every application on this origin/);
 });
