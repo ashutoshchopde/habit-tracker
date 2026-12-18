@@ -214,3 +214,64 @@ test('calendar boundary overflow is rejected instead of emitting malformed dates
   assert.throws(()=>model.getNextDueDate('9999-12-31','monthly','9999-12-31','9999-12-31'),/supported calendar range/);
   assert.throws(()=>model.getNextDueDate('9999-12-31','yearly','9999-12-31','9999-12-31'),/supported calendar range/);
 });
+
+
+test('editing a task title preserves its recurrence anchor and completion history',()=>{
+  const current=model.createTask(task({recurrence:'weekly'}));
+  const completed=model.completeTask(current,{
+    completedDate:'2026-12-17',
+    expectedDueDate:'2026-12-14'
+  }).task;
+  const result=model.updateTask(completed,{
+    title:'Pay rent and utilities',
+    dueDate:completed.dueDate,
+    recurrence:completed.recurrence
+  });
+  assert.equal(result.ok,true);
+  assert.equal(result.task.title,'Pay rent and utilities');
+  assert.equal(result.task.anchorDate,'2026-12-14');
+  assert.equal(result.task.dueDate,'2026-12-21');
+  assert.equal(result.task.completedCount,1);
+  assert.equal(result.task.lastCompletedDueDate,'2026-12-14');
+});
+
+test('changing an active task schedule resets the anchor and retains valid completion history',()=>{
+  const current=model.createTask(task({recurrence:'monthly'}));
+  const completed=model.completeTask(current,{
+    completedDate:'2026-12-18',
+    expectedDueDate:'2026-12-14'
+  }).task;
+  const result=model.updateTask(completed,{
+    title:completed.title,
+    dueDate:'2027-01-18',
+    recurrence:'weekly'
+  });
+  assert.equal(result.ok,true);
+  assert.equal(result.task.anchorDate,'2027-01-18');
+  assert.equal(result.task.dueDate,'2027-01-18');
+  assert.equal(result.task.recurrence,'weekly');
+  assert.equal(result.task.completedCount,1);
+  assert.equal(model.getNextDueDate(
+    result.task.anchorDate,result.task.recurrence,result.task.dueDate,'2027-01-18'
+  ),'2027-01-25');
+});
+
+test('task editing rejects malformed drafts, completed records and dates before a completed occurrence',()=>{
+  const current=model.createTask(task({recurrence:'daily'}));
+  const completed=model.completeTask(current,{
+    completedDate:'2026-12-16',
+    expectedDueDate:'2026-12-14'
+  }).task;
+  assert.equal(model.updateTask(completed,{
+    title:'Edited task',dueDate:'2026-12-15',recurrence:'daily'
+  }).reason,'invalid-update');
+  assert.equal(model.updateTask(completed,{
+    title:'Edited task',dueDate:'bad-date',recurrence:'daily'
+  }).reason,'invalid-draft');
+  assert.equal(model.updateTask({...completed,status:'stopped'},{
+    title:'Edited task',dueDate:completed.dueDate,recurrence:'daily'
+  }).reason,'not-active');
+  assert.equal(model.updateTask(completed,{
+    title:'Edited task',dueDate:completed.dueDate,recurrence:'none'
+  }).reason,'invalid-update');
+});

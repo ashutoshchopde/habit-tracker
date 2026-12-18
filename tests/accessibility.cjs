@@ -23,6 +23,7 @@ const INCOMPLETE_CONTRAST_ALLOWLIST = new Set([
   'button[data-stats-toggle="yearly"] > .stats-collapsible-chevron[aria-hidden="true"]',
   'button[data-view="settings"] > span',
   'button[data-view="stats"] > span',
+  'button[data-view="todo"] > span',
   'button[data-view="today"] > span',
   'select[aria-label="Appearance"]',
   'select[aria-label="Week starts on"]'
@@ -252,6 +253,14 @@ async function main() {
     assert.equal(futureCellStyle.opacity, '1', 'future-day cells must not fade their contrast');
     assert.equal(futureCellStyle.markerBorderStyle, 'dashed', 'future-day markers must use a visible non-colour cue');
     await audit(page, 'Stats Trends expanded (light theme)');
+
+    await page.locator('#tabs [data-view="todo"]').click();
+    await page.getByRole('heading', { name: 'To-Do' }).waitFor();
+    await audit(page,'To-Do planner (light theme)');
+    await page.getByRole('button',{name:'Add task'}).click();
+    await page.getByRole('dialog').waitFor();
+    await audit(page,'To-Do task form (light theme)');
+    await page.keyboard.press('Escape');
 
     await page.locator('#tabs [data-view="settings"]').click();
     await page.getByRole('heading', { name: 'Settings' }).waitFor();

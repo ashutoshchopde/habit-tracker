@@ -120,6 +120,7 @@ let firstRunPending = false;
 let _monthCache = new Map();
 let _lastDayKey = '';
 const todayControllerState = window.TodayControllerState.create();
+const todoControllerState = window.TodoControllerState.create(formatLocalDate(todayDate()));
 const statsControllerState = window.StatsControllerState.create();
 const modalLifecycle = window.ModalLifecycle.create({ document, window });
 const viewScrollLifecycle = window.ViewScrollLifecycle.create({ window });
@@ -2315,21 +2316,97 @@ function renderFirstRun(view){
   });
 }
 
+function openTodoForm(task){
+  modalLifecycle.captureFocusRestore();
+  const host=document.getElementById('modal-content');
+  window.TodoFormView.render(host,{
+    el,
+    task:task||null,
+    todayDate:formatLocalDate(todayDate()),
+    id:newId(),
+    onCancel:hideModal,
+    onSubmit:draft=>{
+      try{
+        if(task){
+          const result=window.TodoModel.updateTask(task,draft);
+          if(!result.ok){
+            const messages={
+              'invalid-draft':'Check the task title, due date and recurrence.',
+              'invalid-update':'The new schedule must start on or after the last completed occurrence.',
+              'not-active':'Only an active task can be edited.'
+            };
+            throw new Error(messages[result.reason]||'This task could not be updated.');
+          }
+          state.todos=state.todos.map(item=>item.id===task.id?result.task:item);
+        }else{
+          state.todos.push(window.TodoModel.createTask({...draft,id:newId()}));
+        }
+        saveMeta();
+        hideModal();
+        render();
+        showToast(task?'Task updated':'Task added');
+      }catch(error){
+        showToast(error&&error.message?error.message:'Could not save this task');
+      }
+    }
+  });
+  showModal('#todo-task-title');
+}
+
+function renderTodo(view){
+  const todayKey=formatLocalDate(todayDate());
+  const selectedMonth=todoControllerState.selectedMonth;
+  const [year,month]=selectedMonth.split('-').map(Number);
+  const monthLabel=new Intl.DateTimeFormat(undefined,{month:'long',year:'numeric'}).format(new Date(year,month-1,1));
+  const overdueTasks=window.TodoModel.selectOverdueTasks(state.todos,todayKey);
+  const monthTasks=window.TodoModel.selectTasksForMonth(state.todos,selectedMonth)
+    .filter(task=>task.dueDate>=todayKey&&!overdueTasks.some(item=>item.id===task.id));
+  window.TodoView.render(view,{
+    el,
+    selectedMonth,
+    monthLabel,
+    overdueTasks,
+    monthTasks,
+    formatDate:value=>formatDate(new Date(value+'T12:00:00'),{month:'short',day:'numeric',year:'numeric'}),
+    onPreviousMonth:()=>{todoControllerState.moveToPreviousMonth();render();},
+    onNextMonth:()=>{todoControllerState.moveToNextMonth();render();},
+    onEdit:id=>{const task=state.todos.find(item=>item.id===id);if(task)openTodoForm(task);},
+    onComplete:(id,expectedDueDate)=>{
+      const task=state.todos.find(item=>item.id===id);
+      if(!task)return;
+      const result=window.TodoModel.completeTask(task,{completedDate:todayKey,expectedDueDate});
+      if(!result.ok){showToast('This task has changed. Refresh the list and try again.');return;}
+      state.todos=state.todos.map(item=>item.id===id?result.task:item);
+      saveMeta();render();showToast(result.nextDueDate?'Task completed. Next occurrence scheduled.':'Task completed');
+    },
+    onStop:(id,expectedDueDate)=>{
+      const task=state.todos.find(item=>item.id===id);
+      if(!task)return;
+      const result=window.TodoModel.stopTask(task,{expectedDueDate});
+      if(!result.ok){showToast('This task has changed. Refresh the list and try again.');return;}
+      state.todos=state.todos.map(item=>item.id===id?result.task:item);
+      saveMeta();render();showToast('Recurring task stopped');
+    }
+  });
+}
 function syncFloatingAction(){
   const host = document.getElementById('floating-action-slot');
   if (!host) return;
-  if (firstRunPending || currentView !== 'today'){
+  if (firstRunPending || !['today','todo'].includes(currentView)){
     host.replaceChildren();
     return;
   }
-  if (host.querySelector('#floating-add-habit')) return;
+  const isTodo=currentView==='todo';
+  const id=isTodo?'floating-add-task':'floating-add-habit';
+  if(host.querySelector('#'+id)) return;
+  host.replaceChildren();
   window.HabitFloatingActionView.render(host,{
     el,
     icon,
-    id:'floating-add-habit',
-    label:'Add habit',
-    action:'habit',
-    onClick:() => openHabitForm(null)
+    id,
+    label:isTodo?'Add task':'Add habit',
+    action:isTodo?'todo':'habit',
+    onClick:isTodo?()=>openTodoForm(null):()=>openHabitForm(null)
   });
 }
 
@@ -2347,9 +2424,10 @@ function render(){
     return;
   }
   document.getElementById('tabs').hidden = false;
-  const title = currentView === 'today' ? 'Today' : currentView === 'stats' ? 'Stats' : 'Settings';
+  const title = currentView === 'today' ? 'Today' : currentView === 'todo' ? 'To-Do' : currentView === 'stats' ? 'Stats' : 'Settings';
   renderLargeTitle(view,title);
   if (currentView === 'today') renderToday(view);
+  else if (currentView === 'todo') renderTodo(view);
   else if (currentView === 'stats') renderStats(view);
   else renderSettings(view);
   document.querySelectorAll('#tabs .tab').forEach(t => {

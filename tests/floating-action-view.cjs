@@ -92,7 +92,7 @@ test('renderer does not mutate the host or register duplicate actions on its own
   assert.deepEqual(h.calls,[]);
 });
 
-test('app uses the shared FAB only on Today and no longer embeds Add in the topbar',()=>{
+test('app uses the shared page-specific FAB on Today and To-Do',()=>{
   const html=read('index.html');
   const app=read('app.js');
   const controllerIndex=html.indexOf('<script src="./floating-action-view.js"></script>');
@@ -103,6 +103,7 @@ test('app uses the shared FAB only on Today and no longer embeds Add in the topb
   assert.doesNotMatch(html,/id="btnAdd"/);
   assert.match(app,/function syncFloatingAction\(\)/);
   assert.match(app,/window\.HabitFloatingActionView\.render\(/);
-  assert.match(app,/onClick:\s*\(\)\s*=>\s*openHabitForm\(null\)/);
+  assert.match(app,/if \(firstRunPending \|\| !\['today','todo'\]\.includes\(currentView\)\)/);
+  assert.match(app,/onClick:isTodo\?\(\)=>openTodoForm\(null\):\(\)=>openHabitForm\(null\)/);
   assert.doesNotMatch(app,/getElementById\('btnAdd'\)/);
 });

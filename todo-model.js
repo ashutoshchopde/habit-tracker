@@ -279,6 +279,44 @@ function completeTask(value,options){
   };
 }
 
+
+function updateTask(value,draft){
+  const task=sanitizeTask(value);
+  if(!task) return {ok:false,reason:'invalid-task',task:null};
+  if(task.status!=='active') return {ok:false,reason:'not-active',task};
+  if(!draft||typeof draft!=='object'||Array.isArray(draft)){
+    return {ok:false,reason:'invalid-draft',task};
+  }
+  const nextTitle=draft.title===undefined?task.title:draft.title;
+  const nextDueDate=draft.dueDate===undefined?task.dueDate:draft.dueDate;
+  const nextRecurrence=draft.recurrence===undefined?task.recurrence:draft.recurrence;
+  const candidateDraft={
+    id:task.id,
+    title:nextTitle,
+    dueDate:nextDueDate,
+    recurrence:nextRecurrence
+  };
+  if(!validateTaskDraft(candidateDraft).valid){
+    return {ok:false,reason:'invalid-draft',task};
+  }
+  const scheduleChanged=nextDueDate!==task.dueDate||nextRecurrence!==task.recurrence;
+  if(task.completedCount>0&&scheduleChanged){
+    if(nextRecurrence==='none'||compareDateKeys(nextDueDate,task.lastCompletedDate)<0){
+      return {ok:false,reason:'invalid-update',task};
+    }
+  }
+  const anchorDate=scheduleChanged?nextDueDate:task.anchorDate;
+  const updated=sanitizeTask({
+    ...task,
+    title:nextTitle.trim(),
+    dueDate:nextDueDate,
+    recurrence:nextRecurrence,
+    anchorDate
+  });
+  if(!updated) return {ok:false,reason:'invalid-update',task};
+  return {ok:true,task:updated};
+}
+
 function stopTask(value,options){
   const task=sanitizeTask(value);
   if(!task) return {ok:false,reason:'invalid-task',task:null};
@@ -304,6 +342,7 @@ global.TodoModel=Object.freeze({
   selectDueTasks,
   selectOverdueTasks,
   completeTask,
+  updateTask,
   stopTask
 });
 })(typeof window!=='undefined'?window:globalThis);

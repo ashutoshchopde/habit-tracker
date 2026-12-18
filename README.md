@@ -234,6 +234,8 @@ On Linux CI runners, install Chromium's system dependencies with `npx playwright
 | `floating-action-view.js` | Shared accessible floating Add Habit/Add Task action renderer |
 | `todo-model.js` | Pure To-Do validation, date scheduling, completion, recurrence and task selection |
 | `todo-controller-state.js` | Isolated To-Do month selection and navigation state |
+| `todo-view.js` | Month planner, overdue carryovers, task rows and task actions |
+| `todo-form-view.js` | Accessible task create/edit sheet with date and recurrence validation |
 | `date-key.js` | Canonical local calendar-date key formatting (`YYYY-MM-DD`) |
 | `today-view.js` | Today overview, filters, time-slot carousel, backup/empty states, and archived-habit presentation |
 | `habit-form-model.js` | Habit Form draft creation and save validation |

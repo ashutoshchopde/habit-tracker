@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 18 December 2026  
-> **Latest main checkpoint:** `9aa7538bf629e4aa24beecf64b9e619f2f9ccbfe`
+> **Latest main checkpoint:** `c63161c8349ce5fd550c96aaf82a7c45a3d1a87b`
 
 ## 1. What we are creating
 
@@ -178,10 +178,10 @@ The CI workflow also performs JavaScript syntax checks, ESLint security linting,
 
 ## 8. Current development checkpoint — 18 December 2026
 
-**Verified main:** `daf63729a574ea629ec9500ba4274b9289202413` (PR #163 merge).  
-**Open pull requests:** 1 — PR #164, To-Do persistence and backup/import integration.  
+**Verified main:** `c63161c8349ce5fd550c96aaf82a7c45a3d1a87b` (PR #164 merge).  
+**Open pull requests:** 1 — PR #165, To-Do page and form modules.  
 **Release target:** v7.0.0. **Current package version:** `6.0.0`; release cutover has not happened.  
-**Current main `app.js`:** 5,021 lines and 6 top-level mutable `let` bindings, down from 6,244 lines and 26 bindings at the original baseline. Remaining bindings: `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`.
+**Current main `app.js`:** 5065 lines; the original baseline was 6,244 lines and 26 top-level mutable `let` bindings. Remaining bindings: `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`.
 
 ### Merged progress since the original plan
 
@@ -222,10 +222,9 @@ The existing confirmed recurrence rule remains in force: a recurring task has at
 
 ## 9. Recommended next priorities
 
-1. **PR #164 — To-Do persistence and backup/import integration.** Complete schema migration, bounded sanitization, encrypted metadata storage, export/import, backup completeness and erase validation; merge only after all CI gates and post-merge main CI/deployment/security pass.
-2. **PR #165 — To-Do page and form modules.** Add the first-class To-Do tab, monthly navigator, pending/overdue sections, Add Task FAB, accessible create/edit sheet, recurrence choices and complete/stop controls.
-3. **PR #166 — Today Anytime task reminders.** Surface due/overdue tasks in Today and wire completion to the pure recurrence model; prove next-occurrence gating and date carry-forward across browser engines.
-4. **Complete physical-device evidence.** Test iPhone Safari/Home Screen PWA with VoiceOver, Android Chrome/installed PWA with TalkBack, install prompts, service-worker update, offline launch, safe areas and large text.
+1. **PR #165 — To-Do page and form modules (active).** Complete the first-class To-Do tab, monthly navigator, pending/overdue sections, Add Task FAB, accessible create/edit sheet, recurrence choices and complete/stop controls; merge only after full CI and post-merge main/deployment/security gates pass.
+2. **PR #166 — Today Anytime task reminders.** Surface due/overdue tasks in Today and wire completion to the pure recurrence model; prove next-occurrence gating and date carry-forward across browser engines.
+3. **Complete physical-device evidence.** Test iPhone Safari/Home Screen PWA with VoiceOver, Android Chrome/installed PWA with TalkBack, install prompts, service-worker update, offline launch, safe areas and large text.
 5. **Finish repository hygiene and v7 release readiness.** Inventory remote refs; delete only proven merged/superseded branches; review auto-delete-head-branch setting; then complete release notes, deployed smoke and the v7.0.0 gate.
 
 ### Confirmed recurrence behavior
