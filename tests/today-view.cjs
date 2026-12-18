@@ -724,20 +724,20 @@ test('Today controller state loads before app.js and owns all Today transient st
     'todaySearchQuery','todayCategoryFilter','todayDateOffset',
     'todayFiltersOpen','todayCarouselSlotKey'
   ]){
-    assert.doesNotMatch(app,new RegExp('^let\\s+' + name + '\\b','m'),
+    assert.doesNotMatch(app,new RegExp('^let\s+' + name + '\b','m'),
       name + ' must be owned by TodayControllerState rather than app.js');
   }
   assert.match(app,/todayControllerState\.moveToPreviousDay\(\)/);
   assert.match(app,/todayControllerState\.moveToNextDay\(\)/);
   assert.match(app,/todayControllerState\.clearFilters\(\)/);
   assert.match(app,/todayControllerState\.setCarouselSlotKey\(key\)/);
-  assert.doesNotMatch(app,/^let\\s+showArchived\\b/m,
+  assert.doesNotMatch(app,/^let\s+showArchived\b/m,
     'archived disclosure must not remain a top-level app.js mutable binding');
-  assert.doesNotMatch(app,/^let\\s+_moreExpanded\\b/m);
-  assert.doesNotMatch(app,/^let\\s+_doneExpanded\\b/m);
+  assert.doesNotMatch(app,/^let\s+_moreExpanded\b/m);
+  assert.doesNotMatch(app,/^let\s+_doneExpanded\b/m);
   assert.match(app,/showArchived:todayControllerState\.showArchived/);
   assert.match(app,/onShowArchived:\(\)\s*=>\s*\{\s*todayControllerState\.showArchived\s*=\s*true;\s*render\(\);\s*\}/);
   assert.match(app,/onHideArchived:\(\)\s*=>\s*\{\s*todayControllerState\.showArchived\s*=\s*false;\s*render\(\);\s*\}/);
-  assert.doesNotMatch(app,/\\b_moreExpanded\\b|\\b_doneExpanded\\b/,
+  assert.doesNotMatch(app,/\b_moreExpanded\b|\b_doneExpanded\b/,
     'unused expansion flags and reset assignments must be removed rather than retained');
 });
