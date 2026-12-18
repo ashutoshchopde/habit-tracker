@@ -260,7 +260,18 @@ async function main() {
     await page.getByRole('button',{name:'Add task'}).click();
     await page.getByRole('dialog').waitFor();
     await audit(page,'To-Do task form (light theme)');
-    await page.keyboard.press('Escape');
+    const overdueDate=await page.evaluate(()=>{
+      const date=new Date();
+      date.setDate(date.getDate()-1);
+      return window.HabitDateKey.toLocalDateKey(date);
+    });
+    await page.locator('#todo-task-title').fill('Accessibility overdue reminder');
+    await page.locator('#todo-task-date').fill(overdueDate);
+    await page.locator('#todo-task-recurrence').selectOption('weekly');
+    await page.getByRole('button',{name:'Save task',exact:true}).click();
+    await page.locator('#tabs [data-view="today"]').click();
+    await page.locator('.today-anytime-tasks').waitFor();
+    await audit(page,'Today with overdue To-Do reminder (light theme)');
 
     await page.locator('#tabs [data-view="settings"]').click();
     await page.getByRole('heading', { name: 'Settings' }).waitFor();
