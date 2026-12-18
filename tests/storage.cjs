@@ -107,15 +107,15 @@ async function main(){
 
     // Encrypt current IndexedDB records with a user passphrase and verify raw persisted values are ciphertext.
     const encrypted=await page.evaluate(async()=>{
-      const app=window.__HT_TEST_API__;
       const todo=window.TodoModel.createTask({
         id:'vault-todo-protected',
         title:'Pay electricity bill',
         dueDate:'2026-12-19',
         recurrence:'monthly'
       });
-      app.setState({...app.getState(),todos:[todo]});
-      app.saveMeta();
+      const existingMeta=JSON.parse(window.HabitStorage.getItem('ht:meta:v1') || '{}');
+      existingMeta.todos=[todo];
+      window.HabitStorage.setItem('ht:meta:v1',JSON.stringify(existingMeta));
       window.HabitStorage.setItem('integration:protected','private habit data should not be visible in IndexedDB');
       window.HabitStorage.setItem('ht:test:protected-record','sensitive local note');
       await window.HabitStorage.flush();
@@ -168,12 +168,15 @@ async function main(){
     await page.locator('#vault-unlock-passphrase').fill('long secure device vault passphrase');
     await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await page.evaluate(()=>window.HabitAppReady);
-    const unlocked=await page.evaluate(()=>({
-      enabled:window.HabitStorage.isVaultEnabled,
-      value:window.HabitStorage.getItem('integration:protected'),
-      note:window.HabitStorage.getItem('ht:test:protected-record'),
-      todoTitle:window.__HT_TEST_API__.getState().todos[0] && window.__HT_TEST_API__.getState().todos[0].title
-    }));
+    const unlocked=await page.evaluate(()=>{
+      const metadata=JSON.parse(window.HabitStorage.getItem('ht:meta:v1') || '{}');
+      return {
+        enabled:window.HabitStorage.isVaultEnabled,
+        value:window.HabitStorage.getItem('integration:protected'),
+        note:window.HabitStorage.getItem('ht:test:protected-record'),
+        todoTitle:metadata.todos && metadata.todos[0] && metadata.todos[0].title
+      };
+    });
     assert.equal(unlocked.enabled,true);
     assert.equal(unlocked.value,'private habit data should not be visible in IndexedDB');
     assert.equal(unlocked.note,'sensitive local note');
