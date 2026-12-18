@@ -2084,14 +2084,16 @@ async function main() {
     assert.deepEqual(rtlLayout,{ltr:{left:'7px',right:'19px'},rtl:{left:'19px',right:'7px'}},
       'logical inline positioning should mirror correctly when the document direction changes');
 
-    // Start from a real, focusable navigation control. The toolbar Add
-    // action immediately precedes the tab bar in document tab order.
+    // Reset incidental focus left by setup and layout assertions, then
+    // verify that the first keyboard tab stop is the primary Add action.
+    await uxPage.evaluate(() => {
+      const active = document.activeElement;
+      if (active && typeof active.blur === 'function') active.blur();
+    });
+    await uxPage.keyboard.press('Tab');
+    assert.equal(await uxPage.evaluate(() => document.activeElement.id), 'btnAdd',
+      'The Add action must be reachable from the page start by keyboard');
     const todayTab = uxPage.locator('#tabs [data-view="today"]');
-    await todayTab.focus();
-    assert.equal(await todayTab.evaluate(node => document.activeElement === node), true,
-      'The Today navigation tab must be focusable before checking reverse tab order');
-    await uxPage.keyboard.press('Shift+Tab');
-    assert.equal(await uxPage.evaluate(() => document.activeElement.id), 'btnAdd');
     const focusStyle = await uxPage.locator('#btnAdd').evaluate(el => getComputedStyle(el).outlineWidth);
     assert.equal(focusStyle, '3px');
     await uxPage.locator('#tabs [data-view="today"]').focus();
