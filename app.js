@@ -2353,6 +2353,17 @@ function openTodoForm(task){
   showModal('#todo-task-title');
 }
 
+function restoreTodoActionFocus(){
+  const nextAction=document.querySelector(
+    '.today-anytime-task-row .todo-reminder-complete, .todo-task-row .todo-complete-button'
+  );
+  if(nextAction&&typeof nextAction.focus==='function'){
+    nextAction.focus({preventScroll:true});
+    return;
+  }
+  focusViewHeading();
+}
+
 function completeTodoTask(id,expectedDueDate){
   const task=state.todos.find(item=>item.id===id);
   if(!task){render();return false;}
@@ -2366,6 +2377,7 @@ function completeTodoTask(id,expectedDueDate){
   state.todos=state.todos.map(item=>item.id===id?result.task:item);
   saveMeta();
   render();
+  restoreTodoActionFocus();
   showToast(result.nextDueDate?'Task completed. Next occurrence scheduled.':'Task completed');
   return true;
 }
