@@ -244,6 +244,7 @@ function loadMeta(){
     );
     const todos=sanitizeStoredTodos(parsed.todos);
     const todosChanged=JSON.stringify(parsed.todos === undefined ? null : parsed.todos) !== JSON.stringify(todos);
+    const schemaChanged=parsed.version!==APP_DATA_SCHEMA_VERSION;
     state = {
       version:APP_DATA_SCHEMA_VERSION,
       habits:parsed.habits.map(migrateHabit).filter(Boolean),
@@ -252,7 +253,7 @@ function loadMeta(){
     };
     // Persist invalid or obsolete theme/task values once so they are not repeatedly
     // normalized on every launch. Legacy profiles acquire an empty To-Do list.
-    if (themeSettingsChanged || todosChanged) saveMeta();
+    if (themeSettingsChanged || todosChanged || schemaChanged) saveMeta();
   } catch(error) {
     console.warn('meta load failed',error);
   }
