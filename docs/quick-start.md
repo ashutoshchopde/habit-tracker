@@ -42,4 +42,4 @@ The committed Stats screenshots below are genuine captures from the app using sy
 - On desktop, use the live app in a modern browser. No installation is required.
 - The iPhone screenshots in this repository are viewport-sized captures made with Playwright's iPhone device profile in Chromium. They are simulated PWA screenshots, not photographs or captures from physical iPhone hardware or iOS Safari.
 
-Your habit data remains in the browser's local storage on the device and browser profile where you use the app. Habit Tracker does not create an account or sync your records to a cloud service.
+Your habit data is stored in the browser's IndexedDB database on the device and browser profile where you use the app. A namespaced localStorage compatibility fallback is used only if IndexedDB cannot be initialized. Habit Tracker does not create an account or sync your records to a cloud service.
