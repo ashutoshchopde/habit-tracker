@@ -226,6 +226,7 @@ On Linux CI runners, install Chromium's system dependencies with `npx playwright
 | `index.html` | Application shell and security policy |
 | `app.js` | Application orchestration and migration coordination |
 | `today-controller-state.js` | Isolated Today search, category, date-navigation, filter-panel and carousel-selection state |
+| `stats-controller-state.js` | Isolated Stats tab, heatmap month, weekly review and yearly heatmap navigation state |
 | `today-view.js` | Today overview, filters, time-slot carousel, backup/empty states, and archived-habit presentation |
 | `habit-form-model.js` | Habit Form draft creation and save validation |
 | `habit-form-view.js` | Habit Form sheet chrome, setting-summary chips, Schedule, Time, Category, Tracking, Icon, Color and Start-date panel presentation |

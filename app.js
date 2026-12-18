@@ -88,9 +88,6 @@ const backupInspector = window.HabitBackupInspector.createBackupInspector(
 let currentView = 'today';
 let firstRunPending = false;
 let showArchived = false;
-let heatmapState = { y: 0, m: 0 };
-let yearHeatmapOffset = 0;
-let weekReviewOffset = 0;
 let _monthCache = new Map();
 let _lastDayKey = '';
 let _focusRestore = null;
@@ -103,7 +100,7 @@ let _scrollEdgeObserver = null;
 let _titleScrollRoot = null;
 let _titleScrollHandler = null;
 let _titleScrollIntentCleanup = null;
-let statsTab = 'overview';
+const statsControllerState = window.StatsControllerState.create();
 let statsPreferences = {
   monthlyCollapsed:true, yearlyCollapsed:true, weeklyCollapsed:true,
   categoriesCollapsed:true, sort:'attention'
@@ -1730,7 +1727,7 @@ async function eraseAllAppData(){
     statsPreferences=window.SettingsModel.defaultStatsPreferences();
     _monthCache=new Map();
     currentView='today';
-    statsTab='overview';
+    statsControllerState.statsTab='overview';
     applyTheme('system');
     applyAccent('');
     applyTextSize('standard');
@@ -3026,14 +3023,15 @@ function renderStats(view) {
     todayDate,
     rerender: render,
     viewState: {
-      get statsTab() { return statsTab; },
-      set statsTab(value) { statsTab = value; },
+      get statsTab() { return statsControllerState.statsTab; },
+      set statsTab(value) { statsControllerState.statsTab = value; },
       get statsPreferences() { return statsPreferences; },
-      get heatmapState() { return heatmapState; },
-      get weekReviewOffset() { return weekReviewOffset; },
-      set weekReviewOffset(value) { weekReviewOffset = value; },
-      get yearHeatmapOffset() { return yearHeatmapOffset; },
-      set yearHeatmapOffset(value) { yearHeatmapOffset = value; }
+      get heatmapState() { return statsControllerState.heatmapState; },
+      set heatmapState(value) { statsControllerState.heatmapState = value; },
+      get weekReviewOffset() { return statsControllerState.weekReviewOffset; },
+      set weekReviewOffset(value) { statsControllerState.weekReviewOffset = value; },
+      get yearHeatmapOffset() { return statsControllerState.yearHeatmapOffset; },
+      set yearHeatmapOffset(value) { statsControllerState.yearHeatmapOffset = value; }
     },
     computeBestDayOfWeek,
     computeForgivingSummary,
