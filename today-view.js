@@ -187,9 +187,173 @@
     return filtersActive;
   }
 
+  function renderCarousel(view,slideDefs,context){
+    if (!context || typeof context !== 'object' ||
+        !context.timeOfDayByValue || typeof context.timeOfDayByValue !== 'object'){
+      throw new TypeError('Today view requires timeOfDayByValue');
+    }
+    requireContext(context,[
+      'el','currentTimeSlot','renderHabitRow',
+      'onCarouselStateChange','onCarouselEmpty','requestAnimationFrame','matchMedia'
+    ]);
+    const definitions = Array.isArray(slideDefs) ? slideDefs : [];
+    const el = context.el;
+    if (!definitions.length){
+      context.onCarouselEmpty();
+      view.appendChild(el('div',{class:'today-slide-empty'},
+        'No matching habits are scheduled for this day.'));
+      return null;
+    }
+
+    const slotKeys = ['morning','afternoon','evening'];
+    const rememberedIndex = definitions.findIndex(definition =>
+      definition.key === context.carouselSlotKey);
+    let defaultSlide = rememberedIndex;
+    if (defaultSlide < 0){
+      const preferredIndex = slotKeys.indexOf(context.currentTimeSlot());
+      const searchOrder = [0,1,2].map(offset => (preferredIndex + offset) % 3);
+      const preferredKey = searchOrder
+        .map(index => slotKeys[index])
+        .find(key => definitions.some(definition => definition.key === key));
+      defaultSlide = preferredKey
+        ? definitions.findIndex(definition => definition.key === preferredKey)
+        : definitions.findIndex(definition => definition.key === 'anytime');
+      if (defaultSlide < 0) defaultSlide = 0;
+    }
+
+    let activeIndex = defaultSlide;
+    context.onCarouselStateChange(defaultSlide,definitions[defaultSlide].key);
+    const paginationEnabled = definitions.length > 1;
+    const dotsWrap = paginationEnabled ? el('div',{
+      class:'carousel-dots','role':'group','aria-label':'Time of day views'
+    }) : null;
+    const slideLabels = definitions.map(definition =>
+      context.timeOfDayByValue[definition.key].label);
+    const carousel = el('div',{
+      class:'today-carousel',role:'region',
+      'aria-label':'Swipe between ' + slideLabels.join(', ') + ' habit views',
+      tabindex:'0'
+    });
+    const slideElements = [];
+    const dotElements = [];
+
+    const setActiveDot = index => {
+      dotElements.forEach((dot,dotIndex) => {
+        dot.classList.toggle('active',dotIndex === index);
+        if (dotIndex === index) dot.setAttribute('aria-current','true');
+        else dot.removeAttribute('aria-current');
+      });
+      slideElements.forEach((slide,slideIndex) => {
+        const active = slideIndex === index;
+        slide.classList.toggle('active',active);
+        slide.inert = !active;
+        if (active) slide.removeAttribute('aria-hidden');
+        else slide.setAttribute('aria-hidden','true');
+      });
+    };
+
+    const scrollToSlide = index => {
+      const slide = slideElements[index];
+      if (!slide) return;
+      activeIndex = index;
+      context.onCarouselStateChange(index,definitions[index].key);
+      const left = carousel.scrollLeft +
+        slide.getBoundingClientRect().left - carousel.getBoundingClientRect().left;
+      const reducedMotion = context.matchMedia('(prefers-reduced-motion: reduce)');
+      const shouldReduceMotion = !!(reducedMotion && reducedMotion.matches);
+      const previousScrollBehavior = carousel.style.scrollBehavior;
+      if (shouldReduceMotion) carousel.style.scrollBehavior = 'auto';
+      carousel.scrollTo({left,behavior:shouldReduceMotion ? 'auto' : 'smooth'});
+      carousel.style.scrollBehavior = previousScrollBehavior;
+      setActiveDot(index);
+    };
+
+    definitions.forEach((definition,index) => {
+      const timeOption = context.timeOfDayByValue[definition.key];
+      const slide = el('section',{
+        class:'today-slide','data-slide-index':String(index),
+        'data-time-of-day':definition.key,
+        'aria-label':timeOption.label + ' habits'
+      });
+      if (!definition.rows.length){
+        slide.appendChild(el('div',{class:'today-slide-empty'},
+          'No ' + timeOption.label + ' habits scheduled.'));
+      } else {
+        const group = el('div',{class:'grouped'});
+        for (const item of definition.rows){
+          group.appendChild(context.renderHabitRow(item.habit,context.viewDate,
+            context.year,context.month,{
+              disableSwipe:true,showWeekDots:true,completionSlot:definition.key,
+              ...(item.carryoverLabel ? {carryoverLabel:item.carryoverLabel} : {})
+            }));
+        }
+        slide.appendChild(group);
+      }
+      slideElements.push(slide);
+      carousel.appendChild(slide);
+
+      if (paginationEnabled){
+        const dot = el('button',{
+          class:'carousel-dot' + (index === defaultSlide ? ' active' : ''),
+          type:'button','aria-label':'View ' + timeOption.label + ' habits',
+          title:'View ' + timeOption.label + ' habits'
+        });
+        dot.dataset.slideIndex = String(index);
+        dot.onclick = () => scrollToSlide(index);
+        if (index === defaultSlide) dot.setAttribute('aria-current','true');
+        dotElements.push(dot);
+        dotsWrap.appendChild(dot);
+      }
+    });
+
+    setActiveDot(defaultSlide);
+    if (paginationEnabled) view.appendChild(dotsWrap);
+    view.appendChild(carousel);
+
+    let carouselReady = false;
+    const currentSlideIndex = () => Math.max(0,Math.min(slideElements.length-1,activeIndex));
+    const alignActiveSlide = () => {
+      if (!carousel.isConnected || !carousel.clientWidth) return;
+      const index = currentSlideIndex();
+      const previousScrollBehavior = carousel.style.scrollBehavior;
+      carousel.style.scrollBehavior = 'auto';
+      carousel.scrollLeft = index * carousel.clientWidth;
+      carousel.style.scrollBehavior = previousScrollBehavior;
+      setActiveDot(index);
+    };
+    context.requestAnimationFrame(() => {
+      if (!carousel.isConnected) return;
+      alignActiveSlide();
+      carouselReady = true;
+      if (typeof context.ResizeObserver === 'function'){
+        const resizeObserver = new context.ResizeObserver(() => {
+          if (!carouselReady || !carousel.isConnected) return;
+          context.requestAnimationFrame(alignActiveSlide);
+        });
+        resizeObserver.observe(carousel);
+      }
+    });
+
+    let scrollFrame = null;
+    carousel.addEventListener('scroll',() => {
+      if (!carouselReady || scrollFrame) return;
+      scrollFrame = context.requestAnimationFrame(() => {
+        const index = Math.max(0,Math.min(slideElements.length-1,
+          Math.round(carousel.scrollLeft / Math.max(1,carousel.clientWidth))));
+        activeIndex = index;
+        context.onCarouselStateChange(index,definitions[index].key);
+        setActiveDot(index);
+        scrollFrame = null;
+      });
+    },{passive:true});
+
+    return carousel;
+  }
+
   global.HabitTodayView = Object.freeze({
     renderHeader,
     renderProgress,
-    renderFilters
+    renderFilters,
+    renderCarousel
   });
 })(typeof window !== 'undefined' ? window : globalThis);

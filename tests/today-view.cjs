@@ -15,14 +15,41 @@ function createNode(tag,attributes = {},...children){
     attributes:{...attributes},
     children:[],
     listeners:Object.create(null),
+    dataset:{},
+    style:{},
+    clientWidth:100,
+    scrollLeft:0,
+    scrollCalls:[],
+    isConnected:true,
     addEventListener(name,callback){ this.listeners[name] = callback; },
-    appendChild(child){ this.children.push(child); return child; },
+    appendChild(child){ if (child && typeof child === 'object') child.parentNode = this; this.children.push(child); return child; },
     getAttribute(name){ return this.attributes[name] ?? null; },
+    setAttribute(name,value){ this.attributes[name] = String(value); },
+    removeAttribute(name){ delete this.attributes[name]; },
+    getBoundingClientRect(){
+      return {left:Number(this.attributes['data-slide-index'] || 0) * 100 - (this.parentNode?.scrollLeft || 0)};
+    },
+    scrollTo(options){
+      this.scrollCalls.push(options);
+      this.scrollLeft = options.left;
+    },
     get textContent(){
       return this.children.map(child =>
         typeof child === 'string' ? child : child?.textContent || ''
       ).join('');
     }
+  };
+  const classes = new Set(String(attributes.class || '').split(/\s+/).filter(Boolean));
+  node.classList = {
+    toggle(name,force){
+      const enabled = force === undefined ? !classes.has(name) : !!force;
+      if (enabled) classes.add(name);
+      else classes.delete(name);
+      node.attributes.class = Array.from(classes).join(' ');
+      node.className = node.attributes.class;
+      return enabled;
+    },
+    contains(name){ return classes.has(name); }
   };
   for (const [name,value] of Object.entries(attributes)){
     if (name === 'class') node.className = value;
@@ -61,15 +88,77 @@ function createHarness(){
   return {view:window.HabitTodayView,context,calls};
 }
 
+function createCarouselHarness(overrides = {}){
+  const base = createHarness();
+  const frames = [];
+  const observers = [];
+  const calls = [];
+  const state = {index:null,key:null};
+  const context = {
+    el:createNode,
+    timeOfDayByValue:{
+      morning:{label:'Morning'},
+      afternoon:{label:'Afternoon'},
+      evening:{label:'Evening'},
+      anytime:{label:'Anytime'}
+    },
+    currentTimeSlot:() => 'morning',
+    carouselSlotKey:null,
+    viewDate:new Date(2026,11,18),
+    year:2026,
+    month:11,
+    renderHabitRow:(habit,date,year,month,options) => {
+      calls.push({habit,date,year,month,options});
+      return createNode('div',{'data-habit-id':habit.id},habit.name);
+    },
+    onCarouselStateChange:(index,key) => {
+      state.index = index;
+      state.key = key;
+      calls.push(['state',index,key]);
+    },
+    onCarouselEmpty:() => {
+      state.index = null;
+      state.key = null;
+      calls.push(['empty']);
+    },
+    requestAnimationFrame:callback => {
+      frames.push(callback);
+      return frames.length;
+    },
+    ResizeObserver:class {
+      constructor(callback){ this.callback = callback; observers.push(this); }
+      observe(element){ this.element = element; }
+    },
+    matchMedia:() => ({matches:true}),
+    ...overrides
+  };
+  return {
+    ...base,
+    context,
+    frames,
+    observers,
+    calls,
+    state,
+    flushFrames(){
+      while (frames.length){
+        const callback = frames.shift();
+        callback();
+      }
+    }
+  };
+}
+
 test('Today view exposes a narrow presentation API and validates injected dependencies',()=>{
   const {view,context} = createHarness();
   assert.equal(typeof view.renderHeader,'function');
   assert.equal(typeof view.renderProgress,'function');
   assert.equal(typeof view.renderFilters,'function');
+  assert.equal(typeof view.renderCarousel,'function');
   assert.throws(() => view.renderHeader(new Date(),null),/application context/);
   assert.throws(() => view.renderHeader(new Date(),{...context,el:null}),/requires el/);
   assert.throws(() => view.renderProgress([],new Date(),{el:createNode}),/requires summarizeProgress/);
   assert.throws(() => view.renderFilters(createNode('main'),{el:createNode}),/requires sanitizeCategory/);
+  assert.throws(() => view.renderCarousel(createNode('main'),[],{el:createNode}),/requires timeOfDayByValue/);
 });
 
 test('Today header renders the greeting, date navigation and collapsed filter control',()=>{
@@ -170,6 +259,7 @@ test('Today view module is loaded before app.js and app delegates overview rende
   assert.match(app,/window\.HabitTodayView\.renderHeader\(viewDate,/);
   assert.match(app,/window\.HabitTodayView\.renderProgress\(active,viewDate,/);
   assert.ok(app.includes('window.HabitTodayView.renderFilters(view,'));
+  assert.ok(app.includes('window.HabitTodayView.renderCarousel(view,slideDefs,'));
 });
 
 
@@ -283,4 +373,126 @@ test('Today filters show distinct no-results and no-scheduled-day messages',()=>
     isScheduledOn:() => false
   });
   assert.match(noScheduled.textContent,/No matching active habits are scheduled for this day/);
+});
+
+
+test('Today carousel preserves the selected time slot and keeps inactive slides inert',()=>{
+  const {view,context,state,calls,observers,flushFrames} = createCarouselHarness({
+    carouselSlotKey:'morning',
+    currentTimeSlot:() => 'evening'
+  });
+  const rootNode = createNode('main');
+  const definitions = [
+    {
+      key:'morning',
+      rows:[{
+        habit:{id:'morning-1',name:'Morning habit'},
+        carryoverLabel:'Morning carryover'
+      }]
+    },
+    {key:'evening',rows:[]}
+  ];
+  const carousel = view.renderCarousel(rootNode,definitions,context);
+  const slides = walk(rootNode,node => node.classList?.contains('today-slide'));
+  const dots = walk(rootNode,node => node.classList?.contains('carousel-dot'));
+
+  assert.equal(state.index,0);
+  assert.equal(state.key,'morning','The remembered slot must take precedence over current time');
+  assert.equal(slides.length,2);
+  assert.equal(Boolean(slides[0].inert),false);
+  assert.equal(slides[0].getAttribute('aria-hidden'),null);
+  assert.equal(slides[1].inert,true);
+  assert.equal(slides[1].getAttribute('aria-hidden'),'true');
+  assert.equal(dots.length,2);
+  assert.equal(dots[0].getAttribute('aria-current'),'true');
+  assert.equal(dots[1].getAttribute('aria-current'),null);
+  assert.match(slides[1].textContent,/No Evening habits scheduled/);
+  const renderedHabit = calls.find(call => !Array.isArray(call));
+  assert.equal(renderedHabit.options.disableSwipe,true);
+  assert.equal(renderedHabit.options.showWeekDots,true);
+  assert.equal(renderedHabit.options.completionSlot,'morning');
+  assert.equal(renderedHabit.options.carryoverLabel,'Morning carryover');
+
+  flushFrames();
+  assert.equal(carousel.scrollLeft,0);
+  assert.equal(observers.length,1);
+  dots[1].onclick();
+  assert.equal(state.index,1);
+  assert.equal(state.key,'evening');
+  assert.equal(slides[0].inert,true);
+  assert.equal(slides[0].getAttribute('aria-hidden'),'true');
+  assert.equal(slides[1].inert,false);
+  assert.equal(slides[1].getAttribute('aria-hidden'),null);
+  assert.equal(dots[1].getAttribute('aria-current'),'true');
+  assert.equal(carousel.scrollCalls[0].left,100);
+  assert.equal(carousel.scrollCalls[0].behavior,'auto',
+    'Reduced-motion preference must disable smooth scrolling');
+
+  observers[0].callback();
+  flushFrames();
+  assert.equal(carousel.scrollLeft,100,'Resize alignment must retain the active page');
+
+  carousel.scrollLeft = 0;
+  carousel.listeners.scroll();
+  flushFrames();
+  assert.equal(state.index,0);
+  assert.equal(state.key,'morning');
+  assert.equal(slides[0].inert,false);
+  assert.equal(slides[1].inert,true);
+});
+
+test('Today carousel falls back to the next populated time slot and supports smooth scrolling',()=>{
+  const {view,context,state,flushFrames} = createCarouselHarness({
+    carouselSlotKey:null,
+    currentTimeSlot:() => 'afternoon',
+    matchMedia:() => ({matches:false})
+  });
+  const rootNode = createNode('main');
+  const carousel = view.renderCarousel(rootNode,[
+    {key:'morning',rows:[]},
+    {key:'evening',rows:[]}
+  ],context);
+  const slides = walk(rootNode,node => node.classList?.contains('today-slide'));
+  const dots = walk(rootNode,node => node.classList?.contains('carousel-dot'));
+  assert.equal(state.index,1,
+    'When the current slot is empty, the next populated slot should be preferred');
+  assert.equal(state.key,'evening');
+  assert.equal(slides[1].classList.contains('active'),true);
+  flushFrames();
+  dots[0].onclick();
+  assert.equal(carousel.scrollCalls[0].left,0);
+  assert.equal(carousel.scrollCalls[0].behavior,'smooth');
+  assert.equal(state.key,'morning');
+  assert.equal(slides[0].classList.contains('active'),true);
+});
+
+test('Today carousel handles a single Anytime slide without redundant pagination',()=>{
+  const {view,context,state,flushFrames} = createCarouselHarness({
+    carouselSlotKey:null,
+    currentTimeSlot:() => 'evening'
+  });
+  const rootNode = createNode('main');
+  const carousel = view.renderCarousel(rootNode,[
+    {key:'anytime',rows:[]}
+  ],context);
+  assert.ok(carousel);
+  assert.equal(state.index,0);
+  assert.equal(state.key,'anytime');
+  assert.equal(walk(rootNode,node => node.classList?.contains('carousel-dot')).length,0);
+  assert.equal(walk(rootNode,node => node.classList?.contains('today-slide')).length,1);
+  flushFrames();
+  assert.equal(carousel.scrollLeft,0);
+});
+
+test('Today carousel renders an empty schedule and clears remembered slide state',()=>{
+  const {view,context,state,calls} = createCarouselHarness({
+    carouselSlotKey:'evening'
+  });
+  const rootNode = createNode('main');
+  const result = view.renderCarousel(rootNode,[],context);
+  assert.equal(result,null);
+  assert.equal(state.index,null);
+  assert.equal(state.key,null);
+  assert.deepEqual(calls,[['empty']]);
+  assert.match(rootNode.textContent,/No matching habits are scheduled for this day/);
 });

@@ -101,7 +101,6 @@ let todaySearchQuery = '';
 let todayCategoryFilter = 'all';
 let todayDateOffset = 0;
 let todayFiltersOpen = false;
-let todayCarouselIndex = null;
 let todayCarouselSlotKey = null;
 let _titleObserver = null;
 let _scrollEdgeObserver = null;
@@ -2497,15 +2496,13 @@ function renderTodayHeader(viewDate){
     formatDate,
     onPreviousDay:() => {
       todayDateOffset--;
-      todayCarouselIndex = null;
       todayCarouselSlotKey = null;
       render();
     },
     onNextDay:() => {
       if (todayDateOffset < 0){
         todayDateOffset++;
-        todayCarouselIndex = null;
-        todayCarouselSlotKey = null;
+          todayCarouselSlotKey = null;
         render();
       }
     },
@@ -2701,151 +2698,25 @@ function renderToday(view){
     }
   );
 
-  if (!slideDefs.length){
-    todayCarouselIndex = null;
-    todayCarouselSlotKey = null;
-    view.appendChild(el('div',{class:'today-slide-empty'},
-      'No matching habits are scheduled for this day.'));
-  } else {
-    const slotKeys = ['morning','afternoon','evening'];
-    const rememberedIndex = slideDefs.findIndex(definition => definition.key === todayCarouselSlotKey);
-    let defaultSlide = rememberedIndex;
-    if (defaultSlide < 0){
-      const preferredIndex = slotKeys.indexOf(currentTimeSlot());
-      const searchOrder = [0,1,2].map(offset => (preferredIndex + offset) % 3);
-      const preferredKey = searchOrder
-        .map(index => slotKeys[index])
-        .find(key => slideDefs.some(definition => definition.key === key));
-      defaultSlide = preferredKey
-        ? slideDefs.findIndex(definition => definition.key === preferredKey)
-        : slideDefs.findIndex(definition => definition.key === 'anytime');
-      if (defaultSlide < 0) defaultSlide = 0;
-    }
-    todayCarouselIndex = defaultSlide;
-    todayCarouselSlotKey = slideDefs[defaultSlide].key;
-
-    const paginationEnabled = slideDefs.length > 1;
-    const dotsWrap = paginationEnabled ? el('div',{
-      class:'carousel-dots','role':'group','aria-label':'Time of day views'
-    }) : null;
-    const slideLabels = slideDefs.map(definition => TIME_OF_DAY_BY_VALUE[definition.key].label);
-    const carousel = el('div',{
-      class:'today-carousel',role:'region',
-      'aria-label':'Swipe between ' + slideLabels.join(', ') + ' habit views',
-      tabindex:'0'
-    });
-    const slideElements = [];
-    const dotElements = [];
-
-    const setActiveDot = index => {
-      dotElements.forEach((dot,dotIndex) => {
-        dot.classList.toggle('active',dotIndex === index);
-        if (dotIndex === index) dot.setAttribute('aria-current','true');
-        else dot.removeAttribute('aria-current');
-      });
-      slideElements.forEach((slide,slideIndex) => {
-        const active = slideIndex === index;
-        slide.classList.toggle('active',active);
-        slide.inert = !active;
-        if (active) slide.removeAttribute('aria-hidden');
-        else slide.setAttribute('aria-hidden','true');
-      });
-    };
-    const scrollToSlide = index => {
-      const slide = slideElements[index];
-      if (!slide) return;
-      todayCarouselIndex = index;
-      todayCarouselSlotKey = slideDefs[index].key;
-      const left = carousel.scrollLeft +
-        slide.getBoundingClientRect().left - carousel.getBoundingClientRect().left;
-      const reduceMotion = window.matchMedia &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const previousScrollBehavior = carousel.style.scrollBehavior;
-      if (reduceMotion) carousel.style.scrollBehavior = 'auto';
-      carousel.scrollTo({left,behavior:reduceMotion ? 'auto' : 'smooth'});
-      carousel.style.scrollBehavior = previousScrollBehavior;
-      setActiveDot(index);
-    };
-
-    slideDefs.forEach((definition,index) => {
-      const timeOption = TIME_OF_DAY_BY_VALUE[definition.key];
-      const slide = el('section',{
-        class:'today-slide','data-slide-index':String(index),
-        'data-time-of-day':definition.key,
-        'aria-label':timeOption.label + ' habits'
-      });
-      if (!definition.rows.length){
-        slide.appendChild(el('div',{class:'today-slide-empty'},
-          'No ' + timeOption.label + ' habits scheduled.'));
-      } else {
-        const group = el('div',{class:'grouped'});
-        for (const item of definition.rows){
-          group.appendChild(renderHabitRow(item.habit,viewDate,y,m,{
-            disableSwipe:true,showWeekDots:true,completionSlot:definition.key,
-            ...(item.carryoverLabel ? {carryoverLabel:item.carryoverLabel} : {})
-          }));
-        }
-        slide.appendChild(group);
-      }
-      slideElements.push(slide);
-      carousel.appendChild(slide);
-
-      if (paginationEnabled){
-        const dot = el('button',{
-          class:'carousel-dot' + (index === defaultSlide ? ' active' : ''),
-          type:'button','aria-label':'View ' + timeOption.label + ' habits',
-          title:'View ' + timeOption.label + ' habits'
-        });
-        dot.dataset.slideIndex = String(index);
-        dot.onclick = () => scrollToSlide(index);
-        if (index === defaultSlide) dot.setAttribute('aria-current','true');
-        dotElements.push(dot);
-        dotsWrap.appendChild(dot);
-      }
-    });
-
-    setActiveDot(defaultSlide);
-    if (paginationEnabled) view.appendChild(dotsWrap);
-    view.appendChild(carousel);
-
-    let carouselReady = false;
-    const currentSlideIndex = () => Math.max(0,Math.min(slideElements.length-1,
-      Number.isInteger(todayCarouselIndex) ? todayCarouselIndex : defaultSlide));
-    const alignActiveSlide = () => {
-      if (!carousel.isConnected || !carousel.clientWidth) return;
-      const index = currentSlideIndex();
-      const previousScrollBehavior = carousel.style.scrollBehavior;
-      carousel.style.scrollBehavior = 'auto';
-      carousel.scrollLeft = index * carousel.clientWidth;
-      carousel.style.scrollBehavior = previousScrollBehavior;
-      setActiveDot(index);
-    };
-    requestAnimationFrame(() => {
-      if (!carousel.isConnected) return;
-      alignActiveSlide();
-      carouselReady = true;
-      if (typeof ResizeObserver === 'function'){
-        const resizeObserver = new ResizeObserver(() => {
-          if (!carouselReady || !carousel.isConnected) return;
-          requestAnimationFrame(alignActiveSlide);
-        });
-        resizeObserver.observe(carousel);
-      }
-    });
-
-    let scrollFrame = null;
-    carousel.addEventListener('scroll',() => {
-      if (!carouselReady || scrollFrame) return;
-      scrollFrame = requestAnimationFrame(() => {
-        const index = Math.max(0,Math.min(slideElements.length-1,
-          Math.round(carousel.scrollLeft / Math.max(1,carousel.clientWidth))));
-        todayCarouselIndex = index;
-        todayCarouselSlotKey = slideDefs[index].key;
-        setActiveDot(index);
-        scrollFrame = null;
-      });
-    },{passive:true});
-  }
+  window.HabitTodayView.renderCarousel(view,slideDefs,{
+    el,
+    timeOfDayByValue:TIME_OF_DAY_BY_VALUE,
+    currentTimeSlot,
+    carouselSlotKey:todayCarouselSlotKey,
+    viewDate,
+    year:y,
+    month:m,
+    renderHabitRow,
+    onCarouselStateChange:(_index,key) => {
+      todayCarouselSlotKey = key;
+    },
+    onCarouselEmpty:() => {
+      todayCarouselSlotKey = null;
+    },
+    requestAnimationFrame:callback => window.requestAnimationFrame(callback),
+    ResizeObserver:window.ResizeObserver,
+    matchMedia:query => window.matchMedia ? window.matchMedia(query) : null
+  });
 
   if (filteredArchived.length){
     if (!showArchived){
