@@ -297,6 +297,19 @@ test('new habits use the muted pastel palette in the Add Habit form', async () =
     assert.ok(contrastRatio(foreground,color) >= 4.5,
       foreground + ' on pastel habit swatch ' + color + ' must reach 4.5:1');
   }
+
+  await page.locator('#habit-summary-color').click();
+  await page.locator('.habit-color-swatches .swatch[aria-label="Sage"]').click();
+  const selectedColor = await page.evaluate(() => ({
+    selectedNames:[...document.querySelectorAll('.habit-color-swatches .swatch')]
+      .filter(button => button.getAttribute('aria-pressed') === 'true')
+      .map(button => button.getAttribute('aria-label')),
+    summaryLabel:document.querySelector('#habit-summary-color')?.getAttribute('aria-label'),
+    dotBackground:getComputedStyle(document.querySelector('#habit-summary-color .habit-color-dot')).backgroundColor
+  }));
+  assert.deepEqual(selectedColor.selectedNames,['Sage']);
+  assert.equal(selectedColor.summaryLabel,'Color: Sage');
+  assert.equal(selectedColor.dotBackground,'rgb(185, 208, 176)');
   await page.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
 });
 
