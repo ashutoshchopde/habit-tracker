@@ -33,30 +33,31 @@ test('month grid handles leap years and Sunday-first/Monday-first layouts',()=>{
   assert.equal(mondayFirst.days[28].date.getDate(),29);
 });
 
+const DST_BOUNDARIES_BY_TIMEZONE={
+  'Asia/Kolkata':[
+    {date:'2026-03-08',hours:24},
+    {date:'2026-04-05',hours:24},
+    {date:'2026-09-27',hours:24},
+    {date:'2026-11-01',hours:24}
+  ],
+  'America/Los_Angeles':[
+    {date:'2026-03-08',hours:23},
+    {date:'2026-11-01',hours:25}
+  ],
+  'Pacific/Auckland':[
+    {date:'2026-04-05',hours:25},
+    {date:'2026-09-27',hours:23}
+  ]
+};
+const TEST_TIMEZONE=process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 test('local calendar days remain consecutive across the configured timezone DST boundaries',()=>{
-  const timezone=process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const boundaries={
-    'Asia/Kolkata':[
-      {date:'2026-03-08',hours:24},
-      {date:'2026-04-05',hours:24},
-      {date:'2026-09-27',hours:24},
-      {date:'2026-11-01',hours:24}
-    ],
-    'America/Los_Angeles':[
-      {date:'2026-03-08',hours:23},
-      {date:'2026-11-01',hours:25}
-    ],
-    'Pacific/Auckland':[
-      {date:'2026-04-05',hours:25},
-      {date:'2026-09-27',hours:23}
-    ]
-  };
-  const cases=boundaries[timezone];
+  const cases=DST_BOUNDARIES_BY_TIMEZONE[TEST_TIMEZONE];
   const localKey=date=>date.getFullYear() + '-' +
     String(date.getMonth()+1).padStart(2,'0') + '-' +
     String(date.getDate()).padStart(2,'0');
 
-  for(const entry of cases){
+  for(const entry of cases || []){
     const [year,month,day]=entry.date.split('-').map(Number);
     const start=new Date(year,month-1,day);
     const following=new Date(start);
@@ -73,7 +74,7 @@ test('local calendar days remain consecutive across the configured timezone DST 
     assert.equal(localKey(gridDay.date),entry.date,
       'calendar grid must preserve local year/month/day around timezone changes');
   }
-},{skip:!boundaries[timezone] ? 'covered by the explicit timezone matrix' : false});
+},{skip:!DST_BOUNDARIES_BY_TIMEZONE[TEST_TIMEZONE] ? 'covered by the explicit timezone matrix' : false});
 
 test('month grid covers months beginning on every weekday and validates week start',()=>{
   for(let month=0;month<12;month++){
