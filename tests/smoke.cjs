@@ -61,6 +61,14 @@ async function activateTodayWindow(page, slot, index) {
   await waitForActiveTodayWindow(page, index);
 }
 
+async function completeFirstRun(page) {
+  const welcome = page.locator('[data-first-run="true"]');
+  if (await welcome.count()) {
+    await page.getByRole('button', { name: 'Start with an empty tracker' }).click();
+  }
+  await page.getByRole('heading', { name: 'Today' }).waitFor();
+}
+
 async function main() {
   const rootDir = path.resolve(__dirname,'..');
   const siteDir = fs.mkdtempSync(path.join(os.tmpdir(),'habit-tracker-smoke-'));
@@ -157,6 +165,7 @@ async function main() {
     });
     await higPage.addInitScript(() => { window.__HT_TEST__ = true; });
     await higPage.goto(origin, { waitUntil: 'networkidle' });
+    await completeFirstRun(higPage);
     const phoneLayout = await higPage.locator('#tabs').evaluate(node => {
       const rect = node.getBoundingClientRect();
       const style = getComputedStyle(node);
@@ -333,6 +342,7 @@ async function main() {
     });
     await localePage.addInitScript(() => { window.__HT_TEST__ = true; });
     await localePage.goto(origin,{waitUntil:'networkidle'});
+    await completeFirstRun(localePage);
     const localeFormatting = await localePage.evaluate(() => ({
       locale:navigator.language,
       date:window.__HT_TEST_API__.formatDate(new Date(2025,0,5),{
@@ -515,6 +525,7 @@ async function main() {
     const tabletPage = await browser.newPage({ viewport: { width: 834, height: 1112 } });
     await tabletPage.addInitScript(() => { window.__HT_TEST__ = true; });
     await tabletPage.goto(origin, { waitUntil: 'networkidle' });
+    await completeFirstRun(tabletPage);
     const tabletMargin = await tabletPage.locator('#view').evaluate(node => getComputedStyle(node).paddingLeft);
     assert.equal(tabletMargin, '20px', 'Regular-width content margins should be 20pt');
     await tabletPage.close();
@@ -539,6 +550,7 @@ async function main() {
     });
     await narrowPage.addInitScript(() => { window.__HT_TEST__ = true; });
     await narrowPage.goto(origin, { waitUntil: 'networkidle' });
+    await completeFirstRun(narrowPage);
     await narrowPage.getByRole('button').filter({ hasText: 'Read 10 pages' }).click();
     await narrowPage.locator('.today-slide.active .habit-open').first().click();
     const narrowCalendarDay = narrowPage.locator('.modal-sheet .cal button.day:not([disabled])').first();
@@ -568,6 +580,7 @@ async function main() {
     });
     await uiRegressionPage.addInitScript(() => { window.__HT_TEST__ = true; });
     await uiRegressionPage.goto(origin,{waitUntil:'networkidle'});
+    await completeFirstRun(uiRegressionPage);
     await uiRegressionPage.getByRole('heading',{name:'Today'}).waitFor();
 
     await uiRegressionPage.getByRole('button',{name:'Add habit'}).click();
@@ -719,6 +732,7 @@ async function main() {
     });
     await phasePage.addInitScript(() => { window.__HT_TEST__ = true; });
     await phasePage.goto(origin,{waitUntil:'networkidle'});
+    await completeFirstRun(phasePage);
     await phasePage.getByRole('heading',{name:'Today'}).waitFor();
     const starterHabit = phasePage.locator('.template-btn').filter({hasText:'Read 10 pages'}).first();
     await starterHabit.waitFor();
@@ -1635,6 +1649,7 @@ async function main() {
       managementRequests.push(request.url() + ': ' + request.failure()?.errorText);
     });
     await managementPage.goto(origin, { waitUntil: 'networkidle' });
+    await completeFirstRun(managementPage);
     const managementBoot = await managementPage.evaluate(async () => {
       const result = await Promise.race([
         Promise.resolve(window.HabitAppReady).then(() => 'ready').catch(error =>
@@ -1775,6 +1790,7 @@ async function main() {
     const customizationErrors = [];
     customizationPage.on('pageerror', error => customizationErrors.push(error.message));
     await customizationPage.goto(origin, { waitUntil: 'networkidle' });
+    await completeFirstRun(customizationPage);
     await customizationPage.getByRole('heading', { name: 'Today' }).waitFor();
     await customizationPage.locator('#tabs [data-view="settings"]').click();
     await customizationPage.locator('#view .grouped-row').filter({ hasText: 'Accent color' }).click();
@@ -1969,6 +1985,7 @@ async function main() {
     const offlineErrors = [];
     offlinePage.on('pageerror', error => offlineErrors.push(error.message));
     await offlinePage.goto(origin, { waitUntil: 'networkidle' });
+    await completeFirstRun(offlinePage);
     await offlinePage.getByRole('heading', { name: 'Today' }).waitFor();
     await offlinePage.evaluate(async () => {
       await navigator.serviceWorker.ready;
@@ -2021,6 +2038,7 @@ async function main() {
     const uxErrors = [];
     uxPage.on('pageerror', error => uxErrors.push(error.message));
     await uxPage.goto(origin, { waitUntil: 'networkidle' });
+    await completeFirstRun(uxPage);
     await uxPage.getByRole('heading', { name: 'Today' }).waitFor();
 
     // Core page landmarks and persistent navigation controls have accessible names.
@@ -2195,6 +2213,7 @@ async function main() {
     const timeErrors = [];
     timePage.on('pageerror', error => timeErrors.push(error.message));
     await timePage.goto(origin, { waitUntil: 'networkidle' });
+    await completeFirstRun(timePage);
     await timePage.getByRole('heading', { name: 'Today' }).waitFor();
     await timePage.getByRole('button', { name: 'Add habit' })[activateTimeOption]();
     await timePage.getByPlaceholder('e.g. Read').fill('Time control QA');
@@ -2462,6 +2481,7 @@ async function main() {
     formPage.on('pageerror', error => formErrors.push(error.message));
     await formPage.addInitScript(() => { window.__HT_TEST__ = true; });
     await formPage.goto(origin, { waitUntil: 'networkidle' });
+    await completeFirstRun(formPage);
     await formPage.getByRole('heading', { name: 'Today' }).waitFor();
 
     const assertButtonSelection = async (group, expectedCount, expectedName, description) => {
