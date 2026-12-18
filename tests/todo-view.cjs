@@ -110,6 +110,7 @@ test('month and task actions delegate identifiers and expected due dates without
 test('one-time task rows do not render a recurrence stop action',()=>{
   const h=createHarness();
   h.context.overdueTasks=[];
+  h.context.monthTasks[0].recurrence='none';
   const result=h.view.render(h.container,h.context);
   const row=walk(h.container,n=>n.getAttribute?.('data-task-id')==='rent')[0];
   assert.ok(row);
