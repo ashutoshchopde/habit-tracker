@@ -107,7 +107,57 @@ async function main() {
     browser = await browserType.launch({ headless: true });
 
     const page = await browser.newPage();
-    await page.addInitScript(() => { window.__HT_TEST__ = true; });
+    await page.addInitScript(() => {
+      window.__HT_TEST__ = true;
+      const registry = window.__HT_LIFECYCLE__ = {
+        intersection:[], mutation:[], viewportListeners:[]
+      };
+      for (const [name,key] of [
+        ['IntersectionObserver','intersection'],
+        ['MutationObserver','mutation']
+      ]){
+        const Observer = window[name];
+        if (!Observer || !Observer.prototype) continue;
+        const nativeObserve = Observer.prototype.observe;
+        const nativeDisconnect = Observer.prototype.disconnect;
+        const records = new WeakMap();
+        Observer.prototype.observe = function(target,...args){
+          let record = records.get(this);
+          if (!record){
+            record = {observer:this,targets:[],disconnected:false};
+            records.set(this,record);
+            registry[key].push(record);
+          }
+          record.targets.push(target);
+          return nativeObserve.call(this,target,...args);
+        };
+        Observer.prototype.disconnect = function(...args){
+          const record = records.get(this);
+          if (record) record.disconnected = true;
+          return nativeDisconnect.apply(this,args);
+        };
+      }
+      const viewport = window.visualViewport;
+      if (viewport && window.EventTarget){
+        const nativeAdd = EventTarget.prototype.addEventListener;
+        const nativeRemove = EventTarget.prototype.removeEventListener;
+        EventTarget.prototype.addEventListener = function(type,listener,options){
+          if (this === viewport && ['resize','scroll'].includes(type)){
+            registry.viewportListeners.push({type,listener,active:true});
+          }
+          return nativeAdd.call(this,type,listener,options);
+        };
+        EventTarget.prototype.removeEventListener = function(type,listener,options){
+          if (this === viewport && ['resize','scroll'].includes(type)){
+            const entry = [...registry.viewportListeners].reverse().find(item =>
+              item.active && item.type === type && item.listener === listener
+            );
+            if (entry) entry.active = false;
+          }
+          return nativeRemove.call(this,type,listener,options);
+        };
+      }
+    });
     const pageErrors = [];
     const browserMessages = [];
     const nativeBrowserDialogs = [];
@@ -155,6 +205,54 @@ async function main() {
       'Primary navigation should remain deferred until onboarding is completed');
     await page.getByRole('button',{name:'Start with an empty tracker'}).click();
     await page.getByRole('heading', { name: 'Today' }).waitFor();
+    const initialLifecycle = await page.evaluate(() => {
+      const registry = window.__HT_LIFECYCLE__;
+      const titleObservers = registry.intersection.filter(record =>
+        !record.disconnected &&
+        record.targets.some(target => target.classList?.contains('large-title-sentinel'))
+      );
+      const edgeObservers = registry.mutation.filter(record =>
+        !record.disconnected &&
+        record.targets.includes(document.getElementById('view'))
+      );
+      registry.initialTitleObservers = titleObservers;
+      registry.initialEdgeObservers = edgeObservers;
+      return { titleObserverCount:titleObservers.length, edgeObserverCount:edgeObservers.length };
+    });
+    assert.equal(initialLifecycle.titleObserverCount,1,
+      'The active view should own one large-title observer');
+    assert.equal(initialLifecycle.edgeObserverCount,1,
+      'The active view should own one scroll-edge observer');
+    await page.locator('#tabs [data-view="stats"]').click();
+    await page.getByRole('heading',{name:'Stats'}).waitFor();
+    await page.evaluate(() => new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve))
+    ));
+    const transitionedLifecycle = await page.evaluate(() => {
+      const registry = window.__HT_LIFECYCLE__;
+      const titleObservers = registry.intersection.filter(record =>
+        record.targets.some(target => target.classList?.contains('large-title-sentinel'))
+      );
+      const edgeObservers = registry.mutation.filter(record =>
+        record.targets.includes(document.getElementById('view'))
+      );
+      return {
+        previousTitleObserversDisconnected:registry.initialTitleObservers.every(record => record.disconnected === true),
+        previousEdgeObserversDisconnected:registry.initialEdgeObservers.every(record => record.disconnected === true),
+        activeTitleObservers:titleObservers.filter(record => record.disconnected !== true).length,
+        activeEdgeObservers:edgeObservers.filter(record => record.disconnected !== true).length
+      };
+    });
+    assert.equal(transitionedLifecycle.previousTitleObserversDisconnected,true,
+      'Rendering a new view must disconnect its previous large-title observer');
+    assert.equal(transitionedLifecycle.previousEdgeObserversDisconnected,true,
+      'Rendering a new view must disconnect its previous scroll-edge observer');
+    assert.equal(transitionedLifecycle.activeTitleObservers,1,
+      'Only the current view may retain a large-title observer');
+    assert.equal(transitionedLifecycle.activeEdgeObservers,1,
+      'Only the current view may retain a scroll-edge observer');
+    await page.locator('#tabs [data-view="today"]').click();
+    await page.getByRole('heading',{name:'Today'}).waitFor();
     assert.equal(await page.locator('#view .large-title').isVisible(), true,
       'Each tab must render its large title in the scrollable content');
     const emptyState = page.locator('#view .empty');
@@ -1075,6 +1173,20 @@ async function main() {
 
     // Dialogs expose a name, receive initial focus, trap Tab, and restore focus on Escape.
     await page.getByRole('button', { name:'Add habit' }).click();
+    const viewportListenersWhileOpen = await page.evaluate(() => {
+      const active = window.__HT_LIFECYCLE__.viewportListeners.filter(listener => listener.active);
+      return {
+        supported:!!window.visualViewport,
+        resize:active.filter(listener => listener.type === 'resize').length,
+        scroll:active.filter(listener => listener.type === 'scroll').length
+      };
+    });
+    if (viewportListenersWhileOpen.supported){
+      assert.equal(viewportListenersWhileOpen.resize,1,
+        'An open modal must own exactly one visual viewport resize listener');
+      assert.equal(viewportListenersWhileOpen.scroll,1,
+        'An open modal must own exactly one visual viewport scroll listener');
+    }
     const dialog = page.locator('.modal-sheet');
     const dialogTitleId = await dialog.getAttribute('aria-labelledby');
     assert.ok(dialogTitleId);
@@ -1087,6 +1199,11 @@ async function main() {
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#modal').getAttribute('aria-hidden'), 'true');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'btnAdd');
+    const viewportListenersAfterClose = await page.evaluate(() =>
+      window.__HT_LIFECYCLE__.viewportListeners.filter(listener => listener.active).length
+    );
+    assert.equal(viewportListenersAfterClose,0,
+      'Closing the modal must release its visual viewport listeners');
 
 
     // App-owned sheets replace blocking browser-native dialogs and restore focus.
