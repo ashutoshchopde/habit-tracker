@@ -505,12 +505,12 @@ test('Today carousel renders an empty schedule and clears remembered slide state
   assert.equal(state.index,null);
   assert.equal(state.key,null);
   assert.deepEqual(calls,[['empty']]);
-  assert.match(rootNode.textContent,/No matching habits are scheduled for this day/);
+  assert.match(rootNode.textContent,/No matching habits or tasks are scheduled for this day/);
 });
 
 
 test('Today carousel mixes due and overdue To-Do rows with habits without a separate Anytime section',()=>{
-  const {view}=createHarness();
+  const {view,context}=createCarouselHarness();
   const host=createNode('main');
   const calls=[];
   const todayDate='2026-12-18';
@@ -519,37 +519,37 @@ test('Today carousel mixes due and overdue To-Do rows with habits without a sepa
     {id:'electricity',title:'Pay electricity bill',dueDate:'2026-12-18',recurrence:'none'},
     {id:'future',title:'Future task',dueDate:'2026-12-19',recurrence:'none'}
   ];
+  context.renderTaskRow=task=>{
+    calls.push([task.id,task.dueDate]);
+    const overdue=task.dueDate<todayDate;
+    return createNode('div',{
+      class:'grouped-row today-anytime-task-row',
+      'data-task-id':task.id,
+      'data-due-date':task.dueDate
+    },
+    createNode('span',{class:'habit-name'},task.title),
+    createNode('span',{class:'todo-reminder-meta'},overdue?'Overdue · Date '+task.dueDate:'Due today'));
+  };
+  const visibleTasks=tasks.filter(task=>task.dueDate<=todayDate);
   const slide=view.renderCarousel(host,[{
     key:'morning',
-    rows:[{habit:{id:'walk',name:'Morning walk'}}]
-  }],{
-    ...createCarouselHarness().context,
-    renderTaskRow:task=>{
-      calls.push([task.id,task.dueDate]);
-      const overdue=task.dueDate<todayDate;
-      return createNode('div',{
-        class:'grouped-row today-anytime-task-row',
-        'data-task-id':task.id,
-        'data-due-date':task.dueDate
-      },
-      createNode('span',{class:'habit-name'},task.title),
-      createNode('span',{class:'todo-reminder-meta'},overdue?'Overdue · Date '+task.dueDate:'Due today'));
-    },
-    formatDueDate:key=>'Date '+key,
-    onComplete:(id,expectedDueDate)=>calls.push([id,expectedDueDate])
-  });
+    rows:[
+      {habit:{id:'walk',name:'Morning walk'}},
+      ...visibleTasks.map(task=>({task}))
+    ]
+  }],context);
   assert.ok(slide);
   const rows=walk(host,node=>node.getAttribute?.('data-task-id'));
   assert.deepEqual(rows.map(row=>row.getAttribute('data-task-id')),['phone','electricity']);
   assert.equal(rows[0].getAttribute('data-due-date'),'2026-12-14');
   assert.equal(rows[1].getAttribute('data-due-date'),'2026-12-18');
+  assert.deepEqual(calls,[['phone','2026-12-14'],['electricity','2026-12-18']]);
   assert.match(host.textContent,/Overdue/);
   assert.match(host.textContent,/Due today/);
   assert.equal(host.textContent.includes('Future task'),false,
     'Future occurrences must not be included in Today reminders');
   assert.equal(walk(host,node=>node.getAttribute?.('aria-label')==='Anytime tasks').length,0,
     'To-Do reminders must not create a separate bottom section');
-  assert.equal(calls.length,0);
 });
 
 test('Today carousel delegates To-Do row rendering and keeps an empty schedule empty',()=>{
