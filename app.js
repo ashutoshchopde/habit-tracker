@@ -2707,7 +2707,7 @@ function renderToday(view){
     year:y,
     month:m,
     renderHabitRow,
-    onCarouselStateChange:(index,key) => {
+    onCarouselStateChange:(_index,key) => {
       todayCarouselSlotKey = key;
     },
     onCarouselEmpty:() => {
