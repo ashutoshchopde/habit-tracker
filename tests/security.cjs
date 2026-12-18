@@ -414,3 +414,23 @@ test('Locked-vault recovery remains scrollable on short viewports', () => {
   assert.match(styles,/\.vault-unlock-card\s*\{[^}]*margin-block:auto/s,
     'the recovery card remains vertically centered when its content fits');
 });
+
+
+test('To-Do data shares app metadata, the encrypted storage boundary and validated backups',()=>{
+  const todoModelScript=html.indexOf('<script src="./todo-model.js"></script>');
+  const appScript=html.indexOf('<script src="./app.js"></script>');
+  assert.ok(todoModelScript>=0&&appScript>todoModelScript,
+    'The task model must load before app orchestration');
+  assert.match(generatedSw,/\.\/todo-model\.js/,
+    'The task model must be part of the generated offline precache');
+  assert.match(app,/APP_DATA_SCHEMA_VERSION = 33/);
+  assert.match(app,/MAX_TODO_ENTRIES = 1000/);
+  assert.match(app,/state\.todos\s*=\s*sanitizeStoredTodos\(state\.todos\)/);
+  assert.match(app,/sanitizeImportedTodos\(parsed\.meta\.todos\)/);
+  assert.match(app,/window\.HabitStorage\.setItem\(META_KEY, JSON\.stringify\(state\)\)/,
+    'Tasks must be persisted through the existing app metadata adapter');
+  assert.doesNotMatch(app,/ht:todo:/,
+    'Tasks must not create a separate storage namespace that could bypass export or vault encryption');
+  assert.match(backupInspector,/cleanTodoCount !== sourceTodoCount/,
+    'Backup restore must reject snapshots that cannot preserve all task records');
+});
