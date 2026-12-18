@@ -2353,6 +2353,37 @@ function openTodoForm(task){
   showModal('#todo-task-title');
 }
 
+function completeTodoTask(id,expectedDueDate){
+  const task=state.todos.find(item=>item.id===id);
+  if(!task){render();return false;}
+  const completedDate=formatLocalDate(todayDate());
+  const result=window.TodoModel.completeTask(task,{completedDate,expectedDueDate});
+  if(!result.ok){
+    showToast('This task has changed. Refresh the list and try again.');
+    render();
+    return false;
+  }
+  state.todos=state.todos.map(item=>item.id===id?result.task:item);
+  saveMeta();
+  render();
+  showToast(result.nextDueDate?'Task completed. Next occurrence scheduled.':'Task completed');
+  return true;
+}
+
+function renderTodayAnytimeTasks(view){
+  if(todayControllerState.dateOffset!==0) return false;
+  const todayKey=formatLocalDate(todayDate());
+  const dueTasks=window.TodoModel.selectDueTasks(state.todos,todayKey);
+  return window.HabitTodayView.renderAnytimeTasks(view,dueTasks,{
+    el,
+    todayDate:todayKey,
+    formatDueDate:value=>formatDate(new Date(value+'T12:00:00'),{
+      month:'short',day:'numeric',year:'numeric'
+    }),
+    onComplete:completeTodoTask
+  });
+}
+
 function renderTodo(view){
   const todayKey=formatLocalDate(todayDate());
   const selectedMonth=todoControllerState.selectedMonth;
@@ -2371,14 +2402,7 @@ function renderTodo(view){
     onPreviousMonth:()=>{todoControllerState.moveToPreviousMonth();render();},
     onNextMonth:()=>{todoControllerState.moveToNextMonth();render();},
     onEdit:id=>{const task=state.todos.find(item=>item.id===id);if(task)openTodoForm(task);},
-    onComplete:(id,expectedDueDate)=>{
-      const task=state.todos.find(item=>item.id===id);
-      if(!task)return;
-      const result=window.TodoModel.completeTask(task,{completedDate:todayKey,expectedDueDate});
-      if(!result.ok){showToast('This task has changed. Refresh the list and try again.');return;}
-      state.todos=state.todos.map(item=>item.id===id?result.task:item);
-      saveMeta();render();showToast(result.nextDueDate?'Task completed. Next occurrence scheduled.':'Task completed');
-    },
+    onComplete:completeTodoTask,
     onStop:(id,expectedDueDate)=>{
       const task=state.todos.find(item=>item.id===id);
       if(!task)return;
@@ -2631,6 +2655,7 @@ function renderToday(view){
         fireConfetti();
       }
     });
+    renderTodayAnytimeTasks(view);
     return;
   }
 
@@ -2706,6 +2731,8 @@ function renderToday(view){
     ResizeObserver:window.ResizeObserver,
     matchMedia:query => window.matchMedia ? window.matchMedia(query) : null
   });
+
+  renderTodayAnytimeTasks(view);
 
   window.HabitTodayView.renderArchivedSection(view,filteredArchived,{
     el,
