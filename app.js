@@ -3610,10 +3610,10 @@ function openHabitForm(habit){
 
   const {
     trackingPanel,
-    goalDirectionLabel,goalDirectionSelect,goalDirectionHelp,
+    goalDirectionSelect,goalDirectionHelp,
     sloTargetLabel,sloTargetInput,sloHelp,sloExample,
     limitPeriodLabel,limitPeriodSelect,limitValueLabel,limitValueInput,
-    trackingTypeLabel,trackingTypeSelect,trackingTargetLabel,trackingTargetInput,
+    trackingTypeSelect,trackingTargetLabel,trackingTargetInput,
     trackingUnitLabel,trackingUnitInput,trackingHelp
   } = window.HabitFormView.renderTrackingPanel(c,{
     el,
