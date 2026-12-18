@@ -47,6 +47,7 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 ### Understand your progress
 - Date-aware Today screen with previous-day navigation and a circular daily progress indicator.
 - Swipeable Morning, Afternoon, and Evening panels with native scroll snapping; Anytime habits remain available in each time window.
+- Due and overdue To-Do items appear in Today under Anytime; completing an item advances its recurring schedule only after the current occurrence is finished.
 - Pending habits from earlier time windows carry forward with a clear time-of-day label.
 - Seven-day activity dots distinguish completed, partial, rest, missed, pending, and unscheduled days, with a recent-streak indicator where applicable.
 - Search and category filters stay collapsed until requested; the progress total remains independent of the active filter.
@@ -58,6 +59,11 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 - Rolling windows use completed days through yesterday, keeping today's unfinished activity out of missed-day calculations.
 - A weekly missed-day buffer for frequently scheduled routines; lower-frequency habits keep their own weekly goals.
 - Shareable 1080 × 1080 streak cards.
+
+### Manage your To-Do list
+- Add one-time or recurring tasks with a due date, then review pending and overdue items in the monthly planner.
+- Today surfaces tasks due on or before the current local date under Anytime; future tasks stay in the planner until due.
+- Overdue tasks keep their original due date until completion. A recurring task has one active occurrence at a time, and its next occurrence is scheduled only after completion.
 
 ### Make it yours
 - Light, dark, and system appearance.
