@@ -111,6 +111,10 @@ function createCarouselHarness(overrides = {}){
       calls.push({habit,date,year,month,options});
       return createNode('div',{'data-habit-id':habit.id},habit.name);
     },
+    renderTaskRow:task=>{
+      calls.push({task});
+      return createNode('div',{'data-task-id':task.id},task.title);
+    },
     onCarouselStateChange:(index,key) => {
       state.index = index;
       state.key = key;
@@ -154,7 +158,7 @@ test('Today view exposes a narrow presentation API and validates injected depend
   assert.equal(typeof view.renderProgress,'function');
   assert.equal(typeof view.renderFilters,'function');
   assert.equal(typeof view.renderCarousel,'function');
-  assert.equal(typeof view.renderAnytimeTasks,'function');
+  assert.equal(typeof context.renderTaskRow,'function');
   assert.equal(typeof view.renderBackupBanner,'function');
   assert.equal(typeof view.renderEmptyState,'function');
   assert.equal(typeof view.renderArchivedSection,'function');
@@ -505,7 +509,7 @@ test('Today carousel renders an empty schedule and clears remembered slide state
 });
 
 
-test('Today renders due and overdue To-Do occurrences in an accessible Anytime section',()=>{
+test('Today carousel mixes due and overdue To-Do rows with habits without a separate Anytime section',()=>{
   const {view}=createHarness();
   const host=createNode('main');
   const calls=[];
@@ -515,55 +519,51 @@ test('Today renders due and overdue To-Do occurrences in an accessible Anytime s
     {id:'electricity',title:'Pay electricity bill',dueDate:'2026-12-18',recurrence:'none'},
     {id:'future',title:'Future task',dueDate:'2026-12-19',recurrence:'none'}
   ];
-  const section=view.renderAnytimeTasks(host,tasks,{
-    el:createNode,
-    todayDate,
+  const slide=view.renderCarousel(host,[{
+    key:'morning',
+    rows:[{habit:{id:'walk',name:'Morning walk'}}]
+  }],{
+    ...createCarouselHarness().context,
+    renderTaskRow:task=>{
+      calls.push([task.id,task.dueDate]);
+      const overdue=task.dueDate<todayDate;
+      return createNode('div',{
+        class:'grouped-row today-anytime-task-row',
+        'data-task-id':task.id,
+        'data-due-date':task.dueDate
+      },
+      createNode('span',{class:'habit-name'},task.title),
+      createNode('span',{class:'todo-reminder-meta'},overdue?'Overdue · Date '+task.dueDate:'Due today'));
+    },
     formatDueDate:key=>'Date '+key,
     onComplete:(id,expectedDueDate)=>calls.push([id,expectedDueDate])
   });
-  assert.ok(section);
-  assert.equal(section.getAttribute('aria-label'),'Anytime tasks');
-  assert.match(section.textContent,/Anytime/);
-  assert.match(section.textContent,/Overdue/);
-  assert.match(section.textContent,/Due today/);
-  const rows=walk(section,node=>node.getAttribute?.('data-task-id'));
+  assert.ok(slide);
+  const rows=walk(host,node=>node.getAttribute?.('data-task-id'));
   assert.deepEqual(rows.map(row=>row.getAttribute('data-task-id')),['phone','electricity']);
-  assert.equal(section.textContent.includes('Future task'),false,
-    'Future occurrences must not be included in Today reminders');
   assert.equal(rows[0].getAttribute('data-due-date'),'2026-12-14');
   assert.equal(rows[1].getAttribute('data-due-date'),'2026-12-18');
-  const actions=walk(section,node=>node.getAttribute?.('aria-label')?.startsWith('Mark complete:'));
-  assert.equal(actions.length,2);
-  assert.equal(actions[0].getAttribute('aria-label'),'Mark complete: Pay phone bill');
-  assert.equal(actions[1].getAttribute('aria-label'),'Mark complete: Pay electricity bill');
-  actions[0].onclick();
-  actions[1].onclick();
-  assert.deepEqual(calls,[
-    ['phone','2026-12-14'],
-    ['electricity','2026-12-18']
-  ]);
+  assert.match(host.textContent,/Overdue/);
+  assert.match(host.textContent,/Due today/);
+  assert.equal(host.textContent.includes('Future task'),false,
+    'Future occurrences must not be included in Today reminders');
+  assert.equal(walk(host,node=>node.getAttribute?.('aria-label')==='Anytime tasks').length,0,
+    'To-Do reminders must not create a separate bottom section');
+  assert.equal(calls.length,0);
 });
 
-test('Today omits the Anytime task section when no active due or overdue tasks exist',()=>{
-  const {view}=createHarness();
+test('Today carousel delegates To-Do row rendering and keeps an empty schedule empty',()=>{
+  const {view,context}=createCarouselHarness();
   const host=createNode('main');
-  assert.equal(view.renderAnytimeTasks(host,[],{
-    el:createNode,
-    todayDate:'2026-12-18',
-    formatDueDate:key=>'Date '+key,
-    onComplete:()=>{}
-  }),false);
-  assert.equal(host.children.length,0);
-});
-
-test('Today Anytime task reminder validates its completion command before rendering',()=>{
-  const {view}=createHarness();
-  const host=createNode('main');
-  const tasks=[{id:'phone',title:'Pay phone bill',dueDate:'2026-12-14',recurrence:'weekly'}];
-  assert.throws(()=>view.renderAnytimeTasks(host,tasks,{
-    el:createNode,todayDate:'2026-12-18',formatDueDate:key=>key,onComplete:null
-  }),/onComplete/);
-  assert.equal(host.children.length,0);
+  let rendered=0;
+  context.renderTaskRow=task=>{
+    rendered++;
+    return createNode('div',{'data-task-id':task.id},task.title);
+  };
+  const empty=view.renderCarousel(host,[],context);
+  assert.equal(empty,null);
+  assert.equal(rendered,0);
+  assert.equal(host.children.length,1);
 });
 
 test('Today backup banner is omitted unless overdue and delegates export action',()=>{
