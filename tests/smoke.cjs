@@ -248,19 +248,18 @@ async function main() {
     assert.equal(todoBeforeCompletion.length,1);
     assert.equal(todoBeforeCompletion[0].dueDate,todoDate);
     assert.equal(todoBeforeCompletion[0].completedCount,0);
-    // The same overdue occurrence must also be visible from Today under Anytime.
+    // The same overdue occurrence must also be visible alongside habits in Today's active list.
     const todayKey = await page.evaluate(() => window.HabitDateKey.toLocalDateKey(new Date()));
     await page.locator('#tabs [data-view="today"]').click();
     await page.getByRole('heading',{name:'Today'}).waitFor();
-    const anytimeTasks = page.locator('.today-anytime-tasks[aria-label="Anytime tasks"]');
-    await anytimeTasks.waitFor();
-    const phoneReminder = anytimeTasks.locator('.today-anytime-task-row').filter({hasText:'Pay phone bill'});
+    const todayTaskRows = page.locator('.today-slide.active .today-anytime-task-row');
+    const phoneReminder = todayTaskRows.filter({hasText:'Pay phone bill'});
     await phoneReminder.waitFor();
     assert.equal(await phoneReminder.getAttribute('data-due-date'),todoDate,
       'An overdue reminder must retain its original due date until completion');
     assert.match(await phoneReminder.innerText(),/Overdue/);
     await page.getByRole('button',{name:'Previous day'}).click();
-    assert.equal(await page.locator('.today-anytime-tasks').count(),0,
+    assert.equal(await page.locator('.today-anytime-task-row').count(),0,
       'Current-day task reminders must not be shown while browsing a historical day');
     await page.getByRole('button',{name:'Next day'}).click();
     await phoneReminder.waitFor();
@@ -286,10 +285,10 @@ async function main() {
     assert.equal(todoAfterTodayCompletion[0].lastCompletedDueDate,todoDate);
     assert.ok(todoAfterTodayCompletion[0].dueDate > todayKey,
       'Late completion must skip missed slots and schedule the first recurrence after today');
-    assert.equal(await anytimeTasks.count(),0,
+    assert.equal(await page.locator('.today-anytime-task-row').count(),0,
       'The next future occurrence must not appear in Today immediately after completion');
 
-    // A one-time task due today appears in Anytime and disappears after completion.
+    // A one-time task due today appears in the same Today list and disappears after completion.
     await todoTab.click();
     await page.getByRole('heading',{name:'To-Do',exact:true}).waitFor();
     await page.getByRole('button',{name:'Add task',exact:true}).click();
@@ -298,7 +297,7 @@ async function main() {
     await page.locator('#todo-task-recurrence').selectOption('none');
     await page.getByRole('button',{name:'Save task',exact:true}).click();
     await page.locator('#tabs [data-view="today"]').click();
-    const electricityReminder=page.locator('.today-anytime-task-row').filter({hasText:'Pay electricity bill'});
+    const electricityReminder=page.locator('.today-slide.active .today-anytime-task-row').filter({hasText:'Pay electricity bill'});
     await electricityReminder.waitFor();
     assert.match(await electricityReminder.innerText(),/Due today/);
     assert.equal(await electricityReminder.getAttribute('data-due-date'),todayKey);
@@ -329,6 +328,29 @@ async function main() {
     assert.equal(persistedTodos.length,2);
     assert.equal(persistedTodos.find(task=>task.title==='Pay electricity bill').status,'completed');
     assert.equal(persistedTodos.find(task=>task.title==='Pay phone bill').completedCount,1);
+    await page.locator('#tabs [data-view="todo"]').click();
+    await page.getByRole('heading',{name:'To-Do',exact:true}).waitFor();
+    const completedElectricity=page.locator('.todo-task-row.todo-task-completed').filter({hasText:'Pay electricity bill'});
+    await completedElectricity.waitFor();
+    const strikeThrough=await completedElectricity.locator('.todo-task-title').evaluate(node=>getComputedStyle(node).textDecorationLine);
+    assert.match(strikeThrough,/line-through/,
+      'Completed tasks must remain visible with a line through the title');
+    const reopenElectricity=completedElectricity.getByRole('button',{name:'Reopen task: Pay electricity bill'});
+    assert.equal(await reopenElectricity.isEnabled(),true,
+      'A newly completed task must expose a reversible completion control');
+    await reopenElectricity.click();
+    await page.waitForFunction(()=>{
+      const task=window.__HT_TEST_API__.getState().todos.find(item=>item.title==='Pay electricity bill');
+      return task&&task.status==='active'&&task.completedCount===0;
+    });
+    const reopenedElectricity=page.locator('.todo-task-row:not(.todo-task-completed)').filter({hasText:'Pay electricity bill'});
+    await reopenedElectricity.waitFor();
+    assert.equal(await page.locator('.todo-task-row.todo-task-completed').filter({hasText:'Pay electricity bill'}).count(),0);
+    await page.reload({waitUntil:'networkidle'});
+    await page.evaluate(() => window.HabitAppReady);
+    const reopenedState=await page.evaluate(()=>window.__HT_TEST_API__.getState().todos.find(item=>item.title==='Pay electricity bill'));
+    assert.equal(reopenedState.status,'active','Undo must persist the restored pending state');
+    assert.equal(reopenedState.completedCount,0);
     await page.getByRole('heading',{name:'Today'}).waitFor();
     assert.equal(await page.locator('#floating-add-habit').isVisible(),true);
     assert.equal(await page.locator('#floating-add-task').count(),0,
@@ -923,7 +945,7 @@ async function main() {
       'A 1×/week habit has one SLO opportunity in seven days');
     assert.match(weeklySloExample,/error budget of 0/i,
       'A 1×/week 80% SLO does not round up to a whole missed opportunity');
-    await uiRegressionPage.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
+    await uiRegressionPage.locator('.habit-form-actions').getByRole('button',{name:'Cancel'}).click();
 
     async function createGoalHabit(name,direction){
       await uiRegressionPage.getByRole('button',{name:'Add habit'}).click();
@@ -933,7 +955,7 @@ async function main() {
       assert.equal(await uiRegressionPage.locator('#habit-form-slo-help').isHidden(),true,
         direction+' habits must not display a Build-only SLO explanation');
       if(direction==='reduce') await uiRegressionPage.locator('#habit-form-limit-value').fill('3');
-      await uiRegressionPage.locator('.habit-form-header').getByRole('button',{name:'Save'}).click();
+      await uiRegressionPage.locator('.habit-form-actions').getByRole('button',{name:'Save'}).click();
       await waitForActiveTodayWindow(uiRegressionPage);
       return uiRegressionPage.locator('.today-slide.active [data-habit-id]').filter({hasText:name});
     }
@@ -1107,7 +1129,7 @@ async function main() {
     await phasePage.locator('#habit-form-name').fill('Phase UI Health habit');
     await phasePage.locator('#habit-summary-category').click();
     await phasePage.locator('#habit-form-category').selectOption('Health');
-    await phasePage.locator('.habit-form-header').getByRole('button',{name:'Save'}).click();
+    await phasePage.locator('.habit-form-actions').getByRole('button',{name:'Save'}).click();
     await waitForActiveTodayWindow(phasePage);
 
     const healthTodayRow = phasePage.locator('.today-slide.active [data-habit-id]')
@@ -1272,7 +1294,7 @@ async function main() {
     await detentToggle.click();
     assert.equal(await sheet.getAttribute('data-sheet-detent'),'medium');
     assert.equal(await detentToggle.getAttribute('aria-label'),'Expand sheet');
-    await phasePage.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
+    await phasePage.locator('.habit-form-actions').getByRole('button',{name:'Cancel'}).click();
 
     // Browser vibration is used only when available and haptics are enabled.
     const browserHaptics = await phasePage.evaluate(()=>{
@@ -2959,7 +2981,7 @@ async function main() {
       };
 
       await expectOne(modal.getByRole('textbox', { name: 'Name', exact: true }), 'expected the Name field');
-      await expectOne(modal.getByRole('button', { name: 'Save', exact: true }), 'expected Save in the header');
+      await expectOne(modal.getByRole('button', { name: 'Save', exact: true }), 'expected Save in the footer');
       assert.equal(await modal.getByRole('button', { name: 'Save', exact: true }).isVisible(), true);
       assert.equal(await formPage.evaluate(() => document.activeElement.id), 'habit-form-name',
         flow + ': Name should receive initial focus');
