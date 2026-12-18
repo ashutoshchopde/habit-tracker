@@ -3,7 +3,7 @@
 function validate(container,context){
   if(!container||typeof container.appendChild!=='function') throw new TypeError('A container element is required');
   if(!context||typeof context!=='object') throw new TypeError('A To-Do view context is required');
-  for(const key of ['el','selectedMonth','monthLabel','overdueTasks','monthTasks','formatDate','onPreviousMonth','onNextMonth','onEdit','onComplete','onStop']){
+  for(const key of ['selectedMonth','monthLabel','overdueTasks','monthTasks','formatDate','onPreviousMonth','onNextMonth','onEdit','onComplete','onStop']){
     if(context[key]===undefined||context[key]===null) throw new TypeError('To-Do view requires '+key);
   }
   if(typeof context.el!=='function') throw new TypeError('A To-Do element factory is required');
