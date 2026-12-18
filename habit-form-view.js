@@ -303,6 +303,49 @@
     });
   }
 
+  function renderCategoryPanel(container,context){
+    if (!context || typeof context !== 'object'){
+      throw new TypeError('Habit Form view requires a category context');
+    }
+    if (typeof context.el !== 'function'){
+      throw new TypeError('Habit Form view requires el');
+    }
+    if (!Array.isArray(context.categories) || !context.categories.length){
+      throw new TypeError('Habit Form view requires category options');
+    }
+    const values = new Set();
+    for (const category of context.categories){
+      if (typeof category !== 'string' || !category.trim() || values.has(category)){
+        throw new TypeError('Habit Form view requires unique category values');
+      }
+      values.add(category);
+    }
+    if (typeof context.selectedCategory !== 'string' || !values.has(context.selectedCategory)){
+      throw new TypeError('Habit Form view requires a valid selected category');
+    }
+
+    const el = context.el;
+    const categoryPanel = el('section',{
+      id:'habit-panel-category',
+      class:'habit-config-panel',
+      'aria-label':'Category options'
+    });
+    categoryPanel.hidden = true;
+    const categoryLabel = el('label',{
+      for:'habit-form-category'
+    },'Category');
+    const categorySelect = el('select',{id:'habit-form-category'});
+    for (const category of context.categories){
+      const option = el('option',{value:category},category);
+      if (context.selectedCategory === category) option.selected = true;
+      categorySelect.appendChild(option);
+    }
+    categoryPanel.appendChild(categoryLabel);
+    categoryPanel.appendChild(categorySelect);
+    container.appendChild(categoryPanel);
+    return Object.freeze({categoryPanel,categoryLabel,categorySelect});
+  }
+
   function renderTimePanel(container,context){
     if (!context || typeof context !== 'object'){
       throw new TypeError('Habit Form view requires a time context');
@@ -372,5 +415,5 @@
     return Object.freeze({timePanel,timeLabel,timeSeg,timeButtons});
   }
 
-  global.HabitFormView = Object.freeze({renderSheetChrome,renderSummary,renderSchedulePanel,renderTimePanel});
+  global.HabitFormView = Object.freeze({renderSheetChrome,renderSummary,renderSchedulePanel,renderTimePanel,renderCategoryPanel});
 })(typeof window !== 'undefined' ? window : globalThis);
