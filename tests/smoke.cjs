@@ -1402,7 +1402,8 @@ async function main() {
     assert.equal(await page.locator('#' + dialogTitleId).getAttribute('role'), 'heading');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'habit-form-name');
     await page.keyboard.press('Shift+Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Save');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'habit-form-sheet-detent',
+      'The previous focus target is the sheet detent, not the footer Save action');
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'habit-form-name');
     await page.keyboard.press('Escape');
