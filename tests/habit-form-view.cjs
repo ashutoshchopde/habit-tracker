@@ -110,6 +110,11 @@ test('new Habit Form sheet renders the accessible header, save/cancel controls a
   assert.equal(title.textContent,'New Habit');
   assert.equal(save.textContent,'Save');
   assert.equal(save.getAttribute('type'),'button');
+  assert.equal(result.actionFooter.classList.contains('habit-form-actions'),true);
+  assert.equal(result.actionFooter.children[0],cancel);
+  assert.equal(result.actionFooter.children[1],save);
+  assert.equal(walk(container,node=>node.classList?.contains('habit-form-header'))[0].children.includes(save),false,
+    'Save and Cancel must not remain in the sticky form header');
   assert.equal(cancel.textContent,'Cancel');
   assert.equal(name.getAttribute('id'),'habit-form-name');
   assert.equal(name.getAttribute('type'),'text');
