@@ -100,9 +100,10 @@ test('start registers one scroll and one full intent listener set and initialize
     'The IntersectionObserver must watch the large-title sentinel');
   assert.equal(edgeObserver.targets[0],h.scrollRoot,
     'The MutationObserver must watch the scroll root');
-  assert.deepEqual(edgeObserver.observeOptions,{
-    childList:true,subtree:true,attributes:true,attributeFilter:['hidden']
-  });
+  assert.equal(edgeObserver.observeOptions.childList,true);
+  assert.equal(edgeObserver.observeOptions.subtree,true);
+  assert.equal(edgeObserver.observeOptions.attributes,true);
+  assert.deepEqual(Array.from(edgeObserver.observeOptions.attributeFilter),['hidden']);
 });
 
 test('wheel, touch and keyboard direction is passed to the title callback on scroll',()=>{
