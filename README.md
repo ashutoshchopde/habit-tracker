@@ -225,6 +225,7 @@ On Linux CI runners, install Chromium's system dependencies with `npx playwright
 |---|---|
 | `index.html` | Application shell and security policy |
 | `app.js` | Application orchestration and migration coordination |
+| `today-view.js` | Today overview header and accessible progress presentation |
 | `settings-view.js` | Settings presentation and control wiring |
 | `calendar-view.js` | Per-habit Calendar presentation and interactions |
 | `stats-view.js` | Stats, reliability, trends, and activity visualizations |
