@@ -33,6 +33,21 @@ async function waitForServer(url, child) {
   throw new Error('Timed out waiting for the local HTTP server');
 }
 
+async function readSampleHabitNames(page){
+  const names=await page.evaluate(()=>{
+    const api=window.__HT_TEST_API__;
+    if(!api||typeof api.getState!=='function'){
+      throw new Error('Demo capture requires the test-only app state API');
+    }
+    const habits=api.getState().habits;
+    return Array.isArray(habits)
+      ?habits.map(habit=>habit&&typeof habit.name==='string'?habit.name.trim():'').filter(Boolean)
+      :[];
+  });
+  assert.ok(names.length>0,'Loading sample data must create at least one habit');
+  return names;
+}
+
 async function main() {
   const port = await reservePort();
   const origin = `http://127.0.0.1:${port}`;
@@ -52,6 +67,7 @@ async function main() {
     });
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
+    await page.addInitScript(() => { window.__HT_TEST__ = true; });
 
     await page.goto(origin, { waitUntil: 'networkidle' });
     await page.evaluate(() => window.HabitAppReady);
@@ -87,8 +103,9 @@ async function main() {
     // Anytime habits are intentionally repeated in multiple time windows.
     // Check that each sample habit exists in the carousel without assuming a
     // page-wide locator is unique.
-    for (const name of ['Drink water', 'Read', 'Exercise']) {
-      await page.locator('#view .today-slide .habit-name').filter({ hasText: name }).first().waitFor();
+    const desktopSampleHabitNames=await readSampleHabitNames(page);
+    for (const name of desktopSampleHabitNames){
+      await page.locator('#view .today-slide .habit-name').filter({hasText:name}).first().waitFor();
     }
     await page.screenshot({
       path: path.join(outputDir, 'today-desktop.png'),
@@ -169,6 +186,7 @@ async function main() {
     );
     const iphonePageErrors = [];
     iphonePage.on('pageerror', error => iphonePageErrors.push(error.message));
+    await iphonePage.addInitScript(() => { window.__HT_TEST__ = true; });
     await iphonePage.goto(origin, { waitUntil: 'networkidle' });
     await iphonePage.evaluate(() => window.HabitAppReady);
     // The iPhone context is also a fresh profile and must complete onboarding.
@@ -201,8 +219,11 @@ async function main() {
     await iphonePage.locator('#tabs [data-view="today"]').click();
     const iphoneMoreToday = iphonePage.locator('#view .expander').filter({ hasText: 'more today' });
     if (await iphoneMoreToday.count()) await iphoneMoreToday.click();
-    for (const name of ['Drink water', 'Read', 'Exercise']) {
-      await iphonePage.locator('#view .today-slide .habit-name').filter({ hasText: name }).first().waitFor();
+    const iphoneSampleHabitNames=await readSampleHabitNames(iphonePage);
+    assert.deepEqual(iphoneSampleHabitNames,desktopSampleHabitNames,
+      'Desktop and iPhone captures must use the same deterministic sample-data fixture');
+    for (const name of iphoneSampleHabitNames){
+      await iphonePage.locator('#view .today-slide .habit-name').filter({hasText:name}).first().waitFor();
     }
     await iphonePage.screenshot({
       path: path.join(outputDir, 'today-iphone-pwa.png'),
