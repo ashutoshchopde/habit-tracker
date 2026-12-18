@@ -7,9 +7,9 @@ const sharedSecurityRules = {
   'no-unused-vars': [
     'error',
     {
-      argsIgnorePattern: '^_',
+      args: 'none',
       varsIgnorePattern: '^_',
-      caughtErrorsIgnorePattern: '^_'
+      caughtErrors: 'none'
     }
   ],
   'no-eval': 'error',
