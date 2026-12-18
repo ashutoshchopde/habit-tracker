@@ -216,7 +216,7 @@ test('theme-color is synchronized to the active computed theme surface', () => {
 
 test('navigation and dialog controls keep a single accessible name', () => {
   const tabs = [...html.matchAll(/<button\s+data-view="[^"]+"[^>]*>/g)].map(match => match[0]);
-  assert.equal(tabs.length,3,'Today, Stats and Settings tabs must exist');
+  assert.equal(tabs.length,4,'Today, To-Do, Stats and Settings tabs must exist');
   for (const tab of tabs) assert.doesNotMatch(tab,/\baria-label=/,
     'visible tab text must provide the accessible name without a duplicate aria-label');
   assert.match(html,/class="modal-sheet"\s+role="dialog"\s+aria-modal="true"\s+aria-label="Dialog"/);
