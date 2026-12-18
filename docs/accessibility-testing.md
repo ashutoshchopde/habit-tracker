@@ -46,7 +46,7 @@ Run locally from the repository root after installing the test dependencies and 
     npx playwright install chromium
     node tests/accessibility.cjs
 
-Axe reports checks it cannot conclusively evaluate. Unresolved `color-contrast` incomplete results fail the CI audit unless a narrowly scoped, documented exception has been manually reviewed; other incomplete checks remain human-review items. Automated tools detect only a portion of accessibility barriers and do not establish WCAG conformance or certify the product.
+Axe reports checks it cannot conclusively evaluate. New `color-contrast` incomplete findings fail CI unless their exact selector is in the reviewed allowlist for carousel/tab overlap, pseudo-elements, decorative chevrons, native select backgrounds, or system-dialog controls. The allowlist does not cover computed contrast violations: every axe violation remains merge-blocking, and any newly discovered selector must be reviewed rather than broadly ignored. Other incomplete checks remain human-review items. Automated tools detect only a portion of accessibility barriers and do not establish WCAG conformance or certify the product.
 
 ## Deferred manual screen-reader validation backlog
 
