@@ -8,7 +8,7 @@ const RECURRENCES=Object.freeze([
 function validate(container,context){
   if(!container||typeof container.appendChild!=='function') throw new TypeError('A container element is required');
   if(!context||typeof context!=='object') throw new TypeError('A To-Do form context is required');
-  for(const key of ['el','onCancel','onSubmit']) if(context[key]===undefined||context[key]===null) throw new TypeError('To-Do form requires '+key);
+  for(const key of ['onCancel','onSubmit']) if(context[key]===undefined||context[key]===null) throw new TypeError('To-Do form requires '+key);
   if(typeof context.el!=='function') throw new TypeError('A To-Do element factory is required');
   if(typeof context.onSubmit!=='function') throw new TypeError('To-Do form requires onSubmit');
   if(typeof context.onCancel!=='function') throw new TypeError('To-Do form requires onCancel');
