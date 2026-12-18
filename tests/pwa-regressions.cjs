@@ -80,6 +80,31 @@ test('theme-color starts with separate light and dark system defaults', () => {
   assert.equal(manifest.theme_color, '#F2F2F7', 'installed Android chrome uses the default app surface');
 });
 
+test('Android install metadata declares stable identity, locale, categories and verified screenshots',()=>{
+  assert.equal(manifest.id,'./');
+  assert.equal(manifest.lang,'en');
+  assert.ok(manifest.categories.includes('productivity'));
+  assert.ok(manifest.categories.includes('lifestyle'));
+  assert.equal(manifest.orientation,undefined,
+    'Do not lock tablet or desktop installations into portrait orientation');
+  assert.ok(Array.isArray(manifest.screenshots) && manifest.screenshots.length>=2);
+  for(const shot of manifest.screenshots){
+    assert.ok(['narrow','wide'].includes(shot.form_factor),
+      'Manifest screenshots must declare narrow or wide form factor');
+    assert.ok(shot.label,'Manifest screenshots must have a descriptive label');
+    assert.ok(fs.existsSync(path.join(root,shot.src)), 'Screenshot file must exist: ' + shot.src);
+  }
+});
+
+test('index metadata includes a concise description and Open Graph preview fields',()=>{
+  assert.match(html,/<meta\\s+name=["']description["']\\s+content=["'][^"']+["']\\s*\\/?/i);
+  assert.match(html,/<meta\\s+property=["']og:title["']/i);
+  assert.match(html,/<meta\\s+property=["']og:description["']/i);
+  assert.match(html,/<meta\\s+property=["']og:url["']/i);
+  assert.match(html,/<meta\\s+property=["']og:image["']/i);
+  assert.match(html,/<meta\\s+name=["']twitter:card["']/i);
+});
+
 test('PWA manifest declares opaque 192/512 PNG icons and a maskable safe-area icon', () => {
   const icons = manifest.icons || [];
   const specs = [
