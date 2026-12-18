@@ -33,18 +33,21 @@ async function waitForServer(url, child) {
   throw new Error('Timed out waiting for the local HTTP server');
 }
 
-async function readSampleHabitNames(page){
+async function readTodaySampleHabitNames(page){
   const names=await page.evaluate(()=>{
     const api=window.__HT_TEST_API__;
-    if(!api||typeof api.getState!=='function'){
-      throw new Error('Demo capture requires the test-only app state API');
+    if(!api||typeof api.getState!=='function'||typeof api.isScheduledOn!=='function'){
+      throw new Error('Demo capture requires the test-only app state and scheduling API');
     }
+    const today=new Date();
     const habits=api.getState().habits;
     return Array.isArray(habits)
-      ?habits.map(habit=>habit&&typeof habit.name==='string'?habit.name.trim():'').filter(Boolean)
+      ?habits.filter(habit=>api.isScheduledOn(habit,today))
+        .map(habit=>habit&&typeof habit.name==='string'?habit.name.trim():'')
+        .filter(Boolean)
       :[];
   });
-  assert.ok(names.length>0,'Loading sample data must create at least one habit');
+  assert.ok(names.length>0,'Sample data must include a habit scheduled for the current local day');
   return names;
 }
 
@@ -101,9 +104,9 @@ async function main() {
     const moreToday = page.locator('#view .expander').filter({ hasText: 'more today' });
     if (await moreToday.count()) await moreToday.click();
     // Anytime habits are intentionally repeated in multiple time windows.
-    // Confirm every seeded habit is present in the carousel DOM. Earlier time
-    // slots are intentionally inert while another panel is selected.
-    const desktopSampleHabitNames=await readSampleHabitNames(page);
+    // Confirm every sample habit scheduled for the current local day is present
+    // in the carousel DOM. Future/non-scheduled habits are not shown on Today.
+    const desktopSampleHabitNames=await readTodaySampleHabitNames(page);
     for (const name of desktopSampleHabitNames){
       await page.locator('#view .today-slide .habit-name').filter({hasText:name}).first().waitFor({state:'attached'});
     }
@@ -219,7 +222,7 @@ async function main() {
     await iphonePage.locator('#tabs [data-view="today"]').click();
     const iphoneMoreToday = iphonePage.locator('#view .expander').filter({ hasText: 'more today' });
     if (await iphoneMoreToday.count()) await iphoneMoreToday.click();
-    const iphoneSampleHabitNames=await readSampleHabitNames(iphonePage);
+    const iphoneSampleHabitNames=await readTodaySampleHabitNames(iphonePage);
     assert.deepEqual(iphoneSampleHabitNames,desktopSampleHabitNames,
       'Desktop and iPhone captures must use the same deterministic sample-data fixture');
     for (const name of iphoneSampleHabitNames){
