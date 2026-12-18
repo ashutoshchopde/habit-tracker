@@ -27,6 +27,8 @@ Thank you for helping improve Habit Tracker! The project is intentionally lightw
 
 See the [Build and CI Troubleshooting Guide](docs/BUILD_TROUBLESHOOTING.md) for previously encountered failures, root causes, CI workflow details, and the pre-push checklist.
 
+The project requires Node.js `^20.19.0`, `^22.13.0`, or `>=24` (the supported runtimes required by ESLint 10). CI runs on Node.js 24.
+
 Install the project development dependencies from the repository root:
 
 ```sh
