@@ -24,6 +24,7 @@ const theme = read('theme.js');
 const sw = read('sw.js');
 const workflow = read('.github/workflows/ci.yaml');
 const packageJson = JSON.parse(read('package.json'));
+const packageLock = JSON.parse(read('package-lock.json'));
 const { discoverAssets, renderServiceWorker } = require('../scripts/build-pwa.cjs');
 const generatedSw = renderServiceWorker(sw, {
   cacheName:'habit-tracker-v' + packageJson.version + '-testfingerprint',
@@ -322,6 +323,15 @@ test('Required CI gate is least-privilege, immutable, and runs security scanning
   assert.match(workflow, /run: npm run lint/);
   assert.equal(packageJson.devDependencies.eslint, '10.17.0', 'CI lint tooling must be exactly pinned');
   assert.equal(packageJson.engines.node, '^20.19.0 || ^22.13.0 || >=24');
+  assert.equal(packageLock.lockfileVersion, 3, 'npm lockfile v3 must be committed');
+  assert.deepEqual(packageLock.packages[''].devDependencies, packageJson.devDependencies,
+    'root lockfile dependencies must exactly match package.json');
+  assert.match(workflow, /npm ci --ignore-scripts --no-audit --no-fund/,
+    'all CI jobs must install the committed dependency graph with npm ci');
+  assert.doesNotMatch(workflow, /npm install --ignore-scripts|npm-lock-bootstrap/,
+    'CI must not generate dependencies or bootstrap the committed lockfile at runtime');
+  assert.match(workflow, /cache-dependency-path: package-lock\.json/,
+    'npm cache must be keyed to the committed lockfile');
   assert.match(workflow, /browser:\s*\[chromium, firefox, webkit\]/,
     'the required cross-browser matrix must include Firefox');
   assert.match(workflow, /needs: \[quality, test-suite, browser-compatibility\]/,
