@@ -709,7 +709,7 @@ test('Today controller state normalizes invalid external values at its boundary'
   assert.equal(state.carouselSlotKey,null);
 });
 
-test('Today controller state loads before app.js and replaces the five file-scoped Today bindings',()=>{
+test('Today controller state loads before app.js and owns all Today transient state',()=>{
   const html = read('index.html');
   const app = read('app.js');
   const modelScript = html.indexOf('<script src="./today-model.js"></script>');
