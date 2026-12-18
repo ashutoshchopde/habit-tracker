@@ -186,3 +186,36 @@ test('completion rejects invalid dates and stale occurrence commands without mut
   assert.equal(stale.reason,'stale-occurrence');
   assert.equal(current.dueDate,'2026-12-14');
 });
+
+test('task sanitizer enforces completion-state consistency and bounded counters',()=>{
+  assert.equal(model.sanitizeTask({...task(),status:'completed'}),null);
+  assert.equal(model.sanitizeTask({...task(),completedCount:1,lastCompletedDate:'2026-12-14',lastCompletedDueDate:'2026-12-14'}),null);
+  assert.equal(model.sanitizeTask({...task(),status:'completed',completedCount:1,lastCompletedDate:'2026-12-14',lastCompletedDueDate:'2026-12-14'}).status,'completed');
+  const exhausted=model.sanitizeTask({
+    ...task({recurrence:'daily'}),
+    completedCount:1000000,
+    lastCompletedDate:'2026-12-17',
+    lastCompletedDueDate:'2026-12-17'
+  });
+  assert.equal(exhausted.completedCount,1000000);
+  const result=model.completeTask(exhausted,{completedDate:'2026-12-18',expectedDueDate:'2026-12-14'});
+  assert.equal(result.ok,false);
+  assert.equal(result.reason,'completion-limit');
+});
+
+test('recurrence schedule validation rejects a due date that drifted from its anchor',()=>{
+  assert.equal(model.isScheduledOccurrence('2026-12-14','weekly','2026-12-21'),true);
+  assert.equal(model.isScheduledOccurrence('2026-12-14','weekly','2026-12-22'),false);
+  assert.equal(model.isScheduledOccurrence('2026-01-31','monthly','2026-02-28'),true);
+  assert.equal(model.isScheduledOccurrence('2026-01-31','monthly','2026-02-27'),false);
+  assert.equal(model.isScheduledOccurrence('2024-02-29','yearly','2025-02-28'),true);
+  assert.equal(model.isScheduledOccurrence('2024-02-29','yearly','2025-03-01'),false);
+  assert.equal(model.isScheduledOccurrence('2026-12-14','none','2026-12-14'),true);
+  assert.equal(model.isScheduledOccurrence('2026-12-14','none','2026-12-15'),false);
+});
+
+test('calendar boundary overflow is rejected instead of emitting malformed dates',()=>{
+  assert.throws(()=>model.getNextDueDate('9999-12-31','daily','9999-12-31','9999-12-31'),/supported calendar range/);
+  assert.throws(()=>model.getNextDueDate('9999-12-31','monthly','9999-12-31','9999-12-31'),/supported calendar range/);
+  assert.throws(()=>model.getNextDueDate('9999-12-31','yearly','9999-12-31','9999-12-31'),/supported calendar range/);
+});
