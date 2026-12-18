@@ -291,14 +291,14 @@ test('Habit Form Schedule panel renders configured options, custom target and we
   assert.equal(result.daysWrap.getAttribute('aria-labelledby'),'habit-form-days-label');
   assert.equal(result.daysLabel.hidden,true);
   assert.equal(result.daysWrap.hidden,true);
-  assert.deepEqual(result.dayButtons.map(button=>button.textContent),[
+  assert.deepEqual(Array.from(result.dayButtons,button=>button.textContent),[
     'Mon','Tue','Wed','Thu','Fri','Sat','Sun'
   ]);
-  assert.deepEqual(result.dayButtons.map(button=>button._day),[1,2,3,4,5,6,0]);
-  assert.deepEqual(result.dayButtons.map(button=>button.getAttribute('aria-label')),[
+  assert.deepEqual(Array.from(result.dayButtons,button=>button._day),[1,2,3,4,5,6,0]);
+  assert.deepEqual(Array.from(result.dayButtons,button=>button.getAttribute('aria-label')),[
     'Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'
   ]);
-  assert.deepEqual(result.dayButtons.map(button=>button.getAttribute('aria-pressed')),[
+  assert.deepEqual(Array.from(result.dayButtons,button=>button.getAttribute('aria-pressed')),[
     'true','false','true','false','true','false','false'
   ]);
   assert.equal(result.dayButtons.every(button=>button.type==='button'),true);
