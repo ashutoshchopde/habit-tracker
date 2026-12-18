@@ -606,3 +606,57 @@ test('Habit Form Icon panel preserves the icon-less draft default without select
     ['false','false','false']);
   assert.equal(result.customInput.value,'');
 });
+
+
+test('Habit Form Color panel renders the configured accessible swatches without owning selection state',()=>{
+  const {view,container}=createHarness();
+  const colors=['#E7B0B8','#F0C7A1','#B9D0B0'];
+  const colorNames=['Rose','Peach','Sage'];
+  const result=view.renderColorPanel(container,{
+    el:createNode,
+    colors,
+    colorNames,
+    selectedColor:'#B9D0B0'
+  });
+  assert.equal(container.children[0],result.colorPanel);
+  assert.equal(result.colorPanel.id,'habit-panel-color');
+  assert.equal(result.colorPanel.getAttribute('aria-label'),'Color options');
+  assert.equal(result.colorPanel.hidden,true);
+  assert.equal(result.colorLabel.getAttribute('id'),'habit-form-color-label');
+  assert.equal(result.colorLabel.textContent,'Color');
+  assert.equal(result.swWrap.getAttribute('role'),'group');
+  assert.equal(result.swWrap.getAttribute('aria-labelledby'),'habit-form-color-label');
+  assert.deepEqual(Array.from(result.colorButtons,option=>option.color),colors);
+  assert.deepEqual(Array.from(result.colorButtons,option=>option.button.getAttribute('aria-label')),colorNames);
+  assert.deepEqual(Array.from(result.colorButtons,option=>option.button.getAttribute('aria-pressed')),
+    ['false','false','true']);
+  assert.deepEqual(Array.from(result.colorButtons,option=>option.button.style),
+    colors.map(color=>'background:'+color));
+  assert.ok(result.colorButtons.every(option=>option.button.type==='button'));
+  assert.ok(result.colorButtons.every(option=>option.button.classList.contains('swatch')));
+  assert.ok(result.colorButtons.every(option=>typeof option.button.onclick==='undefined'),
+    'The view must not own draft mutation or summary refresh');
+});
+
+test('Habit Form Color panel rejects incomplete palettes, unsafe colors and invalid selections',()=>{
+  const {view,container}=createHarness();
+  assert.throws(()=>view.renderColorPanel(container,null),/color context/);
+  assert.throws(()=>view.renderColorPanel(container,{
+    el:createNode,colors:[],colorNames:[],selectedColor:'#E7B0B8'
+  }),/color palette/);
+  assert.throws(()=>view.renderColorPanel(container,{
+    el:createNode,colors:['#E7B0B8','#F0C7A1'],colorNames:['Rose'],selectedColor:'#E7B0B8'
+  }),/matching color names/);
+  assert.throws(()=>view.renderColorPanel(container,{
+    el:createNode,colors:['#E7B0B8','#E7B0B8'],colorNames:['Rose','Rose'],selectedColor:'#E7B0B8'
+  }),/unique color values/);
+  assert.throws(()=>view.renderColorPanel(container,{
+    el:createNode,colors:['url(javascript:alert(1))'],colorNames:['Unsafe'],selectedColor:'url(javascript:alert(1))'
+  }),/valid hex colors/);
+  assert.throws(()=>view.renderColorPanel(container,{
+    el:createNode,colors:['#E7B0B8'],colorNames:[''],selectedColor:'#E7B0B8'
+  }),/valid color names/);
+  assert.throws(()=>view.renderColorPanel(container,{
+    el:createNode,colors:['#E7B0B8'],colorNames:['Rose'],selectedColor:'#FFFFFF'
+  }),/selected color/);
+});
