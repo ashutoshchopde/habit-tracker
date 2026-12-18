@@ -61,6 +61,23 @@ async function activateTodayWindow(page, slot, index) {
   await waitForActiveTodayWindow(page, index);
 }
 
+async function activateTodayCompletion(page,toggle){
+  if (browserName === 'firefox'){
+    const activeState = await toggle.evaluate(button => {
+      const slide = button.closest('.today-slide');
+      return !!slide && slide.classList.contains('active') && !slide.inert;
+    });
+    assert.equal(activeState,true,
+      'Firefox keyboard activation must target a control in the active, non-inert Today slide');
+    await toggle.focus();
+    assert.equal(await toggle.evaluate(button => document.activeElement === button),true,
+      'Today completion control must accept keyboard focus');
+    await page.keyboard.press('Space');
+    return;
+  }
+  await toggle.click();
+}
+
 async function completeFirstRun(page) {
   const welcome = page.locator('[data-first-run="true"]');
   if (await welcome.count()) {
@@ -2462,15 +2479,7 @@ async function main() {
     const anytimeCompletionToggle = anytimeCompletionRow.getByRole('button',{
       name:'Mark Anytime completion QA done'
     });
-    if (process.env.PLAYWRIGHT_BROWSER === 'firefox') {
-      // Firefox intermittently hit-tests the moving carousel viewport instead of
-      // the active slide's native check button. Keyboard activation exercises the
-      // same accessible control without bypassing the browser's inert/pointer model.
-      await anytimeCompletionToggle.focus();
-      await timePage.keyboard.press('Space');
-    } else {
-      await anytimeCompletionToggle[activateTimeOption]();
-    }
+    await activateTodayCompletion(timePage,anytimeCompletionToggle);
     await waitForActiveTodayWindow(timePage,0);
     assert.equal(
       await timePage.locator('.today-slide.active [data-habit-id]').filter({
@@ -2535,17 +2544,19 @@ async function main() {
       'Pending task A','Pending task C','Pending morning carryover','Completed task B','Completed task D'
     ],'Unfinished Morning habits should appear before completed habits, retaining manual order within each group');
 
-    await morningSlide.locator('[data-habit-id]').filter({
+    const pendingTaskAToggle = morningSlide.locator('[data-habit-id]').filter({
       has:timePage.getByText('Pending task A',{exact:true})
-    }).getByRole('button',{name:'Mark Pending task A done'}).click();
+    }).getByRole('button',{name:'Mark Pending task A done'});
+    await activateTodayCompletion(timePage,pendingTaskAToggle);
     await waitForActiveTodayWindow(timePage,0);
     assert.deepEqual(await morningHabitOrder(),[
       'Pending task C','Pending morning carryover','Pending task A','Completed task B','Completed task D'
     ],'Marking a habit done should move it below unfinished habits immediately');
 
-    await morningSlide.locator('[data-habit-id]').filter({
+    const completedTaskBToggle = morningSlide.locator('[data-habit-id]').filter({
       has:timePage.getByText('Completed task B',{exact:true})
-    }).getByRole('button',{name:'Mark Completed task B not done'}).click();
+    }).getByRole('button',{name:'Mark Completed task B not done'});
+    await activateTodayCompletion(timePage,completedTaskBToggle);
     await waitForActiveTodayWindow(timePage,0);
     assert.deepEqual(await morningHabitOrder(),[
       'Completed task B','Pending task C','Pending morning carryover','Pending task A','Completed task D'
