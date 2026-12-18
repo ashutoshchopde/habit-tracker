@@ -374,6 +374,11 @@ test('Habit Form Time panel rejects incomplete context and malformed option coll
   assert.throws(()=>view.renderTimePanel(container,{
     el:createNode,
     draft:{},
-    options:[{value:'morning',label:'Morning',icon:'🌅'}]
+    options:[
+      {value:'morning',label:'Morning',icon:'🌅'},
+      {value:'afternoon',label:'Afternoon',icon:'☀️',description:'Midday focus'},
+      {value:'evening',label:'Evening',icon:'🌆',description:'Wind down'},
+      {value:'anytime',label:'Anytime',icon:'✨',description:'No fixed schedule'}
+    ]
   }),/valid time-of-day option/);
 });
