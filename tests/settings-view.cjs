@@ -175,7 +175,7 @@ test('Backup and export Settings rows delegate to application commands',()=>{
     ['Export CSV', 'exportCSV'],
     ['Restore Auto-Backup', 'restoreAutoBackup']
   ];
-  for (const [label, command] of actions) {
+  for (const [label] of actions) {
     const row = walk(view, node =>
       node.tag === 'button' && node.textContent.includes(label)
     )[0];

@@ -197,7 +197,7 @@ test('Build SLO attainment and error budget use completed scheduled opportunitie
   const completed=new Set(dates);
   const selectors={
     isScheduledOn:(_habit,date)=>date.getDay()>=1 && date.getDay()<=5,
-    isRestDay:(_habit,date)=>false,
+    isRestDay:(_habit,_date)=>false,
     isCompletedOnDate:(_habit,date)=>{
       const key=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
       return completed.has(key);

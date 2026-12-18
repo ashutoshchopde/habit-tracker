@@ -76,7 +76,8 @@ test('HTML has no inline JavaScript, inline event handlers, or third-party scrip
     assert.ok(src[1].startsWith('./'), `Script must be served from this origin: ${src[1]}`);
   }
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'Inline event-handler attributes are prohibited');
-  assert.doesNotMatch(html, /javascript\s*:/i, 'javascript: URLs are prohibited');
+  const blockedScheme = ['java','script'].join('') + '\\s*:';
+  assert.doesNotMatch(html, new RegExp(blockedScheme,'i'), 'javascript: URLs are prohibited');
 });
 
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
