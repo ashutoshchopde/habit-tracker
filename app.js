@@ -2355,7 +2355,7 @@ function openTodoForm(task){
 
 function restoreTodoActionFocus(){
   const nextAction=document.querySelector(
-    '.today-anytime-task-row .todo-reminder-complete, .todo-task-row .todo-complete-button'
+    '.today-anytime-task-row .todo-reminder-complete, .todo-task-row .todo-task-toggle'
   );
   if(nextAction&&typeof nextAction.focus==='function'){
     nextAction.focus({preventScroll:true});
@@ -2382,17 +2382,66 @@ function completeTodoTask(id,expectedDueDate){
   return true;
 }
 
-function renderTodayAnytimeTasks(view){
-  if(todayControllerState.dateOffset!==0) return false;
+function getTodayDueTasks(){
+  if(todayControllerState.dateOffset!==0) return [];
+  return window.TodoModel.selectDueTasks(
+    state.todos,formatLocalDate(todayDate())
+  );
+}
+
+function renderTodayTodoRow(task){
   const todayKey=formatLocalDate(todayDate());
-  const dueTasks=window.TodoModel.selectDueTasks(state.todos,todayKey);
-  return window.HabitTodayView.renderAnytimeTasks(view,dueTasks,{
+  const overdue=task.dueDate<todayKey;
+  const recurrenceLabels={daily:'Daily',weekly:'Weekly',monthly:'Monthly',yearly:'Yearly'};
+  const recurrence=recurrenceLabels[task.recurrence];
+  const dueLabel=overdue
+    ? 'Overdue · '+formatDate(new Date(task.dueDate+'T12:00:00'),{month:'short',day:'numeric'})
+    : 'Due today';
+  const row=el('div',{
+    class:'grouped-row today-anytime-task-row'+(overdue?' is-overdue':''),
+    'data-task-id':task.id,
+    'data-due-date':task.dueDate
+  },
+    el('div',{class:'habit-main'},
+      el('div',{class:'habit-name'},task.title),
+      el('div',{class:'habit-meta todo-reminder-meta'},
+        dueLabel+(recurrence?' · '+recurrence:'')))
+  );
+  const complete=el('button',{
+    class:'check todo-reminder-complete',
+    type:'button',
+    'aria-label':'Mark complete: '+task.title,
+    'aria-pressed':'false',
+    title:'Mark complete'
+  });
+  complete.onclick=event=>{
+    if(event&&typeof event.stopPropagation==='function') event.stopPropagation();
+    completeTodoTask(task.id,task.dueDate);
+  };
+  row.appendChild(complete);
+  return row;
+}
+
+function renderTodayCarousel(view,slideDefs,viewDate){
+  return window.HabitTodayView.renderCarousel(view,slideDefs,{
     el,
-    todayDate:todayKey,
-    formatDueDate:value=>formatDate(new Date(value+'T12:00:00'),{
-      month:'short',day:'numeric',year:'numeric'
-    }),
-    onComplete:completeTodoTask
+    timeOfDayByValue:TIME_OF_DAY_BY_VALUE,
+    currentTimeSlot,
+    carouselSlotKey:todayControllerState.carouselSlotKey,
+    viewDate,
+    year:viewDate.getFullYear(),
+    month:viewDate.getMonth(),
+    renderHabitRow,
+    renderTaskRow:renderTodayTodoRow,
+    onCarouselStateChange:(_index,key)=>{
+      todayControllerState.setCarouselSlotKey(key);
+    },
+    onCarouselEmpty:()=>{
+      todayControllerState.resetCarouselSlot();
+    },
+    requestAnimationFrame:callback=>window.requestAnimationFrame(callback),
+    ResizeObserver:window.ResizeObserver,
+    matchMedia:query=>window.matchMedia?window.matchMedia(query):null
   });
 }
 
@@ -2512,12 +2561,13 @@ function isCompletedOnDate(habit,date){
   return getBit(loadMonth(habit.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
 }
 
-function buildTodayCarouselSlides(bySlot,isPending,completedInSlotFor){
+function buildTodayCarouselSlides(bySlot,isPending,completedInSlotFor,dueTasks=[]){
   return window.TodayModel.buildCarouselSlides(
     bySlot,
     isPending,
     completedInSlotFor,
-    TIME_OF_DAY_BY_VALUE
+    TIME_OF_DAY_BY_VALUE,
+    dueTasks
   );
 }
 
@@ -2667,7 +2717,13 @@ function renderToday(view){
         fireConfetti();
       }
     });
-    renderTodayAnytimeTasks(view);
+    const dueTasks=getTodayDueTasks();
+    if(dueTasks.length){
+      const taskOnlySlides=buildTodayCarouselSlides({
+        morning:[],afternoon:[],evening:[],anytime:[]
+      },()=>true,()=>null,dueTasks);
+      renderTodayCarousel(view,taskOnlySlides,viewDate);
+    }
     return;
   }
 
@@ -2721,30 +2777,11 @@ function renderToday(view){
     habit => {
       const record = getActivityRecordForDate(habit,viewDate);
       return record && record.completedInSlot;
-    }
+    },
+    getTodayDueTasks()
   );
 
-  window.HabitTodayView.renderCarousel(view,slideDefs,{
-    el,
-    timeOfDayByValue:TIME_OF_DAY_BY_VALUE,
-    currentTimeSlot,
-    carouselSlotKey:todayControllerState.carouselSlotKey,
-    viewDate,
-    year:y,
-    month:m,
-    renderHabitRow,
-    onCarouselStateChange:(_index,key) => {
-      todayControllerState.setCarouselSlotKey(key);
-    },
-    onCarouselEmpty:() => {
-      todayControllerState.resetCarouselSlot();
-    },
-    requestAnimationFrame:callback => window.requestAnimationFrame(callback),
-    ResizeObserver:window.ResizeObserver,
-    matchMedia:query => window.matchMedia ? window.matchMedia(query) : null
-  });
-
-  renderTodayAnytimeTasks(view);
+  renderTodayCarousel(view,slideDefs,viewDate);
 
   window.HabitTodayView.renderArchivedSection(view,filteredArchived,{
     el,
