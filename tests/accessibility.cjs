@@ -107,9 +107,11 @@ async function audit(page, label) {
         return checks.filter(check => check.id === 'color-contrast').map(check => ({
           ruleId:rule.id,
           target:node.target,
-          message:check.message
+          message:check.message,
+          data:check.data
         }));
-      }))
+      })),
+
     };
   }, WCAG_TAGS);
 
@@ -260,7 +262,40 @@ async function main() {
     await page.getByRole('button',{name:'Add task'}).click();
     await page.getByRole('dialog').waitFor();
     await audit(page,'To-Do task form (light theme)');
-    await page.keyboard.press('Escape');
+    const overdueDate=await page.evaluate(()=>{
+      const date=new Date();
+      date.setDate(date.getDate()-1);
+      return window.HabitDateKey.toLocalDateKey(date);
+    });
+    await page.locator('#todo-task-title').fill('Accessibility overdue reminder');
+    await page.locator('#todo-task-date').fill(overdueDate);
+    await page.locator('#todo-task-recurrence').selectOption('weekly');
+    await page.getByRole('button',{name:'Save task',exact:true}).click();
+    await page.locator('#toast-stack .toast-transient').waitFor({state:'detached'});
+    await page.locator('#tabs [data-view="today"]').click();
+    await page.locator('.today-anytime-tasks').waitFor();
+    const reminderTextLayout=await page.locator('.today-anytime-task-row .habit-name').evaluate(node=>{
+      const rect=node.getBoundingClientRect();
+      const button=node.parentElement.nextElementSibling;
+      const buttonStyle=button?getComputedStyle(button):null;
+      return {
+        width:rect.width,
+        height:rect.height,
+        buttonWidth:button?button.getBoundingClientRect().width:0,
+        buttonStyle:buttonStyle?{
+          width:buttonStyle.width,
+          display:buttonStyle.display,
+          marginTop:buttonStyle.marginTop
+        }:null
+      };
+    });
+    assert.ok(reminderTextLayout.width>=100,
+      'Reminder task titles must retain usable width beside the completion action');
+    assert.ok(reminderTextLayout.height<120,
+      'Reminder task titles must not collapse into a character-per-line column');
+    assert.ok(reminderTextLayout.buttonWidth>=88&&reminderTextLayout.buttonWidth<140,
+      'Reminder completion actions must size to their label, not expand to the full row width');
+    await audit(page,'Today with overdue To-Do reminder (light theme)');
 
     await page.locator('#tabs [data-view="settings"]').click();
     await page.getByRole('heading', { name: 'Settings' }).waitFor();

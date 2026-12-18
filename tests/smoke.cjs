@@ -248,19 +248,87 @@ async function main() {
     assert.equal(todoBeforeCompletion.length,1);
     assert.equal(todoBeforeCompletion[0].dueDate,todoDate);
     assert.equal(todoBeforeCompletion[0].completedCount,0);
-    await phoneTask.getByRole('button',{name:/Mark complete: Pay phone bill/}).click();
-    const todoAfterCompletion = await page.evaluate(() => {
-      const tasks=window.__HT_TEST_API__.getState().todos;
-      return tasks.map(task=>({id:task.id,dueDate:task.dueDate,recurrence:task.recurrence,status:task.status,completedCount:task.completedCount}));
-    });
-    assert.equal(todoAfterCompletion.length,1,
-      'Completing a recurring item advances the same series; it must not pre-create multiple active occurrences');
-    assert.equal(todoAfterCompletion[0].status,'active');
-    assert.equal(todoAfterCompletion[0].recurrence,'weekly');
-    assert.equal(todoAfterCompletion[0].completedCount,1);
-    assert.ok(todoAfterCompletion[0].dueDate > todoDate,
-      'The next occurrence becomes active only after the previous one is completed');
+    // The same overdue occurrence must also be visible from Today under Anytime.
+    const todayKey = await page.evaluate(() => window.HabitDateKey.toLocalDateKey(new Date()));
     await page.locator('#tabs [data-view="today"]').click();
+    await page.getByRole('heading',{name:'Today'}).waitFor();
+    const anytimeTasks = page.locator('.today-anytime-tasks[aria-label="Anytime tasks"]');
+    await anytimeTasks.waitFor();
+    const phoneReminder = anytimeTasks.locator('.today-anytime-task-row').filter({hasText:'Pay phone bill'});
+    await phoneReminder.waitFor();
+    assert.equal(await phoneReminder.getAttribute('data-due-date'),todoDate,
+      'An overdue reminder must retain its original due date until completion');
+    assert.match(await phoneReminder.innerText(),/Overdue/);
+    await page.getByRole('button',{name:'Previous day'}).click();
+    assert.equal(await page.locator('.today-anytime-tasks').count(),0,
+      'Current-day task reminders must not be shown while browsing a historical day');
+    await page.getByRole('button',{name:'Next day'}).click();
+    await phoneReminder.waitFor();
+    await phoneReminder.getByRole('button',{name:'Mark complete: Pay phone bill'}).click();
+    await page.waitForFunction(() =>
+      document.activeElement?.classList?.contains('large-title') ||
+      document.activeElement?.matches('.today-anytime-task-row .todo-reminder-complete')
+    );
+
+    const todoAfterTodayCompletion = await page.evaluate(() => {
+      const tasks=window.__HT_TEST_API__.getState().todos;
+      return tasks.map(task=>({
+        id:task.id,dueDate:task.dueDate,anchorDate:task.anchorDate,
+        recurrence:task.recurrence,status:task.status,completedCount:task.completedCount,
+        lastCompletedDueDate:task.lastCompletedDueDate
+      }));
+    });
+    assert.equal(todoAfterTodayCompletion.length,1,
+      'Completing a recurring reminder must advance the existing task, not create a duplicate record');
+    assert.equal(todoAfterTodayCompletion[0].status,'active');
+    assert.equal(todoAfterTodayCompletion[0].recurrence,'weekly');
+    assert.equal(todoAfterTodayCompletion[0].completedCount,1);
+    assert.equal(todoAfterTodayCompletion[0].lastCompletedDueDate,todoDate);
+    assert.ok(todoAfterTodayCompletion[0].dueDate > todayKey,
+      'Late completion must skip missed slots and schedule the first recurrence after today');
+    assert.equal(await anytimeTasks.count(),0,
+      'The next future occurrence must not appear in Today immediately after completion');
+
+    // A one-time task due today appears in Anytime and disappears after completion.
+    await todoTab.click();
+    await page.getByRole('heading',{name:'To-Do',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Add task',exact:true}).click();
+    await page.locator('#todo-task-title').fill('Pay electricity bill');
+    await page.locator('#todo-task-date').fill(todayKey);
+    await page.locator('#todo-task-recurrence').selectOption('none');
+    await page.getByRole('button',{name:'Save task',exact:true}).click();
+    await page.locator('#tabs [data-view="today"]').click();
+    const electricityReminder=page.locator('.today-anytime-task-row').filter({hasText:'Pay electricity bill'});
+    await electricityReminder.waitFor();
+    assert.match(await electricityReminder.innerText(),/Due today/);
+    assert.equal(await electricityReminder.getAttribute('data-due-date'),todayKey);
+    await electricityReminder.getByRole('button',{name:'Mark complete: Pay electricity bill'}).click();
+    await page.waitForFunction(() =>
+      document.activeElement?.classList?.contains('large-title') ||
+      document.activeElement?.matches('.today-anytime-task-row .todo-reminder-complete')
+    );
+    assert.equal(await page.locator('.today-anytime-task-row').filter({hasText:'Pay electricity bill'}).count(),0,
+      'A completed one-time To-Do must be removed from Today reminders');
+
+    const todoAfterOneTimeCompletion = await page.evaluate(() => {
+      const tasks=window.__HT_TEST_API__.getState().todos;
+      return tasks.map(task=>({
+        title:task.title,dueDate:task.dueDate,status:task.status,
+        recurrence:task.recurrence,completedCount:task.completedCount
+      }));
+    });
+    assert.equal(todoAfterOneTimeCompletion.length,2);
+    assert.equal(todoAfterOneTimeCompletion.find(task=>task.title==='Pay electricity bill').status,'completed');
+    assert.equal(todoAfterOneTimeCompletion.find(task=>task.title==='Pay phone bill').status,'active');
+
+    await page.reload({waitUntil:'networkidle'});
+    await page.evaluate(() => window.HabitAppReady);
+    assert.equal(await page.locator('.today-anytime-task-row').count(),0,
+      'Completed one-time tasks and future recurring occurrences must remain absent after reload');
+    const persistedTodos=await page.evaluate(() => window.__HT_TEST_API__.getState().todos);
+    assert.equal(persistedTodos.length,2);
+    assert.equal(persistedTodos.find(task=>task.title==='Pay electricity bill').status,'completed');
+    assert.equal(persistedTodos.find(task=>task.title==='Pay phone bill').completedCount,1);
     await page.getByRole('heading',{name:'Today'}).waitFor();
     assert.equal(await page.locator('#floating-add-habit').isVisible(),true);
     assert.equal(await page.locator('#floating-add-task').count(),0,
