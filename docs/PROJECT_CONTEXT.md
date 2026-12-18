@@ -178,7 +178,7 @@ The CI workflow also performs JavaScript syntax checks, ESLint security linting,
 
 ## 8. Current development checkpoint — 18 December 2026
 
-**Verified main:** `896fba2b1e7c66c85bb5daf3ee2ccf1cf9cd7759` (PR #154 merge).  
+**Verified main:** `34b12d8441f4fa3094d9183c2f5943763ea646cf` (PR #156 merge).  
 **Release target:** v7.0.0. **Current package version:** `6.0.0`; v7 release cutover has not happened.  
 **Current `app.js`:** 5,010 lines and 9 top-level mutable `let` declarations, down from 6,244 lines and 26 bindings at the original inventory baseline. The remaining bindings are `state`, `currentView`, `firstRunPending`, `showArchived`, `_monthCache`, `_lastDayKey`, `_moreExpanded`, `_doneExpanded`, and `statsPreferences`.  
 **Open pull requests:** 0.
@@ -193,21 +193,21 @@ The CI workflow also performs JavaScript syntax checks, ESLint security linting,
 - PR #152 — PWA install prompt lifecycle extracted to `pwa-install-controller.js`.
 - PR #153 — v7 architecture hardening plan and project continuity documentation added/refreshed.
 - PR #154 — first-run onboarding presentation extracted to `onboarding-view.js`; sample-data and persistence orchestration remain in `app.js`.
+- PR #155 — v7 plan and continuity documentation refreshed after onboarding extraction.
+- PR #156 — shared local `YYYY-MM-DD` formatter extracted to `date-key.js` and wired into `app.js` and `stats-model.js`.
 
-PR #154 CI [50333856731](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50333856731) passed quality, Chromium, Firefox, WebKit, browser-backed unit tests, IndexedDB/storage, axe and aggregate lint. Post-merge main CI [50334583679](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50334583679), Pages deployment [50334583599](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50334583599), and deployed security posture [50334583631](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50334583631) all passed.
+PR #156 CI [50337518278](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50337518278) passed quality, Chromium, Firefox, WebKit, browser-backed unit tests, IndexedDB/storage, axe and aggregate lint. Post-merge main CI [50338127094](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50338127094), Pages deployment [50338127085](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50338127085), and deployed security posture [50338127063](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50338127063) all completed successfully.
 
 ### Active work
 
-There are no open PRs. The next implementation is a pure local date-key helper extraction, preceded by tests that characterize the existing `app.js` and `stats-model.js` formatters. The audit must distinguish local calendar-date keys, timestamps, week aggregation keys, and persisted month/note storage addresses.
+There are no open PRs. The next code change is the Today controller-state cleanup: move the active archived-section disclosure state into `TodayControllerState`, and remove the two obsolete expansion-state bindings after tests prove they have no behavioral use.
 
 ## 9. Recommended next priorities
 
-1. **Consolidate local date-key formatting.** Add characterization tests for the existing app and Stats formatters in `Asia/Kolkata`, `America/Los_Angeles` and `Pacific/Auckland`. Consolidate only the local `YYYY-MM-DD` formatter contract; keep timestamps, week keys, month-bucket addresses and note keys separate unless their contracts are proven equivalent.
-2. **Decide whether to normalize week keys.** `getWeekKey()` currently emits an unpadded `YYYY-M-D` value. Verify whether it is transient-only or persisted and add compatibility tests before changing it.
-3. **Reduce remaining controller state deliberately.** Reassess Today-only expansion state (`showArchived`, `_moreExpanded`, `_doneExpanded`) with tests for navigation, day rollover, archive toggles and rerender semantics. Keep persisted `state` and `statsPreferences` outside ephemeral view state.
-4. **Complete physical-device evidence.** Test iPhone Safari and installed Home Screen PWA with VoiceOver, Android Chrome and installed PWA with TalkBack, install prompts, service-worker update, offline launch, safe areas and text scaling.
-5. **Finish repository hygiene carefully.** Inventory remote branches and unique commits/PR associations. Delete only confirmed merged or explicitly superseded branches; verify automatic head-branch deletion without bulk deletion.
-6. **Cut v7.0.0 only after all release blockers close.** Set `package.json` to `7.0.0` at release cutover, generate release metadata/precache from the build pipeline, prepare dated changelog/release notes, validate deployed artifacts and installed-PWA update/offline behavior, and tag `v7.0.0`. Keep `APP_DATA_SCHEMA_VERSION` independent.
+1. **Complete Today controller-state cleanup.** Move `showArchived` into the existing per-app `TodayControllerState`. Remove `_moreExpanded` and `_doneExpanded`, which have no remaining reads or functional writes beyond reset assignments. Preserve current archived disclosure behavior across navigation and rerender; add isolated-instance and show/hide tests before implementation.
+2. **Complete physical-device evidence.** Test iPhone Safari and installed Home Screen PWA with VoiceOver, Android Chrome and installed PWA with TalkBack, install prompts, service-worker update, offline launch, safe areas and text scaling.
+3. **Finish repository hygiene carefully.** Inventory remote branches and unique commits/PR associations. Delete only confirmed merged or explicitly superseded branches; verify automatic head-branch deletion without bulk deletion.
+4. **Cut v7.0.0 only after all release blockers close.** Set `package.json` to `7.0.0` at release cutover, generate release metadata/precache from the build pipeline, prepare dated changelog/release notes, validate deployed artifacts and installed-PWA update/offline behavior, and tag `v7.0.0`. Keep `APP_DATA_SCHEMA_VERSION` independent.
 
 ### Release blockers that automation cannot close
 
