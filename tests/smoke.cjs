@@ -2084,8 +2084,9 @@ async function main() {
     assert.deepEqual(rtlLayout,{ltr:{left:'7px',right:'19px'},rtl:{left:'19px',right:'7px'}},
       'logical inline positioning should mirror correctly when the document direction changes');
 
-    // Keyboard users can reach and activate the primary navigation.
-    await uxPage.keyboard.press('Tab');
+    // Keyboard users can return from the main heading to the toolbar action,
+    // then use the primary navigation in its document order.
+    await uxPage.keyboard.press('Shift+Tab');
     assert.equal(await uxPage.evaluate(() => document.activeElement.id), 'btnAdd');
     const focusStyle = await uxPage.locator('#btnAdd').evaluate(el => getComputedStyle(el).outlineWidth);
     assert.equal(focusStyle, '3px');
