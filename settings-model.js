@@ -91,6 +91,39 @@
     return {themePreset:'default',customTheme:null};
   }
 
+  function mixHexColors(foreground,background,amount){
+    const parse=color=>THEME_HEX.test(color || '')
+      ? [0,2,4].map(offset=>parseInt(color.slice(offset+1,offset+3),16))
+      : null;
+    const front=parse(foreground),back=parse(background);
+    if(!front || !back) return null;
+    return '#'+front.map((value,index)=>
+      Math.round(value*amount+back[index]*(1-amount)).toString(16).padStart(2,'0')
+    ).join('').toUpperCase();
+  }
+
+  // User theme text also appears on semantic status surfaces, not just the
+  // page and card backgrounds. Include those rendered surfaces when clamping
+  // the primary text token so imported palettes cannot regress badge/banner
+  // contrast after the theme guard has accepted them.
+  function themeTextSurfaces(card,mode){
+    const categoryColors=mode==='dark'
+      ? ['#425A78','#48634A','#5C4C75','#4D5275','#3D665B','#755A43','#4F4F52']
+      : ['#B8CBE5','#BFD8BE','#D0C2E7','#C1C4E2','#B9DCD2','#E7C6AA','#C6C6C6'];
+    const overlays=[
+      ['#FF9500',0.15], // backup banner and amber pill
+      ['#34C759',0.15], // green pill
+      ['#FF3B30',0.15], // red pill
+      ['#FF9500',0.25]  // pressed backup banner
+    ];
+    const surfaces=categoryColors.map(color=>mixHexColors(color,card,0.34)).filter(Boolean);
+    overlays.forEach(([color,amount])=>{
+      const blended=mixHexColors(color,card,amount);
+      if(blended) surfaces.push(blended);
+    });
+    return surfaces;
+  }
+
   function buildThemeStyle(theme,helpers){
     if(!theme || typeof theme!=='object') return '';
     const config=helpers || {};
@@ -109,10 +142,12 @@
         THEME_HEX.test(palette.card || '') ? palette.card : defaultSurfaces[1]
       ];
       const contrastMinimum={text:4.5,muted:4.5,blue:4.6,green:4.6,orange:3.2,red:4.5};
+      const textSurfaces=surfaces.concat(themeTextSurfaces(surfaces[1],mode));
       for(const key of THEME_COLOR_KEYS.concat(THEME_ALPHA_KEYS)){
         if(!palette[key]) continue;
+        const contrastSurfaces=key==='text' ? textSurfaces : surfaces;
         const value=contrastMinimum[key]
-          ? config.contrastSafeColor(palette[key],surfaces,contrastMinimum[key])
+          ? config.contrastSafeColor(palette[key],contrastSurfaces,contrastMinimum[key])
           : palette[key];
         rules.push('--'+key+':'+value+';');
       }
