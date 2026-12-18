@@ -444,6 +444,83 @@
     });
   }
 
+  function renderIconPanel(container,context){
+    if (!context || typeof context !== 'object'){
+      throw new TypeError('Habit Form view requires an icon context');
+    }
+    if (typeof context.el !== 'function'){
+      throw new TypeError('Habit Form view requires el');
+    }
+    if (!context.draft || typeof context.draft !== 'object' ||
+        typeof context.draft.icon !== 'string'){
+      throw new TypeError('Habit Form view requires a draft icon');
+    }
+    if (!Array.isArray(context.quickIcons) || !context.quickIcons.length){
+      throw new TypeError('Habit Form view requires quick icon options');
+    }
+    const values = new Set();
+    for (const value of context.quickIcons){
+      if (typeof value !== 'string' || !value.trim() || values.has(value)){
+        throw new TypeError('Habit Form view requires unique quick icon values');
+      }
+      values.add(value);
+    }
+    if (typeof context.initial !== 'string' || !context.initial.trim()){
+      throw new TypeError('Habit Form view requires an initial character');
+    }
+
+    const el = context.el;
+    const iconPanel = el('section',{
+      id:'habit-panel-icon',
+      class:'habit-config-panel',
+      'aria-label':'Icon options'
+    });
+    iconPanel.hidden = true;
+    const iconLabel = el('label',{id:'habit-form-icon-label'},'Icon');
+    const iconWrap = el('div',{
+      class:'icon-grid habit-quick-icons',
+      role:'group',
+      'aria-labelledby':'habit-form-icon-label'
+    });
+    const iconOptions = [];
+    const currentIcon = context.draft.icon;
+    const makeIconButton = (value,display) => {
+      const selected = currentIcon === value;
+      const button = el('button',{
+        type:'button',
+        class:'icon-option' + (selected ? ' sel' : '') + (value === '' ? ' letter-opt' : ''),
+        'aria-label':value === '' ? 'Initials (' + context.initial + ')' : value,
+        'aria-pressed':String(selected)
+      },display);
+      iconOptions.push({el:button,val:value});
+      return button;
+    };
+    iconWrap.appendChild(makeIconButton('',context.initial));
+    for (const value of context.quickIcons){
+      iconWrap.appendChild(makeIconButton(value,value));
+    }
+    const customIconLabel = el('label',{
+      class:'sr-only',
+      for:'habit-form-icon-custom'
+    },'Or type emoji');
+    const customInput = el('input',{
+      id:'habit-form-icon-custom',
+      type:'text',
+      placeholder:'Or type emoji',
+      value:currentIcon && !values.has(currentIcon) ? currentIcon : ''
+    });
+    iconPanel.appendChild(iconLabel);
+    iconPanel.appendChild(iconWrap);
+    iconPanel.appendChild(customIconLabel);
+    iconPanel.appendChild(customInput);
+    container.appendChild(iconPanel);
+    return Object.freeze({
+      iconPanel,iconLabel,iconWrap,
+      iconOptions:Object.freeze(iconOptions),
+      customIconLabel,customInput
+    });
+  }
+
   function renderCategoryPanel(container,context){
     if (!context || typeof context !== 'object'){
       throw new TypeError('Habit Form view requires a category context');
@@ -556,5 +633,5 @@
     return Object.freeze({timePanel,timeLabel,timeSeg,timeButtons});
   }
 
-  global.HabitFormView = Object.freeze({renderSheetChrome,renderSummary,renderSchedulePanel,renderTimePanel,renderCategoryPanel,renderTrackingPanel});
+  global.HabitFormView = Object.freeze({renderSheetChrome,renderSummary,renderSchedulePanel,renderTimePanel,renderCategoryPanel,renderTrackingPanel,renderIconPanel});
 })(typeof window !== 'undefined' ? window : globalThis);
