@@ -2355,7 +2355,7 @@ function openTodoForm(task){
 
 function restoreTodoActionFocus(){
   const nextAction=document.querySelector(
-    '.today-anytime-task-row .todo-reminder-complete, .todo-task-row .todo-task-toggle'
+    '.today-slide.active .today-anytime-task-row .todo-reminder-complete, .todo-task-row .todo-task-toggle'
   );
   if(nextAction&&typeof nextAction.focus==='function'){
     nextAction.focus({preventScroll:true});
