@@ -303,6 +303,147 @@
     });
   }
 
+  function renderTrackingPanel(container,context){
+    if (!context || typeof context !== 'object'){
+      throw new TypeError('Habit Form view requires a tracking context');
+    }
+    if (typeof context.el !== 'function'){
+      throw new TypeError('Habit Form view requires el');
+    }
+    if (typeof context.goalHistoryLocked !== 'boolean' ||
+        typeof context.trackingHistoryLocked !== 'boolean' ||
+        typeof context.sloTarget !== 'string' ||
+        typeof context.limitValue !== 'string' ||
+        typeof context.trackingTarget !== 'string' ||
+        typeof context.trackingUnit !== 'string'){
+      throw new TypeError('Habit Form view requires tracking values and lock states');
+    }
+    if (!['build','break','reduce'].includes(context.goalDirection)){
+      throw new TypeError('Habit Form view requires a valid goal direction');
+    }
+    if (!['daily','weekly'].includes(context.limitPeriod)){
+      throw new TypeError('Habit Form view requires a valid limit period');
+    }
+    if (!['binary','quantitative','timer'].includes(context.trackingType)){
+      throw new TypeError('Habit Form view requires a valid tracking type');
+    }
+
+    const el = context.el;
+    const trackingPanel = el('section',{
+      id:'habit-panel-tracking',
+      class:'habit-config-panel',
+      'aria-label':'Tracking options'
+    });
+    trackingPanel.hidden = true;
+
+    const goalDirectionLabel = el('label',{for:'habit-form-goal-direction'},'Goal direction');
+    const goalDirectionSelect = el('select',{
+      id:'habit-form-goal-direction',
+      disabled:context.goalHistoryLocked
+    });
+    [
+      {value:'build',label:'Build — establish a behaviour'},
+      {value:'break',label:'Break — stop an unwanted behaviour'},
+      {value:'reduce',label:'Reduce — stay within a limit'}
+    ].forEach(option => goalDirectionSelect.appendChild(
+      el('option',{value:option.value},option.label)
+    ));
+    goalDirectionSelect.value = context.goalDirection;
+    const goalDirectionHelp = el('p',{
+      class:'habit-meta habit-tracking-form-help'
+    },'Build consistency, record unwanted-behaviour occurrences, or manage a daily/weekly limit.');
+
+    const sloTargetLabel = el('label',{for:'habit-form-slo-target'},'Weekly SLO objective (%)');
+    const sloTargetInput = el('input',{
+      id:'habit-form-slo-target',
+      type:'number',
+      min:'50',
+      max:'100',
+      step:'1',
+      value:context.sloTarget
+    });
+    const sloHelp = el('p',{
+      id:'habit-form-slo-help',
+      class:'habit-meta habit-slo-help'
+    },'This is the minimum completion rate across scheduled opportunities in the last seven complete days. Today is excluded; unscheduled days and recorded rest days do not count. The error budget is the number of scheduled opportunities you can miss while still meeting the objective. SLO attainment and error budget are independent of streaks: one missed opportunity can reset a consecutive streak even when the SLO is still met.');
+    const sloExample = el('p',{
+      id:'habit-form-slo-example',
+      class:'habit-meta habit-slo-example',
+      'aria-live':'polite'
+    });
+
+    const limitPeriodLabel = el('label',{for:'habit-form-limit-period'},'Limit period');
+    const limitPeriodSelect = el('select',{id:'habit-form-limit-period'});
+    [{value:'daily',label:'Daily'},{value:'weekly',label:'Weekly'}].forEach(option =>
+      limitPeriodSelect.appendChild(el('option',{value:option.value},option.label))
+    );
+    limitPeriodSelect.value = context.limitPeriod;
+    const limitValueLabel = el('label',{for:'habit-form-limit-value'},'Maximum allowed');
+    const limitValueInput = el('input',{
+      id:'habit-form-limit-value',
+      type:'number',
+      min:'0.01',
+      max:'1000000000',
+      step:'0.01',
+      value:context.limitValue
+    });
+
+    const trackingTypeLabel = el('label',{for:'habit-form-tracking-type'},'Tracking type');
+    const trackingTypeSelect = el('select',{
+      id:'habit-form-tracking-type',
+      disabled:context.trackingHistoryLocked
+    });
+    [
+      {value:'binary',label:'Yes / No'},
+      {value:'quantitative',label:'Quantity'},
+      {value:'timer',label:'Duration'}
+    ].forEach(option => trackingTypeSelect.appendChild(
+      el('option',{value:option.value},option.label)
+    ));
+    trackingTypeSelect.value = context.trackingType;
+
+    const trackingTargetLabel = el('label',{for:'habit-form-tracking-target'},'Daily target');
+    const trackingTargetInput = el('input',{
+      id:'habit-form-tracking-target',
+      type:'number',
+      min:'0.01',
+      max:'1000000000',
+      step:'0.01',
+      value:context.trackingTarget
+    });
+    const trackingUnitLabel = el('label',{for:'habit-form-tracking-unit'},'Unit');
+    const trackingUnitInput = el('input',{
+      id:'habit-form-tracking-unit',
+      type:'text',
+      maxlength:'24',
+      disabled:context.trackingHistoryLocked,
+      autocomplete:'off',
+      placeholder:'e.g. ml, pages, steps',
+      value:context.trackingUnit
+    });
+    const trackingHelp = el('p',{class:'habit-meta habit-tracking-form-help'});
+
+    for (const node of [
+      goalDirectionLabel,goalDirectionSelect,goalDirectionHelp,
+      sloTargetLabel,sloTargetInput,sloHelp,sloExample,
+      limitPeriodLabel,limitPeriodSelect,limitValueLabel,limitValueInput,
+      trackingTypeLabel,trackingTypeSelect,trackingTargetLabel,trackingTargetInput,
+      trackingUnitLabel,trackingUnitInput,trackingHelp
+    ]){
+      trackingPanel.appendChild(node);
+    }
+    container.appendChild(trackingPanel);
+
+    return Object.freeze({
+      trackingPanel,
+      goalDirectionLabel,goalDirectionSelect,goalDirectionHelp,
+      sloTargetLabel,sloTargetInput,sloHelp,sloExample,
+      limitPeriodLabel,limitPeriodSelect,limitValueLabel,limitValueInput,
+      trackingTypeLabel,trackingTypeSelect,trackingTargetLabel,trackingTargetInput,
+      trackingUnitLabel,trackingUnitInput,trackingHelp
+    });
+  }
+
   function renderCategoryPanel(container,context){
     if (!context || typeof context !== 'object'){
       throw new TypeError('Habit Form view requires a category context');
@@ -415,5 +556,5 @@
     return Object.freeze({timePanel,timeLabel,timeSeg,timeButtons});
   }
 
-  global.HabitFormView = Object.freeze({renderSheetChrome,renderSummary,renderSchedulePanel,renderTimePanel,renderCategoryPanel});
+  global.HabitFormView = Object.freeze({renderSheetChrome,renderSummary,renderSchedulePanel,renderTimePanel,renderCategoryPanel,renderTrackingPanel});
 })(typeof window !== 'undefined' ? window : globalThis);
