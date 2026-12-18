@@ -551,7 +551,7 @@
       }
     }
     if (typeof context.selectedColor !== 'string' ||
-        !values.has(context.selectedColor)){
+        !/^#[0-9A-Fa-f]{6}$/.test(context.selectedColor)){
       throw new TypeError('Habit Form view requires a valid selected color');
     }
 
