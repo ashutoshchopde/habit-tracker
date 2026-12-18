@@ -2349,7 +2349,7 @@ function openTodoForm(task){
       }
     }
   });
-  showModal('#todo-title');
+  showModal('#todo-task-title');
 }
 
 function renderTodo(view){
