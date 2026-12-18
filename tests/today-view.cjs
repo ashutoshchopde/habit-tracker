@@ -699,6 +699,18 @@ test('Today controller state owns isolated query, category, date and carousel de
   assert.equal(second.carouselSlotKey,null);
 });
 
+test('app wires Today reminders through the due selector and shared completion transition',()=>{
+  const app=read('app.js');
+  assert.match(app,/function renderTodayAnytimeTasks\(view\)/);
+  assert.match(app,/if\(todayControllerState\.dateOffset!==0\) return false/);
+  assert.match(app,/window\.TodoModel\.selectDueTasks\(state\.todos,todayKey\)/);
+  assert.match(app,/window\.HabitTodayView\.renderAnytimeTasks\(view,dueTasks/);
+  assert.match(app,/onComplete:completeTodoTask/);
+  assert.match(app,/window\.TodoModel\.completeTask\(task,\{completedDate,expectedDueDate\}\)/);
+  assert.equal((app.match(/renderTodayAnytimeTasks\(view\);/g)||[]).length,2,
+    'The reminder section must render for both the empty-habits and regular Today layouts');
+});
+
 test('Today controller date navigation clamps at Today and resets carousel selection only when moving',()=>{
   const state = createTodayControllerState();
   state.setCarouselSlotKey('evening');
