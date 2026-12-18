@@ -281,7 +281,14 @@
         for(const record of records){
           if(!record || typeof record.key!=='string' || record.key===VAULT_META_KEY) continue;
           if(metadata.backend==='localstorage' && (!record.key.startsWith('ht:') || record.key==='ht:theme:v1')) continue;
-          decrypted.set(record.key,await decryptVaultValue(record.value,key,record.key));
+          try {
+            decrypted.set(record.key,await decryptVaultValue(record.value,key,record.key));
+          } catch(error) {
+            // Retain the offending key for the storage integration test and
+            // internal diagnostics; never include protected values.
+            if(error && error.code==='VAULT_CORRUPT') error.recordKey=record.key;
+            throw error;
+          }
         }
         return {key,metadata,decrypted};
       } catch (error) {
