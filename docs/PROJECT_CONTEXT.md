@@ -218,11 +218,11 @@ The detailed data, recurrence, backup/import, accessibility and TDD contract is 
 
 ## 9. Recommended next priorities
 
-1. **PR #161 — Today floating Add Habit action.** Extract a reusable FAB, move the Add Habit action out of the top toolbar and add reduced-motion/safe-area/accessibility regression tests.
-2. **PR #162 — To-Do domain model and controller state.** Implement pure recurrence, date filtering, month navigation and completion-gated occurrence transitions with test-first coverage.
-3. **PR #163 — To-Do persistence/backup integration.** Add the additive metadata field, schema handling, import/export/restore and erase coverage.
-4. **PR #164 — To-Do page and task form.** Add the tab, monthly planner, overdue carryovers, Add Task sheet and task lifecycle controls.
-5. **PR #165 — Today Anytime reminders.** Surface due/overdue tasks in Today and verify carry-forward and recurrence transitions across browser engines.
+1. **PR #162 — Today floating Add Habit action.** Extract a reusable FAB, move the Add Habit action out of the top toolbar and add reduced-motion/safe-area/accessibility regression tests.
+2. **PR #163 — To-Do domain model and controller state.** Implement pure recurrence, date filtering, month navigation and completion-gated occurrence transitions with test-first coverage.
+3. **PR #164 — To-Do persistence/backup integration.** Add the additive metadata field, schema handling, import/export/restore and erase coverage.
+4. **PR #165 — To-Do page and task form.** Add the tab, monthly planner, overdue carryovers, Add Task sheet and task lifecycle controls.
+5. **PR #166 — Today Anytime reminders.** Surface due/overdue tasks in Today and verify carry-forward and recurrence transitions across browser engines.
 6. **Complete physical-device evidence.** Test iPhone Safari/Home Screen PWA with VoiceOver, Android Chrome/installed PWA with TalkBack, install prompts, service-worker update, offline launch, safe areas and large text.
 7. **Finish repository hygiene and v7 release readiness.** Inventory remote refs; delete only proven merged/superseded branches; review auto-delete-head-branch setting; then complete release notes, deployed smoke and v7.0.0 gate.
 
