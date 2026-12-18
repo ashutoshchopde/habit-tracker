@@ -178,9 +178,9 @@ The CI workflow also performs JavaScript syntax checks, ESLint security linting,
 
 ## 8. Current development checkpoint — 19 December 2026
 
-**Verified main:** `bf12380fa855a6ada9b105beefa128a74a06369a` (PR #166 merge).  
-**Last merged PR:** #166 — Today Anytime task reminders and completion-gated recurrence.  
-**Current work branch:** `fix/demo-assets-current-sample-data` (PR #167 preparation; not yet opened).  
+**Verified main:** `fbc71c0fd2e80d906cf530e468545b9b60d0df52` (PR #167 merge).  
+**Last merged PR:** #167 — deterministic demo screenshot capture and PR artifact validation.  
+**Open PRs:** 0. **Next focus:** physical-device acceptance evidence and repository branch hygiene.  
 **Release target:** v7.0.0. **Current package version:** `6.0.0`; release cutover has not happened.  
 **Main `app.js`:** 5,182 lines and 6 top-level mutable `let` bindings, down from 6,244 lines and 26 bindings at the original baseline. Remaining bindings: `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`.
 
@@ -192,11 +192,11 @@ The CI workflow also performs JavaScript syntax checks, ESLint security linting,
 - PR #165 — first-class To-Do tab, month planner, overdue carryovers, Add Task floating action, accessible create/edit form, and complete/stop controls.
 - PR #166 — accessible Today `Anytime` reminders for active due/overdue tasks, with completion delegated through the shared recurrence transition. Added browser smoke, focus-restoration, and layout/accessibility regression coverage.
 
-### Verified post-merge validation for PR #166
+### Verified post-merge validation for PR #167
 
-On merge commit `bf12380fa855a6ada9b105beefa128a74a06369a`, main CI [50368552063](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50368552063) completed successfully: quality, Chromium (smoke, browser-backed unit, IndexedDB/storage and axe), Firefox, WebKit and aggregate lint all passed. GitHub Pages deployment [50368551978](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50368551978) and deployed security posture [50368552016](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50368552016) also passed.
+On merge commit `fbc71c0fd2e80d906cf530e468545b9b60d0df52`, main CI [50374041469](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50374041469) completed successfully: quality, Chromium (smoke, browser-backed unit, IndexedDB/storage and axe), Firefox, WebKit, the demo screenshot/GIF build and upload, and aggregate lint all passed. The deployed security posture [50374041430](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50374041430) also passed. The generated `habit-tracker-demo-screenshots` artifact is 1,389,937 bytes and is retained until 25 December 2026.
 
-The main-branch `demo-assets` job failed because screenshot capture compared desktop and iPhone-emulation Today schedules while the contexts used different timezones. The Settings seed includes `Exercise`, which is weekdays-only; desktop inherited the hosted runner's timezone while the iPhone-emulation context used `Asia/Kolkata`, so the two contexts could resolve different local dates near midnight. PR #167 now sets both contexts to `Asia/Kolkata`, obtains the current local date key and scheduled habit names through the test-only date/scheduling APIs, and asserts both capture contexts use the same day and schedule. The workflow also runs screenshot capture and requires it to pass on pull requests, while remaining non-blocking on pushes to main.
+The root cause was a timezone mismatch between the desktop and iPhone-emulation contexts around local-day scheduling. The Settings seed includes `Exercise`, a weekdays-only habit; desktop inherited the hosted runner timezone while the iPhone-emulation context used `Asia/Kolkata`, so the two contexts could resolve different local days near midnight. PR #167 pins both contexts to `Asia/Kolkata`, uses the test-only date/scheduling APIs to identify habits scheduled for the current local day, and asserts the date key and scheduled set match before taking screenshots. The workflow now runs demo screenshot capture on pull requests and requires it to pass before merge; on pushes to main, the artifact job remains non-blocking so a screenshot-only failure cannot mask otherwise-green application CI.
 
 ### Confirmed To-Do behavior
 
@@ -204,9 +204,9 @@ A recurring To-Do has at most one active occurrence. An overdue occurrence retai
 
 ## 9. Recommended next priorities
 
-1. **PR #167 — demo screenshot fixture maintenance (active branch preparation).** Make demo screenshots derive habit names from the live seeded sample data, assert desktop/iPhone captures use the same seed, and verify genuine screenshot artifacts. Open and merge only after the demo-assets job, quality, browser matrix and aggregate lint pass.
-2. **Complete physical-device evidence.** Test iPhone Safari/Home Screen PWA with VoiceOver, Android Chrome/installed PWA with TalkBack, install prompts, service-worker update, offline launch, safe areas and large text.
-3. **Finish repository hygiene and v7 release readiness.** Inventory remote refs; delete only proven merged/superseded branches; review auto-delete-head-branch setting; then complete release notes, deployed smoke and the v7.0.0 gate.
+1. **Physical-device acceptance evidence.** Test iPhone Safari and installed Home Screen PWA with VoiceOver, Android Chrome and installed PWA with TalkBack, install prompts, service-worker updates, offline launch, safe areas, landscape and large-text reflow. Record actual device/OS/browser/build/date and test outcomes.
+2. **Repository hygiene.** Inventory remaining remote branches, correlate each with merged/unmerged PRs and main ancestry, remove only branches proven merged or superseded, then review the repository's auto-delete-head-branch setting.
+3. **v7.0.0 release readiness.** Complete the manual deployed-site smoke, privacy/legal review, release notes, version bump/tag and final release-candidate CI only after the physical-device and repository checks are evidenced.
 
 ### Release blockers that automation cannot close
 
