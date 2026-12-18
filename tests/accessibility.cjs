@@ -23,6 +23,7 @@ const INCOMPLETE_CONTRAST_ALLOWLIST = new Set([
   'button[data-stats-toggle="yearly"] > .stats-collapsible-chevron[aria-hidden="true"]',
   'button[data-view="settings"] > span',
   'button[data-view="stats"] > span',
+  'button[data-view="todo"] > span',
   'button[data-view="today"] > span',
   'select[aria-label="Appearance"]',
   'select[aria-label="Week starts on"]'
