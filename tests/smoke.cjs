@@ -8,12 +8,12 @@ const net = require('node:net');
 const { spawn } = require('node:child_process');
 const { buildPwa } = require('../scripts/build-pwa.cjs');
 const packageJson = require('../package.json');
-const { chromium, webkit } = require('playwright');
+const { chromium, firefox, webkit } = require('playwright');
 
-const browserTypes = Object.freeze({ chromium, webkit });
+const browserTypes = Object.freeze({ chromium, firefox, webkit });
 const browserName = process.env.PLAYWRIGHT_BROWSER || 'chromium';
 if (!Object.prototype.hasOwnProperty.call(browserTypes, browserName)) {
-  throw new Error(`Unsupported PLAYWRIGHT_BROWSER "${browserName}". Choose chromium or webkit.`);
+  throw new Error(`Unsupported PLAYWRIGHT_BROWSER "${browserName}". Choose chromium, firefox or webkit.`);
 }
 const browserType = browserTypes[browserName];
 
@@ -90,7 +90,20 @@ async function main() {
     browser = await browserType.launch({ headless: true });
 
     const page = await browser.newPage();
-    await page.addInitScript(() => { window.__HT_TEST__ = true; });
+    await page.addInitScript(() => {
+      window.__HT_TEST__ = true;
+      window.__nativeDialogCalls = [];
+      for (const name of ['alert','confirm','prompt']) {
+        Object.defineProperty(window,name,{
+          configurable:true,
+          writable:true,
+          value:() => {
+            window.__nativeDialogCalls.push(name);
+            throw new Error('Unexpected native browser dialog: ' + name);
+          }
+        });
+      }
+    });
     const pageErrors = [];
     const browserMessages = [];
     const nativeBrowserDialogs = [];
@@ -1242,8 +1255,7 @@ async function main() {
     await statusToast.waitFor();
     assert.equal(await statusToast.getByRole('button', { name:'Dismiss notification' }).count(), 0,
       'Routine status notifications must not require a manual close action');
-    const toastDuration = await page.evaluate(() => window.__HT_TEST_API__.constants.TOAST_DURATION_MS);
-    await page.waitForTimeout(toastDuration + 350);
+    await statusToast.waitFor({state:'detached'});
     assert.equal(await statusToast.count(), 0,
       'Status-only notifications must disappear automatically');
 
@@ -1271,7 +1283,7 @@ async function main() {
       nodes.map(node => node.getBoundingClientRect().top));
     assert.equal(new Set(stackedPositions).size, stackedPositions.length,
       'Coexisting notifications must occupy distinct visible stack positions');
-    await page.waitForTimeout(toastDuration + 350);
+    await newerToast.waitFor({state:'detached'});
     assert.equal(await newerToast.count(), 0,
       'The routine status message must disappear automatically');
     assert.equal(await earlierToast.isVisible(), true,
@@ -1939,6 +1951,11 @@ async function main() {
 
     assert.deepEqual(nativeBrowserDialogs,[],
       'No application flow may leave blocking browser-native dialogs open');
+    assert.deepEqual(
+      await page.evaluate(() => window.__nativeDialogCalls),
+      [],
+      'window.alert, window.confirm and window.prompt must never be called'
+    );
     assert.deepEqual(pageErrors, [], `Unexpected browser errors: ${pageErrors.join('; ')}`);
 
     // The app's built-in functional self-test should report no failures.
