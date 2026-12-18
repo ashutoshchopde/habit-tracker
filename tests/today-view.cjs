@@ -88,6 +88,66 @@ function createHarness(){
   return {view:window.HabitTodayView,context,calls};
 }
 
+function createCarouselHarness(overrides = {}){
+  const base = createHarness();
+  const frames = [];
+  const observers = [];
+  const calls = [];
+  const state = {index:null,key:null};
+  const context = {
+    el:createNode,
+    timeOfDayByValue:{
+      morning:{label:'Morning'},
+      afternoon:{label:'Afternoon'},
+      evening:{label:'Evening'},
+      anytime:{label:'Anytime'}
+    },
+    currentTimeSlot:() => 'morning',
+    carouselSlotKey:null,
+    viewDate:new Date(2026,11,18),
+    year:2026,
+    month:11,
+    renderHabitRow:(habit,date,year,month,options) => {
+      calls.push({habit,date,year,month,options});
+      return createNode('div',{'data-habit-id':habit.id},habit.name);
+    },
+    onCarouselStateChange:(index,key) => {
+      state.index = index;
+      state.key = key;
+      calls.push(['state',index,key]);
+    },
+    onCarouselEmpty:() => {
+      state.index = null;
+      state.key = null;
+      calls.push(['empty']);
+    },
+    requestAnimationFrame:callback => {
+      frames.push(callback);
+      return frames.length;
+    },
+    ResizeObserver:class {
+      constructor(callback){ this.callback = callback; observers.push(this); }
+      observe(element){ this.element = element; }
+    },
+    matchMedia:() => ({matches:true}),
+    ...overrides
+  };
+  return {
+    ...base,
+    context,
+    frames,
+    observers,
+    calls,
+    state,
+    flushFrames(){
+      while (frames.length){
+        const callback = frames.shift();
+        callback();
+      }
+    }
+  };
+}
+
 test('Today view exposes a narrow presentation API and validates injected dependencies',()=>{
   const {view,context} = createHarness();
   assert.equal(typeof view.renderHeader,'function');
