@@ -2328,15 +2328,16 @@ function openTodoForm(task){
     onSubmit:draft=>{
       try{
         if(task){
-          const updated=window.TodoModel.sanitizeTask({
-            ...task,
-            title:draft.title,
-            dueDate:draft.dueDate,
-            recurrence:draft.recurrence,
-            anchorDate:task.completedCount>0?task.anchorDate:draft.dueDate
-          });
-          if(!updated) throw new Error('This task cannot be changed without breaking its recurrence history.');
-          state.todos=state.todos.map(item=>item.id===task.id?updated:item);
+          const result=window.TodoModel.updateTask(task,draft);
+          if(!result.ok){
+            const messages={
+              'invalid-draft':'Check the task title, due date and recurrence.',
+              'invalid-update':'The new schedule must start on or after the last completed occurrence.',
+              'not-active':'Only an active task can be edited.'
+            };
+            throw new Error(messages[result.reason]||'This task could not be updated.');
+          }
+          state.todos=state.todos.map(item=>item.id===task.id?result.task:item);
         }else{
           state.todos.push(window.TodoModel.createTask({...draft,id:newId()}));
         }
