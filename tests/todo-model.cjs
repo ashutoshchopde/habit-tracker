@@ -192,7 +192,7 @@ test('task sanitizer enforces completion-state consistency and bounded counters'
   assert.equal(model.sanitizeTask({...task(),completedCount:1,lastCompletedDate:'2026-12-14',lastCompletedDueDate:'2026-12-14'}),null);
   assert.equal(model.sanitizeTask({...task(),status:'completed',completedCount:1,lastCompletedDate:'2026-12-14',lastCompletedDueDate:'2026-12-14'}).status,'completed');
   const exhausted=model.sanitizeTask({
-    ...task({recurrence:'daily'}),
+    ...task({recurrence:'daily',dueDate:'2026-12-18'}),
     completedCount:1000000,
     lastCompletedDate:'2026-12-17',
     lastCompletedDueDate:'2026-12-17'
