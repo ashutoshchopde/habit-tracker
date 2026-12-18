@@ -3044,6 +3044,54 @@ async function main() {
     assert.deepEqual(formErrors, [], `Unexpected habit form browser errors: ${formErrors.join('; ')}`);
     await formContext.close();
 
+    const iosContext = await browser.newContext({
+      userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
+    });
+    const iosPage = await iosContext.newPage();
+    await iosPage.addInitScript(() => { window.__HT_TEST__ = true; });
+    await iosPage.goto(origin,{waitUntil:'networkidle'});
+    await iosPage.getByRole('button',{name:'Show iPhone install steps'}).waitFor();
+    assert.match(await iosPage.locator('[data-first-run="true"]').innerText(),
+      /Share, then Add to Home Screen/,
+      'iPhone first-run guidance must explain the Safari Share-to-install path');
+    await iosPage.getByRole('button',{name:'Show iPhone install steps'}).click();
+    await iosPage.getByText('Tap the Share button in Safari').waitFor();
+    await iosPage.getByText('Scroll and tap "Add to Home Screen"').waitFor();
+    await iosContext.close();
+
+    const sampleContext = await browser.newContext();
+    const samplePage = await sampleContext.newPage();
+    await samplePage.addInitScript(() => { window.__HT_TEST__ = true; });
+    await samplePage.goto(origin,{waitUntil:'networkidle'});
+    await samplePage.getByRole('button',{name:'Try with sample data'}).click();
+    await samplePage.waitForFunction(()=>window.__HT_TEST_API__.getState().habits.length===3);
+    const sampleState = await samplePage.evaluate(()=>{
+      const api=window.__HT_TEST_API__;
+      const habits=api.getState().habits;
+      const today=new Date();
+      let completionDays=0;
+      for(const habit of habits){
+        for(let offset=0;offset<21;offset++){
+          const date=new Date(today);
+          date.setDate(today.getDate()-offset);
+          const mask=api.loadMonth(habit.id,date.getFullYear(),date.getMonth());
+          if(api.getBit(mask,date.getDate())) completionDays++;
+        }
+      }
+      return {
+        habitCount:habits.length,
+        names:habits.map(habit=>habit.name),
+        completionDays,
+        noteKeys:window.HabitStorage.keys().filter(key=>key.startsWith('ht:n:')).length,
+        onboardingComplete:window.HabitStorage.getItem('ht:onboarding:completed:v1')
+      };
+    });
+    assert.equal(sampleState.habitCount,3,'Sample data should create three editable habits');
+    assert.ok(sampleState.completionDays>=10,'Sample data should include meaningful completion history for Stats');
+    assert.ok(sampleState.noteKeys>=1,'Sample data should include one example daily note');
+    assert.equal(sampleState.onboardingComplete,'sample');
+    await sampleContext.close();
+
     console.log(`Browser smoke tests passed (${browserName}): first launch, habit creation + persistence, Stats, Settings, built-in self-test, time-of-day selection, Specific Days and Custom (N/week) Add/Edit persistence, and accessible Add/Edit Habit controls.`);
   } finally {
     if (browser) await browser.close();
