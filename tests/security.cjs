@@ -231,6 +231,8 @@ test('Fallback rollback and clear operations cannot erase unrelated same-origin 
   assert.doesNotMatch(fallbackPersistence,/fallback\.clear\(\)/,
     'localStorage rollback and clear must never clear the entire origin store');
   assert.match(fallbackPersistence,/key\.startsWith\('ht:'\)/);
+  assert.match(storage,/key\.startsWith\('ht:'\) && key!==VAULT_META_KEY/,
+    'localStorage hydration must not ingest data belonging to other same-origin applications');
   assert.match(fallbackPersistence,/for \(const \[key,value\] of previous\)/,
     'failed writes must roll back only touched keys');
   assert.match(storage,/localStorage is shared by every app on the origin/);
