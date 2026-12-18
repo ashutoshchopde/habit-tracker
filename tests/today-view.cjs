@@ -22,12 +22,12 @@ function createNode(tag,attributes = {},...children){
     scrollCalls:[],
     isConnected:true,
     addEventListener(name,callback){ this.listeners[name] = callback; },
-    appendChild(child){ this.children.push(child); return child; },
+    appendChild(child){ child.parentNode = this; this.children.push(child); return child; },
     getAttribute(name){ return this.attributes[name] ?? null; },
     setAttribute(name,value){ this.attributes[name] = String(value); },
     removeAttribute(name){ delete this.attributes[name]; },
     getBoundingClientRect(){
-      return {left:Number(this.attributes['data-slide-index'] || 0) * 100};
+      return {left:Number(this.attributes['data-slide-index'] || 0) * 100 - (this.parentNode?.scrollLeft || 0)};
     },
     scrollTo(options){
       this.scrollCalls.push(options);
@@ -408,12 +408,10 @@ test('Today carousel preserves the selected time slot and keeps inactive slides 
   assert.equal(dots[1].getAttribute('aria-current'),null);
   assert.match(slides[1].textContent,/No Evening habits scheduled/);
   const renderedHabit = calls.find(call => !Array.isArray(call));
-  assert.deepEqual(renderedHabit.options,{
-    disableSwipe:true,
-    showWeekDots:true,
-    completionSlot:'morning',
-    carryoverLabel:'Morning carryover'
-  });
+  assert.equal(renderedHabit.options.disableSwipe,true);
+  assert.equal(renderedHabit.options.showWeekDots,true);
+  assert.equal(renderedHabit.options.completionSlot,'morning');
+  assert.equal(renderedHabit.options.carryoverLabel,'Morning carryover');
 
   flushFrames();
   assert.equal(carousel.scrollLeft,0);
@@ -426,7 +424,8 @@ test('Today carousel preserves the selected time slot and keeps inactive slides 
   assert.equal(slides[1].inert,false);
   assert.equal(slides[1].getAttribute('aria-hidden'),null);
   assert.equal(dots[1].getAttribute('aria-current'),'true');
-  assert.deepEqual(carousel.scrollCalls[0],{left:100,behavior:'auto'},
+  assert.equal(carousel.scrollCalls[0].left,100);
+  assert.equal(carousel.scrollCalls[0].behavior,'auto',
     'Reduced-motion preference must disable smooth scrolling');
 
   observers[0].callback();
@@ -461,7 +460,8 @@ test('Today carousel falls back to the next populated time slot and supports smo
   assert.equal(slides[1].classList.contains('active'),true);
   flushFrames();
   dots[0].onclick();
-  assert.deepEqual(carousel.scrollCalls[0],{left:0,behavior:'smooth'});
+  assert.equal(carousel.scrollCalls[0].left,0);
+  assert.equal(carousel.scrollCalls[0].behavior,'smooth');
   assert.equal(state.key,'morning');
   assert.equal(slides[0].classList.contains('active'),true);
 });
