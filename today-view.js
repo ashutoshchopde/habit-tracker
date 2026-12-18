@@ -390,7 +390,8 @@
     const dueTasks=Array.isArray(tasks) ? tasks.filter(task =>
       task && typeof task.id==='string' && task.id &&
       typeof task.title==='string' && task.title &&
-      typeof task.dueDate==='string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(task.dueDate)
+      typeof task.dueDate==='string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(task.dueDate) &&
+      task.dueDate<=context.todayDate
     ) : [];
     if (!dueTasks.length) return false;
 
