@@ -520,6 +520,78 @@
     });
   }
 
+  function renderColorPanel(container,context){
+    if (!context || typeof context !== 'object'){
+      throw new TypeError('Habit Form view requires a color context');
+    }
+    if (typeof context.el !== 'function'){
+      throw new TypeError('Habit Form view requires el');
+    }
+    if (!Array.isArray(context.colors) || !context.colors.length){
+      throw new TypeError('Habit Form view requires a color palette');
+    }
+    if (!Array.isArray(context.colorNames) ||
+        context.colorNames.length !== context.colors.length){
+      throw new TypeError('Habit Form view requires matching color names');
+    }
+
+    const values = new Set();
+    for (const color of context.colors){
+      if (typeof color !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(color)){
+        throw new TypeError('Habit Form view requires valid hex colors');
+      }
+      if (values.has(color)){
+        throw new TypeError('Habit Form view requires unique color values');
+      }
+      values.add(color);
+    }
+    for (const name of context.colorNames){
+      if (typeof name !== 'string' || !name.trim()){
+        throw new TypeError('Habit Form view requires valid color names');
+      }
+    }
+    if (typeof context.selectedColor !== 'string' ||
+        !/^#[0-9A-Fa-f]{6}$/.test(context.selectedColor)){
+      throw new TypeError('Habit Form view requires a valid selected color');
+    }
+
+    const el = context.el;
+    const colorPanel = el('section',{
+      id:'habit-panel-color',
+      class:'habit-config-panel',
+      'aria-label':'Color options'
+    });
+    colorPanel.hidden = true;
+    const colorLabel = el('label',{id:'habit-form-color-label'},'Color');
+    const swWrap = el('div',{
+      class:'swatches habit-color-swatches',
+      role:'group',
+      'aria-labelledby':'habit-form-color-label'
+    });
+    const colorButtons = [];
+    for (let index = 0; index < context.colors.length; index += 1){
+      const color = context.colors[index];
+      const selected = context.selectedColor === color;
+      const button = el('button',{
+        type:'button',
+        class:'swatch' + (selected ? ' sel' : ''),
+        style:'background:' + color,
+        'aria-label':context.colorNames[index],
+        'aria-pressed':String(selected)
+      });
+      const option = Object.freeze({button,color});
+      colorButtons.push(option);
+      swWrap.appendChild(button);
+    }
+    colorPanel.appendChild(colorLabel);
+    colorPanel.appendChild(swWrap);
+    container.appendChild(colorPanel);
+    return Object.freeze({
+      colorPanel,colorLabel,swWrap,
+      colorButtons:Object.freeze(colorButtons)
+    });
+  }
+
   function renderCategoryPanel(container,context){
     if (!context || typeof context !== 'object'){
       throw new TypeError('Habit Form view requires a category context');
@@ -632,5 +704,5 @@
     return Object.freeze({timePanel,timeLabel,timeSeg,timeButtons});
   }
 
-  global.HabitFormView = Object.freeze({renderSheetChrome,renderSummary,renderSchedulePanel,renderTimePanel,renderCategoryPanel,renderTrackingPanel,renderIconPanel});
+  global.HabitFormView = Object.freeze({renderSheetChrome,renderSummary,renderSchedulePanel,renderTimePanel,renderCategoryPanel,renderTrackingPanel,renderIconPanel,renderColorPanel});
 })(typeof window !== 'undefined' ? window : globalThis);
