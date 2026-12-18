@@ -11,6 +11,7 @@ const html = read('index.html');
 const styles = read('styles.css');
 const app = read('app.js');
 const calendarView = read('calendar-view.js');
+const statsView = read('stats-view.js');
 const settingsView = read('settings-view.js');
 const storage = read('storage.js');
 const activityStore = read('activity-store.js');
@@ -76,7 +77,7 @@ test('HTML has no inline JavaScript, inline event handlers, or third-party scrip
 });
 
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['storage.js',storage],['activity-store.js',activityStore],['goal-store.js',goalStore],['forgiving-analytics.js',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['storage.js',storage],['activity-store.js',activityStore],['goal-store.js',goalStore],['forgiving-analytics.js',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -112,6 +113,21 @@ test('Calendar presentation module loads after its model, is scanned and is prec
   assert.match(app,/function openCalendar\(habitId\)\s*\{\s*return window\.HabitCalendarView\.open\(habitId,/);
   assert.match(generatedSw, /\.\/calendar-view\.js/);
   assert.match(calendarView,/global\.HabitCalendarView\s*=\s*Object\.freeze/);
+});
+
+test('Stats presentation module loads after its models, is scanned and is precached', () => {
+  const statsModelScript = html.indexOf('<script src="./stats-model.js"></script>');
+  const settingsModelScript = html.indexOf('<script src="./settings-model.js"></script>');
+  const settingsViewScript = html.indexOf('<script src="./settings-view.js"></script>');
+  const statsViewScript = html.indexOf('<script src="./stats-view.js"></script>');
+  const appScript = html.indexOf('<script src="./app.js"></script>');
+  assert.ok(statsModelScript >= 0 && settingsModelScript > statsModelScript &&
+    settingsViewScript > settingsModelScript && statsViewScript > settingsViewScript &&
+    appScript > statsViewScript,
+    'Stats and Settings models/views must load before app.js');
+  assert.match(app,/function renderStats\(view\)\s*\{\s*return window\.HabitStatsView\.render\(view,/);
+  assert.match(generatedSw,/\.\/stats-view\.js/);
+  assert.match(statsView,/global\.HabitStatsView\s*=\s*Object\.freeze/);
 });
 
 test('Application records use the IndexedDB adapter; localStorage is limited to theme bootstrap', () => {
