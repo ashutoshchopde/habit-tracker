@@ -22,7 +22,7 @@ function createNode(tag,attributes = {},...children){
     scrollCalls:[],
     isConnected:true,
     addEventListener(name,callback){ this.listeners[name] = callback; },
-    appendChild(child){ child.parentNode = this; this.children.push(child); return child; },
+    appendChild(child){ if (child && typeof child === 'object') child.parentNode = this; this.children.push(child); return child; },
     getAttribute(name){ return this.attributes[name] ?? null; },
     setAttribute(name,value){ this.attributes[name] = String(value); },
     removeAttribute(name){ delete this.attributes[name]; },
