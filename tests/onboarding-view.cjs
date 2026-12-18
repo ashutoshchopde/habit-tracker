@@ -18,6 +18,7 @@ function createNode(tag,attributes = {},...children){
     classNames:new Set(String(attributes.class || '').split(/\s+/).filter(Boolean)),
     addEventListener(name,callback){ this.listeners[name] = callback; },
     appendChild(child){ this.children.push(child); return child; },
+    append(...children){ for(const child of children) this.appendChild(child); },
     setAttribute(name,value){ this.attributes[name] = String(value); },
     getAttribute(name){ return this.attributes[name] ?? null; },
     removeAttribute(name){ delete this.attributes[name]; },
@@ -141,7 +142,7 @@ test('onboarding module loads before app.js and app delegates rendering without 
   assert.ok(moduleIndex>=0 && appIndex>moduleIndex);
   assert.match(app,/window\.HabitOnboardingView\.render\(view,/);
   assert.match(app,/onTrySampleData:createSampleData/);
-  assert.match(app,/onStartEmpty:\(\)=>finishFirstRun\('empty'\)/);
+  assert.match(app,/onStartEmpty:\s*\(\)\s*=>\s*finishFirstRun\('empty'\)/);
   assert.match(app,/onShowIOSInstallGuide:openIOSInstallGuide/);
   assert.match(app,/onInstall:triggerInstall/);
   const renderer=app.match(/function renderFirstRun\(view\)\{([\s\S]*?)\n\}/)?.[1] || '';
