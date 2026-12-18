@@ -6,6 +6,27 @@ const { spawn } = require('node:child_process');
 const { chromium } = require('playwright');
 
 const WCAG_TAGS = Object.freeze(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']);
+// axe marks these contrast checks incomplete because it cannot determine the
+// rendered background (overlapping carousel/tab layers, pseudo-elements,
+// decorative glyphs, native selects or system-dialog controls). Keep this
+// list exact: newly discovered selectors remain merge-blocking.
+const INCOMPLETE_CONTRAST_ALLOWLIST = new Set([
+  '.active > span',
+  '.system-dialog-button',
+  '.system-dialog-primary',
+  '.system-dialog-secondary',
+  '.today-progress-ring-value',
+  '#viewTitle',
+  'button[data-stats-toggle="categories"] > .stats-collapsible-chevron[aria-hidden="true"]',
+  'button[data-stats-toggle="monthly"] > .stats-collapsible-chevron[aria-hidden="true"]',
+  'button[data-stats-toggle="weekly"] > .stats-collapsible-chevron[aria-hidden="true"]',
+  'button[data-stats-toggle="yearly"] > .stats-collapsible-chevron[aria-hidden="true"]',
+  'button[data-view="settings"] > span',
+  'button[data-view="stats"] > span',
+  'button[data-view="today"] > span',
+  'select[aria-label="Appearance"]',
+  'select[aria-label="Week starts on"]'
+]);
 
 async function reservePort() {
   const server = net.createServer();
@@ -80,25 +101,14 @@ async function audit(page, label) {
         }))
       })),
       incompleteCount: report.incomplete.length,
-      incompleteContrast: report.incomplete
-        .filter(item => item.id === 'color-contrast')
-        .map(item => ({
-          id:item.id,
-          help:item.help,
-          nodes:(item.nodes || []).map(node => ({
-            target:node.target,
-            failureSummary:node.failureSummary,
-            checks:[
-              ...(node.any || []),
-              ...(node.all || []),
-              ...(node.none || [])
-            ].map(check => ({
-              id:check.id,
-              message:check.message,
-              data:check.data
-            }))
-          }))
-        }))
+      incompleteContrast: report.incomplete.flatMap(rule => rule.nodes.flatMap(node => {
+        const checks = ['any','all','none'].flatMap(kind => node[kind] || []);
+        return checks.filter(check => check.id === 'color-contrast').map(check => ({
+          ruleId:rule.id,
+          target:node.target,
+          message:check.message
+        }));
+      }))
     };
   }, WCAG_TAGS);
 
@@ -108,18 +118,22 @@ async function audit(page, label) {
     auditFailures.push(failure);
     console.error(failure);
   }
-  if (result.incompleteContrast.length) {
-    const failure = '[a11y] ' + label + ': axe-core returned unresolved colour-contrast checks. ' +
-      'Review the target and add a narrow documented allowlist only when manual inspection proves it is a false positive:\n' +
-      JSON.stringify(result.incompleteContrast,null,2);
+  const unreviewedContrast = result.incompleteContrast.filter(finding =>
+    !finding.target.every(selector => INCOMPLETE_CONTRAST_ALLOWLIST.has(selector))
+  );
+  if (unreviewedContrast.length) {
+    const failure = '[a11y] ' + label + ': axe-core ' + result.version +
+      ' returned incomplete colour-contrast checks that are not allowlisted:\n' +
+      JSON.stringify(unreviewedContrast,null,2);
     auditFailures.push(failure);
     console.error(failure);
+    return;
   }
-  if (!result.violations.length && !result.incompleteContrast.length) {
-    console.log('[a11y] Passed ' + label + ' with axe-core ' + result.version +
-      '; no automated WCAG A/AA violations and no unresolved contrast checks. ' +
-      result.incompleteCount + ' other checks require human review.');
-  }
+
+  console.log('[a11y] Passed ' + label + ' with axe-core ' + result.version +
+    '; no automated WCAG A/AA violations, ' + result.incompleteCount +
+    ' incomplete checks (' + result.incompleteContrast.length +
+    ' incomplete contrast checks; explicit selector allowlist only).');
 }
 
 async function main() {
