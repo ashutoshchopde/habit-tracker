@@ -49,13 +49,6 @@
       return mutationSequence;
     }
 
-    function requestResult(request){
-      return new Promise((resolve,reject) => {
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error || new Error('IndexedDB request failed'));
-      });
-    }
-
     function openDatabase(){
       return new Promise((resolve,reject) => {
         let request;
