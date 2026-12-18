@@ -502,11 +502,12 @@ function renderStatsHabits(view,active,today){
 }
 
 function renderMonthlyActivity(view,active,today){
-  if (!viewState.heatmapState.y){
-    viewState.heatmapState.y = today.getFullYear();
-    viewState.heatmapState.m = today.getMonth();
+  let monthState = viewState.heatmapState;
+  if (!monthState.y){
+    monthState = { y:today.getFullYear(), m:today.getMonth() };
+    viewState.heatmapState = monthState;
   }
-  const y = viewState.heatmapState.y, m = viewState.heatmapState.m;
+  const y = monthState.y, m = monthState.m;
   const monthGrid = CalendarHistoryModel.buildMonthGrid(y,m,state.weekStart);
   const history = CalendarHistoryModel.summarizeHistoryRange(
     active,
@@ -523,15 +524,13 @@ function renderMonthlyActivity(view,active,today){
   const prev = el('button',{class:'heatmap-nav',type:'button','aria-label':'Previous month'},icon('chevron-left'));
   prev.onclick = () => {
     const previous = CalendarHistoryModel.normalizeMonth(y,m,-1);
-    viewState.heatmapState.y = previous.year;
-    viewState.heatmapState.m = previous.month;
+    viewState.heatmapState = { y:previous.year, m:previous.month };
     rerender();
   };
   const next = el('button',{class:'heatmap-nav',type:'button','aria-label':'Next month'},icon('chevron-right'));
   next.onclick = () => {
     const following = CalendarHistoryModel.normalizeMonth(y,m,1);
-    viewState.heatmapState.y = following.year;
-    viewState.heatmapState.m = following.month;
+    viewState.heatmapState = { y:following.year, m:following.month };
     rerender();
   };
   nav.appendChild(prev);
@@ -572,8 +571,9 @@ function renderMonthlyActivity(view,active,today){
 }
 
 function renderStatsCategoryBreakdown(view,active,today){
-  const y = viewState.heatmapState.y || today.getFullYear();
-  const m = viewState.heatmapState.y ? viewState.heatmapState.m : today.getMonth();
+  const monthState = viewState.heatmapState;
+  const y = monthState.y || today.getFullYear();
+  const m = monthState.y ? monthState.m : today.getMonth();
   const totals = new Map();
   for (const h of active){
     const name = sanitizeCategory(h.category);
@@ -628,8 +628,9 @@ function renderStatsTrends(view,active,today){
     });
   appendStatsDisclosure(view,'weekly','Weekly review','Review completion against your weekly targets',
     content => renderWeeklyReview(content,active,today));
+  const monthState = viewState.heatmapState;
   const monthSummary = formatDate(
-    new Date(viewState.heatmapState.y || today.getFullYear(),viewState.heatmapState.y ? viewState.heatmapState.m : today.getMonth(),1),
+    new Date(monthState.y || today.getFullYear(),monthState.y ? monthState.m : today.getMonth(),1),
     {month:'long',year:'numeric'});
   appendStatsDisclosure(view,'monthly','Monthly Activity',monthSummary,
     content => renderMonthlyActivity(content,active,today));
