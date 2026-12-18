@@ -2364,6 +2364,28 @@ function restoreTodoActionFocus(){
   focusViewHeading();
 }
 
+function undoTodoCompletion(id,expectedDueDate,expectedCompletedDueDate){
+  const task=state.todos.find(item=>item.id===id);
+  if(!task){render();return false;}
+  const result=window.TodoModel.undoLastCompletion(task,{
+    expectedDueDate,
+    expectedCompletedDueDate
+  });
+  if(!result.ok){
+    showToast(result.reason==='undo-unavailable'
+      ?'This older completion cannot be safely reversed.'
+      :'This completion has changed. Refresh the list and try again.');
+    render();
+    return false;
+  }
+  state.todos=state.todos.map(item=>item.id===id?result.task:item);
+  saveMeta();
+  render();
+  restoreTodoActionFocus();
+  showToast('Task completion reversed');
+  return true;
+}
+
 function completeTodoTask(id,expectedDueDate){
   const task=state.todos.find(item=>item.id===id);
   if(!task){render();return false;}
@@ -2453,17 +2475,20 @@ function renderTodo(view){
   const overdueTasks=window.TodoModel.selectOverdueTasks(state.todos,todayKey);
   const monthTasks=window.TodoModel.selectTasksForMonth(state.todos,selectedMonth)
     .filter(task=>task.dueDate>=todayKey&&!overdueTasks.some(item=>item.id===task.id));
+  const completedTasks=window.TodoModel.selectCompletedTasksForMonth(state.todos,selectedMonth);
   window.TodoView.render(view,{
     el,
     selectedMonth,
     monthLabel,
     overdueTasks,
     monthTasks,
+    completedTasks,
     formatDate:value=>formatDate(new Date(value+'T12:00:00'),{month:'short',day:'numeric',year:'numeric'}),
     onPreviousMonth:()=>{todoControllerState.moveToPreviousMonth();render();},
     onNextMonth:()=>{todoControllerState.moveToNextMonth();render();},
     onEdit:id=>{const task=state.todos.find(item=>item.id===id);if(task)openTodoForm(task);},
     onComplete:completeTodoTask,
+    onUndoComplete:undoTodoCompletion,
     onStop:(id,expectedDueDate)=>{
       const task=state.todos.find(item=>item.id===id);
       if(!task)return;
