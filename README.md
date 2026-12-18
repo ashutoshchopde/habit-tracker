@@ -243,7 +243,7 @@ On Linux CI runners, install Chromium's system dependencies with `npx playwright
 | `todo-view.js` | Month planner, overdue carryovers, task rows and task actions |
 | `todo-form-view.js` | Accessible task create/edit sheet with date and recurrence validation |
 | `date-key.js` | Canonical local calendar-date key formatting (`YYYY-MM-DD`) |
-| `today-view.js` | Today overview, filters, time-slot carousel, backup/empty states, and archived-habit presentation |
+| `today-view.js` | Today overview, filters, time-slot carousel, due/overdue To-Do reminders, backup/empty states, and archived-habit presentation |
 | `habit-form-model.js` | Habit Form draft creation and save validation |
 | `habit-form-view.js` | Habit Form sheet chrome, setting-summary chips, Schedule, Time, Category, Tracking, Icon, Color and Start-date panel presentation |
 | `settings-view.js` | Settings presentation and control wiring |
