@@ -386,6 +386,18 @@ async function main() {
     );
     assert.ok(phoneTargets.every(target => target.width >= 44 && target.height >= 44),
       'Primary iPhone actions must meet 44x44pt minimum targets: ' + JSON.stringify(phoneTargets));
+    const fabTabGap = await higPage.evaluate(() => {
+      const fab = document.getElementById('floating-add-habit').getBoundingClientRect();
+      const tabs = document.getElementById('tabs').getBoundingClientRect();
+      return { fabBottom:fab.bottom, tabsTop:tabs.top, gap:tabs.top-fab.bottom };
+    });
+    assert.ok(fabTabGap.gap >= 8,
+      'The floating Add action must clear the tab bar without overlap: ' + JSON.stringify(fabTabGap));
+    assert.equal(
+      await higPage.locator('#floating-add-habit').evaluate(node => getComputedStyle(node).animationName),
+      'floatingActionPop',
+      'The Today Add action should use its short pop-in entrance'
+    );
 
     await higPage.getByRole('button', { name: 'Add habit' }).click();
     const formTargets = await higPage.locator('button:visible').evaluateAll(nodes =>
@@ -612,6 +624,7 @@ async function main() {
     const maximumLayout = await higPage.evaluate(() => {
       const rect = selector => {
         const node = document.querySelector(selector);
+        if (!node) return null;
         const box = node.getBoundingClientRect();
         return { left:box.left, right:box.right, top:box.top, bottom:box.bottom,
           width:box.width, height:box.height };
@@ -624,6 +637,8 @@ async function main() {
         add:rect('#floating-add-habit')
       };
     });
+    assert.equal(maximumLayout.add,null,
+      'The Today-only floating action must not remain mounted on the Settings view');
     assert.ok(maximumLayout.documentWidth <= maximumLayout.viewportWidth + 1,
       'Maximum text size must not create horizontal page overflow: ' + JSON.stringify(maximumLayout));
     assert.ok(maximumLayout.tabs.left >= 0 &&
@@ -692,11 +707,17 @@ async function main() {
       animationDuration: getComputedStyle(node).animationDuration,
       transitionDuration: getComputedStyle(node).transitionDuration
     }));
+    const floatingActionMotion = await higPage.locator('#floating-add-habit').evaluate(node => ({
+      animationName:getComputedStyle(node).animationName,
+      animationDuration:getComputedStyle(node).animationDuration
+    }));
     assert.ok(
       reducedMotion.animationDuration.split(',').every(value => parseFloat(value) <= 0.001) &&
-      reducedMotion.transitionDuration.split(',').every(value => parseFloat(value) <= 0.001),
+      reducedMotion.transitionDuration.split(',').every(value => parseFloat(value) <= 0.001) &&
+      floatingActionMotion.animationName === 'none' &&
+      parseFloat(floatingActionMotion.animationDuration) <= 0.001,
       'Reduced Motion must disable non-essential animation and transitions: ' +
-      JSON.stringify(reducedMotion)
+      JSON.stringify({reducedMotion,floatingActionMotion})
     );
     // Narrow iPhone month-calendar dates must remain full 44pt touch targets.
     const narrowPage = await browser.newPage({
