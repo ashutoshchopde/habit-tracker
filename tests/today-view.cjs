@@ -158,7 +158,7 @@ test('Today view exposes a narrow presentation API and validates injected depend
   assert.equal(typeof view.renderProgress,'function');
   assert.equal(typeof view.renderFilters,'function');
   assert.equal(typeof view.renderCarousel,'function');
-  assert.equal(typeof context.renderTaskRow,'function');
+  assert.equal(typeof createCarouselHarness().context.renderTaskRow,'function');
   assert.equal(typeof view.renderBackupBanner,'function');
   assert.equal(typeof view.renderEmptyState,'function');
   assert.equal(typeof view.renderArchivedSection,'function');
@@ -699,16 +699,16 @@ test('Today controller state owns isolated query, category, date and carousel de
   assert.equal(second.carouselSlotKey,null);
 });
 
-test('app wires Today reminders through the due selector and shared completion transition',()=>{
+test('app wires due To-Dos into Today carousel rows and the shared completion transition',()=>{
   const app=read('app.js');
-  assert.match(app,/function renderTodayAnytimeTasks\(view\)/);
-  assert.match(app,/if\(todayControllerState\.dateOffset!==0\) return false/);
-  assert.match(app,/window\.TodoModel\.selectDueTasks\(state\.todos,todayKey\)/);
-  assert.match(app,/window\.HabitTodayView\.renderAnytimeTasks\(view,dueTasks/);
-  assert.match(app,/onComplete:completeTodoTask/);
+  assert.match(app,/function getTodayDueTasks\(\)/);
+  assert.match(app,/window\.TodoModel\.selectDueTasks\(/);
+  assert.match(app,/function renderTodayTodoRow\(task\)/);
+  assert.match(app,/renderTaskRow:renderTodayTodoRow/);
+  assert.match(app,/completeTodoTask\(task\.id,task\.dueDate\)/);
   assert.match(app,/window\.TodoModel\.completeTask\(task,\{completedDate,expectedDueDate\}\)/);
-  assert.equal((app.match(/renderTodayAnytimeTasks\(view\);/g)||[]).length,2,
-    'The reminder section must render for both the empty-habits and regular Today layouts');
+  assert.doesNotMatch(app,/renderTodayAnytimeTasks|renderAnytimeTasks/,
+    'Today task rendering must not create a separate Anytime section');
 });
 
 test('Today controller date navigation clamps at Today and resets carousel selection only when moving',()=>{
