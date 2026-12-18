@@ -47,7 +47,16 @@ Run locally from the repository root after installing the exact test dependencie
     npx playwright install chromium
     npm run test:a11y
 
-Axe also reports checks it cannot conclusively evaluate. Incomplete checks are reported for human review; incomplete `color-contrast` checks fail CI unless their exact state, rule, and target are added to the explicit `INCOMPLETE_CONTRAST_ALLOWLIST` in tests/accessibility.cjs with a documented reason and review date. Keep that allowlist small and revisit entries when the UI changes. Automated tools detect only a portion of accessibility barriers; they do not establish WCAG conformance or certify the product.
+Axe also reports checks it cannot conclusively evaluate. Incomplete checks are reported for human review. Incomplete `color-contrast` findings fail CI unless the target selector is in the explicit `INCOMPLETE_CONTRAST_ALLOWLIST` in tests/accessibility.cjs. The initial reviewed selectors are:
+
+- `.active > span`, `button[data-view="today|stats|settings"] > span`: text over the floating navigation's active indicator/overlap layer.
+- `.today-progress-ring-value`: text over a CSS-generated progress-ring surface.
+- `select[aria-label="Appearance"]`, `select[aria-label="Week starts on"]`: browser-native select rendering/background cannot be sampled reliably by axe.
+- `.system-dialog-button`, `.system-dialog-primary`, `.system-dialog-secondary`: text in app-owned dialog controls with layered/overlapping surfaces.
+- `#viewTitle`: heading whose background is behind the translucent app header.
+- `button[data-stats-toggle="categories|monthly|weekly|yearly"] > .stats-collapsible-chevron[aria-hidden="true"]`: decorative, non-text chevron glyphs.
+
+These are scanner limitations rather than accepted contrast failures; the selectors remain covered by visual/token contrast checks and manual review. Any new selector fails CI until inspected and documented. Revisit this list when the relevant UI or axe-core version changes. Automated tools detect only a portion of accessibility barriers; they do not establish WCAG conformance or certify the product.
 
 ## Deferred manual screen-reader validation backlog
 
