@@ -1,0 +1,333 @@
+# app.js controller and mutable-state inventory
+
+**Baseline commit:** `cb99145ffd676c6193cc4b36d4b5e9cc3c43502f`  
+**Baseline file:** `app.js` (5157 lines)  
+**Inventory method:** top-level function declarations anchored at column zero; top-level `let` bindings anchored at column zero. Line references below are for this baseline commit only.
+
+## Executive inventory
+
+- **193 top-level function declarations** are present in `app.js`. This count excludes arrow functions, function expressions, class methods and nested functions.
+- **26 top-level mutable `let` bindings** are present. `state` is the primary domain-state object; the remaining 25 are controller, preference, cache or lifecycle state.
+- The file is a mixed composition root: domain/persistence operations, UI controllers, DOM/accessibility primitives, rendering orchestration, PWA lifecycle and protected-storage setup coexist in one script.
+- Existing model/view modules provide established boundaries. New extractions should respect them rather than create a second copy of model rules or persistence responsibilities.
+
+## Top-level function inventory
+
+### State, persistence and bootstrap (39)
+
+- `createEmptyAppState` — L54
+- `sanitizeColor` — L133
+- `migrateAccent` — L134
+- `sanitizeTextSize` — L137
+- `textSizeOption` — L140
+- `sanitizeTextSizeMode` — L143
+- `supportsSystemTextSize` — L146
+- `sanitizeName` — L151
+- `newId` — L155
+- `formatLocalDate` — L160
+- `formatDate` — L164
+- `formatDateTime` — L185
+- `getWeekdayLabels` — L188
+- `todayDate` — L197
+- `dayKey` — L198
+- `getWeekStart` — L203
+- `getWeekKey` — L210
+- `currentTimeSlot` — L211
+- `loadMeta` — L219
+- `sanitizeGraceUsed` — L243
+- `sanitizeCategory` — L247
+- `sanitizeTrackingConfig` — L248
+- `migrateHabit` — L257
+- `saveThemeBootstrapSettings` — L298
+- `loadThemeBootstrapSettings` — L302
+- `saveMeta` — L322
+- `monthKey` — L333
+- `noteKey` — L334
+- `loadMonth` — L335
+- `saveMonth` — L344
+- `migrateActivityHistory` — L349
+- `syncActivityCompletion` — L364
+- `resolveTheme` — L387
+- `applyTextSize` — L392
+- `refreshAccessibleAccent` — L401
+- `themeSurfaceColor` — L416
+- `syncThemeColor` — L425
+- `applyTheme` — L445
+- `applyAccent` — L453
+
+### Scheduling, activity and reliability domain (21)
+
+- `isScheduledOn` — L460
+- `expectedForMonth` — L469
+- `expectedForWeek` — L493
+- `completedInMonth` — L513
+- `countDoneInRange` — L530
+- `statusFor` — L546
+- `pctFor` — L553
+- `getHabitActivityMap` — L555
+- `getActivityRecordForDate` — L562
+- `isRestDay` — L566
+- `activityCreditForRecord` — L570
+- `isTrackedActivityComplete` — L585
+- `formatTrackingAmount` — L594
+- `getTrackingProgress` — L601
+- `recordTrackedProgress` — L621
+- `getForgivingActivity` — L693
+- `computeForgivingWindow` — L704
+- `computeForgivingRecovery` — L772
+- `computeForgivingSummary` — L832
+- `formatForgivingUnits` — L851
+- `computeStreaks` — L858
+
+### DOM, accessibility, modal and shared UI infrastructure (27)
+
+- `svgNode` — L934
+- `relativeLuminance` — L939
+- `colorContrastRatio` — L948
+- `contrastTextColor` — L954
+- `contrastSafeColor` — L961
+- `currentThemeSurfaceColors` — L996
+- `icon` — L1005
+- `checkmarkSvg` — L1040
+- `installShareSvg` — L1045
+- `el` — L1054
+- `getModalFocusable` — L1068
+- `startModalViewportTracking` — L1076
+- `showModal` — L1112
+- `hideModal` — L1138
+- `showAppDialog` — L1148
+- `showAppAlert` — L1251
+- `showAppConfirm` — L1254
+- `showAppPrompt` — L1257
+- `handleModalKeydown` — L1260
+- `showToast` — L1287
+- `nativeHapticsHandler` — L1331
+- `supportsHaptics` — L1337
+- `haptic` — L1341
+- `avatarInitial` — L1356
+- `makeAvatar` — L1360
+- `downloadBlob` — L1369
+- `fireConfetti` — L1381
+
+### Backup, import/export and data lifecycle (25)
+
+- `checkMilestone` — L1415
+- `autoBackup` — L1424
+- `checkAutoBackup` — L1427
+- `sanitizeHabit` — L1432
+- `sanitizeImport` — L1460
+- `applyImport` — L1564
+- `collectExportSnapshot` — L1609
+- `listLegacyLocalAppKeys` — L1641
+- `removeLegacyLocalAppKeys` — L1653
+- `deleteHabitAndHistory` — L1666
+- `eraseAllAppData` — L1721
+- `eraseAllDataOnThisDevice` — L1759
+- `exportFilename` — L1776
+- `markBackupSaved` — L1779
+- `saveExportFile` — L1784
+- `shareExportFile` — L1791
+- `openExportSheet` — L1807
+- `importData` — L1872
+- `csvCell` — L1917
+- `buildCSVContent` — L1924
+- `exportCSV` — L1978
+- `icsEscape` — L1985
+- `icsFold` — L1988
+- `rruleFor` — L1998
+- `exportICS` — L2024
+
+### Streak detail, scroll/navigation and first-run rendering (8)
+
+- `openStreakCardModal` — L2054
+- `updateScrollEdgeIndicators` — L2217
+- `renderLargeTitle` — L2225
+- `focusViewHeading` — L2308
+- `finishFirstRun` — L2313
+- `createSampleData` — L2320
+- `renderFirstRun` — L2373
+- `render` — L2414
+
+### Today controller and presentation orchestration (14)
+
+- `filterTodayHabits` — L2448
+- `rerenderTodayFilters` — L2452
+- `getTodayViewDate` — L2463
+- `isCompletedOnDate` — L2467
+- `buildTodayCarouselSlides` — L2478
+- `renderTodayHeader` — L2487
+- `renderTodayProgress` — L2520
+- `renderMiniWeekDots` — L2534
+- `renderToday` — L2604
+- `renderHabitRow` — L2728
+- `makeBackfillBtn` — L2859
+- `syncBackfillBtn` — L2865
+- `toggleDay` — L2884
+- `openQuickBackfill` — L2914
+
+### Stats, weekly review and reliability presentation (13)
+
+- `computeBestDayOfWeek` — L2974
+- `computeMostConsistent` — L2984
+- `computeYearActivity` — L2990
+- `computeWeekReview` — L3002
+- `loadStatsPreferences` — L3013
+- `saveStatsPreferences` — L3022
+- `renderStats` — L3027
+- `logReduceMeasurement` — L3078
+- `getReducePeriodStart` — L3107
+- `getReduceUsage` — L3110
+- `getSreReliabilityMetrics` — L3116
+- `renderSreReliabilityOverview` — L3132
+- `logBreakOccurrence` — L3182
+
+### Calendar and quick-log controller (9)
+
+- `openCalendar` — L3208
+- `readQuickLogFavorites` — L3251
+- `quickLogFavoriteScopeKey` — L3260
+- `sanitizeQuickLogFavorites` — L3264
+- `getQuickLogFavorites` — L3286
+- `persistQuickLogFavorites` — L3294
+- `addQuickLogFavorite` — L3300
+- `removeQuickLogFavorite` — L3316
+- `openTrackingEntry` — L3329
+
+### Habit form orchestration (1)
+
+- `openHabitForm` — L3504
+
+### Settings, install, theme and backup recovery (27)
+
+- `moveHabit` — L4035
+- `openTextSizePicker` — L4046
+- `renderSettings` — L4116
+- `isStandaloneMode` — L4150
+- `isIOS` — L4154
+- `installState` — L4159
+- `triggerInstall` — L4165
+- `openIOSInstallGuide` — L4179
+- `sanitizeThemeSettings` — L4200
+- `validateTheme` — L4205
+- `buildThemeStyle` — L4208
+- `injectThemeStyle` — L4215
+- `applyThemePreset` — L4231
+- `openThemePresetPicker` — L4245
+- `importThemeJSON` — L4314
+- `openPackPicker` — L4346
+- `openNameForm` — L4411
+- `openThemePicker` — L4428
+- `openWeekStartPicker` — L4463
+- `openAccentPicker` — L4491
+- `openPrivacy` — L4549
+- `inspectAutoBackupSlot` — L4566
+- `getBackupHealth` — L4569
+- `formatBackupSize` — L4572
+- `restoreAutoBackupSlot` — L4575
+- `restoreAutoBackup` — L4594
+- `loadSampleData` — L4640
+
+### Self-test, application startup and protected storage (9)
+
+- `runSelfTest` — L4679
+- `checkDayRollover` — L4752
+- `init` — L4764
+- `setupVaultUnlockRecovery` — L4889
+- `requestVaultPassphrase` — L4928
+- `initializeProtectedStorage` — L4957
+- `setupVaultAutoLock` — L4991
+- `openDeviceDataProtection` — L5037
+- `bootApplication` — L5126
+
+## Mutable module-level state inventory
+
+The following groups enumerate all 26 top-level mutable bindings in `app.js` at the baseline commit. The `state` object is intentionally distinguished from transient UI state.
+
+| Binding(s) | Responsibility | Primary owner / boundary | Extraction guidance |
+|---|---|---|---|
+| `state` | Main persisted domain state (habits, profile and settings metadata) | Persistence / domain | High coupling; do not relocate as UI state. |
+| `currentView`, `firstRunPending` | Navigation and onboarding lifecycle | Application shell | Keep transitions at controller boundary. |
+| `showArchived`, `_moreExpanded`, `_doneExpanded` | Today presentation expansion state | Today controller | Candidate for later consolidation with Today state. |
+| `todaySearchQuery`, `todayCategoryFilter`, `todayDateOffset`, `todayFiltersOpen`, `todayCarouselSlotKey` | Today-only query, filter, date navigation and carousel selection | Today controller | First safe state slice selected for extraction. |
+| `heatmapState`, `yearHeatmapOffset`, `weekReviewOffset`, `statsTab`, `statsPreferences` | Stats/heatmap selection and user preferences | Stats controller / SettingsModel | Keep persisted preferences distinct from ephemeral navigation. |
+| `_monthCache`, `_lastDayKey` | Derived month data cache and local-day rollover marker | Domain/cache lifecycle | Cache invalidation must remain coupled to mutations. |
+| `_focusRestore` | Focus restoration target across dialogs/sheets | Accessibility / modal controller | Must preserve DOM element identity and focus order. |
+| `_modalViewportCleanup` | Modal viewport listener cleanup callback | Modal lifecycle | Cleanup must run exactly once on close/teardown. |
+| `_titleObserver`, `_scrollEdgeObserver`, `_titleScrollRoot`, `_titleScrollHandler`, `_titleScrollIntentCleanup` | Large-title and scroll-edge observer/listener lifecycle | Navigation / scroll infrastructure | Observer disconnect and listener cleanup are lifecycle-sensitive. |
+| `deferredInstallPrompt` | Captured PWA install prompt event | PWA install controller | Event is one-shot; keep consumption/reset semantics. |
+
+**Binding reconciliation:** the grouped table accounts for all 26 bindings. Current baseline declaration locations:
+
+- L64: `let state = createEmptyAppState();`
+- L88: `let currentView = 'today';`
+- L89: `let firstRunPending = false;`
+- L90: `let showArchived = false;`
+- L91: `let heatmapState = { y: 0, m: 0 };`
+- L92: `let yearHeatmapOffset = 0;`
+- L93: `let weekReviewOffset = 0;`
+- L94: `let _monthCache = new Map();`
+- L95: `let _lastDayKey = '';`
+- L96: `let _focusRestore = null;`
+- L97: `let _modalViewportCleanup = null;`
+- L98: `let _moreExpanded = false;`
+- L99: `let _doneExpanded = false;`
+- L100: `let todaySearchQuery = '';`
+- L101: `let todayCategoryFilter = 'all';`
+- L102: `let todayDateOffset = 0;`
+- L103: `let todayFiltersOpen = false;`
+- L104: `let todayCarouselSlotKey = null;`
+- L105: `let _titleObserver = null;`
+- L106: `let _scrollEdgeObserver = null;`
+- L107: `let _titleScrollRoot = null;`
+- L108: `let _titleScrollHandler = null;`
+- L109: `let _titleScrollIntentCleanup = null;`
+- L110: `let statsTab = 'overview';`
+- L111: `let statsPreferences = {`
+- L116: `let deferredInstallPrompt = null;`
+
+## Controller and module boundary map
+
+| Concern | Current in-repo boundary | Remaining `app.js` responsibility |
+|---|---|---|
+| Habit form state and save preparation | `habit-form-model.js` | Invoke the form, connect controls, route save/cancel and refresh UI. |
+| Habit form presentation | `habit-form-view.js` | Supply explicit render context and own state transitions/events. |
+| Today derived calculations | `today-model.js` | Coordinate current date, filters, state and view lifecycle. |
+| Today presentation | `today-view.js` | Supply computed rows/progress and handle user intent callbacks. |
+| Calendar history model | `calendar-history-model.js` | Open the calendar and connect operations to stores. |
+| Calendar presentation | `calendar-view.js` | Supply validated habit/history context and handle callbacks. |
+| Stats model / settings model | `stats-model.js`, `settings-model.js` | Coordinate selected tab, filters and preference persistence. |
+| Settings / Stats presentation | `settings-view.js`, `stats-view.js` | Inject commands and refresh after actions. |
+| Storage and domain stores | `storage.js`, `activity-store.js`, `goal-store.js`, `backup-store.js`, `backup-inspector.js` | Compose stores and coordinate transaction outcomes. |
+| PWA / protected storage | Service worker and vault/storage modules | Coordinate lifecycle and user-facing recovery; do not duplicate security logic. |
+
+## Dependency and ownership observations
+
+1. **Composition root and domain state:** `app.js` creates `state` and the activity, goal, backup and inspector services near the top of the file. This is a legitimate application-composition responsibility, but it should not become a dumping ground for view-local transient state.
+2. **Controller state is currently implicit:** Today filters/date/carousel state, Stats tab/offsets, navigation, focus restoration and scroll observers are file-scoped mutable bindings. This makes ownership and reset semantics harder to discover than the view/module APIs.
+3. **Persistence boundaries already exist:** `saveMeta`, `loadMonth`, imports, backups and stores must continue to route through current validation/transaction boundaries. View extraction must not move or bypass them.
+4. **Accessibility lifecycle is stateful:** focus restoration, modal viewport tracking, observer disconnects and scroll listener cleanup require deterministic setup/teardown. Avoid moving these as passive utility functions without lifecycle tests.
+5. **Cross-cutting dependencies remain:** date/time formatting, scheduling and habit calculations are called by multiple controllers. Extract them only after their dependency inputs and contracts are explicit.
+
+## Recommended sequencing
+
+1. **Inventory and ownership baseline (this document):** identify function clusters and mutable-state ownership before moving code.
+2. **Today controller state boundary:** encapsulate the five Today-only transient bindings (`todaySearchQuery`, `todayCategoryFilter`, `todayDateOffset`, `todayFiltersOpen`, `todayCarouselSlotKey`) behind a small tested module. Keep rendering, schedule calculations, data state and persistence in their existing owners.
+3. **Stats UI state boundary:** separately assess the view-local tab/period/heatmap state. Do not include persisted `statsPreferences` in an ephemeral state module.
+4. **Lifecycle state:** evaluate focus restoration and scroll/modal observer state separately, with setup/teardown and focus regressions before extraction.
+5. **Controller composition:** only after smaller state seams are stable, define explicit controller dependency objects. Avoid a broad `appContext` bag that merely re-exports every global.
+
+## Change acceptance criteria
+
+For each follow-on extraction:
+
+- Tests first; include contract tests for default values, state transitions and reset/cleanup behavior.
+- Keep each PR to one state owner or one controller seam.
+- Do not change storage schemas, import/export formats, scheduling behavior, accessibility names, or user-visible behavior as incidental refactoring.
+- Keep changed-file sets disjoint for parallel PRs. Merge one PR, then rebase/retarget the other onto the new `main` and re-check the exact diff before merging.
+- Require full CI, Chromium/Firefox/WebKit smoke, IndexedDB/storage and axe checks where applicable; verify post-merge CI and deployments.
+
+## Non-goals
+
+- No wholesale rewrite of `app.js`.
+- No migration or schema changes as part of controller cleanup.
+- No promise of GDPR or Canadian legal certification from engineering tests; compliance mappings remain engineering controls, not legal advice or certification.
