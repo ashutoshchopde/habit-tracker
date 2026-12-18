@@ -17,6 +17,7 @@ const THEME_CACHE_KEY = 'ht:theme:v1';
 const APP_VERSION = 32;
 const TOAST_DURATION_MS = 3000;
 const MAX_IMPORT_ENTRIES = 5000;
+const MAX_NOTE_LENGTH = 2000;
 
 // Muted pastel accents make habit colours softer while retaining clear hue distinctions.
 const COLORS = ['#E7B0B8','#F0C7A1','#EBDD9D','#B9D0B0','#AFCFC5','#B7CDE3','#BCC3E6','#CBBBE5','#E2BED3','#C6C4BD'];
@@ -235,7 +236,7 @@ function getWeekdayLabels(weekStart = state.weekStart, width = 'short', locale){
   });
 }
 function todayDate() { const d = new Date(); d.setHours(0,0,0,0); return d; }
-function dayKey(d) { return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; }
+function dayKey(d) { return formatLocalDate(d); }
 const isSameDay = (a,b) => a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
 const daysInMonth = (y,m) => new Date(y,m+1,0).getDate();
 const getBit = (m,i) => (m>>>i)&1;
@@ -1569,6 +1570,7 @@ function sanitizeImport(parsed){
     for (const [k, v] of Object.entries(parsed.notes)){
       const match = k.match(/^ht:n:([A-Za-z0-9_-]+):\d{4}-\d{2}-\d{2}$/);
       if (match && validIds.has(match[1]) && typeof v === 'string'){
+        if (v.length > MAX_NOTE_LENGTH) throw new Error('Note exceeds maximum length (' + MAX_NOTE_LENGTH + ' characters)');
         if (noteCount >= MAX_IMPORT_ENTRIES) throw new Error('Too many notes (max ' + MAX_IMPORT_ENTRIES + ')');
         notes[k] = v;
         noteCount++;
@@ -4121,6 +4123,7 @@ function openCalendar(habitId){
       `Note for ${formatDate(selectedDate,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}${hasNote ? ' · saved' : ''}`));
     const textarea = el('textarea', {
       rows: '2', placeholder: 'How did it go? Any blockers?',
+      maxlength: String(MAX_NOTE_LENGTH),
       style: 'resize:none', 'aria-label': 'Daily note'
     });
     textarea.value = window.HabitStorage.getItem(noteKey(h.id, dateStr)) || '';
@@ -4128,6 +4131,10 @@ function openCalendar(habitId){
       class: 'btn secondary', type: 'button', style: 'margin-top:10px; padding:10px'
     }, 'Save Note');
     saveNoteBtn.onclick = () => {
+      if (textarea.value.length > MAX_NOTE_LENGTH){
+        showToast('Notes are limited to ' + MAX_NOTE_LENGTH.toLocaleString() + ' characters');
+        return;
+      }
       const v = textarea.value.trim();
       if (v) window.HabitStorage.setItem(noteKey(h.id, dateStr), v);
       else window.HabitStorage.removeItem(noteKey(h.id, dateStr));
@@ -6203,12 +6210,12 @@ if (window.__HT_TEST__ === true) {
     setState: next => { state = next; _monthCache = new Map(); },
     resetMonthCache: () => { _monthCache = new Map(); },
     constants: {
-      APP_VERSION, TOAST_DURATION_MS, MAX_IMPORT_ENTRIES, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, GOAL_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
+      APP_VERSION, TOAST_DURATION_MS, MAX_IMPORT_ENTRIES, MAX_NOTE_LENGTH, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, GOAL_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
       AUTOBACKUP_2, AUTOBACKUP_TIME, BACKUP_FAILED_FLAG,
       COLORS, COLOR_NAMES, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
     },
     u8ToB64, b64ToU8, deriveKey, encryptData, decryptData,
-    sanitizeColor, contrastTextColor, contrastSafeColor, colorContrastRatio, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate,
+    sanitizeColor, contrastTextColor, contrastSafeColor, colorContrastRatio, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate, dayKey,
     applyTheme, applyThemePreset, syncThemeColor, applyAccent, applyTextSize, sanitizeTextSize, sanitizeTextSizeMode, supportsSystemTextSize, formatDate, formatDateTime, getWeekdayLabels, refreshAccessibleAccent,
     supportsHaptics, haptic, checkMilestone,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
