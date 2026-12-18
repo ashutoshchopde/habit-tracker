@@ -34,21 +34,26 @@ async function waitForServer(url, child) {
 }
 
 async function readTodaySampleHabitNames(page){
-  const names=await page.evaluate(()=>{
+  const result=await page.evaluate(()=>{
     const api=window.__HT_TEST_API__;
-    if(!api||typeof api.getState!=='function'||typeof api.isScheduledOn!=='function'){
-      throw new Error('Demo capture requires the test-only app state and scheduling API');
+    if(!api||typeof api.getState!=='function'||
+        typeof api.isScheduledOn!=='function'||
+        typeof api.formatLocalDate!=='function'){
+      throw new Error('Demo capture requires the test-only app state, date and scheduling APIs');
     }
     const today=new Date();
     const habits=api.getState().habits;
-    return Array.isArray(habits)
-      ?habits.filter(habit=>api.isScheduledOn(habit,today))
-        .map(habit=>habit&&typeof habit.name==='string'?habit.name.trim():'')
-        .filter(Boolean)
-      :[];
+    return {
+      dateKey:api.formatLocalDate(today),
+      names:Array.isArray(habits)
+        ?habits.filter(habit=>api.isScheduledOn(habit,today))
+          .map(habit=>habit&&typeof habit.name==='string'?habit.name.trim():'')
+          .filter(Boolean)
+        :[]
+    };
   });
-  assert.ok(names.length>0,'Sample data must include a habit scheduled for the current local day');
-  return names;
+  assert.ok(result.names.length>0,'Sample data must include a habit scheduled for the current local day');
+  return result;
 }
 
 async function main() {
@@ -59,15 +64,21 @@ async function main() {
     stdio: 'ignore'
   });
   let browser;
+  let desktopContext;
   let iphoneContext;
 
   try {
     await waitForServer(origin, server);
     browser = await chromium.launch({ headless: true });
-    const page = await browser.newPage({
+    desktopContext = await browser.newContext({
       viewport: { width: 1440, height: 1000 },
-      deviceScaleFactor: 1
+      deviceScaleFactor: 1,
+      locale: 'en-US',
+      timezoneId: 'Asia/Kolkata',
+      colorScheme: 'light',
+      reducedMotion: 'reduce'
     });
+    const page = await desktopContext.newPage();
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
     await page.addInitScript(() => { window.__HT_TEST__ = true; });
@@ -106,8 +117,8 @@ async function main() {
     // Anytime habits are intentionally repeated in multiple time windows.
     // Confirm every sample habit scheduled for the current local day is present
     // in the carousel DOM. Future/non-scheduled habits are not shown on Today.
-    const desktopSampleHabitNames=await readTodaySampleHabitNames(page);
-    for (const name of desktopSampleHabitNames){
+    const desktopSample=await readTodaySampleHabitNames(page);
+    for (const name of desktopSample.names){
       await page.locator('#view .today-slide .habit-name').filter({hasText:name}).first().waitFor({state:'attached'});
     }
     await page.screenshot({
@@ -222,10 +233,12 @@ async function main() {
     await iphonePage.locator('#tabs [data-view="today"]').click();
     const iphoneMoreToday = iphonePage.locator('#view .expander').filter({ hasText: 'more today' });
     if (await iphoneMoreToday.count()) await iphoneMoreToday.click();
-    const iphoneSampleHabitNames=await readTodaySampleHabitNames(iphonePage);
-    assert.deepEqual(iphoneSampleHabitNames,desktopSampleHabitNames,
-      'Desktop and iPhone captures must use the same deterministic sample-data fixture');
-    for (const name of iphoneSampleHabitNames){
+    const iphoneSample=await readTodaySampleHabitNames(iphonePage);
+    assert.equal(iphoneSample.dateKey,desktopSample.dateKey,
+      'Desktop and iPhone captures must use the same local calendar day');
+    assert.deepEqual(iphoneSample.names,desktopSample.names,
+      'Desktop and iPhone captures must use the same scheduled sample-data set');
+    for (const name of iphoneSample.names){
       await iphonePage.locator('#view .today-slide .habit-name').filter({hasText:name}).first().waitFor({state:'attached'});
     }
     await iphonePage.screenshot({
@@ -259,6 +272,7 @@ async function main() {
     console.log(`Captured product screenshots in ${outputDir}`);
   } finally {
     if (iphoneContext) await iphoneContext.close();
+    if (desktopContext) await desktopContext.close();
     if (browser) await browser.close();
     server.kill('SIGTERM');
   }
