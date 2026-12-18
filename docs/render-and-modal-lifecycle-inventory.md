@@ -10,9 +10,9 @@ This inventory documents the lifecycle resources currently coordinated by `app.j
 |---|---|---|---|
 | Modal visual-viewport listeners | `modal-lifecycle.js` | `startViewportTracking()` binds `resize`, `scroll`, and modal `focusin` | Idempotent `stopViewportTracking()`, invoked by `hideModal()` through the controller |
 | Modal focus restoration | `modal-lifecycle.js` | Modal entry points capture the active or explicit trigger | `restoreFocus()` checks connectivity, restores focus when possible, then consumes the reference |
-| Large-title observer | `app.js` module state | `renderLargeTitle()` observes the title sentinel | Disconnected before the next large-title render |
-| Scroll-edge observer | `app.js` module state | `renderLargeTitle()` observes the `#view` subtree | Disconnected before the next large-title render |
-| Scroll-intent listeners | `app.js` module state | `renderLargeTitle()` binds wheel, touch, keyboard and scroll listeners | Previous handlers are removed before the next set is registered |
+| Large-title observer | `view-scroll-lifecycle.js` | `start()` observes the large-title sentinel with `IntersectionObserver` | The active view scope disconnects it on replacement or `dispose()` |
+| Scroll-edge observer | `view-scroll-lifecycle.js` | `start()` observes the `#view` subtree with `MutationObserver` | The active view scope disconnects it on replacement or `dispose()` |
+| Scroll-intent listeners | `view-scroll-lifecycle.js` | `start()` registers scroll, wheel, touch and keyboard listeners | The active view scope removes the complete listener set and cancels queued title work |
 
 ## Regression invariants
 
@@ -25,16 +25,12 @@ The browser smoke suite protects these externally observable lifecycle guarantee
 5. Closing a modal restores focus to the still-connected trigger; disconnected triggers are skipped.
 6. View rendering continues to update title-collapse and scroll-edge behavior.
 
-The observer/listener instrumentation is confined to the smoke-test page and does not alter production browser APIs.
+The browser-level observer/listener instrumentation is confined to the smoke-test page and does not alter production browser APIs. The focused controller tests in `tests/modal-lifecycle.cjs` and `tests/view-scroll-lifecycle.cjs` exercise the injected lifecycle owners directly.
 
 ## Follow-up extraction boundary
 
-The modal portion is now extracted into `modal-lifecycle.js`; it owns focus-target capture/restoration and viewport/focus listener tracking. Modal contents, navigation decisions, and initial focus selection remain app orchestration responsibilities.
+The modal portion is extracted into `modal-lifecycle.js`; it owns focus-target capture/restoration and viewport/focus listener tracking. The view-scroll portion is extracted into `view-scroll-lifecycle.js`; it owns the large-title and scroll-edge observers, scroll-intent event listeners, replacement of the previous view scope, and disposal of queued title work.
 
-The remaining renderer extraction should introduce a focused controller for:
+Application orchestration remains in `app.js`: it chooses the focus target, builds modal contents, renders views, and supplies the title-collapse presentation callback. Neither lifecycle module owns navigation decisions, modal content construction, or view rendering.
 
-- registering and disposing large-title/scroll-edge observers;
-- registering and disposing scroll-intent listeners as one idempotent scope;
-- releasing observer, handler, root and closure references after teardown.
-
-It should not own navigation decisions or view rendering. Cleanup should be idempotent, tolerate disconnected DOM nodes, and be tested with both native browser APIs and test doubles.
+The two lifecycle owners expose idempotent teardown, release their listener/observer references, tolerate disconnected targets, and are covered by focused unit tests plus browser smoke regressions.
