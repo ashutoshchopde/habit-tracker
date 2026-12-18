@@ -189,5 +189,5 @@ test('privacy-control regression suite is part of the required merge gate', () =
   assert.match(workflow,/run: npm test/);
   assert.match(packageJson.scripts.test,/test:security/);
   assert.match(packageJson.scripts['test:security'],/tests\/privacy-compliance\.cjs/);
-  assert.match(workflow,/node --check .*tests\/privacy-compliance\.cjs/);
+  assert.match(workflow,/name: Required test suite[\s\S]*?run: npm test/);
 });
