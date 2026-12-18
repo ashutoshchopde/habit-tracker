@@ -2338,7 +2338,7 @@ function openTodoForm(task){
           if(!updated) throw new Error('This task cannot be changed without breaking its recurrence history.');
           state.todos=state.todos.map(item=>item.id===task.id?updated:item);
         }else{
-          state.todos.push(window.TodoModel.createTask(draft));
+          state.todos.push(window.TodoModel.createTask({...draft,id:newId()}));
         }
         saveMeta();
         hideModal();
@@ -2349,7 +2349,7 @@ function openTodoForm(task){
       }
     }
   });
-  showModal('#todo-task-title');
+  showModal('#todo-title');
 }
 
 function renderTodo(view){
