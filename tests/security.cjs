@@ -329,7 +329,10 @@ test('Required CI gate is reproducible, parallel, least-privilege and immutable'
   assert.doesNotMatch(workflow,/Verify critical functions exist|for fn in "function /);
   assert.match(workflow,/needs: \[quality, browser-compatibility\]/);
   assert.match(workflow,/name: lint/);
-  assert.match(workflow,/demo-assets:[\s\S]*?continue-on-error: true/);
+  assert.match(workflow,/demo-assets:[\s\S]*?github\.event_name == 'pull_request'/,
+    'Demo screenshots must be validated before pull requests can merge');
+  assert.match(workflow,/demo-assets:[\s\S]*?continue-on-error: \$\{\{ github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' \}\}/,
+    'Demo artifact failures remain non-blocking only for pushes to main');
   assert.match(workflow,/demo-assets:[\s\S]*?github\.event_name == 'push'[\s\S]*?refs\/heads\/main/);
   assert.match(packageJson.scripts.test,/test:security/);
   assert.match(packageJson.scripts['test:security'],/tests\/security\.cjs/);
