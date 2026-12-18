@@ -232,6 +232,8 @@ On Linux CI runners, install Chromium's system dependencies with `npx playwright
 | `pwa-install-controller.js` | One-shot browser install-prompt lifecycle and install-state detection |
 | `onboarding-view.js` | First-run onboarding presentation and install call-to-action rendering |
 | `floating-action-view.js` | Shared accessible floating Add Habit/Add Task action renderer |
+| `todo-model.js` | Pure To-Do validation, date scheduling, completion, recurrence and task selection |
+| `todo-controller-state.js` | Isolated To-Do month selection and navigation state |
 | `date-key.js` | Canonical local calendar-date key formatting (`YYYY-MM-DD`) |
 | `today-view.js` | Today overview, filters, time-slot carousel, backup/empty states, and archived-habit presentation |
 | `habit-form-model.js` | Habit Form draft creation and save validation |
