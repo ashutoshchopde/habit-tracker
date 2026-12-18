@@ -40,7 +40,7 @@
     const tasks = Array.isArray(dueTasks) ? dueTasks.filter(task =>
       task && typeof task.id === 'string' && task.id &&
       typeof task.title === 'string' && task.title &&
-      typeof task.dueDate === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(task.dueDate)
+      typeof task.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(task.dueDate)
     ) : [];
     const populatedSlots = FIXED_SLOT_KEYS.filter(key =>
       Array.isArray(slots[key]) && slots[key].length > 0
