@@ -295,3 +295,15 @@ test('Axe accessibility audit is test-only and runs in the required CI gate', ()
   assert.doesNotMatch(app, /axe-core/i, 'axe-core must not become an application runtime dependency');
   assert.doesNotMatch(sw, /axe-core/i, 'axe-core must not be added to the production service-worker cache');
 });
+
+test('daily notes are bounded during editing, saving, and backup import', () => {
+  assert.match(app, /const MAX_NOTE_LENGTH = 2000/);
+  assert.match(app, /maxlength:\\s*String\\(MAX_NOTE_LENGTH\\)/);
+  assert.match(app, /textarea\\.value\\.length > MAX_NOTE_LENGTH/);
+  assert.match(app, /v\\.length > MAX_NOTE_LENGTH/);
+});
+
+test('day-key helpers share one zero-padded local ISO representation', () => {
+  assert.match(app, /function dayKey\\(d\\)\\s*\\{\\s*return formatLocalDate\\(d\\);\\s*\\}/);
+  assert.match(app, /function formatLocalDate\\(d\\)\\s*\\{\\s*return `\\$\\{d\\.getFullYear\\(\\)\\}-\\$\\{String\\(d\\.getMonth\\(\\)\\+1\\)\\.padStart\\(2,'0'\\)\\}-\\$\\{String\\(d\\.getDate\\(\\)\\)\\.padStart\\(2,'0'\\)\\}`;\\s*\\}/);
+});
