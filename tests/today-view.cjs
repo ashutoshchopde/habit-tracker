@@ -565,7 +565,7 @@ test('Today archived section handles no results, collapsed CTA and expanded rows
     viewDate:new Date(2026,11,18),
     year:2026,
     month:11,
-    renderHabitRow:(habit,date,year,month,options) =>
+    renderHabitRow:(habit,_date,_year,_month,_options) =>
       createNode('div',{'data-habit-id':habit.id},habit.name),
     onShowArchived:() => {},
     onHideArchived:() => {}
