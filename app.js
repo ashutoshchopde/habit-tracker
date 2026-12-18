@@ -50,48 +50,6 @@ const STARTER_TEMPLATES = [
   { name:'Walk', icon:'🚶', color:'#34C759', type:'daily' },
   { name:'Meditate', icon:'🧘', color:'#AF52DE', type:'daily' }
 ];
-const QUOTES = [
-  "Small daily improvements are the key to staggering long-term results.",
-  "We are what we repeatedly do. Excellence, then, is not an act, but a habit.",
-  "You do not rise to the level of your goals. You fall to the level of your systems.",
-  "The secret of getting ahead is getting started.",
-  "Motivation gets you going, but discipline keeps you growing.",
-  "Success is the sum of small efforts repeated day in and day out.",
-  "Consistency is what transforms average into excellence.",
-  "Don't count the days. Make the days count.",
-  "A journey of a thousand miles begins with a single step.",
-  "The best time to plant a tree was 20 years ago. The second best time is now.",
-  "You don't have to be great to start, but you have to start to be great.",
-  "Progress, not perfection.",
-  "Every action you take is a vote for the person you wish to become.",
-  "Habits are the compound interest of self-improvement.",
-  "The pain of discipline weighs ounces; the pain of regret weighs tons.",
-  "Discipline equals freedom.",
-  "What you do every day matters more than what you do once in a while.",
-  "Start where you are. Use what you have. Do what you can.",
-  "One day, or day one. You decide.",
-  "Little by little, a little becomes a lot.",
-  "Fall seven times. Stand up eight.",
-  "The comeback is always stronger than the setback.",
-  "Focus on being productive instead of busy.",
-  "A year from now you may wish you had started today.",
-  "Great things are done by a series of small things brought together.",
-  "It does not matter how slowly you go as long as you do not stop.",
-  "The only bad workout is the one that didn't happen.",
-  "Success isn't always about greatness. It's about consistency.",
-  "What seems hard now will one day be your warm-up.",
-  "You are one decision away from a totally different life.",
-  "Don't wish it were easier. Wish you were better.",
-  "Slow progress is still progress.",
-  "Every accomplishment starts with the decision to try.",
-  "The journey is the reward.",
-  "Show up. Keep going. That's the whole secret.",
-  "Your future is created by what you do today, not tomorrow.",
-  "Success is not final, failure is not fatal: it is the courage to continue that counts.",
-  "You can do anything, but not everything.",
-  "Winners do daily what losers do occasionally.",
-  "Do something today that your future self will thank you for."
-];
 
 function createEmptyAppState(){
   return {
@@ -1327,9 +1285,6 @@ function handleModalKeydown(e){
     e.preventDefault();
     first.focus();
   }
-}
-function onKeyActivate(handler){
-  return (e) => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); handler(e); } };
 }
 function showToast(message, actionLabel, actionCb){
   let stack = document.getElementById('toast-stack');
