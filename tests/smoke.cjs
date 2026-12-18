@@ -65,6 +65,10 @@ async function completeFirstRun(page) {
   const welcome = page.locator('[data-first-run="true"]');
   if (await welcome.count()) {
     await page.getByRole('button', { name: 'Start with an empty tracker' }).click();
+    const heading = page.locator('#view .large-title');
+    await heading.waitFor();
+    assert.equal(await heading.evaluate(node => document.activeElement === node), true,
+      'Completing onboarding should move focus to the new view heading');
   }
   await page.getByRole('heading', { name: 'Today' }).waitFor();
 }
