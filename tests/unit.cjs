@@ -2326,7 +2326,14 @@ test('automatic and JSON export backups retain validated activity buckets', asyn
 test('backup inspection validates both snapshots and reports a safe preview', async () => {
   const constants = await page.evaluate(() => window.__HT_TEST_API__.constants);
   const valid = {
-    meta:{habits:[habit(),habit({id:'archived-habit',archived:true})],theme:'system',weekStart:1},
+    meta:{
+      habits:[habit(),habit({id:'archived-habit',archived:true})],
+      todos:[{
+        id:'backup-todo',title:'Pay phone bill',dueDate:'2025-01-03',anchorDate:'2025-01-03',
+        recurrence:'monthly',status:'active',completedCount:0,lastCompletedDate:null,lastCompletedDueDate:null
+      }],
+      theme:'system',weekStart:1
+    },
     data:{'ht:d:test-habit:2025-01':'3'},
     notes:{'ht:n:test-habit:2025-01-01':'Read for 20 minutes'}
   };
@@ -2341,6 +2348,7 @@ test('backup inspection validates both snapshots and reports a safe preview', as
   assert.equal(latest.habitCount, 2);
   assert.equal(latest.activeHabits, 1);
   assert.equal(latest.archivedHabits, 1);
+  assert.equal(latest.todoCount, 1);
   assert.equal(latest.completionMonths, 1);
   assert.equal(latest.noteCount, 1);
   assert.equal(previous.available, true);
@@ -3963,6 +3971,9 @@ test('To-Do metadata is saved, exported and automatically backed up without a se
     const originalState = JSON.parse(JSON.stringify(api.getState()));
     const originalMeta = storage.getItem(constants.META_KEY);
     const originalLatest = storage.getItem(constants.AUTOBACKUP_1);
+    const originalPrevious = storage.getItem(constants.AUTOBACKUP_2);
+    const originalBackupTime = storage.getItem(constants.AUTOBACKUP_TIME);
+    const originalFailureFlag = storage.getItem(constants.BACKUP_FAILED_FLAG);
     const task = window.TodoModel.createTask({
       id:'todo-phone-bill',
       title:'Pay phone bill',
@@ -3991,6 +4002,12 @@ test('To-Do metadata is saved, exported and automatically backed up without a se
       else storage.setItem(constants.META_KEY,originalMeta);
       if (originalLatest === null) storage.removeItem(constants.AUTOBACKUP_1);
       else storage.setItem(constants.AUTOBACKUP_1,originalLatest);
+      if (originalPrevious === null) storage.removeItem(constants.AUTOBACKUP_2);
+      else storage.setItem(constants.AUTOBACKUP_2,originalPrevious);
+      if (originalBackupTime === null) storage.removeItem(constants.AUTOBACKUP_TIME);
+      else storage.setItem(constants.AUTOBACKUP_TIME,originalBackupTime);
+      if (originalFailureFlag === null) storage.removeItem(constants.BACKUP_FAILED_FLAG);
+      else storage.setItem(constants.BACKUP_FAILED_FLAG,originalFailureFlag);
     }
   });
 
