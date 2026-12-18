@@ -4,7 +4,7 @@ This guide describes what the automated accessibility checks do and, just as imp
 
 ## Automated regression checks
 
-The required CI lint job runs tests/accessibility.cjs with a pinned, test-only copy of axe-core. The scanner is served from the local node_modules directory and is not added to the app shell, service worker, production assets, or runtime dependencies.
+The required CI test-suite job runs tests/accessibility.cjs with the lockfile-pinned, test-only copy of axe-core. The scanner is served from the local node_modules directory and is not added to the app shell, service worker, production assets, or runtime dependencies.
 
 The audit visits representative rendered states:
 
@@ -15,6 +15,7 @@ The audit visits representative rendered states:
 - Stats and Settings views.
 - Today, Stats, and Settings in the dark theme as well as the light theme.
 - Add Habit and habit detail dialogs in the dark theme.
+- Empty Today view with the `prefers-contrast: more` media preference enabled.
 
 Axe runs its WCAG 2.0 and 2.1 Level A/AA rule tags, plus WCAG 2.2 Level AA rules. **Every automated violation, including colour contrast, fails the required CI audit.** The audit covers the default light and dark themes across Today, Add Habit, habit detail, Stats, and Settings, plus Today and Settings in both appearances for every shipped built-in preset. Unit tests enforce contrast for text, muted, primary, success and destructive tokens against both background and card surfaces; warning accents meet the non-text contrast threshold. Primary blue and success green fills receive independently computed high-contrast foregrounds. User-imported custom themes are not included in the full axe matrix, but their text, muted, primary, success, warning and destructive tokens are adjusted to the closest shade that meets the contrast threshold against both configured surfaces. The saved theme object is not rewritten. A custom theme with mutually incompatible background/card colors may still have no single foreground that satisfies both surfaces and requires manual review. The test also verifies that future heatmap cells remain visible without relying on reduced opacity.
 
@@ -40,13 +41,13 @@ The floating navigation and top-bar material use progressive CSS translucency, b
 
 Haptic feedback is feature-detected through `navigator.vibrate()`, has an on/off preference, and is always optional. The Vibration API is not implemented by Safari/WebKit, so iPhone PWA users receive the visual pressed/selected feedback without a device haptic. Do not use synthetic hidden-switch clicks or other undocumented WebKit workarounds; they are not a reliable substitute for native Taptic Engine APIs.
 
-Run locally from the repository root after installing the test dependencies and Chromium:
+Run locally from the repository root after installing the exact test dependencies and Chromium:
 
-    npm install --no-save --no-audit --no-fund playwright@1.66.0 axe-core@4.14.1
+    npm ci
     npx playwright install chromium
-    node tests/accessibility.cjs
+    npm run test:a11y
 
-Axe also reports checks it cannot conclusively evaluate. Those results need human review. Automated tools detect only a portion of accessibility barriers; they do not establish WCAG conformance or certify the product.
+Axe also reports checks it cannot conclusively evaluate. Incomplete checks are reported for human review; incomplete `color-contrast` checks fail CI unless their exact state, rule, and target are added to the explicit `INCOMPLETE_CONTRAST_ALLOWLIST` in tests/accessibility.cjs with a documented reason and review date. Keep that allowlist small and revisit entries when the UI changes. Automated tools detect only a portion of accessibility barriers; they do not establish WCAG conformance or certify the product.
 
 ## Deferred manual screen-reader validation backlog
 
