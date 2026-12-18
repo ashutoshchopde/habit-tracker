@@ -1,6 +1,5 @@
 'use strict';
 
-const js = require('@eslint/js');
 const globals = require('globals');
 
 module.exports = [
@@ -13,15 +12,13 @@ module.exports = [
       'docs/**'
     ]
   },
-  js.configs.recommended,
   {
-    files: ['**/*.js','**/*.cjs'],
+    files: ['*.js'],
     languageOptions: {
-      ecmaVersion: 'latest',
+      ecmaVersion: 2022,
       sourceType: 'script',
       globals: {
         ...globals.browser,
-        ...globals.node,
         ...globals.serviceworker
       }
     },
