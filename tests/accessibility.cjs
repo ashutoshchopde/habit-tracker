@@ -253,6 +253,14 @@ async function main() {
     assert.equal(futureCellStyle.markerBorderStyle, 'dashed', 'future-day markers must use a visible non-colour cue');
     await audit(page, 'Stats Trends expanded (light theme)');
 
+    await page.locator('#tabs [data-view="todo"]').click();
+    await page.getByRole('heading', { name: 'To-Do' }).waitFor();
+    await audit(page,'To-Do planner (light theme)');
+    await page.getByRole('button',{name:'Add task'}).click();
+    await page.getByRole('dialog').waitFor();
+    await audit(page,'To-Do task form (light theme)');
+    await page.keyboard.press('Escape');
+
     await page.locator('#tabs [data-view="settings"]').click();
     await page.getByRole('heading', { name: 'Settings' }).waitFor();
     await audit(page, 'Settings view (light theme)');
