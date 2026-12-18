@@ -391,7 +391,9 @@ async function main(){
     // user who has lost the passphrase but still has an external backup.
     recoveryPage.on('dialog',dialog=>dialog.accept());
     await recoveryPage.getByRole('button',{name:'Forgot your passphrase?'}).click();
+    const eraseReload=recoveryPage.waitForNavigation({waitUntil:'networkidle'});
     await recoveryPage.getByRole('button',{name:'Erase this device'}).click();
+    await eraseReload;
     await recoveryPage.evaluate(()=>window.HabitAppReady);
     const recoveryResult=await recoveryPage.evaluate(()=>({
       enabled:window.HabitStorage.isVaultEnabled,
