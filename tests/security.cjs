@@ -73,6 +73,7 @@ test('HTML has no inline JavaScript, inline event handlers, or third-party scrip
     assert.ok(src[1].startsWith('./'), `Script must be served from this origin: ${src[1]}`);
   }
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'Inline event-handler attributes are prohibited');
+  // eslint-disable-next-line no-script-url -- this is a negative security-test fixture, not executable code.
   assert.doesNotMatch(html, /javascript\s*:/i, 'javascript: URLs are prohibited');
 });
 
