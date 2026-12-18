@@ -2,14 +2,9 @@
 
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
-const vm=require('node:vm');
-
-const sandbox={window:{}};
-const source=fs.readFileSync(path.join(__dirname,'..','settings-model.js'),'utf8');
-vm.runInNewContext(source,sandbox,{filename:'settings-model.js'});
-const model=sandbox.window.SettingsModel;
+global.window = {};
+require('../settings-model.js');
+const model = global.window.SettingsModel;
 const plain=value=>JSON.parse(JSON.stringify(value));
 
 test('accent migration rejects invalid values and the retired system-blue default',()=>{
