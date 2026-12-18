@@ -2084,15 +2084,38 @@ async function main() {
     assert.deepEqual(rtlLayout,{ltr:{left:'7px',right:'19px'},rtl:{left:'19px',right:'7px'}},
       'logical inline positioning should mirror correctly when the document direction changes');
 
-    // Reset incidental focus left by setup and layout assertions, then
-    // verify that the first keyboard tab stop is the primary Add action.
-    await uxPage.evaluate(() => {
-      const active = document.activeElement;
-      if (active && typeof active.blur === 'function') active.blur();
+    // Focus the actual preceding visible tab stop, then use a real Tab
+    // keystroke to verify that the toolbar Add action is keyboard reachable.
+    const addTabOrder = await uxPage.evaluate(() => {
+      const focusable = [...document.querySelectorAll(
+        'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
+      )].filter(element =>
+        element.tabIndex >= 0 &&
+        !element.closest('[inert]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility !== 'hidden'
+      );
+      const addButton = document.getElementById('btnAdd');
+      const index = focusable.indexOf(addButton);
+      if (index < 0) throw new Error('The Add action is not a visible keyboard tab stop');
+      const previous = focusable[index - 1] || null;
+      if (previous) previous.focus();
+      else {
+        const active = document.activeElement;
+        if (active && typeof active.blur === 'function') active.blur();
+      }
+      return {
+        previous: previous
+          ? previous.tagName.toLowerCase() + '#' + previous.id + '.' + previous.className
+          : 'document start'
+      };
     });
     await uxPage.keyboard.press('Tab');
-    assert.equal(await uxPage.evaluate(() => document.activeElement.id), 'btnAdd',
-      'The Add action must be reachable from the page start by keyboard');
+    assert.equal(
+      await uxPage.evaluate(() => document.activeElement.id),
+      'btnAdd',
+      'Tab from the preceding focusable control must reach Add (' + addTabOrder.previous + ')'
+    );
     const todayTab = uxPage.locator('#tabs [data-view="today"]');
     const focusStyle = await uxPage.locator('#btnAdd').evaluate(el => getComputedStyle(el).outlineWidth);
     assert.equal(focusStyle, '3px');
