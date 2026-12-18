@@ -5,7 +5,7 @@ on:
     branches: [main]
   pull_request:
 
-# This job executes pull-request code. Keep its token read-only.
+# Pull-request code is untrusted. Keep all jobs read-only and do not persist the token.
 permissions:
   contents: read
   pull-requests: read
@@ -15,19 +15,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  lint:
-    # Keep this job name stable: the main-branch ruleset requires the "lint" check.
-    # The required lint gate also waits for the Chrome (Chromium) and Safari (WebKit) compatibility matrix below.
-    needs: browser-compatibility
-    if: ${{ always() }}
+  quality:
+    name: quality
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - name: Require Chrome and Safari engine compatibility
-        if: ${{ needs.browser-compatibility.result != 'success' }}
-        run: |
-          echo "Chrome/Safari compatibility matrix did not pass: ${{ needs.browser-compatibility.result }}"
-          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -35,39 +27,87 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-          package-manager-cache: false
-      - name: Install project dependencies
-        run: npm install --no-audit --no-fund
-      - name: Syntax check
-        run: node --check app.js && node --check stats-view.js && node --check tests/stats-view.cjs && node --check today-model.js && node --check tests/today-model.cjs && node --check calendar-history-model.js && node --check tests/calendar-history-model.cjs && node --check stats-model.js && node --check tests/stats-model.cjs && node --check settings-model.js && node --check tests/settings-model.cjs && node --check habit-form-model.js && node --check backup-store.js && node --check backup-inspector.js && node --check backup-crypto.js && node --check storage.js && node --check themes.js && node --check activity-store.js && node --check goal-store.js && node --check forgiving-analytics.js && node --check theme.js && node --check sw.js && node --check tests/security.cjs && node --check tests/deployed-security-headers.cjs && node --check tests/privacy-compliance.cjs && node --check tests/unit.cjs && node --check tests/habit-form-model.cjs && node --check tests/smoke.cjs && node --check tests/storage.cjs && node --check tests/accessibility.cjs && node --check tests/pwa-regressions.cjs && node --check tests/css-logical-properties.cjs && node --check tests/capture-demo.cjs
-      - name: Security lint
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+      - name: Install locked project dependencies
+        run: npm ci --no-audit --no-fund --no-progress
+      - name: Lint application, scripts and test harness
         run: npm run lint
-      - name: Verify critical functions exist
-        run: |
-          for fn in "function render" "function checkAutoBackup" "function openThemePicker" "function openWeekStartPicker" "function moveHabit" "function newId" "function migrateAccent"; do
-            if ! grep -q "$fn" app.js; then
-              echo "MISSING: $fn"
-              exit 1
-            fi
-          done
-          echo "All critical functions present"
+      - name: Audit locked dependencies
+        run: npm audit --audit-level=high
       - name: Scan repository history and pull request changes for secrets
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Anchor PR history scanning at the checked-out base commit rather than
-          # Gitleaks' first-commit heuristic, which can produce an unreadable range.
           BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
           GITLEAKS_ENABLE_COMMENTS: "false"
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
-      - name: Remove unavailable Microsoft apt feed
-        run: sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list.d 2>/dev/null | sudo xargs -0 -r rm -f
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-      - name: Run complete test suite
+      - name: Run deterministic unit, security and PWA regressions
         run: npm test
       - name: Validate generated Pages build
         run: npm run build:pwa
+
+  browser-compatibility:
+    name: browser-compatibility (${{ matrix.browser }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+      - name: Install locked project dependencies
+        run: npm ci --no-audit --no-fund --no-progress
+      - name: Remove unavailable Microsoft apt feed
+        run: sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list.d 2>/dev/null | sudo xargs -0 -r rm -f
+      - name: Install ${{ matrix.browser }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Run cross-browser UI and PWA smoke tests
+        env:
+          PLAYWRIGHT_BROWSER: ${{ matrix.browser }}
+        run: npm run test:smoke
+      - name: Run browser-backed unit regressions once
+        if: ${{ matrix.browser == 'chromium' }}
+        run: npm run test:unit-browser
+      - name: Run IndexedDB and storage integration tests once
+        if: ${{ matrix.browser == 'chromium' }}
+        run: npm run test:storage
+      - name: Run axe accessibility audit once
+        if: ${{ matrix.browser == 'chromium' }}
+        run: npm run test:a11y
+
+  # Product screenshots and the README tour are useful evidence, but they are
+  # not a prerequisite for merging application code.
+  demo-assets:
+    name: demo-assets
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: quality
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+      - name: Install locked project dependencies
+        run: npm ci --no-audit --no-fund --no-progress
+      - name: Remove unavailable Microsoft apt feed
+        run: sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list.d 2>/dev/null | sudo xargs -0 -r rm -f
+      - name: Install Chromium for genuine product captures
+        run: npx playwright install --with-deps chromium
       - name: Capture genuine product screenshots
         run: node tests/capture-demo.cjs
       - name: Build compact product tour GIF
@@ -85,30 +125,22 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  browser-compatibility:
-    name: browser-compatibility (${{ matrix.browser }})
+  lint:
+    # Keep this check name stable: main-branch protection requires "lint".
+    # Quality and all browser engines execute in parallel before this gate resolves.
+    name: lint
+    needs: [quality, browser-compatibility]
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [chromium, webkit]
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-          package-manager-cache: false
-      - name: Install project dependencies
-        run: npm install --no-audit --no-fund
-      - name: Remove unavailable Microsoft apt feed
-        run: sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list.d 2>/dev/null | sudo xargs -0 -r rm -f
-      - name: Install ${{ matrix.browser }}
-        run: npx playwright install --with-deps ${{ matrix.browser }}
-      - name: Run cross-browser smoke tests
+      - name: Require quality and browser compatibility
         env:
-          PLAYWRIGHT_BROWSER: ${{ matrix.browser }}
-        run: node tests/smoke.cjs
+          QUALITY_RESULT: ${{ needs.quality.result }}
+          BROWSER_RESULT: ${{ needs.browser-compatibility.result }}
+        run: |
+          if [[ "$QUALITY_RESULT" != "success" || "$BROWSER_RESULT" != "success" ]]; then
+            echo "Required CI failed: quality=$QUALITY_RESULT browser-compatibility=$BROWSER_RESULT"
+            exit 1
+          fi
+          echo "Required quality and three-engine browser checks passed."

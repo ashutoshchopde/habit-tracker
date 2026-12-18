@@ -4,7 +4,7 @@ This guide describes what the automated accessibility checks do and, just as imp
 
 ## Automated regression checks
 
-The required CI lint job runs tests/accessibility.cjs with a pinned, test-only copy of axe-core. The scanner is served from the local node_modules directory and is not added to the app shell, service worker, production assets, or runtime dependencies.
+The Chromium browser-compatibility job runs tests/accessibility.cjs once with a pinned, test-only copy of axe-core. The scanner is served from the local node_modules directory and is not added to the app shell, service worker, production assets, or runtime dependencies.
 
 The audit visits representative rendered states:
 
@@ -16,7 +16,7 @@ The audit visits representative rendered states:
 - Today, Stats, and Settings in the dark theme as well as the light theme.
 - Add Habit and habit detail dialogs in the dark theme.
 
-Axe runs its WCAG 2.0 and 2.1 Level A/AA rule tags, plus WCAG 2.2 Level AA rules. **Every automated violation, including colour contrast, fails the required CI audit.** The audit covers the default light and dark themes across Today, Add Habit, habit detail, Stats, and Settings, plus Today and Settings in both appearances for every shipped built-in preset. Unit tests enforce contrast for text, muted, primary, success and destructive tokens against both background and card surfaces; warning accents meet the non-text contrast threshold. Primary blue and success green fills receive independently computed high-contrast foregrounds. User-imported custom themes are not included in the full axe matrix, but their text, muted, primary, success, warning and destructive tokens are adjusted to the closest shade that meets the contrast threshold against both configured surfaces. The saved theme object is not rewritten. A custom theme with mutually incompatible background/card colors may still have no single foreground that satisfies both surfaces and requires manual review. The test also verifies that future heatmap cells remain visible without relying on reduced opacity.
+Axe runs its WCAG 2.0 and 2.1 Level A/AA rule tags, plus WCAG 2.2 Level AA rules. **Every automated violation, including colour contrast, fails the required CI audit.** The audit covers the default light and dark themes across Today, Add Habit, habit detail, Stats, and Settings, plus Today and Settings in both appearances for every shipped built-in preset. It also audits a deliberately low-contrast imported custom theme after the theme guard clamps its tokens, and runs Today with `prefers-contrast: more` emulated. Unit tests enforce contrast for text, muted, primary, success and destructive tokens against both background and card surfaces; warning accents meet the non-text contrast threshold. Primary blue and success green fills receive independently computed high-contrast foregrounds. User-imported custom themes are not included in the full axe matrix, but their text, muted, primary, success, warning and destructive tokens are adjusted to the closest shade that meets the contrast threshold against both configured surfaces. The saved theme object is not rewritten. A custom theme with mutually incompatible background/card colors may still have no single foreground that satisfies both surfaces and requires manual review. The test also verifies that future heatmap cells remain visible without relying on reduced opacity.
 
 The audit complements—not replaces—the Playwright checks for accessible names, landmarks, keyboard focus, modal behavior, and selected states in tests/smoke.cjs.
 
@@ -42,11 +42,11 @@ Haptic feedback is feature-detected through `navigator.vibrate()`, has an on/off
 
 Run locally from the repository root after installing the test dependencies and Chromium:
 
-    npm install --no-save --no-audit --no-fund playwright@1.66.0 axe-core@4.14.1
+    npm ci
     npx playwright install chromium
     node tests/accessibility.cjs
 
-Axe also reports checks it cannot conclusively evaluate. Those results need human review. Automated tools detect only a portion of accessibility barriers; they do not establish WCAG conformance or certify the product.
+Axe reports checks it cannot conclusively evaluate. New `color-contrast` incomplete findings fail CI unless their exact selector is in the reviewed allowlist for carousel/tab overlap, pseudo-elements, decorative chevrons, native select backgrounds, or system-dialog controls. The allowlist does not cover computed contrast violations: every axe violation remains merge-blocking, and any newly discovered selector must be reviewed rather than broadly ignored. Other incomplete checks remain human-review items. Automated tools detect only a portion of accessibility barriers and do not establish WCAG conformance or certify the product.
 
 ## Deferred manual screen-reader validation backlog
 

@@ -2,14 +2,9 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-
-const sandbox = { window: {} };
-const source = fs.readFileSync(path.join(__dirname, '..', 'habit-form-model.js'), 'utf8');
-vm.runInNewContext(source, sandbox, { filename: 'habit-form-model.js' });
-const model = sandbox.window.HabitFormModel;
+global.window = {};
+require('../habit-form-model.js');
+const model = global.window.HabitFormModel;
 
 const defaults = {
   id: 'new-habit',

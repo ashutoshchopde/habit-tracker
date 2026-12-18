@@ -6,6 +6,27 @@ const { spawn } = require('node:child_process');
 const { chromium } = require('playwright');
 
 const WCAG_TAGS = Object.freeze(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']);
+// axe marks these contrast checks incomplete because it cannot determine the
+// rendered background (overlapping carousel/tab layers, pseudo-elements,
+// decorative glyphs, native selects or system-dialog controls). Keep this
+// list exact: newly discovered selectors remain merge-blocking.
+const INCOMPLETE_CONTRAST_ALLOWLIST = new Set([
+  '.active > span',
+  '.system-dialog-button',
+  '.system-dialog-primary',
+  '.system-dialog-secondary',
+  '.today-progress-ring-value',
+  '#viewTitle',
+  'button[data-stats-toggle="categories"] > .stats-collapsible-chevron[aria-hidden="true"]',
+  'button[data-stats-toggle="monthly"] > .stats-collapsible-chevron[aria-hidden="true"]',
+  'button[data-stats-toggle="weekly"] > .stats-collapsible-chevron[aria-hidden="true"]',
+  'button[data-stats-toggle="yearly"] > .stats-collapsible-chevron[aria-hidden="true"]',
+  'button[data-view="settings"] > span',
+  'button[data-view="stats"] > span',
+  'button[data-view="today"] > span',
+  'select[aria-label="Appearance"]',
+  'select[aria-label="Week starts on"]'
+]);
 
 async function reservePort() {
   const server = net.createServer();
@@ -79,7 +100,15 @@ async function audit(page, label) {
             .map(check => check.data)
         }))
       })),
-      incompleteCount: report.incomplete.length
+      incompleteCount: report.incomplete.length,
+      incompleteContrast: report.incomplete.flatMap(rule => rule.nodes.flatMap(node => {
+        const checks = ['any','all','none'].flatMap(kind => node[kind] || []);
+        return checks.filter(check => check.id === 'color-contrast').map(check => ({
+          ruleId:rule.id,
+          target:node.target,
+          message:check.message
+        }));
+      }))
     };
   }, WCAG_TAGS);
 
@@ -90,10 +119,22 @@ async function audit(page, label) {
     console.error(failure);
     return;
   }
+  const unreviewedContrast = result.incompleteContrast.filter(finding =>
+    !finding.target.every(selector => INCOMPLETE_CONTRAST_ALLOWLIST.has(selector))
+  );
+  if (unreviewedContrast.length) {
+    const failure = '[a11y] ' + label + ': axe-core ' + result.version +
+      ' returned incomplete colour-contrast checks that are not allowlisted:\n' +
+      JSON.stringify(unreviewedContrast,null,2);
+    auditFailures.push(failure);
+    console.error(failure);
+    return;
+  }
 
   console.log('[a11y] Passed ' + label + ' with axe-core ' + result.version +
-    '; no automated WCAG A/AA violations, ' +
-    result.incompleteCount + ' checks require human review.');
+    '; no automated WCAG A/AA violations, ' + result.incompleteCount +
+    ' incomplete checks (' + result.incompleteContrast.length +
+    ' incomplete contrast checks; explicit selector allowlist only).');
 }
 
 async function main() {
@@ -315,6 +356,37 @@ async function main() {
         await audit(page, 'Settings view (' + themeId + ', ' + mode + ')');
       }
     }
+
+    // Adversarial imported custom colours are run through the same theme
+    // guard and audited in rendered UI; raw white-on-white tokens must be clamped.
+    await page.evaluate(() => {
+      const lowContrastTheme = {
+        name:'Imported low contrast audit',
+        light:{bg:'#FFFFFF',card:'#FFFFFF',text:'#FFFFFF',muted:'#EEEEEE',blue:'#FFFFFF',green:'#FFFFFF',orange:'#FFFFFF',red:'#FFFFFF'},
+        dark:{bg:'#000000',card:'#000000',text:'#000000',muted:'#111111',blue:'#000000',green:'#000000',orange:'#000000',red:'#000000'}
+      };
+      let style = document.getElementById('theme-override');
+      if (!style){
+        style = document.createElement('style');
+        style.id = 'theme-override';
+        document.head.appendChild(style);
+      }
+      style.textContent = window.__HT_TEST_API__.buildThemeStyle(lowContrastTheme);
+      document.documentElement.setAttribute('data-theme','light');
+    });
+    await page.locator('#tabs [data-view="today"]').click();
+    await audit(page,'Imported low-contrast custom theme (light)');
+
+    // Exercise the user/system increased-contrast preference in the rendered UI.
+    await page.evaluate(() => {
+      const api=window.__HT_TEST_API__;
+      api.applyThemePreset('default');
+      api.applyTheme('light');
+    });
+    await page.emulateMedia({contrast:'more'});
+    await page.locator('#tabs [data-view="today"]').click();
+    await audit(page,'Today view (prefers-contrast: more)');
+    await page.emulateMedia({contrast:'no-preference'});
 
     assert.deepEqual(
       auditFailures,

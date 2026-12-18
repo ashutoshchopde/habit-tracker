@@ -2,8 +2,8 @@
 
 > **Purpose:** Record build failures and test-authoring pitfalls found during recent development, with checks that help prevent them from recurring.
 >
-> **Last updated:** 16 December 2026  
-> **Verified baseline:** PR [#68](https://github.com/ashutoshchopde/habit-tracker/pull/68) merged; latest validation run [#315](https://github.com/ashutoshchopde/habit-tracker/actions/runs/49847989496) passed.
+> **Last updated:** 18 December 2026  
+> **Verified baseline:** CI redesign is being validated from the current `main` baseline; use the pull request's exact workflow runs as the merge evidence.
 
 This guide is a development checklist, not a guarantee that future builds cannot fail. Run the relevant checks after every change and use the actual failing CI step as the source of truth.
 
@@ -93,14 +93,14 @@ The required workflow is defined in [`.github/workflows/ci.yaml`](../.github/wor
 8. **Accessibility audit:** axe-core WCAG A/AA checks in `tests/accessibility.cjs`.
 9. **Evidence generation:** genuine product screenshots and the compact product-tour GIF.
 
-The required `lint` job depends on the Chromium/WebKit compatibility matrix. If either browser job fails, the required gate must fail; do not interpret a skipped later step as successful validation.
+The required `lint` check aggregates the quality job and the complete Chromium/Firefox/WebKit matrix. A skipped or failed required job must cause the aggregate gate to fail.
 
 ## 3. Local validation before pushing
 
 Run commands from the repository root. The project currently installs test tooling without adding runtime dependencies to the app:
 
 ```sh
-npm install --no-save --no-audit --no-fund playwright@1.66.0 axe-core@4.14.1
+npm ci
 npx playwright install chromium
 ```
 
@@ -113,15 +113,20 @@ npx playwright install --with-deps chromium
 Run the core test suites:
 
 ```sh
-node --test tests/security.cjs tests/unit.cjs tests/smoke.cjs
-node tests/accessibility.cjs
+npm run lint
+npm test
+npm run test:unit-browser
+npm run test:smoke
+npm run test:storage
+npm run test:a11y
 ```
 
 Run the alternate browser smoke tests when changing shared UI, CSS, navigation or browser-specific behavior:
 
 ```sh
-npx playwright install webkit
-PLAYWRIGHT_BROWSER=webkit node tests/smoke.cjs
+npx playwright install firefox webkit
+PLAYWRIGHT_BROWSER=firefox npm run test:smoke
+PLAYWRIGHT_BROWSER=webkit npm run test:smoke
 ```
 
 The CI syntax step currently checks these files; keep this list aligned with executable JavaScript added to the project:

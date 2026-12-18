@@ -8,16 +8,20 @@
     "node": "^20.19.0 || ^22.13.0 || >=24"
   },
   "scripts": {
-    "test": "npm run test:unit && npm run test:security && npm run test:pwa && npm run test:storage && npm run test:a11y && npm run test:timezone && npm run test:docs",
-    "test:unit": "node --test tests/today-model.cjs tests/calendar-history-model.cjs tests/calendar-view.cjs tests/stats-view.cjs tests/stats-model.cjs tests/settings-model.cjs tests/habit-form-model.cjs tests/unit.cjs tests/settings-view.cjs tests/smoke.cjs",
+    "test": "npm run test:models:coverage && npm run test:unit && npm run test:security && npm run test:pwa && npm run test:timezone && npm run test:docs && npm run test:backup-crypto",
+    "test:unit": "node --test tests/calendar-view.cjs tests/stats-view.cjs tests/settings-view.cjs",
     "test:security": "node --test tests/security.cjs tests/privacy-compliance.cjs",
     "test:pwa": "node --test tests/pwa-regressions.cjs tests/css-logical-properties.cjs",
     "test:storage": "node tests/storage.cjs",
     "test:a11y": "node tests/accessibility.cjs",
     "test:timezone": "node scripts/test-timezone-matrix.cjs",
-    "lint": "eslint *.js",
+    "lint": "eslint . --max-warnings=0",
     "build:pwa": "node scripts/build-pwa.cjs",
-    "test:docs": "node --test tests/docs-regressions.cjs"
+    "test:docs": "node --test tests/docs-regressions.cjs",
+    "test:unit-browser": "node --test tests/unit.cjs",
+    "test:smoke": "node tests/smoke.cjs",
+    "test:backup-crypto": "node --test tests/backup-crypto.cjs",
+    "test:models:coverage": "node --experimental-test-coverage --test --test-coverage-include='*-model.js' --test-coverage-lines=70 --test-coverage-functions=70 --test-coverage-branches=60 tests/today-model.cjs tests/calendar-history-model.cjs tests/stats-model.cjs tests/settings-model.cjs tests/habit-form-model.cjs"
   },
   "devDependencies": {
     "axe-core": "4.14.1",

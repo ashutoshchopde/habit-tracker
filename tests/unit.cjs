@@ -2287,7 +2287,7 @@ test('verified restore can be retried successfully after quota pressure is relea
 
 test('automatic and JSON export backups retain validated activity buckets', async () => {
   const constants = await page.evaluate(() => window.__HT_TEST_API__.constants);
-  await page.evaluate(c => {
+  await page.evaluate(() => {
     localStorage.clear();
     const api = window.__HT_TEST_API__;
     const state = api.getState();

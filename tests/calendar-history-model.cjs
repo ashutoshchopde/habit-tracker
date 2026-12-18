@@ -2,17 +2,9 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-
-const sandbox = {window:{}};
-const source = fs.readFileSync(
-  path.join(__dirname,'..','calendar-history-model.js'),
-  'utf8'
-);
-vm.runInNewContext(source,sandbox,{filename:'calendar-history-model.js'});
-const model = sandbox.window.CalendarHistoryModel;
+global.window = {};
+require('../calendar-history-model.js');
+const model = global.window.CalendarHistoryModel;
 const plain = value => JSON.parse(JSON.stringify(value));
 
 test('month navigation normalizes both year boundaries without mutating inputs',()=>{

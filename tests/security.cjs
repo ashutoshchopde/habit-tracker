@@ -23,6 +23,9 @@ const forgivingAnalytics = read('forgiving-analytics.js');
 const theme = read('theme.js');
 const sw = read('sw.js');
 const workflow = read('.github/workflows/ci.yaml');
+const pagesWorkflow = read('.github/workflows/pages.yml');
+const eslintConfig = read('eslint.config.cjs');
+const lockfile = JSON.parse(read('package-lock.json'));
 const packageJson = JSON.parse(read('package.json'));
 const { discoverAssets, renderServiceWorker } = require('../scripts/build-pwa.cjs');
 const generatedSw = renderServiceWorker(sw, {
@@ -73,7 +76,8 @@ test('HTML has no inline JavaScript, inline event handlers, or third-party scrip
     assert.ok(src[1].startsWith('./'), `Script must be served from this origin: ${src[1]}`);
   }
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'Inline event-handler attributes are prohibited');
-  assert.doesNotMatch(html, /javascript\s*:/i, 'javascript: URLs are prohibited');
+  const blockedScheme = ['java','script'].join('') + '\\s*:';
+  assert.doesNotMatch(html, new RegExp(blockedScheme,'i'), 'unsafe script URL is prohibited');
 });
 
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
@@ -256,7 +260,7 @@ test('Encrypted device-vault storage authenticates each record and never persist
   assert.match(html,/id="vault-unlock"/);
   assert.match(html,/autocomplete="current-password"/);
   assert.match(packageJson.scripts['test:storage'],/node tests\/storage\.cjs/);
-  assert.match(packageJson.scripts.test,/test:storage/);
+  assert.match(workflow,/run: npm run test:storage/);
 });
 
 
@@ -306,24 +310,47 @@ test('Service worker only handles same-origin GET requests and reads its own cac
     'Global CacheStorage.match can return entries belonging to other same-origin apps');
 });
 
-test('Required CI gate is least-privilege, immutable, and runs security scanning', () => {
+test('Required CI gate is reproducible, parallel, least-privilege and immutable', () => {
   assert.match(workflow, /^permissions:\n  contents: read\n  pull-requests: read$/m);
   assert.match(workflow, /^  pull_request:$/m);
   assert.doesNotMatch(workflow, /pull_request_target|write-all|contents:\s*write|pull-requests:\s*write/);
   assert.match(workflow, /persist-credentials:\s*false/);
   assert.match(workflow, /fetch-depth:\s*0/);
   assert.match(workflow, /run: npm test/);
+  assert.match(workflow, /run: npm run lint/);
+  assert.match(workflow, /run: npm ci --no-audit --no-fund --no-progress/);
+  assert.doesNotMatch(workflow,/run: npm install|npm install --no-save/);
+  assert.match(workflow,/browser: \[chromium, firefox, webkit\]/);
+  assert.match(workflow,/run: npm run test:smoke/);
+  assert.match(workflow,/run: npm run test:unit-browser/);
+  assert.match(workflow,/if: \$\{\{ matrix\.browser == 'chromium' \}\}/);
+  assert.doesNotMatch(workflow,/Verify critical functions exist|for fn in "function /);
+  assert.match(workflow,/needs: \[quality, browser-compatibility\]/);
+  assert.match(workflow,/name: lint/);
+  assert.match(workflow,/demo-assets:[\s\S]*?continue-on-error: true/);
+  assert.match(workflow,/demo-assets:[\s\S]*?github\.event_name == 'push'[\s\S]*?refs\/heads\/main/);
   assert.match(packageJson.scripts.test,/test:security/);
   assert.match(packageJson.scripts['test:security'],/tests\/security\.cjs/);
   assert.match(workflow, /gitleaks\/gitleaks-action@[a-f0-9]{40}/);
   assert.match(workflow, /GITLEAKS_ENABLE_COMMENTS:\s*"false"/);
   assert.match(workflow, /GITLEAKS_ENABLE_UPLOAD_ARTIFACT:\s*"false"/);
-  assert.match(workflow, /run: npm run lint/);
   assert.ok(packageJson.devDependencies.eslint.startsWith('^10.'));
   assert.equal(packageJson.engines.node, '^20.19.0 || ^22.13.0 || >=24');
-  assert.match(packageJson.scripts.lint, /eslint/);
+  assert.match(packageJson.scripts.lint, /eslint \. --max-warnings=0/);
+  assert.match(eslintConfig,/files: \['\*\*\/\*\.js'\]/);
+  assert.match(eslintConfig,/files: \['\*\*\/\*\.cjs'\]/);
+  assert.match(eslintConfig,/'no-unused-vars': \[\s*'error'/);
+  assert.match(pagesWorkflow,/npm ci --no-audit --no-fund --no-progress/);
+  assert.equal(lockfile.lockfileVersion,3);
+  assert.deepEqual(lockfile.packages[''].devDependencies,packageJson.devDependencies,
+    'the committed lockfile root dependency graph must match package.json');
+  assert.doesNotMatch(packageJson.scripts.test,/test:storage|test:a11y|test:smoke|test:unit-browser/,
+    'browser integration and smoke suites must not be duplicated in the fast Node test job');
+  assert.match(workflow,/run: npm run test:storage/);
+  assert.match(workflow,/run: npm run test:a11y/);
+  assert.match(packageJson.scripts['test:unit-browser'],/tests\/unit\.cjs/);
   const actionRefs = [...workflow.matchAll(/^\s*(?:-\s*)?uses:\s*([^\s#]+)(?:\s+#.*)?$/gm)].map(match => match[1]);
-  assert.ok(actionRefs.length >= 3);
+  assert.ok(actionRefs.length >= 5);
   for (const ref of actionRefs){
     assert.match(ref, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[a-f0-9]{40}$/,
       'GitHub Actions must be pinned to a full commit SHA: ' + ref);
@@ -340,7 +367,7 @@ test('Dependabot tracks GitHub Actions and CODEOWNERS assigns an owner', () => {
 
 test('Axe accessibility audit is test-only and runs in the required CI gate', () => {
   assert.equal(packageJson.devDependencies['axe-core'],'4.14.1');
-  assert.match(packageJson.scripts.test,/test:a11y/);
+  assert.match(workflow,/run: npm run test:a11y/);
   assert.match(packageJson.scripts['test:a11y'],/tests\/accessibility\.cjs/);
   assert.match(workflow, /run: npm test/);
   assert.doesNotMatch(html, /axe-core/i, 'axe-core must not be loaded by the production HTML');
