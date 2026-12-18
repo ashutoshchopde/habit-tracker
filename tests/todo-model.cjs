@@ -275,3 +275,80 @@ test('task editing rejects malformed drafts, completed records and dates before 
     title:'Edited task',dueDate:completed.dueDate,recurrence:'none'
   }).reason,'invalid-update');
 });
+
+
+test('completed task occurrences remain selectable and expose a reversible completion snapshot',()=>{
+  const modelTask=model.createTask(task({recurrence:'weekly'}));
+  const completed=model.completeTask(modelTask,{
+    completedDate:'2026-12-17',
+    expectedDueDate:'2026-12-14'
+  });
+  assert.equal(completed.ok,true);
+  assert.deepEqual(plain(completed.task.lastCompletionUndo),{
+    dueDate:'2026-12-14',
+    completedCount:0,
+    lastCompletedDate:null,
+    lastCompletedDueDate:null
+  });
+  const visible=model.selectCompletedTasksForMonth([completed.task],'2026-12');
+  assert.equal(visible.length,1);
+  assert.equal(visible[0].completedDueDate,'2026-12-14');
+  assert.equal(visible[0].activeDueDate,'2026-12-21');
+  assert.equal(model.canUndoLastCompletion(completed.task),true);
+});
+
+test('undoing a recurring task completion restores its exact previous occurrence and counters',()=>{
+  const initial=model.createTask(task({recurrence:'weekly'}));
+  const first=model.completeTask(initial,{
+    completedDate:'2026-12-17',
+    expectedDueDate:'2026-12-14'
+  }).task;
+  const second=model.completeTask(first,{
+    completedDate:'2026-12-24',
+    expectedDueDate:'2026-12-21'
+  }).task;
+  const undone=model.undoLastCompletion(second,{
+    expectedDueDate:'2026-12-28',
+    expectedCompletedDueDate:'2026-12-21'
+  });
+  assert.equal(undone.ok,true);
+  assert.equal(undone.task.dueDate,'2026-12-21');
+  assert.equal(undone.task.completedCount,1);
+  assert.equal(undone.task.lastCompletedDate,'2026-12-17');
+  assert.equal(undone.task.lastCompletedDueDate,'2026-12-14');
+  assert.equal(undone.task.lastCompletionUndo,null);
+});
+
+test('undoing a completed one-time task returns it to the pending list',()=>{
+  const initial=model.createTask(task());
+  const completed=model.completeTask(initial,{
+    completedDate:'2026-12-17',
+    expectedDueDate:'2026-12-14'
+  }).task;
+  const undone=model.undoLastCompletion(completed,{
+    expectedDueDate:'2026-12-14',
+    expectedCompletedDueDate:'2026-12-14'
+  });
+  assert.equal(undone.ok,true);
+  assert.equal(undone.task.status,'active');
+  assert.equal(undone.task.completedCount,0);
+  assert.equal(undone.task.lastCompletedDate,null);
+  assert.equal(undone.task.lastCompletedDueDate,null);
+});
+
+test('undo completion rejects stale commands and never guesses older recurring history',()=>{
+  const initial=model.createTask(task({recurrence:'daily'}));
+  const first=model.completeTask(initial,{completedDate:'2026-12-14',expectedDueDate:'2026-12-14'}).task;
+  const second=model.completeTask(first,{completedDate:'2026-12-15',expectedDueDate:'2026-12-15'}).task;
+  assert.equal(model.undoLastCompletion(second,{
+    expectedDueDate:'2026-12-16',
+    expectedCompletedDueDate:'2026-12-14'
+  }).reason,'stale-completion');
+  const legacy={...second};
+  delete legacy.lastCompletionUndo;
+  assert.equal(model.canUndoLastCompletion(legacy),false);
+  assert.equal(model.undoLastCompletion(legacy,{
+    expectedDueDate:legacy.dueDate,
+    expectedCompletedDueDate:legacy.lastCompletedDueDate
+  }).reason,'undo-unavailable');
+});
