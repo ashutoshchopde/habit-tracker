@@ -2445,12 +2445,19 @@ async function main() {
     await uxPage.keyboard.press('Tab');
     assert.equal(
       await uxPage.evaluate(() => document.activeElement.getAttribute('data-view')),
-      'stats'
+      'todo',
+      'Keyboard tab order must move from Today to the new To-Do destination'
     );
     await uxPage.keyboard.press('Enter');
+    await uxPage.getByRole('heading', { name: 'To-Do' }).waitFor();
+    assert.equal(await uxPage.locator('#floating-add-habit').count(), 0,
+      'The Add Habit action must be absent outside Today');
+    assert.equal(await uxPage.locator('#floating-add-task').isVisible(), true,
+      'To-Do must expose its own floating Add Task action');
+    await uxPage.locator('#tabs [data-view="stats"]').click();
     await uxPage.getByRole('heading', { name: 'Stats' }).waitFor();
-    assert.equal(await uxPage.locator('#floating-add-habit').isVisible(), false,
-      'Floating New Habit action must be hidden outside Today');
+    assert.equal(await uxPage.locator('#floating-add-task').count(), 0,
+      'The Add Task action must be absent outside To-Do');
     await uxPage.locator('#tabs [data-view="settings"]').click();
     await uxPage.getByRole('heading', { name: 'Settings' }).waitFor();
     assert.equal(await uxPage.locator('#floating-add-habit').isVisible(), false,
