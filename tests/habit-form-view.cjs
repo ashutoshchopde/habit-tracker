@@ -273,7 +273,7 @@ test('Habit Form Schedule panel renders configured options, custom target and we
     'daily','weekdays','custom_week','specific_days'
   ]);
   assert.equal(options[3].selected,true);
-  assert.equal(options[0].selected,false);
+  assert.equal(Boolean(options[0].selected),false);
 
   assert.equal(result.scheduleLabel.getAttribute('for'),'habit-form-schedule');
   assert.equal(result.select.id,'habit-form-schedule');
