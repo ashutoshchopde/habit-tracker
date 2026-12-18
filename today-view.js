@@ -231,7 +231,7 @@
       context.timeOfDayByValue[definition.key].label);
     const carousel = el('div',{
       class:'today-carousel',role:'region',
-      'aria-label':'Swipe between ' + slideLabels.join(', ') + ' habit views',
+      'aria-label':'Swipe between ' + slideLabels.join(', ') + ' lists',
       tabindex:'0'
     });
     const slideElements = [];
@@ -300,8 +300,9 @@
       if (paginationEnabled){
         const dot = el('button',{
           class:'carousel-dot' + (index === defaultSlide ? ' active' : ''),
-          type:'button','aria-label':'View ' + timeOption.label + ' habits',
-          title:'View ' + timeOption.label + ' habits'
+          type:'button',
+          'aria-label':'View ' + timeOption.label + (hasTasks?' habits and tasks':' habits'),
+          title:'View ' + timeOption.label + (hasTasks?' habits and tasks':' habits')
         });
         dot.dataset.slideIndex = String(index);
         dot.onclick = () => scrollToSlide(index);
