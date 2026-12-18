@@ -1,0 +1,176 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.resolve(__dirname, '..');
+const read = name => fs.readFileSync(path.join(root,name),'utf8');
+
+function createNode(tag,attributes = {},...children){
+  const node = {
+    tag,
+    attributes:{...attributes},
+    children:[],
+    listeners:Object.create(null),
+    dataset:{},
+    classNames:new Set(String(attributes.class || '').split(/\s+/).filter(Boolean)),
+    addEventListener(name,callback){ this.listeners[name] = callback; },
+    appendChild(child){
+      if (child && typeof child === 'object') child.parentNode = this;
+      this.children.push(child);
+      return child;
+    },
+    setAttribute(name,value){ this.attributes[name] = String(value); },
+    getAttribute(name){ return this.attributes[name] ?? null; },
+    removeAttribute(name){ delete this.attributes[name]; },
+    get textContent(){
+      return this.children.map(child =>
+        typeof child === 'string' ? child : child?.textContent || ''
+      ).join('');
+    }
+  };
+  node.classList = {
+    add(name){ node.classNames.add(name); },
+    remove(name){ node.classNames.delete(name); },
+    contains(name){ return node.classNames.has(name); },
+    toggle(name,force){
+      const enabled = force === undefined ? !node.classNames.has(name) : !!force;
+      if (enabled) node.classNames.add(name);
+      else node.classNames.delete(name);
+      return enabled;
+    }
+  };
+  for (const [name,value] of Object.entries(attributes)){
+    if (name === 'class') node.className = value;
+    else node[name] = value;
+  }
+  for (const child of children) node.appendChild(child);
+  return node;
+}
+
+function walk(node,predicate,matches = []){
+  if (predicate(node)) matches.push(node);
+  for (const child of node.children || []){
+    if (child && typeof child === 'object') walk(child,predicate,matches);
+  }
+  return matches;
+}
+
+function createHarness(){
+  const window = {};
+  vm.runInNewContext(read('habit-form-view.js'),{window});
+  const container = createNode('div');
+  const modalSheet = {
+    dataset:{},
+    classNames:new Set(),
+    classList:{
+      add(name){ modalSheet.classNames.add(name); },
+      contains(name){ return modalSheet.classNames.has(name); }
+    }
+  };
+  const calls = [];
+  const context = {
+    el:createNode,
+    isEdit:false,
+    draft:{name:''},
+    modalSheet,
+    onCancel:() => calls.push('cancel')
+  };
+  return {view:window.HabitFormView,container,modalSheet,context,calls};
+}
+
+test('Habit Form view exposes a narrow sheet chrome API and validates dependencies',()=>{
+  const {view,context,container} = createHarness();
+  assert.equal(typeof view.renderSheetChrome,'function');
+  assert.throws(() => view.renderSheetChrome(container,null),/application context/);
+  assert.throws(() => view.renderSheetChrome(container,{...context,isEdit:undefined}),/requires isEdit/);
+  assert.throws(() => view.renderSheetChrome(container,{...context,el:null}),/requires el/);
+});
+
+test('new Habit Form sheet renders the accessible header, save/cancel controls and bounded name input',()=>{
+  const {view,context,container,modalSheet,calls} = createHarness();
+  const result = view.renderSheetChrome(container,context);
+  assert.equal(modalSheet.dataset.sheetDetent,'medium');
+  assert.equal(modalSheet.classList.contains('has-detents'),true);
+
+  const title = walk(container,node => node.classList?.contains('sheet-title'))[0];
+  const save = result.saveButton;
+  const cancel = result.cancelButton;
+  const label = walk(container,node => node.tag === 'label')[0];
+  const name = result.nameInput;
+
+  assert.equal(title.textContent,'New Habit');
+  assert.equal(save.textContent,'Save');
+  assert.equal(save.getAttribute('type'),'button');
+  assert.equal(cancel.textContent,'Cancel');
+  assert.equal(name.getAttribute('id'),'habit-form-name');
+  assert.equal(name.getAttribute('type'),'text');
+  assert.equal(name.getAttribute('placeholder'),'e.g. Read');
+  assert.equal(name.getAttribute('maxlength'),'40');
+  assert.equal(name.getAttribute('autocomplete'),'off');
+  assert.equal(name.getAttribute('enterkeyhint'),'done');
+  assert.equal(label.getAttribute('for'),'habit-form-name');
+  assert.equal(label.textContent,'Name');
+
+  cancel.onclick();
+  assert.deepEqual(calls,['cancel']);
+});
+
+test('editing Habit Form sheet restores the saved name and edit title',()=>{
+  const {view,context,container} = createHarness();
+  context.isEdit = true;
+  context.draft = {name:'Evening walk'};
+  const result = view.renderSheetChrome(container,context);
+  const title = walk(container,node => node.classList?.contains('sheet-title'))[0];
+  assert.equal(title.textContent,'Edit Habit');
+  assert.equal(result.nameInput.value,'Evening walk');
+});
+
+test('sheet detent drag threshold and click toggling remain coordinated',()=>{
+  const {view,context,container,modalSheet} = createHarness();
+  const {detentToggle} = view.renderSheetChrome(container,context);
+
+  assert.equal(detentToggle.getAttribute('aria-label'),'Expand sheet');
+  assert.equal(detentToggle.getAttribute('aria-expanded'),'false');
+  assert.equal(modalSheet.dataset.sheetDetent,'medium');
+
+  detentToggle.listeners.pointerdown({clientY:300});
+  detentToggle.listeners.pointerup({clientY:260});
+  assert.equal(modalSheet.dataset.sheetDetent,'large');
+  assert.equal(detentToggle.getAttribute('aria-label'),'Collapse sheet');
+  assert.equal(detentToggle.getAttribute('aria-expanded'),'true');
+  detentToggle.onclick();
+  assert.equal(modalSheet.dataset.sheetDetent,'large',
+    'The synthetic click after a drag must not immediately undo the drag');
+
+  detentToggle.onclick();
+  assert.equal(modalSheet.dataset.sheetDetent,'medium');
+  assert.equal(detentToggle.getAttribute('aria-expanded'),'false');
+
+  detentToggle.listeners.pointerdown({clientY:100});
+  detentToggle.listeners.pointerup({clientY:72});
+  assert.equal(modalSheet.dataset.sheetDetent,'medium',
+    'A movement at the 28px threshold must not change the detent');
+  detentToggle.onclick();
+  assert.equal(modalSheet.dataset.sheetDetent,'large');
+
+  detentToggle.listeners.pointerdown({clientY:200});
+  detentToggle.listeners.pointercancel();
+  detentToggle.onclick();
+  assert.equal(modalSheet.dataset.sheetDetent,'medium',
+    'Pointer cancellation must reset the drag without trapping the toggle');
+});
+
+test('Habit Form view loads after its model and before the app bootstrap',()=>{
+  const html = read('index.html');
+  const app = read('app.js');
+  const modelScript = html.indexOf('<script src="./habit-form-model.js"></script>');
+  const viewScript = html.indexOf('<script src="./habit-form-view.js"></script>');
+  const appScript = html.indexOf('<script src="./app.js"></script>');
+  assert.ok(modelScript >= 0 && viewScript > modelScript && appScript > viewScript,
+    'Habit Form view must load after its model and before app.js');
+  assert.ok(app.includes('window.HabitFormView.renderSheetChrome(c,{'));
+});
