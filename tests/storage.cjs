@@ -342,6 +342,16 @@ async function main(){
     await fallbackPage.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await fallbackPage.locator('#vault-unlock-error').filter({hasText:'Incorrect passphrase'}).waitFor();
     await fallbackPage.locator('#vault-unlock-passphrase').fill('strong fallback device passphrase');
+    const fallbackUnlockDiagnostic=await fallbackPage.evaluate(async()=>{
+      try {
+        await window.HabitStorage.initialize('strong fallback device passphrase');
+        return {ok:true};
+      } catch(error) {
+        return {ok:false,code:error.code || '',recordKey:error.recordKey || '',message:error.message};
+      }
+    });
+    assert.deepEqual(fallbackUnlockDiagnostic,{ok:true},
+      'The localStorage fallback must hydrate every encrypted record after reload');
     await fallbackPage.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await fallbackPage.evaluate(()=>window.HabitAppReady);
     assert.equal(await fallbackPage.evaluate(()=>window.HabitStorage.getItem('ht:test:fallback-record')),
