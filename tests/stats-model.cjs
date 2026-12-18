@@ -7,7 +7,9 @@ const path=require('node:path');
 const vm=require('node:vm');
 
 const sandbox={window:{}};
+const dateKeySource=fs.readFileSync(path.join(__dirname,'..','date-key.js'),'utf8');
 const source=fs.readFileSync(path.join(__dirname,'..','stats-model.js'),'utf8');
+vm.runInNewContext(dateKeySource,sandbox,{filename:'date-key.js'});
 vm.runInNewContext(source,sandbox,{filename:'stats-model.js'});
 const model=sandbox.window.StatsModel;
 const plain=value=>JSON.parse(JSON.stringify(value));

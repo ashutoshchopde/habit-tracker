@@ -145,7 +145,7 @@ function newId() {
     : 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
 function formatLocalDate(d) {
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  return window.HabitDateKey.toLocalDateKey(d);
 }
 const DATE_FORMATTER_CACHE = new Map();
 function formatDate(value, options = {}, locale){

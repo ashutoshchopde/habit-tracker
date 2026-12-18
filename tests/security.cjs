@@ -10,6 +10,8 @@ const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const html = read('index.html');
 const styles = read('styles.css');
 const app = read('app.js');
+const dateKey = read('date-key.js');
+const statsModel = read('stats-model.js');
 const calendarView = read('calendar-view.js');
 const statsView = read('stats-view.js');
 const settingsView = read('settings-view.js');
@@ -391,9 +393,19 @@ test('daily notes remain bounded across the extracted Calendar view and backup i
 
 test('day-key helpers share one zero-padded local ISO representation', () => {
   assert.ok(app.includes('function dayKey(d) { return formatLocalDate(d); }'));
-  assert.ok(app.includes('function formatLocalDate(d) {'));
-  assert.ok(app.includes("String(d.getMonth()+1).padStart(2,'0')"));
-  assert.ok(app.includes("String(d.getDate()).padStart(2,'0')"));
+  assert.ok(app.includes('return window.HabitDateKey.toLocalDateKey(d);'));
+  assert.ok(statsModel.includes('global.HabitDateKey.toLocalDateKey(cloneLocalDate(date))'));
+  assert.match(dateKey,/function toLocalDateKey\(value\)/);
+  assert.ok(dateKey.includes("String(date.getMonth()+1).padStart(2,'0')"));
+  assert.ok(dateKey.includes("String(date.getDate()).padStart(2,'0')"));
+  assert.doesNotMatch(app,/String\(d\.getMonth\(\)\+1\)\.padStart/);
+  assert.doesNotMatch(statsModel,/String\(value\.getMonth\(\)\+1\)\.padStart/);
+
+  const dateKeyScript=html.indexOf('<script src="./date-key.js"></script>');
+  const statsModelScript=html.indexOf('<script src="./stats-model.js"></script>');
+  const appScript=html.indexOf('<script src="./app.js"></script>');
+  assert.ok(dateKeyScript>=0 && statsModelScript>dateKeyScript && appScript>statsModelScript,
+    'the shared date helper must load before both consumers');
 });
 
 test('Locked-vault recovery remains scrollable on short viewports', () => {

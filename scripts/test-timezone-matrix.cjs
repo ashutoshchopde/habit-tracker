@@ -8,6 +8,7 @@ const zones=[
   'Pacific/Auckland'
 ];
 const modelTests=[
+  'tests/date-key.cjs',
   'tests/today-model.cjs',
   'tests/calendar-history-model.cjs',
   'tests/stats-model.cjs',
