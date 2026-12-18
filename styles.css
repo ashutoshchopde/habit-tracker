@@ -1998,3 +1998,30 @@ input.settings-switch{width:51px;height:31px;min-width:51px;min-height:31px;flex
     to{opacity:1;transform:translateY(0)}
   }
 }
+
+
+/* ---------- To-Do planner ---------- */
+.todo-page{display:flex;flex-direction:column;gap:18px;padding:8px var(--content-inset) calc(120px + env(safe-area-inset-bottom));}
+.todo-month-navigation{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:12px;}
+.todo-month-title{margin:0;text-align:center;font-size:var(--type-title-2);font-weight:700;}
+.todo-month-button{min-width:44px;min-height:44px;border:1px solid var(--sep);border-radius:var(--radius-pill);background:var(--card);color:var(--text);font:inherit;font-size:1.5rem;cursor:pointer;}
+.todo-month-button:focus-visible,.todo-task-actions button:focus-visible{outline:3px solid var(--blue);outline-offset:2px;}
+.todo-section{display:flex;flex-direction:column;gap:10px;}
+.todo-section-title{margin:0;font-size:var(--type-headline);font-weight:700;}
+.todo-empty-state{margin:0;padding:18px;border:1px solid var(--sep);border-radius:var(--radius-card);color:var(--muted);background:var(--card);text-align:center;}
+.todo-list{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none;}
+.todo-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:14px;border:1px solid var(--sep);border-radius:var(--radius-card);background:var(--card);}
+.todo-task-details{display:flex;flex:1;flex-direction:column;gap:4px;min-width:0;}
+.todo-task-title{overflow-wrap:anywhere;font-weight:600;}
+.todo-task-due{color:var(--muted);font-size:var(--type-footnote);}
+.todo-task-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;}
+.todo-task-actions button{min-height:40px;padding:7px 10px;border:1px solid var(--sep);border-radius:var(--radius-control);background:var(--fill);color:var(--text);font:inherit;font-size:var(--type-footnote);font-weight:600;cursor:pointer;}
+.todo-task-actions .todo-complete-button{background:var(--blue);border-color:var(--blue);color:var(--blue-foreground,#fff);}
+.todo-form{display:flex;flex-direction:column;gap:10px;padding:4px 0 12px;}
+.todo-form>label{font-size:var(--type-subhead);font-weight:600;}
+.todo-form>input,.todo-form>select{width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--sep);border-radius:var(--radius-control);background:var(--card);color:var(--text);font:inherit;}
+.todo-form>input:focus-visible,.todo-form>select:focus-visible{outline:3px solid var(--blue);outline-offset:2px;}
+.todo-form-error{min-height:1.4em;margin:0;color:var(--red);font-size:var(--type-footnote);}
+.todo-form-actions{display:flex;justify-content:flex-end;gap:10px;padding-top:8px;}
+@media(max-width:420px){.todo-row{align-items:flex-start;flex-direction:column;}.todo-task-actions{width:100%;justify-content:flex-start;}.todo-task-actions button{flex:1;}}
+@media(prefers-reduced-motion:reduce){.todo-page *{scroll-behavior:auto;}}
