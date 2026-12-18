@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document describes the local-first activity persistence foundation used by binary completion, planned rest days, and forgiving progress analytics. Activity records remain in browser `localStorage`; no service or remote database is introduced.
+This document describes the local-first activity persistence foundation used by binary completion, planned rest days, and forgiving progress analytics. Activity records are persisted through the app-owned storage adapter in browser IndexedDB. The adapter uses a namespaced localStorage compatibility fallback only when IndexedDB cannot be initialized; no service or remote database is introduced.
 
 ## Habit tracking configuration
 
