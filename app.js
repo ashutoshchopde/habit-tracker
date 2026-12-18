@@ -101,7 +101,6 @@ let todaySearchQuery = '';
 let todayCategoryFilter = 'all';
 let todayDateOffset = 0;
 let todayFiltersOpen = false;
-let todayCarouselIndex = null;
 let todayCarouselSlotKey = null;
 let _titleObserver = null;
 let _scrollEdgeObserver = null;
@@ -2497,15 +2496,13 @@ function renderTodayHeader(viewDate){
     formatDate,
     onPreviousDay:() => {
       todayDateOffset--;
-      todayCarouselIndex = null;
       todayCarouselSlotKey = null;
       render();
     },
     onNextDay:() => {
       if (todayDateOffset < 0){
         todayDateOffset++;
-        todayCarouselIndex = null;
-        todayCarouselSlotKey = null;
+          todayCarouselSlotKey = null;
         render();
       }
     },
@@ -2711,11 +2708,9 @@ function renderToday(view){
     month:m,
     renderHabitRow,
     onCarouselStateChange:(index,key) => {
-      todayCarouselIndex = index;
       todayCarouselSlotKey = key;
     },
     onCarouselEmpty:() => {
-      todayCarouselIndex = null;
       todayCarouselSlotKey = null;
     },
     requestAnimationFrame:callback => window.requestAnimationFrame(callback),
