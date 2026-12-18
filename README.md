@@ -72,7 +72,7 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 - CSV export for spreadsheets, including partial/completed measured values, targets, units, and rest-day records.
 - Calendar export using `.ics`.
 - Two rotating local auto-backups with snapshot validation and pre-restore safety copies.
-- Backup health summary for habits, completion history, notes, and approximate local storage use.
+- Backup health summary for habits, completion history, notes, and approximate on-device app storage use.
 
 ## Try it now
 
@@ -106,7 +106,7 @@ For a quick product tour, open the app in a fresh browser profile and:
 4. In **Settings → Appearance**, switch between Light and Dark.
 5. In **Settings → Theme**, preview a built-in palette or import a custom theme.
 
-Sample data is stored in that browser's local storage. Use a separate browser profile for a clean demo, and export any personal data before clearing site storage.
+Sample data and habit records are stored in that browser's IndexedDB database (with a localStorage compatibility fallback only when IndexedDB cannot be opened). Use a separate browser profile for a clean demo, and export any personal data before clearing site storage.
 
 ## Screenshots
 
