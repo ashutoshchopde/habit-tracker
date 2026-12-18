@@ -2025,3 +2025,7 @@ input.settings-switch{width:51px;height:31px;min-width:51px;min-height:31px;flex
 .todo-form-actions{display:flex;justify-content:flex-end;gap:10px;padding-top:8px;}
 @media(max-width:420px){.todo-row{align-items:flex-start;flex-direction:column;}.todo-task-actions{width:100%;justify-content:flex-start;}.todo-task-actions button{flex:1;}}
 @media(prefers-reduced-motion:reduce){.todo-page *{scroll-behavior:auto;}}
+
+.todo-field-error{min-height:1.2em;margin:-6px 0 0;color:var(--red);font-size:var(--type-footnote);}
+.todo-form-errors{padding:10px 12px;border:1px solid var(--red);border-radius:var(--radius-control);color:var(--red);font-size:var(--type-footnote);}
+.todo-form-errors[hidden]{display:none;}
