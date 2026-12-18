@@ -33,6 +33,49 @@ test('month grid handles leap years and Sunday-first/Monday-first layouts',()=>{
   assert.equal(mondayFirst.days[28].date.getDate(),29);
 });
 
+test('local calendar days remain consecutive across the configured timezone DST boundaries',()=>{
+  const timezone=process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const boundaries={
+    'Asia/Kolkata':[
+      {date:'2026-03-08',hours:24},
+      {date:'2026-04-05',hours:24},
+      {date:'2026-09-27',hours:24},
+      {date:'2026-11-01',hours:24}
+    ],
+    'America/Los_Angeles':[
+      {date:'2026-03-08',hours:23},
+      {date:'2026-11-01',hours:25}
+    ],
+    'Pacific/Auckland':[
+      {date:'2026-04-05',hours:25},
+      {date:'2026-09-27',hours:23}
+    ]
+  };
+  const cases=boundaries[timezone];
+  assert.ok(cases,'timezone matrix must include ' + timezone);
+  const localKey=date=>date.getFullYear() + '-' +
+    String(date.getMonth()+1).padStart(2,'0') + '-' +
+    String(date.getDate()).padStart(2,'0');
+
+  for(const entry of cases){
+    const [year,month,day]=entry.date.split('-').map(Number);
+    const start=new Date(year,month-1,day);
+    const following=new Date(start);
+    following.setDate(following.getDate()+1);
+    assert.equal(localKey(start),entry.date);
+    assert.equal((following.getTime()-start.getTime())/3600000,entry.hours,
+      'local midnight-to-midnight duration must reflect the actual DST transition on ' + entry.date);
+    assert.equal(localKey(following),year + '-' +
+      String(month).padStart(2,'0') + '-' + String(day+1).padStart(2,'0'));
+
+    const grid=model.buildMonthGrid(year,month-1,1);
+    const gridDay=grid.days.find(item=>item.day===day);
+    assert.ok(gridDay,'calendar grid should retain the selected boundary day');
+    assert.equal(localKey(gridDay.date),entry.date,
+      'calendar grid must preserve local year/month/day around timezone changes');
+  }
+});
+
 test('month grid covers months beginning on every weekday and validates week start',()=>{
   for(let month=0;month<12;month++){
     for(let weekStart=0;weekStart<7;weekStart++){
