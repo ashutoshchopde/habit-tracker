@@ -2196,7 +2196,6 @@ function renderLargeTitle(view,title){
   };
   viewScrollLifecycle.start({
     scrollRoot,
-    heading,
     sentinel,
     onScroll:updateTitleCollapse,
     updateScrollEdgeIndicators
