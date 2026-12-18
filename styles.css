@@ -2015,7 +2015,7 @@ input.settings-switch{width:51px;height:31px;min-width:51px;min-height:31px;flex
 .todo-task-title{overflow-wrap:anywhere;font-weight:600;}
 .todo-task-due{color:var(--muted);font-size:var(--type-footnote);}
 .todo-task-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;}
-.todo-task-actions button{min-height:40px;padding:7px 10px;border:1px solid var(--sep);border-radius:var(--radius-control);background:var(--fill);color:var(--text);font:inherit;font-size:var(--type-footnote);font-weight:600;cursor:pointer;}
+.todo-task-actions button{min-height:44px;padding:7px 10px;border:1px solid var(--sep);border-radius:var(--radius-control);background:var(--fill);color:var(--text);font:inherit;font-size:var(--type-footnote);font-weight:600;cursor:pointer;}
 .todo-task-actions .todo-complete-button{background:var(--blue);border-color:var(--blue);color:var(--blue-foreground,#fff);}
 .todo-form{display:flex;flex-direction:column;gap:10px;padding:4px 0 12px;}
 .todo-form>label{font-size:var(--type-subhead);font-weight:600;}
