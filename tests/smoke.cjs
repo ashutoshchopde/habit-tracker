@@ -1869,6 +1869,7 @@ async function main() {
     });
     await page.reload({waitUntil:'networkidle'});
     await page.locator('#tabs [data-view="settings"]').click();
+    await page.getByRole('heading',{name:'Settings',exact:true}).waitFor();
 
     // Encrypted JSON export must contain ciphertext, then import with the password restores data.
     await page.getByText('Export JSON', { exact: true }).click();
