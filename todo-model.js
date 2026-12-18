@@ -177,6 +177,23 @@ function sanitizeTask(value){
       (snapshotLastDueDate!==null&&compareDateKeys(snapshotLastDueDate,snapshotDueDate)>0)){
       return null;
     }
+    try{
+      if(draft.recurrence==='none'){
+        if(status!=='completed'||completedCount!==1||snapshotCount!==0||
+          snapshotDueDate!==draft.dueDate) return null;
+      }else{
+        if(getNextDueDate(anchorDate,draft.recurrence,snapshotDueDate,lastCompletedDate)!==draft.dueDate){
+          return null;
+        }
+        if(snapshotCount>0&&getNextDueDate(
+          anchorDate,draft.recurrence,snapshotLastDueDate,snapshotLastDate
+        )!==snapshotDueDate){
+          return null;
+        }
+      }
+    }catch(_){
+      return null;
+    }
     lastCompletionUndo={
       dueDate:snapshotDueDate,
       completedCount:snapshotCount,
