@@ -153,7 +153,7 @@ test('deployment build derives a complete versioned precache and bypasses shared
   });
   assert.match(generated,/new Request\(asset,\s*\{\s*cache:\s*['"]reload['"]\s*\}\)/,
     'installation must bypass an intermediary's stale HTTP cache for every precache request');
-  assert.match(generated,/const CACHE = ['"]habit-tracker-v6\.0\.0-testfingerprint['"]/);
+  assert.ok(generated.includes('habit-tracker-v' + packageJson.version + '-testfingerprint'));
   assert.match(generated,/const ASSETS = \[/);
   assert.doesNotMatch(generated,/habit-tracker-v64/,
     'the deployed cache identity must no longer rely on a manually bumped integer');
