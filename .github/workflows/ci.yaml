@@ -84,13 +84,13 @@ jobs:
         if: ${{ matrix.browser == 'chromium' }}
         run: npm run test:a11y
 
-  # Product screenshots and the README tour are useful evidence, but they are
-  # not a prerequisite for merging application code.
+  # Validate screenshots before pull requests merge. On main pushes, artifact
+  # capture remains non-blocking so a screenshot-only issue cannot mask green app CI.
   demo-assets:
     name: demo-assets
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request' }}
     needs: quality
-    continue-on-error: true
+    continue-on-error: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
