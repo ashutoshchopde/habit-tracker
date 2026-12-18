@@ -295,15 +295,16 @@ async function main() {
       'Fresh profiles should continue to receive the first-habit guidance');
     assert.equal(await page.locator('#topbar').isVisible(), true,
       'The compact navigation bar must remain visible');
-    assert.equal(await page.locator('#btnAdd').isVisible(), true,
-      'The New Habit action must be visible in the top toolbar on Today');
-    assert.equal(await page.locator('#topbar #btnAdd').count(), 1,
-      'The primary Add action must live in the top toolbar, not as a floating button');
-    assert.doesNotMatch(await page.locator('#btnAdd').getAttribute('class'), /\bfab-add\b/);
+    assert.equal(await page.locator('#floating-add-habit').isVisible(), true,
+      'Today must expose its floating Add Habit action');
+    assert.equal(await page.locator('#topbar #floating-add-habit').count(), 0,
+      'The Add Habit action must be removed from the top toolbar');
+    assert.equal(await page.locator('#floating-action-slot #floating-add-habit').count(), 1,
+      'The shared floating-action host must contain exactly one Today action');
+    assert.equal(await page.locator('#floating-add-habit svg').count(),1,
+      'The floating Add action must contain one accessible SVG icon');
     assert.equal(await page.locator('#topbar .brand-icon').count(),0,
       'The legacy brand tile must be removed from the compact navigation bar');
-    assert.equal(await page.locator('#btnAdd svg').count(),1,
-      'The toolbar Add action must contain one accessible SVG icon');
 
     assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), 'page');
     assert.equal(await page.locator('#tabs [data-view="stats"]').getAttribute('aria-current'), null);
@@ -342,7 +343,7 @@ async function main() {
     assert.ok(phoneLayout.bottom < 840 && phoneLayout.radius >= 20,
       'iPhone tab bar should be a floating capsule above the home indicator: ' +
       JSON.stringify(phoneLayout));
-    const fabContrast = await higPage.locator('#btnAdd').evaluate(button => {
+    const fabContrast = await higPage.locator('#floating-add-habit').evaluate(button => {
       const rgb = value => {
         const channels = String(value).match(/[\d.]+/g);
         if (!channels || channels.length < 3) {
@@ -377,7 +378,7 @@ async function main() {
       largeTitle:'2.125rem', title1:'1.75rem', body:'1.0625rem', caption2:'0.6875rem'
     }, 'The interface must expose the shared semantic iOS typography scale');
 
-    const phoneTargets = await higPage.locator('#btnAdd, #tabs .tab').evaluateAll(nodes =>
+    const phoneTargets = await higPage.locator('#floating-add-habit, #tabs .tab').evaluateAll(nodes =>
       nodes.map(node => {
         const rect = node.getBoundingClientRect();
         return { label: node.getAttribute('aria-label'), width: rect.width, height: rect.height };
@@ -439,7 +440,8 @@ async function main() {
         topbarZ:Number(style('#topbar').zIndex),
         tabsZ:Number(tabGlass.zIndex),
         modalZ:Number(style('.modal').zIndex),
-        addInTopbar:document.querySelector('#topbar #btnAdd') !== null,
+        addInTopbar:document.querySelector('#topbar #floating-add-habit') !== null,
+        floatingAddPresent:document.querySelector('#floating-action-slot #floating-add-habit') !== null,
         tabsBackdrop:tabGlass.backdropFilter || tabGlass.webkitBackdropFilter,
         tabsOverflow:tabGlass.overflow,
         tabsRadius:parseFloat(tabGlass.borderTopLeftRadius),
@@ -453,8 +455,10 @@ async function main() {
       controlLayers.tabsZ < controlLayers.modalZ,
       'Top bar, glass navigation and modal must have a predictable control-layer order: ' +
       JSON.stringify(controlLayers));
-    assert.equal(controlLayers.addInTopbar,true,
-      'The Add action must be part of the top toolbar layer');
+    assert.equal(controlLayers.addInTopbar,false,
+      'The Add Habit action must not occupy the top toolbar');
+    assert.equal(controlLayers.floatingAddPresent,true,
+      'The Today view must own a floating Add Habit action above the tab bar');
     assert.equal(await higPage.locator('#tabs .tab[aria-current="page"] svg circle[fill="currentColor"]').count(),1,
       'The selected Today tab must render its filled system icon');
     assert.ok(controlLayers.tabsRadius >= 20,
@@ -617,7 +621,7 @@ async function main() {
         documentWidth:document.documentElement.scrollWidth,
         title:rect('#topbar h1'),
         tabs:rect('#tabs'),
-        add:rect('#btnAdd')
+        add:rect('#floating-add-habit')
       };
     });
     assert.ok(maximumLayout.documentWidth <= maximumLayout.viewportWidth + 1,
@@ -1232,7 +1236,7 @@ async function main() {
     assert.equal(await page.evaluate(() => document.activeElement.id), 'habit-form-name');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#modal').getAttribute('aria-hidden'), 'true');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'btnAdd');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'floating-add-habit');
     const viewportListenersAfterClose = await page.evaluate(() =>
       window.__HT_LIFECYCLE__.viewportListeners.filter(listener => listener.active).length
     );
@@ -2323,7 +2327,7 @@ async function main() {
     await uxPage.getByRole('banner').waitFor();
     await uxPage.getByRole('main').waitFor();
     await uxPage.getByRole('navigation').waitFor();
-    assert.equal(await uxPage.locator('#btnAdd').getAttribute('aria-label'), 'Add habit');
+    assert.equal(await uxPage.locator('#floating-add-habit').getAttribute('aria-label'), 'Add habit');
     for (const [view, label] of [['today', 'Today'], ['stats', 'Stats'], ['settings', 'Settings']]) {
       const tab = uxPage.locator(`#tabs [data-view="${view}"]`);
       assert.equal(await tab.getAttribute('aria-label'), null,
@@ -2358,7 +2362,7 @@ async function main() {
 
     // The native toolbar action is a keyboard tab stop and exposes its
     // visible focus indicator when keyboard users move focus to it.
-    const addButton = uxPage.locator('#btnAdd');
+    const addButton = uxPage.locator('#floating-add-habit');
     assert.equal(await addButton.evaluate(node => node.tabIndex), 0,
       'The Add action must remain in the natural keyboard tab order');
     await addButton.focus();
@@ -2374,15 +2378,15 @@ async function main() {
     );
     await uxPage.keyboard.press('Enter');
     await uxPage.getByRole('heading', { name: 'Stats' }).waitFor();
-    assert.equal(await uxPage.locator('#btnAdd').isVisible(), false,
+    assert.equal(await uxPage.locator('#floating-add-habit').isVisible(), false,
       'Floating New Habit action must be hidden outside Today');
     await uxPage.locator('#tabs [data-view="settings"]').click();
     await uxPage.getByRole('heading', { name: 'Settings' }).waitFor();
-    assert.equal(await uxPage.locator('#btnAdd').isVisible(), false,
+    assert.equal(await uxPage.locator('#floating-add-habit').isVisible(), false,
       'Floating New Habit action must remain hidden in Settings');
     await uxPage.locator('#tabs [data-view="today"]').click();
     await uxPage.getByRole('heading', { name: 'Today' }).waitFor();
-    assert.equal(await uxPage.locator('#btnAdd').isVisible(), true,
+    assert.equal(await uxPage.locator('#floating-add-habit').isVisible(), true,
       'Floating New Habit action must reappear when returning to Today');
 
     // Add a habit so its completion control can be included in touch-target checks.
@@ -2440,7 +2444,7 @@ async function main() {
 
     // Primary mobile controls meet a 44px minimum target in the Today view.
     await uxPage.locator('#tabs [data-view="today"]').click();
-    const touchTargets = await uxPage.locator('#btnAdd, #tabs .tab, .check, .today-icon-btn, .date-step-btn').evaluateAll(elements =>
+    const touchTargets = await uxPage.locator('#floating-add-habit, #tabs .tab, .check, .today-icon-btn, .date-step-btn').evaluateAll(elements =>
       elements.map(el => {
         const rect = el.getBoundingClientRect();
         return {

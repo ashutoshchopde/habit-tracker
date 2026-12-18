@@ -2275,6 +2275,24 @@ function renderFirstRun(view){
   });
 }
 
+function syncFloatingAction(){
+  const host = document.getElementById('floating-action-slot');
+  if (!host) return;
+  if (firstRunPending || currentView !== 'today'){
+    host.replaceChildren();
+    return;
+  }
+  if (host.querySelector('#floating-add-habit')) return;
+  window.HabitFloatingActionView.render(host,{
+    el,
+    icon,
+    id:'floating-add-habit',
+    label:'Add habit',
+    action:'habit',
+    onClick:() => openHabitForm(null)
+  });
+}
+
 /* ---------- main render dispatcher ---------- */
 function render(){
   _monthCache = new Map();
@@ -2285,7 +2303,7 @@ function render(){
     renderLargeTitle(view,'Welcome');
     renderFirstRun(view);
     document.getElementById('tabs').hidden = true;
-    document.getElementById('btnAdd').hidden = true;
+    syncFloatingAction();
     return;
   }
   document.getElementById('tabs').hidden = false;
@@ -2303,7 +2321,7 @@ function render(){
     const existingIcon = t.querySelector('svg');
     if (symbol && existingIcon) existingIcon.replaceWith(icon(symbol,{filled:active}));
   });
-  document.getElementById('btnAdd').hidden = currentView !== 'today';
+  syncFloatingAction();
   if (window.HabitStorage.getItem(BACKUP_FAILED_FLAG)){
     window.HabitStorage.removeItem(BACKUP_FAILED_FLAG);
     setTimeout(() => showToast('Auto-backup storage is full — export a file to protect your data', 'Export', openExportSheet), 600);
@@ -4640,7 +4658,6 @@ function init(){
       render();
     };
   });
-  document.getElementById('btnAdd').onclick = () => openHabitForm(null);
   document.querySelector('#modal .modal-backdrop').onclick = hideModal;
   document.addEventListener('keydown', handleModalKeydown);
 
