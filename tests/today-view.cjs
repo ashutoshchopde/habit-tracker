@@ -45,7 +45,7 @@ function createHarness(){
   const context = {
     el:createNode,
     icon:name => createNode('svg',{'data-icon':name}),
-    formatDate:date => 'Friday, 18 December',
+    formatDate:date => date.getDate() + ' December',
     hour:9,
     userName:'Ash',
     dateOffset:0,
@@ -69,10 +69,10 @@ test('Today view exposes a narrow presentation API and validates injected depend
 });
 
 test('Today header renders the greeting, date navigation and collapsed filter control',()=>{
-  const {view,context} = createHarness();
+  const {view,context,calls} = createHarness();
   const header = view.renderHeader(new Date(2026,11,18),context);
   assert.match(header.textContent,/Good morning, Ash/);
-  assert.match(header.textContent,/Today · Friday, 18 December/);
+  assert.match(header.textContent,/Today · 18 December/);
   const previous = walk(header,node => node.tag === 'button' &&
     node.getAttribute('aria-label') === 'Previous day')[0];
   const next = walk(header,node => node.tag === 'button' &&
@@ -88,7 +88,7 @@ test('Today header renders the greeting, date navigation and collapsed filter co
   previous.onclick();
   next.onclick();
   filters.onclick();
-  assert.deepEqual(context.calls,[]);
+  assert.deepEqual(calls,['previous','next','toggle-filters']);
 });
 
 test('Today header delegates date and filter actions to the app controller',()=>{
@@ -98,7 +98,7 @@ test('Today header delegates date and filter actions to the app controller',()=>
   context.hour = 18;
   const header = view.renderHeader(new Date(2026,11,17),context);
   assert.match(header.textContent,/Good evening, Ash/);
-  assert.match(header.textContent,/Yesterday · Friday, 18 December/);
+  assert.match(header.textContent,/Yesterday · 17 December/);
   const previous = walk(header,node => node.getAttribute('aria-label') === 'Previous day')[0];
   const next = walk(header,node => node.getAttribute('aria-label') === 'Next day')[0];
   const filters = walk(header,node => node.getAttribute('aria-label') === 'Search and filter habits')[0];
