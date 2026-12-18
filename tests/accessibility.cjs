@@ -271,6 +271,14 @@ async function main() {
     await page.getByRole('button',{name:'Save task',exact:true}).click();
     await page.locator('#tabs [data-view="today"]').click();
     await page.locator('.today-anytime-tasks').waitFor();
+    const reminderTextStyle=await page.locator('.today-anytime-task-row .habit-name').evaluate(node=>({
+      color:getComputedStyle(node).color,
+      background:getComputedStyle(node).backgroundColor
+    }));
+    assert.notEqual(reminderTextStyle.color,'rgba(0, 0, 0, 0)',
+      'Reminder task titles must have an explicit theme foreground color');
+    assert.notEqual(reminderTextStyle.background,'rgba(0, 0, 0, 0)',
+      'Reminder task titles must have a determinate theme surface for contrast testing');
     await audit(page,'Today with overdue To-Do reminder (light theme)');
 
     await page.locator('#tabs [data-view="settings"]').click();
