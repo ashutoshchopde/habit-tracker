@@ -4,6 +4,8 @@
 .LSOverride
 
 # Node / tooling
+.site/
+_site/
 node_modules/
 .npm/
 .eslintcache
