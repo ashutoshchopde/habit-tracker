@@ -2084,6 +2084,13 @@ async function main() {
     assert.deepEqual(rtlLayout,{ltr:{left:'7px',right:'19px'},rtl:{left:'19px',right:'7px'}},
       'logical inline positioning should mirror correctly when the document direction changes');
 
+    // Establish the intended starting point explicitly. Earlier read-only
+    // locator and layout assertions should not be allowed to decide which
+    // element receives keyboard input in this navigation test.
+    const mainHeading = uxPage.locator('#view .large-title');
+    await mainHeading.focus();
+    assert.equal(await mainHeading.evaluate(node => document.activeElement === node), true,
+      'The main view heading must be focusable as the keyboard-navigation starting point');
     // Keyboard users can return from the main heading to the toolbar action,
     // then use the primary navigation in its document order.
     await uxPage.keyboard.press('Shift+Tab');
