@@ -1,8 +1,12 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
+const { buildPwa } = require('../scripts/build-pwa.cjs');
 const { chromium, webkit } = require('playwright');
 
 const browserTypes = Object.freeze({ chromium, webkit });
@@ -57,10 +61,13 @@ async function activateTodayWindow(page, slot, index) {
 }
 
 async function main() {
+  const rootDir = path.resolve(__dirname,'..');
+  const siteDir = fs.mkdtempSync(path.join(os.tmpdir(),'habit-tracker-smoke-'));
+  buildPwa({rootDir,outputDir:siteDir});
   const port = await reservePort();
   const origin = `http://127.0.0.1:${port}`;
   const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], {
-    cwd: process.cwd(),
+    cwd: siteDir,
     stdio: 'ignore'
   });
   let browser;
@@ -1932,13 +1939,7 @@ async function main() {
     }));
     await seedPage.goto(origin, { waitUntil: 'load' });
     await seedPage.evaluate(async () => {
-      await caches.open('habit-tracker-v24');
-      await caches.open('habit-tracker-v27');
-      await caches.open('habit-tracker-v30');
-      await caches.open('habit-tracker-v31');
-      await caches.open('habit-tracker-v32');
-      await caches.open('habit-tracker-v34');
-      await caches.open('habit-tracker-v42');
+      await caches.open('habit-tracker-legacy-v1');
       const unrelated = await caches.open('unrelated-app-v1');
       await unrelated.put(
         new Request(new URL('./index.html', location.href)),
@@ -1968,19 +1969,18 @@ async function main() {
       }
       if (!navigator.serviceWorker.controller) throw new Error('Service worker did not take control');
       const cacheNames = await caches.keys();
-      if (!cacheNames.includes('habit-tracker-v64')) {
-        throw new Error(`Expected the updated habit-tracker-v64 cache, found: ${cacheNames.join(', ')}`);
+      const currentHabitCaches = cacheNames.filter(name => name.startsWith('habit-tracker-'));
+      if (currentHabitCaches.length !== 1) {
+        throw new Error(`Expected one generated Habit Tracker cache, found: ${currentHabitCaches.join(', ')}`);
       }
-      const previousHabitCaches = cacheNames.filter(name =>
-        /^habit-tracker-v\d+$/.test(name) && name !== 'habit-tracker-v64'
-      );
-      if (previousHabitCaches.length) {
-        throw new Error('Previous Habit Tracker caches should be removed when v59 activates: ' + previousHabitCaches.join(', '));
+      const cacheName = currentHabitCaches[0];
+      if (!/^habit-tracker-v6\\.0\\.0-[a-f0-9]{12}$/.test(cacheName)) {
+        throw new Error('The app cache must include the package version and asset fingerprint: ' + cacheName);
       }
       if (!cacheNames.includes('unrelated-app-v1')) {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
-      const cache = await caches.open('habit-tracker-v64');
+      const cache = await caches.open(cacheName);
       for (const asset of ['./index.html', './styles.css', './today-model.js', './habit-form-model.js', './calendar-history-model.js', './stats-model.js', './settings-model.js', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
@@ -3040,6 +3040,7 @@ async function main() {
   } finally {
     if (browser) await browser.close();
     server.kill('SIGTERM');
+    fs.rmSync(siteDir,{recursive:true,force:true});
   }
 }
 
