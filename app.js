@@ -90,8 +90,6 @@ let firstRunPending = false;
 let showArchived = false;
 let _monthCache = new Map();
 let _lastDayKey = '';
-let _focusRestore = null;
-let _modalViewportCleanup = null;
 let _moreExpanded = false;
 let _doneExpanded = false;
 const todayControllerState = window.TodayControllerState.create();
@@ -101,6 +99,7 @@ let _titleScrollRoot = null;
 let _titleScrollHandler = null;
 let _titleScrollIntentCleanup = null;
 const statsControllerState = window.StatsControllerState.create();
+const modalLifecycle = window.ModalLifecycle.create({ document, window });
 let statsPreferences = {
   monthlyCollapsed:true, yearlyCollapsed:true, weeklyCollapsed:true,
   categoriesCollapsed:true, sort:'attention'
@@ -1066,42 +1065,6 @@ function getModalFocusable(m){
     getComputedStyle(node).visibility !== 'hidden'
   );
 }
-function startModalViewportTracking(){
-  if (_modalViewportCleanup) return;
-  const modal = document.getElementById('modal');
-  const root = document.documentElement;
-  const viewport = window.visualViewport;
-  const sync = () => {
-    if (!viewport) return;
-    root.style.setProperty('--vv-height', viewport.height + 'px');
-    root.style.setProperty('--vv-offset-top', viewport.offsetTop + 'px');
-  };
-  const onFocusIn = event => {
-    const activeEl = event.target;
-    if (!modal.contains(activeEl) || typeof activeEl.scrollIntoView !== 'function') return;
-    requestAnimationFrame(() => {
-      if (!modal.classList.contains('hidden') && activeEl.isConnected) {
-        activeEl.scrollIntoView({ block: 'nearest' });
-      }
-    });
-  };
-  if (viewport){
-    sync();
-    viewport.addEventListener('resize', sync);
-    viewport.addEventListener('scroll', sync);
-  }
-  modal.addEventListener('focusin', onFocusIn);
-  _modalViewportCleanup = () => {
-    if (viewport){
-      viewport.removeEventListener('resize', sync);
-      viewport.removeEventListener('scroll', sync);
-    }
-    modal.removeEventListener('focusin', onFocusIn);
-    root.style.removeProperty('--vv-height');
-    root.style.removeProperty('--vv-offset-top');
-    _modalViewportCleanup = null;
-  };
-}
 function showModal(initialFocusSelector){
   const m = document.getElementById('modal');
   const dialog = m.querySelector('.modal-sheet');
@@ -1118,7 +1081,7 @@ function showModal(initialFocusSelector){
   }
   m.classList.remove('hidden');
   m.setAttribute('aria-hidden', 'false');
-  startModalViewportTracking();
+  modalLifecycle.startViewportTracking();
   const focusable = getModalFocusable(m);
   const preferred = initialFocusSelector ? m.querySelector(initialFocusSelector) : null;
   const first = preferred && focusable.includes(preferred) ? preferred : focusable[0];
@@ -1132,11 +1095,10 @@ function hideModal(){
   const m = document.getElementById('modal');
   const sheet=m.querySelector('.modal-sheet');
   if(sheet){sheet.classList.remove('has-detents');sheet.removeAttribute('data-sheet-detent');}
-  if (_modalViewportCleanup) _modalViewportCleanup();
+  modalLifecycle.stopViewportTracking();
   m.classList.add('hidden');
   m.setAttribute('aria-hidden', 'true');
-  if (_focusRestore && _focusRestore.isConnected && typeof _focusRestore.focus === 'function') _focusRestore.focus();
-  _focusRestore = null;
+  modalLifecycle.restoreFocus();
 }
 function showAppDialog(options = {}){
   const dialog = document.getElementById('system-dialog');
@@ -1799,7 +1761,7 @@ async function shareExportFile(file){
 }
 async function openExportSheet(){
   await autoBackup();
-  _focusRestore = document.activeElement;
+  modalLifecycle.captureFocusRestore();
   const c = document.getElementById('modal-content');
   c.innerHTML = '';
   let savedFile = null;
@@ -2045,7 +2007,7 @@ function exportICS(h){
 
 /* ---------- streak card with preview modal ---------- */
 function openStreakCardModal(h){
-  _focusRestore = document.activeElement;
+  modalLifecycle.captureFocusRestore();
   const c = document.getElementById('modal-content'); c.innerHTML = '';
   c.appendChild(el('div', { class: 'sheet-header' },
     el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Cancel'),
@@ -2898,7 +2860,7 @@ function toggleDay(habitId, date, completionSlot){
 }
 
 function openQuickBackfill(active, yest){
-  _focusRestore = document.activeElement;
+  modalLifecycle.captureFocusRestore();
   const c = document.getElementById('modal-content'); c.innerHTML = '';
   const y = yest.getFullYear(), m = yest.getMonth(), idx = yest.getDate() - 1;
   c.appendChild(el('div', { class: 'sheet-header' },
@@ -3196,7 +3158,7 @@ function openCalendar(habitId) {
   return window.HabitCalendarView.open(habitId, {
     state,
     document,
-    setFocusRestore: element => { _focusRestore = element; },
+    setFocusRestore: element => { modalLifecycle.captureFocusRestore(element); },
     todayDate,
     computeStreaks,
     el,
@@ -3321,7 +3283,7 @@ function openTrackingEntry(habitId,date){
   const dateString = formatLocalDate(selectedDate);
   const isTimer = habit.trackingType === 'timer';
   const progress = getTrackingProgress(habit,selectedDate);
-  _focusRestore = document.activeElement;
+  modalLifecycle.captureFocusRestore();
   const content = document.getElementById('modal-content');
   content.innerHTML = '';
   const addButton = el('button',{class:'sheet-btn primary',type:'button'},'Add progress');
@@ -3489,7 +3451,7 @@ function openTrackingEntry(habitId,date){
 
 /* ---------- habit form ---------- */
 function openHabitForm(habit){
-  _focusRestore = document.activeElement;
+  modalLifecycle.captureFocusRestore();
   const isEdit = !!habit;
   const draft = window.HabitFormModel.createDraft(habit,{
     id:newId(),
@@ -4031,7 +3993,7 @@ function moveHabit(id, dir){
 
 /* ---------- settings ---------- */
 function openTextSizePicker(){
-  _focusRestore = document.activeElement;
+  modalLifecycle.captureFocusRestore();
   const c = document.getElementById('modal-content');
   c.innerHTML = '';
   c.appendChild(el('div', { class:'sheet-header' },
@@ -4164,7 +4126,7 @@ async function triggerInstall(){
   }
 }
 function openIOSInstallGuide(){
-  _focusRestore = document.activeElement;
+  modalLifecycle.captureFocusRestore();
   const c = document.getElementById('modal-content'); c.innerHTML = '';
   c.appendChild(el('div', { class: 'sheet-header' },
     el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Done'),
@@ -4230,7 +4192,7 @@ function applyThemePreset(presetId){
   render();
 }
 function openThemePresetPicker(){
-  _focusRestore = document.activeElement;
+  modalLifecycle.captureFocusRestore();
   const c = document.getElementById('modal-content'); c.innerHTML = '';
   c.appendChild(el('div', { class: 'sheet-header' },
     el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Cancel'),
@@ -4331,7 +4293,7 @@ function importThemeJSON(){
 
 /* ---------- habit pack picker ---------- */
 function openPackPicker(){
-  _focusRestore = document.activeElement;
+  modalLifecycle.captureFocusRestore();
   const c = document.getElementById('modal-content'); c.innerHTML = '';
   c.appendChild(el('div', { class: 'sheet-header' },
     el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Cancel'),
@@ -4396,7 +4358,7 @@ function openPackPicker(){
 
 /* ---------- existing pickers ---------- */
 function openNameForm(){
-  _focusRestore = document.activeElement;
+  modalLifecycle.captureFocusRestore();
   const c = document.getElementById('modal-content'); c.innerHTML = '';
   c.appendChild(el('div', { class: 'sheet-header' },
     el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Cancel'),
@@ -4413,7 +4375,7 @@ function openNameForm(){
 }
 
 function openThemePicker(){
-  _focusRestore = document.activeElement;
+  modalLifecycle.captureFocusRestore();
   const c = document.getElementById('modal-content'); c.innerHTML = '';
   c.appendChild(el('div', { class: 'sheet-header' },
     el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Cancel'),
@@ -4448,7 +4410,7 @@ function openThemePicker(){
 }
 
 function openWeekStartPicker(){
-  _focusRestore = document.activeElement;
+  modalLifecycle.captureFocusRestore();
   const c = document.getElementById('modal-content'); c.innerHTML = '';
   c.appendChild(el('div', { class: 'sheet-header' },
     el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Cancel'),
@@ -4476,7 +4438,7 @@ function openWeekStartPicker(){
 }
 
 function openAccentPicker(){
-  _focusRestore = document.activeElement;
+  modalLifecycle.captureFocusRestore();
   const c = document.getElementById('modal-content'); c.innerHTML = '';
   c.appendChild(el('div', { class: 'sheet-header' },
     el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Cancel'),
@@ -4534,7 +4496,7 @@ function openAccentPicker(){
 }
 
 function openPrivacy(){
-  _focusRestore = document.activeElement;
+  modalLifecycle.captureFocusRestore();
   const c = document.getElementById('modal-content'); c.innerHTML = '';
   c.appendChild(el('div', { class: 'sheet-header' },
     el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Done'),
@@ -4579,7 +4541,7 @@ async function restoreAutoBackupSlot(key, label){
   return await applyImport(snapshot.clean) === true;
 }
 function restoreAutoBackup(){
-  _focusRestore = document.activeElement;
+  modalLifecycle.captureFocusRestore();
   const c = document.getElementById('modal-content'); c.innerHTML = '';
   c.appendChild(el('div', { class:'sheet-header' },
     el('button', { class:'sheet-btn', type:'button', onclick:hideModal }, 'Cancel'),
@@ -5022,7 +4984,7 @@ function setupVaultAutoLock(){
 }
 
 function openDeviceDataProtection(){
-  _focusRestore=document.activeElement;
+  modalLifecycle.captureFocusRestore();
   const c=document.getElementById('modal-content');
   c.innerHTML='';
   c.appendChild(el('div',{class:'sheet-header'},
