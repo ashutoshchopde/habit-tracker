@@ -3535,79 +3535,40 @@ function openHabitForm(habit){
     startChip
   } = window.HabitFormView.renderSummary(c,{el,isEdit});
 
-  const schedulePanel = el('section', {
-    id: 'habit-panel-schedule',
-    class: 'habit-config-panel',
-    'aria-label': 'Schedule options'
+  const {
+    schedulePanel,
+    select,
+    targetLabel,
+    targetInput,
+    daysLabel,
+    daysWrap,
+    dayButtons:dayBtns
+  } = window.HabitFormView.renderSchedulePanel(c,{
+    el,
+    draft,
+    types:TYPES,
+    typeLabels:TYPE_LABELS,
+    dayLabels:getWeekdayLabels(1,'short'),
+    dayNames:getWeekdayLabels(1,'long')
   });
-  schedulePanel.hidden = true;
-  const scheduleLabel = el('label', { for: 'habit-form-schedule' }, 'Schedule');
-  const select = el('select', { id: 'habit-form-schedule' });
-  for (const t of TYPES){
-    const option = el('option', { value: t }, TYPE_LABELS[t]);
-    if (draft.type === t) option.selected = true;
-    select.appendChild(option);
-  }
-  schedulePanel.appendChild(scheduleLabel);
-  schedulePanel.appendChild(select);
-
-  const targetLabel = el('label', {
-    class: 'sr-only',
-    for: 'habit-form-target'
-  }, 'Custom times per week');
-  const targetInput = el('input', {
-    id: 'habit-form-target',
-    type: 'number',
-    min: '1',
-    max: '7',
-    value: draft.customTarget
-  });
-  targetLabel.hidden = true;
-  targetInput.hidden = true;
-  schedulePanel.appendChild(targetLabel);
-  schedulePanel.appendChild(targetInput);
-
-  const daysLabel = el('label', { id: 'habit-form-days-label' }, 'Days');
-  const daysWrap = el('div', {
-    class: 'time-seg day-seg',
-    role: 'group',
-    'aria-labelledby': 'habit-form-days-label'
-  });
-  daysLabel.hidden = true;
-  daysWrap.hidden = true;
-  const dayLabels = getWeekdayLabels(1,'short');
-  const dayValues = [1,2,3,4,5,6,0];
-  const dayNames = getWeekdayLabels(1,'long');
-  const dayBtns = [];
-  for (let i = 0; i < dayValues.length; i++){
-    const value = dayValues[i];
-    const selected = (draft.specificDays || []).includes(value);
-    const button = el('button', {
-      type: 'button',
-      class: selected ? 'sel' : '',
-      'aria-pressed': String(selected),
-      'aria-label': dayNames[i]
-    }, dayLabels[i]);
-    button._day = value;
+  dayBtns.forEach(button => {
+    const value = button._day;
     button.onclick = () => {
       let selectedDays = draft.specificDays || [];
       selectedDays = selectedDays.includes(value)
         ? selectedDays.filter(day => day !== value)
-        : [...selectedDays, value];
+        : [...selectedDays,value];
       draft.specificDays = selectedDays;
       dayBtns.forEach(dayButton => {
         const isSelected = selectedDays.includes(dayButton._day);
-        dayButton.classList.toggle('sel', isSelected);
-        dayButton.setAttribute('aria-pressed', String(isSelected));
+        dayButton.classList.toggle('sel',isSelected);
+        dayButton.setAttribute('aria-pressed',String(isSelected));
       });
       updateSummary();
       updateSloExplanation();
     };
-    dayBtns.push(button);
-    daysWrap.appendChild(button);
-  }
-  schedulePanel.appendChild(daysLabel);
-  schedulePanel.appendChild(daysWrap);
+  });
+
 
   function updateScheduleUI(){
     draft.type = select.value;

@@ -86,6 +86,7 @@ test('Habit Form view exposes a narrow sheet chrome API and validates dependenci
   const {view,context,container} = createHarness();
   assert.equal(typeof view.renderSheetChrome,'function');
   assert.equal(typeof view.renderSummary,'function');
+  assert.equal(typeof view.renderSchedulePanel,'function');
   assert.throws(() => view.renderSheetChrome(container,null),/application context/);
   assert.throws(() => view.renderSheetChrome(container,{...context,isEdit:undefined}),/requires isEdit/);
   assert.throws(() => view.renderSheetChrome(container,{...context,el:null}),/requires el/);
@@ -176,6 +177,7 @@ test('Habit Form view loads after its model and before the app bootstrap',()=>{
   assert.ok(app.includes('window.HabitFormView.renderSheetChrome(c,{'));
   assert.ok(app.includes('window.HabitFormView.renderSummary(c,{'));
   assert.ok(app.includes('el,isEdit'));
+  assert.ok(app.includes('window.HabitFormView.renderSchedulePanel(c,{'));
 });
 
 
@@ -239,4 +241,80 @@ test('editing Habit Form summary adds a Start date chip linked to the start-date
   assert.equal(startChip.getAttribute('aria-controls'),'habit-panel-start');
   assert.equal(startChip.getAttribute('aria-expanded'),'false');
   assert.equal(startChip.textContent,'Start date');
+});
+
+
+test('Habit Form Schedule panel renders configured options, custom target and weekday controls',()=>{
+  const {view,container} = createHarness();
+  const draft = {
+    type:'specific_days',
+    customTarget:3,
+    specificDays:[1,3,5]
+  };
+  const result = view.renderSchedulePanel(container,{
+    el:createNode,
+    draft,
+    types:['daily','weekdays','custom_week','specific_days'],
+    typeLabels:{
+      daily:'Every day',
+      weekdays:'Weekdays',
+      custom_week:'Custom per week',
+      specific_days:'Specific days'
+    },
+    dayLabels:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],
+    dayNames:['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
+  });
+  const options = result.select.children;
+  assert.equal(container.children[0],result.schedulePanel);
+  assert.equal(result.schedulePanel.id,'habit-panel-schedule');
+  assert.equal(result.schedulePanel.getAttribute('aria-label'),'Schedule options');
+  assert.equal(result.schedulePanel.hidden,true);
+  assert.deepEqual(options.map(option=>option.value),[
+    'daily','weekdays','custom_week','specific_days'
+  ]);
+  assert.equal(options[3].selected,true);
+  assert.equal(Boolean(options[0].selected),false);
+
+  assert.equal(result.scheduleLabel.getAttribute('for'),'habit-form-schedule');
+  assert.equal(result.select.id,'habit-form-schedule');
+  assert.equal(result.targetLabel.getAttribute('for'),'habit-form-target');
+  assert.equal(result.targetInput.id,'habit-form-target');
+  assert.equal(result.targetInput.type,'number');
+  assert.equal(result.targetInput.min,'1');
+  assert.equal(result.targetInput.max,'7');
+  assert.equal(result.targetInput.value,3);
+  assert.equal(result.targetLabel.hidden,true);
+  assert.equal(result.targetInput.hidden,true);
+
+  assert.equal(result.daysLabel.getAttribute('id'),'habit-form-days-label');
+  assert.equal(result.daysWrap.getAttribute('role'),'group');
+  assert.equal(result.daysWrap.getAttribute('aria-labelledby'),'habit-form-days-label');
+  assert.equal(result.daysLabel.hidden,true);
+  assert.equal(result.daysWrap.hidden,true);
+  assert.deepEqual(Array.from(result.dayButtons,button=>button.textContent),[
+    'Mon','Tue','Wed','Thu','Fri','Sat','Sun'
+  ]);
+  assert.deepEqual(Array.from(result.dayButtons,button=>button._day),[1,2,3,4,5,6,0]);
+  assert.deepEqual(Array.from(result.dayButtons,button=>button.getAttribute('aria-label')),[
+    'Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'
+  ]);
+  assert.deepEqual(Array.from(result.dayButtons,button=>button.getAttribute('aria-pressed')),[
+    'true','false','true','false','true','false','false'
+  ]);
+  assert.equal(result.dayButtons.every(button=>button.type==='button'),true);
+  assert.equal(result.dayButtons.every(button=>typeof button.onclick==='undefined'),true,
+    'The view should return weekday controls without taking ownership of draft mutation');
+});
+
+test('Habit Form Schedule panel rejects incomplete context and weekday label arrays',()=>{
+  const {view,container} = createHarness();
+  assert.throws(()=>view.renderSchedulePanel(container,null),/schedule context/);
+  assert.throws(()=>view.renderSchedulePanel(container,{
+    el:createNode,
+    draft:{},
+    types:[],
+    typeLabels:{},
+    dayLabels:['Mon'],
+    dayNames:['Monday']
+  }),/seven weekday labels/);
 });

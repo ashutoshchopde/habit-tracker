@@ -208,5 +208,100 @@
     });
   }
 
-  global.HabitFormView = Object.freeze({renderSheetChrome,renderSummary});
+  function renderSchedulePanel(container,context){
+    if (!context || typeof context !== 'object'){
+      throw new TypeError('Habit Form view requires a schedule context');
+    }
+    if (typeof context.el !== 'function'){
+      throw new TypeError('Habit Form view requires el');
+    }
+    if (!context.draft || typeof context.draft !== 'object'){
+      throw new TypeError('Habit Form view requires draft');
+    }
+    if (!Array.isArray(context.types) || !context.typeLabels || typeof context.typeLabels !== 'object'){
+      throw new TypeError('Habit Form view requires schedule options');
+    }
+    if (!Array.isArray(context.dayLabels) || !Array.isArray(context.dayNames) ||
+        context.dayLabels.length !== 7 || context.dayNames.length !== 7){
+      throw new TypeError('Habit Form view requires seven weekday labels');
+    }
+
+    const el = context.el;
+    const draft = context.draft;
+    const schedulePanel = el('section',{
+      id:'habit-panel-schedule',
+      class:'habit-config-panel',
+      'aria-label':'Schedule options'
+    });
+    schedulePanel.hidden = true;
+
+    const scheduleLabel = el('label',{for:'habit-form-schedule'},'Schedule');
+    const select = el('select',{id:'habit-form-schedule'});
+    for (const type of context.types){
+      const option = el('option',{
+        value:type
+      },context.typeLabels[type] || type);
+      if (draft.type === type) option.selected = true;
+      select.appendChild(option);
+    }
+    schedulePanel.appendChild(scheduleLabel);
+    schedulePanel.appendChild(select);
+
+    const targetLabel = el('label',{
+      class:'sr-only',
+      for:'habit-form-target'
+    },'Custom times per week');
+    const targetInput = el('input',{
+      id:'habit-form-target',
+      type:'number',
+      min:'1',
+      max:'7',
+      value:draft.customTarget
+    });
+    targetLabel.hidden = true;
+    targetInput.hidden = true;
+    schedulePanel.appendChild(targetLabel);
+    schedulePanel.appendChild(targetInput);
+
+    const daysLabel = el('label',{id:'habit-form-days-label'},'Days');
+    const daysWrap = el('div',{
+      class:'time-seg day-seg',
+      role:'group',
+      'aria-labelledby':'habit-form-days-label'
+    });
+    daysLabel.hidden = true;
+    daysWrap.hidden = true;
+
+    const dayValues = [1,2,3,4,5,6,0];
+    const dayButtons = [];
+    for (let index=0; index<dayValues.length; index++){
+      const value = dayValues[index];
+      const selected = (draft.specificDays || []).includes(value);
+      const button = el('button',{
+        type:'button',
+        class:selected ? 'sel' : '',
+        'aria-pressed':String(selected),
+        'aria-label':context.dayNames[index]
+      },context.dayLabels[index]);
+      button._day = value;
+      dayButtons.push(button);
+      daysWrap.appendChild(button);
+    }
+    schedulePanel.appendChild(daysLabel);
+    schedulePanel.appendChild(daysWrap);
+    container.appendChild(schedulePanel);
+
+    return Object.freeze({
+      schedulePanel,
+      scheduleLabel,
+      select,
+      targetLabel,
+      targetInput,
+      daysLabel,
+      daysWrap,
+      dayButtons
+    });
+  }
+
+  global.HabitFormView = Object.freeze({renderSheetChrome,renderSummary,renderSchedulePanel});
 })(typeof window !== 'undefined' ? window : globalThis);
