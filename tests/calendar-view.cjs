@@ -1,0 +1,343 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.resolve(__dirname, '..');
+const read = name => fs.readFileSync(path.join(root, name), 'utf8');
+
+function createNode(tag, attributes = {}, ...children) {
+  const node = {
+    tag,
+    attributes: { ...attributes },
+    children: [],
+    listeners: Object.create(null),
+    style: {},
+    classNames: new Set(String(attributes.class || '').split(/\s+/).filter(Boolean)),
+    appendChild(child) {
+      this.children.push(child);
+      return child;
+    },
+    setAttribute(name, value) {
+      this.attributes[name] = String(value);
+    },
+    getAttribute(name) {
+      return this.attributes[name] ?? null;
+    },
+    addEventListener(name, callback) {
+      this.listeners[name] = callback;
+    },
+    get textContent() {
+      return this.children.map(child =>
+        typeof child === 'string' ? child : child?.textContent || ''
+      ).join('');
+    },
+    set textContent(value) {
+      this.children = [String(value ?? '')];
+    },
+    get innerHTML() {
+      return '';
+    },
+    set innerHTML(value) {
+      if (value === '') this.children = [];
+    },
+    classList: {
+      add(...names) {
+        for (const name of names) node.classNames.add(name);
+        node.attributes.class = [...node.classNames].join(' ');
+      },
+      contains(name) {
+        return node.classNames.has(name);
+      }
+    }
+  };
+  for (const [name, value] of Object.entries(attributes)) {
+    if (name === 'class') node.className = value;
+    else if (name === 'style') node.inlineStyle = value;
+    else if (name === 'onclick') node.onclick = value;
+    else node[name] = value;
+  }
+  for (const child of children) node.appendChild(child);
+  return node;
+}
+
+function findAll(node, predicate, results = []) {
+  if (predicate(node)) results.push(node);
+  for (const child of node.children || []) {
+    if (child && typeof child === 'object') findAll(child, predicate, results);
+  }
+  return results;
+}
+
+function findButton(rootNode, label) {
+  return findAll(rootNode, node => node.tag === 'button' && node.textContent === label)[0];
+}
+
+function localDateKey(date) {
+  return date.getFullYear() + '-' +
+    String(date.getMonth() + 1).padStart(2, '0') + '-' +
+    String(date.getDate()).padStart(2, '0');
+}
+
+function createHarness(options = {}) {
+  const appWindow = {};
+  vm.runInNewContext(read('calendar-history-model.js'), { window: appWindow });
+  vm.runInNewContext(read('calendar-view.js'), { window: appWindow });
+
+  const modalContent = createNode('div');
+  const activeElement = createNode('button', { id: 'previous-focus' });
+  const tabsButton = createNode('button', { 'aria-current': 'page' });
+  const addButton = createNode('button', { id: 'btnAdd' });
+  const document = {
+    activeElement,
+    getElementById(id) {
+      if (id === 'modal-content') return modalContent;
+      if (id === 'btnAdd') return addButton;
+      return null;
+    },
+    createTextNode(value) {
+      return String(value);
+    },
+    querySelector(selector) {
+      if (selector === '#tabs .tab[aria-current="page"]') return tabsButton;
+      return null;
+    }
+  };
+
+  const habit = {
+    id: 'habit-1',
+    name: 'Morning walk',
+    goalDirection: options.goalDirection || 'build',
+    trackingType: options.trackingType || 'binary',
+    color: '#A8C9B8',
+    icon: '🚶',
+    unit: 'steps'
+  };
+  const state = {
+    habits: options.habits || [habit],
+    weekStart: 1
+  };
+  const calls = {
+    focus: [],
+    modal: [],
+    toasts: [],
+    storageWrites: [],
+    storageRemoves: [],
+    toggles: [],
+    activityWrites: [],
+    activityRemoves: [],
+    renders: 0,
+    haptics: []
+  };
+  const records = options.records || new Map();
+  const storage = new Map();
+  const today = new Date(2026, 5, 15, 12, 0, 0);
+  const context = {
+    state,
+    document,
+    setFocusRestore: element => calls.focus.push(element),
+    todayDate: () => new Date(today),
+    computeStreaks: () => ({ current: 3, best: 7 }),
+    el: createNode,
+    hideModal: () => calls.modal.push('hide'),
+    makeAvatar: () => createNode('span', {}, 'M'),
+    openHabitForm: selected => calls.modal.push(['edit', selected.id]),
+    logReduceMeasurement: async () => false,
+    logBreakOccurrence: async () => { calls.breakOccurrences = (calls.breakOccurrences || 0) + 1; return true; },
+    getReduceUsage: () => ({
+      total: 2, limit: 5, withinLimit: true, remaining: 3, percent: 40
+    }),
+    goalStore: {
+      listForHabit: () => options.goalEvents || []
+    },
+    formatLocalDate: localDateKey,
+    showAppConfirm: async () => false,
+    showToast: message => calls.toasts.push(message),
+    exportICS: () => calls.modal.push('exportICS'),
+    openStreakCardModal: () => calls.modal.push('streak'),
+    icon: name => createNode('span', { 'data-icon': name }),
+    CalendarHistoryModel: appWindow.CalendarHistoryModel,
+    getWeekdayLabels: () => ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
+    formatDate: (date, display = {}) => display.month === 'long'
+      ? (date.getMonth() === 4 ? 'May 2026' :
+        date.getMonth() === 5 ? 'June 2026' : 'Month ' + (date.getMonth() + 1) + ' ' + date.getFullYear())
+      : new Intl.DateTimeFormat('en-US', display).format(date),
+    getActivityRecordForDate: (_habit, date) => records.get(localDateKey(date)) || null,
+    getTrackingProgress: () => null,
+    formatTrackingAmount: amount => String(amount),
+    isCompletedOnDate: () => false,
+    isSameDay: (left, right) => left.getFullYear() === right.getFullYear() &&
+      left.getMonth() === right.getMonth() && left.getDate() === right.getDate(),
+    isScheduledOn: () => true,
+    HabitStorage: {
+      getItem: key => storage.get(key) || null,
+      setItem: (key, value) => {
+        calls.storageWrites.push([key, value]);
+        storage.set(key, value);
+      },
+      removeItem: key => {
+        calls.storageRemoves.push(key);
+        storage.delete(key);
+      }
+    },
+    maxNoteLength: 2000,
+    noteKey: (habitId, date) => 'ht:n:' + habitId + ':' + date,
+    toggleDay: (habitId, date) => calls.toggles.push([habitId, localDateKey(date)]),
+    openTrackingEntry: (habitId, date) => calls.modal.push(['tracking', habitId, localDateKey(date)]),
+    activityStore: {
+      set: value => calls.activityWrites.push(value),
+      remove: (habitId, date) => calls.activityRemoves.push([habitId, date])
+    },
+    activitySchemaVersion: 1,
+    haptic: value => calls.haptics.push(value),
+    render: () => { calls.renders++; },
+    showModal: selector => calls.modal.push(['show', selector || null])
+  };
+
+  return {
+    appWindow,
+    context,
+    calls,
+    document,
+    modalContent,
+    habit,
+    storage,
+    open: (habitId = habit.id) => appWindow.HabitCalendarView.open(habitId, context)
+  };
+}
+
+test('Calendar view exports an explicit renderer and rejects a missing context', () => {
+  const harness = createHarness();
+  assert.equal(typeof harness.appWindow.HabitCalendarView.open, 'function');
+  assert.throws(() => harness.appWindow.HabitCalendarView.open('habit-1', null),
+    /application context/);
+});
+
+test('opening a missing habit is a no-op and does not show the modal', () => {
+  const harness = createHarness();
+  assert.equal(harness.open('not-present'), false);
+  assert.equal(harness.calls.modal.length, 0);
+  assert.equal(harness.calls.focus.length, 1);
+});
+
+test('Calendar view renders the month grid, streak summary and bounded daily note', () => {
+  const harness = createHarness();
+  assert.equal(harness.open(), true);
+  assert.equal(harness.calls.modal.length, 1);
+  assert.equal(harness.calls.modal[0][0], 'show');
+
+  const text = harness.modalContent.textContent;
+  assert.match(text, /Morning walk/);
+  assert.match(text, /Current streak:/);
+  assert.match(text, /Longest streak/);
+  assert.match(text, /Daily Note/);
+  assert.match(text, /June 2026/);
+
+  const days = findAll(harness.modalContent, node =>
+    node.tag === 'button' && String(node.attributes.class || '').split(/\s+/).includes('day')
+  );
+  assert.equal(days.length, 30, 'June 2026 should render all thirty date cells');
+  const textarea = findAll(harness.modalContent, node => node.tag === 'textarea')[0];
+  assert.ok(textarea, 'Daily note editor should be present');
+  assert.equal(textarea.attributes.maxlength, '2000');
+});
+
+test('Daily note save rejects over-limit values and saves trimmed content within the limit', () => {
+  const harness = createHarness();
+  harness.open();
+
+  let textarea = findAll(harness.modalContent, node => node.tag === 'textarea')[0];
+  let save = findButton(harness.modalContent, 'Save Note');
+  textarea.value = 'x'.repeat(2001);
+  save.onclick();
+  assert.equal(harness.calls.storageWrites.length, 0);
+  assert.equal(harness.calls.storageRemoves.length, 0);
+  assert.match(harness.calls.toasts.at(-1), /characters/);
+
+  textarea.value = '  meaningful reflection  ';
+  save.onclick();
+  const expectedKey = 'ht:n:habit-1:2026-06-15';
+  assert.deepEqual(harness.calls.storageWrites.at(-1), [expectedKey, 'meaningful reflection']);
+  assert.equal(harness.storage.get(expectedKey), 'meaningful reflection');
+});
+
+test('Month navigation redraws the previous month without changing the habit', () => {
+  const harness = createHarness();
+  harness.open();
+
+  const previous = findAll(harness.modalContent, node =>
+    node.tag === 'button' && node.attributes['aria-label'] === 'Previous month'
+  )[0];
+  assert.ok(previous);
+  previous.onclick();
+
+  assert.match(harness.modalContent.textContent, /May 2026/);
+  assert.equal(harness.habit.name, 'Morning walk');
+  assert.equal(harness.calls.modal.length, 1,
+    'Month navigation should redraw inside the existing modal');
+});
+
+test('Selecting a scheduled build-habit date delegates completion to the controller', () => {
+  const harness = createHarness();
+  harness.open();
+
+  const todayCell = findAll(harness.modalContent, node =>
+    node.tag === 'button' &&
+    String(node.attributes.class || '').split(/\s+/).includes('day') &&
+    String(node.attributes.class || '').split(/\s+/).includes('today')
+  )[0];
+  assert.ok(todayCell, 'Today should appear as an accessible calendar day');
+  todayCell.onclick();
+  assert.deepEqual(harness.calls.toggles, [['habit-1', '2026-06-15']]);
+});
+
+test('Rest-day action records only the activity event and requests a refresh', () => {
+  const records = new Map([['2026-06-15', null]]);
+  const harness = createHarness({ records });
+  harness.open();
+  const markRest = findButton(harness.modalContent, 'Mark as rest day');
+  assert.ok(markRest);
+  markRest.onclick();
+
+  assert.equal(harness.calls.activityWrites.length, 1);
+  assert.equal(harness.calls.activityWrites[0].habitId, 'habit-1');
+  assert.equal(harness.calls.activityWrites[0].status, 'skipped');
+  assert.equal(harness.calls.renders, 1);
+  assert.equal(harness.calls.haptics[0], 8);
+  assert.equal(harness.calls.modal.at(-1)[1], '.rest-day-action');
+});
+
+test('Measured and break-habit calendars do not render binary streak controls', () => {
+  const reduce = createHarness({ goalDirection: 'reduce', trackingType: 'quantitative' });
+  reduce.open();
+  assert.doesNotMatch(reduce.modalContent.textContent, /Current streak:/);
+  assert.ok(reduce.modalContent.textContent.includes('Log usage'));
+
+  const breaking = createHarness({ goalDirection: 'break' });
+  breaking.open();
+  assert.doesNotMatch(breaking.modalContent.textContent, /Current streak:/);
+  assert.ok(breaking.modalContent.textContent.includes('Recent occurrence history'));
+});
+
+test('index loads Calendar view after its model and before app.js, and app delegates calendar rendering', () => {
+  const html = read('index.html');
+  const app = read('app.js');
+  const modelIndex = html.indexOf('<script src="./calendar-history-model.js"></script>');
+  const viewIndex = html.indexOf('<script src="./calendar-view.js"></script>');
+  const appIndex = html.indexOf('<script src="./app.js"></script>');
+  assert.ok(modelIndex >= 0 && viewIndex > modelIndex && appIndex > viewIndex);
+  assert.match(app, /function openCalendar\(habitId\)\s*\{\s*return window\.HabitCalendarView\.open\(habitId,/);
+  assert.match(read('calendar-view.js'), /global\.HabitCalendarView\s*=\s*Object\.freeze/);
+});
+
+test('Break-habit calendar delegates occurrence logging to the application controller', async () => {
+  const harness = createHarness({ goalDirection: 'break' });
+  harness.open();
+  const logOccurrence = findButton(harness.modalContent, '＋ Log occurrence');
+  assert.ok(logOccurrence);
+  await logOccurrence.onclick();
+  assert.equal(harness.calls.breakOccurrences, 1);
+});
