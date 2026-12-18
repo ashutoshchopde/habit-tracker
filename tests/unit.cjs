@@ -281,7 +281,7 @@ test('new habits use the muted pastel palette in the Add Habit form', async () =
     const api = window.__HT_TEST_API__;
     api.setState({...api.getState(),habits:[]});
   });
-  await page.locator('#btnAdd').click();
+  await page.locator('#floating-add-habit').click();
   const swatches = await page.locator('.habit-color-swatches .swatch').evaluateAll(buttons =>
     buttons.map(button => ({
       name:button.getAttribute('aria-label'),
@@ -3424,7 +3424,7 @@ test('habit form exposes Build, Break and Reduce independently of measurement ty
     const api = window.__HT_TEST_API__;
     api.setState({...api.getState(),habits:[]});
   });
-  await page.locator('#btnAdd').click();
+  await page.locator('#floating-add-habit').click();
   await page.locator('#habit-summary-tracking').click();
   const direction = page.locator('#habit-form-goal-direction');
   assert.equal(await direction.inputValue(),'build');

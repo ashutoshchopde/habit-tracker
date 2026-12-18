@@ -37,11 +37,9 @@
   <header id="topbar" aria-label="Habit Tracker navigation">
     <span class="topbar-leading" aria-hidden="true"></span>
     <h1 id="viewTitle" class="topbar-title" aria-hidden="true">Today</h1>
-    <button id="btnAdd" class="toolbar-add" aria-label="Add habit" title="Add habit" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
-    </button>
   </header>
   <main id="view"></main>
+  <div id="floating-action-slot"></div>
   <nav id="tabs" aria-label="Primary navigation">
     <button data-view="today" data-icon="today" class="tab active" type="button" aria-current="page">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.2l2.5 2.5 4.5-5"/></svg>
@@ -116,6 +114,7 @@
 <script src="./settings-view.js"></script>
 <script src="./stats-view.js"></script>
 <script src="./release-version.js"></script>
+<script src="./floating-action-view.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>
