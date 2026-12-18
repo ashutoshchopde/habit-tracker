@@ -574,9 +574,13 @@
     }
 
     function cacheLocalStorageRecords(){
+      // localStorage is shared across every application on this origin.
+      // Only hydrate Habit Tracker's own namespace into this adapter.
       for(let index=0;index<fallback.length;index++){
         const key=fallback.key(index);
-        if(key!==null && key!==VAULT_META_KEY) cache.set(key,fallback.getItem(key));
+        if(key!==null && key.startsWith('ht:') && key!==VAULT_META_KEY){
+          cache.set(key,fallback.getItem(key));
+        }
       }
     }
 
