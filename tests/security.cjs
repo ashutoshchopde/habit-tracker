@@ -8,9 +8,9 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const html = read('index.html');
+const styles = read('styles.css');
 const app = read('app.js');
 const storage = read('storage.js');
-const styles = read('styles.css');
 const activityStore = read('activity-store.js');
 const goalStore = read('goal-store.js');
 const backupStore = read('backup-store.js');
@@ -181,8 +181,6 @@ test('Locked-vault recovery requires an explicit second action and erases only a
   assert.match(html,/id="vault-reset-trigger"/);
   assert.match(html,/id="vault-reset-confirm"/);
   assert.match(html,/id="vault-reset-confirm-button"/);
-  assert.match(styles,/\.vault-unlock\s*\{[^}]*display:flex;[^}]*overflow-y:auto/s,
-    'the locked-vault recovery panel must remain scrollable when its confirmation content exceeds the viewport');
   assert.match(app,/window\.HabitStorage\.discardLockedVaultData\(\)/);
   assert.match(storage,/async function discardLockedVaultData\(/);
   assert.match(app,/window\.addEventListener\('storage'/);
@@ -271,3 +269,63 @@ test('Service worker only handles same-origin GET requests and reads its own cac
 test('Required CI gate is least-privilege, immutable, and runs security scanning', () => {
   assert.match(workflow, /^permissions:\n  contents: read\n  pull-requests: read$/m);
   assert.match(workflow, /^  pull_request:$/m);
+  assert.doesNotMatch(workflow, /pull_request_target|write-all|contents:\s*write|pull-requests:\s*write/);
+  assert.match(workflow, /persist-credentials:\s*false/);
+  assert.match(workflow, /fetch-depth:\s*0/);
+  assert.match(workflow, /run: npm test/);
+  assert.match(packageJson.scripts.test,/test:security/);
+  assert.match(packageJson.scripts['test:security'],/tests\/security\.cjs/);
+  assert.match(workflow, /gitleaks\/gitleaks-action@[a-f0-9]{40}/);
+  assert.match(workflow, /GITLEAKS_ENABLE_COMMENTS:\s*"false"/);
+  assert.match(workflow, /GITLEAKS_ENABLE_UPLOAD_ARTIFACT:\s*"false"/);
+  assert.match(workflow, /run: npm run lint/);
+  assert.ok(packageJson.devDependencies.eslint.startsWith('^10.'));
+  assert.equal(packageJson.engines.node, '^20.19.0 || ^22.13.0 || >=24');
+  assert.match(packageJson.scripts.lint, /eslint/);
+  const actionRefs = [...workflow.matchAll(/^\s*(?:-\s*)?uses:\s*([^\s#]+)(?:\s+#.*)?$/gm)].map(match => match[1]);
+  assert.ok(actionRefs.length >= 3);
+  for (const ref of actionRefs){
+    assert.match(ref, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[a-f0-9]{40}$/,
+      'GitHub Actions must be pinned to a full commit SHA: ' + ref);
+  }
+});
+
+
+test('Dependabot tracks GitHub Actions and CODEOWNERS assigns an owner', () => {
+  assert.match(dependabot, /package-ecosystem:\s*["']?github-actions/);
+  assert.match(dependabot, /interval:\s*weekly/);
+  assert.match(codeowners, /^\*\s+@ashutoshchopde\s*$/m);
+});
+
+
+test('Axe accessibility audit is test-only and runs in the required CI gate', () => {
+  assert.equal(packageJson.devDependencies['axe-core'],'4.14.1');
+  assert.match(packageJson.scripts.test,/test:a11y/);
+  assert.match(packageJson.scripts['test:a11y'],/tests\/accessibility\.cjs/);
+  assert.match(workflow, /run: npm test/);
+  assert.doesNotMatch(html, /axe-core/i, 'axe-core must not be loaded by the production HTML');
+  assert.doesNotMatch(app, /axe-core/i, 'axe-core must not become an application runtime dependency');
+  assert.doesNotMatch(sw, /axe-core/i, 'axe-core must not be added to the production service-worker cache');
+});
+
+
+test('daily notes are bounded during editing, saving, and backup import', () => {
+  assert.ok(app.includes('const MAX_NOTE_LENGTH = 2000'));
+  assert.ok(app.includes('maxlength: String(MAX_NOTE_LENGTH)'));
+  assert.ok(app.includes('textarea.value.length > MAX_NOTE_LENGTH'));
+  assert.ok(app.includes('v.length > MAX_NOTE_LENGTH'));
+});
+
+test('day-key helpers share one zero-padded local ISO representation', () => {
+  assert.ok(app.includes('function dayKey(d) { return formatLocalDate(d); }'));
+  assert.ok(app.includes('function formatLocalDate(d) {'));
+  assert.ok(app.includes("String(d.getMonth()+1).padStart(2,'0')"));
+  assert.ok(app.includes("String(d.getDate()).padStart(2,'0')"));
+});
+
+test('Locked-vault recovery remains scrollable on short viewports', () => {
+  assert.match(styles,/\.vault-unlock\\s*\\{[^}]*display:flex;[^}]*overflow-y:auto/s,
+    'the locked-vault recovery panel must remain scrollable when its confirmation content exceeds the viewport');
+  assert.match(styles,/\.vault-unlock-card\\s*\\{[^}]*margin-block:auto/s,
+    'the recovery card remains vertically centered when its content fits');
+});
