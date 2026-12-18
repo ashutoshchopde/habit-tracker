@@ -106,8 +106,90 @@
     );
   }
 
+  function renderFilters(view,context){
+    requireContext(context,[
+      'el','sanitizeCategory','isScheduledOn','isRestDay',
+      'onSearchInput','onCategoryChange','onClearFilters'
+    ]);
+    const el = context.el;
+    const habits = Array.isArray(context.habits) ? context.habits : [];
+    const filteredActive = Array.isArray(context.filteredActive) ? context.filteredActive : [];
+    const filteredArchived = Array.isArray(context.filteredArchived) ? context.filteredArchived : [];
+    const activeCount = Number.isFinite(context.activeCount) ? context.activeCount : filteredActive.length;
+    const query = typeof context.query === 'string' ? context.query : '';
+    const categoryFilter = typeof context.categoryFilter === 'string' ? context.categoryFilter : 'all';
+    const viewDate = context.viewDate;
+    const filtersActive = !!query.trim() || categoryFilter !== 'all';
+
+    const filterPanel = el('section',{
+      id:'today-filter-panel',class:'habit-filter-panel','aria-label':'Find habits'
+    });
+    const search = el('input',{
+      id:'today-habit-search',type:'search',
+      placeholder:'Search habits or categories',
+      'aria-label':'Search habits by name or category',
+      autocomplete:'off'
+    });
+    search.value = query;
+    search.addEventListener('input',() => {
+      const cursorPosition = search.selectionStart;
+      context.onSearchInput(search.value,cursorPosition);
+    });
+    const searchWrap = el('div',{class:'habit-filter-search'},
+      el('label',{class:'sr-only',for:'today-habit-search'},'Search habits'),
+      search);
+
+    const categories = Array.from(new Set(
+      habits.map(habit => context.sanitizeCategory(habit.category))
+    )).sort();
+    const categorySelect = el('select',{
+      id:'today-habit-category',
+      'aria-label':'Filter habits by category'
+    });
+    categorySelect.appendChild(el('option',{value:'all'},'All categories'));
+    for (const category of categories){
+      categorySelect.appendChild(el('option',{value:category},category));
+    }
+    categorySelect.value = categoryFilter;
+    categorySelect.addEventListener('change',() => {
+      context.onCategoryChange(categorySelect.value);
+    });
+
+    filterPanel.appendChild(searchWrap);
+    filterPanel.appendChild(el('div',{class:'habit-filter-category'},categorySelect));
+    if (filtersActive){
+      const clear = el('button',{class:'habit-filter-clear',type:'button'},'Clear filters');
+      clear.onclick = context.onClearFilters;
+      filterPanel.appendChild(clear);
+    }
+    filterPanel.hidden = context.filtersOpen !== true;
+    view.appendChild(filterPanel);
+
+    if (filtersActive){
+      const archivedSuffix = filteredArchived.length
+        ? ' · ' + filteredArchived.length + ' archived match' +
+          (filteredArchived.length === 1 ? '' : 'es')
+        : '';
+      view.appendChild(el('div',{
+        class:'habit-filter-summary',role:'status','aria-live':'polite'
+      },filteredActive.length + ' of ' + activeCount + ' active habit' +
+        (activeCount === 1 ? '' : 's') + ' match' + archivedSuffix));
+      if (!filteredActive.length && !filteredArchived.length){
+        view.appendChild(el('div',{class:'habit-filter-empty'},
+          'No habits match your search and category filter.'));
+      } else if (filteredActive.length && !filteredActive.some(habit =>
+        context.isScheduledOn(habit,viewDate) && !context.isRestDay(habit,viewDate))){
+        view.appendChild(el('div',{class:'habit-filter-empty'},
+          'No matching active habits are scheduled for this day.'));
+      }
+    }
+
+    return filtersActive;
+  }
+
   global.HabitTodayView = Object.freeze({
     renderHeader,
-    renderProgress
+    renderProgress,
+    renderFilters
   });
 })(typeof window !== 'undefined' ? window : globalThis);

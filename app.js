@@ -2648,76 +2648,34 @@ function renderToday(view){
 
   view.appendChild(renderTodayProgress(active,viewDate));
 
-  const filtersActive = !!todaySearchQuery.trim() || todayCategoryFilter !== 'all';
-  const filterPanel = el('section',{
-      id:'today-filter-panel',class:'habit-filter-panel','aria-label':'Find habits'
-    });
-    const search = el('input',{
-      id:'today-habit-search',type:'search',
-      placeholder:'Search habits or categories',
-      'aria-label':'Search habits by name or category',
-      autocomplete:'off'
-    });
-    search.value = todaySearchQuery;
-    search.addEventListener('input',() => {
-      const cursor = search.selectionStart;
-      todaySearchQuery = search.value;
-      rerenderTodayFilters('today-habit-search',cursor);
-    });
-    const searchWrap = el('div',{class:'habit-filter-search'},
-      el('label',{class:'sr-only',for:'today-habit-search'},'Search habits'),
-      search);
-
-    const categories = Array.from(new Set(
-      state.habits.map(h => sanitizeCategory(h.category))
-    )).sort();
-    const categorySelect = el('select',{
-      id:'today-habit-category',
-      'aria-label':'Filter habits by category'
-    });
-    categorySelect.appendChild(el('option',{value:'all'},'All categories'));
-    for (const category of categories){
-      categorySelect.appendChild(el('option',{value:category},category));
-    }
-    categorySelect.value = todayCategoryFilter;
-    categorySelect.addEventListener('change',() => {
-      todayCategoryFilter = categorySelect.value;
+  window.HabitTodayView.renderFilters(view,{
+    el,
+    habits:state.habits,
+    filteredActive,
+    filteredArchived,
+    activeCount:active.length,
+    query:todaySearchQuery,
+    categoryFilter:todayCategoryFilter,
+    filtersOpen:todayFiltersOpen,
+    viewDate,
+    sanitizeCategory,
+    isScheduledOn,
+    isRestDay,
+    onSearchInput:(value,cursorPosition) => {
+      todaySearchQuery = value;
+      rerenderTodayFilters('today-habit-search',cursorPosition);
+    },
+    onCategoryChange:value => {
+      todayCategoryFilter = value;
       rerenderTodayFilters('today-habit-category');
-    });
-
-    filterPanel.appendChild(searchWrap);
-    filterPanel.appendChild(el('div',{class:'habit-filter-category'},categorySelect));
-    if (filtersActive){
-      const clear = el('button',{class:'habit-filter-clear',type:'button'},'Clear filters');
-      clear.onclick = () => {
-        todaySearchQuery = '';
-        todayCategoryFilter = 'all';
-        todayFiltersOpen = true;
-        rerenderTodayFilters('today-habit-search',0);
-      };
-      filterPanel.appendChild(clear);
+    },
+    onClearFilters:() => {
+      todaySearchQuery = '';
+      todayCategoryFilter = 'all';
+      todayFiltersOpen = true;
+      rerenderTodayFilters('today-habit-search',0);
     }
-  filterPanel.hidden = !todayFiltersOpen;
-  view.appendChild(filterPanel);
-
-  if (filtersActive){
-    const archivedSuffix = filteredArchived.length
-      ? ' · ' + filteredArchived.length + ' archived match' +
-        (filteredArchived.length === 1 ? '' : 'es')
-      : '';
-    view.appendChild(el('div',{
-      class:'habit-filter-summary',role:'status','aria-live':'polite'
-    },filteredActive.length + ' of ' + active.length + ' active habit' +
-      (active.length === 1 ? '' : 's') + ' match' + archivedSuffix));
-    if (!filteredActive.length && !filteredArchived.length){
-      view.appendChild(el('div',{class:'habit-filter-empty'},
-        'No habits match your search and category filter.'));
-    } else if (filteredActive.length && !filteredActive.some(h =>
-      isScheduledOn(h,viewDate) && !isRestDay(h,viewDate))){
-      view.appendChild(el('div',{class:'habit-filter-empty'},
-        'No matching active habits are scheduled for this day.'));
-    }
-  }
+  });
 
   if (todayDateOffset === 0){
     const backfillSlot = el('div',{id:'backfill-slot'});
