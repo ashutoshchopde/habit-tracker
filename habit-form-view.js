@@ -62,18 +62,19 @@
     container.appendChild(detentToggle);
 
     const saveButton = el('button',{
-      class:'sheet-btn primary',
+      class:'btn primary',
       type:'button'
     },'Save');
     const cancelButton = el('button',{
-      class:'sheet-btn',
+      class:'btn secondary',
       type:'button'
     },'Cancel');
     cancelButton.onclick = context.onCancel;
     const header = el('div',{class:'sheet-header habit-form-header'},
-      cancelButton,
-      el('div',{class:'sheet-title'},context.isEdit ? 'Edit Habit' : 'New Habit'),
-      saveButton
+      el('div',{class:'sheet-title'},context.isEdit ? 'Edit Habit' : 'New Habit')
+    );
+    const actionFooter=el('div',{class:'habit-form-actions todo-form-actions'},
+      cancelButton,saveButton
     );
     container.appendChild(header);
 
@@ -90,7 +91,7 @@
     container.appendChild(nameLabel);
     container.appendChild(nameInput);
 
-    return Object.freeze({saveButton,nameInput,detentToggle,cancelButton});
+    return Object.freeze({saveButton,nameInput,detentToggle,cancelButton,actionFooter});
   }
 
   function renderSummary(container,context){
