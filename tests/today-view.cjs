@@ -673,6 +673,27 @@ test('Today controller filter transitions preserve toggle and clear semantics',(
   assert.equal(state.filtersOpen,true);
 });
 
+test('Today archived-section disclosure belongs to each Today controller instance',()=>{
+  const first = createTodayControllerState();
+  const second = createTodayControllerState();
+  assert.equal(first.showArchived,false,
+    'archived habits start collapsed for a fresh app instance');
+  assert.equal(second.showArchived,false);
+
+  first.showArchived = true;
+  assert.equal(first.showArchived,true);
+  assert.equal(second.showArchived,false,
+    'one app instance must not change another instance archived disclosure');
+
+  first.showArchived = false;
+  assert.equal(first.showArchived,false);
+  first.showArchived = 'expanded';
+  assert.equal(first.showArchived,true,
+    'the disclosure state must normalize truthy values to a boolean');
+  first.showArchived = 0;
+  assert.equal(first.showArchived,false);
+});
+
 test('Today controller state normalizes invalid external values at its boundary',()=>{
   const state = createTodayControllerState();
   state.searchQuery = null;
@@ -710,4 +731,13 @@ test('Today controller state loads before app.js and replaces the five file-scop
   assert.match(app,/todayControllerState\.moveToNextDay\(\)/);
   assert.match(app,/todayControllerState\.clearFilters\(\)/);
   assert.match(app,/todayControllerState\.setCarouselSlotKey\(key\)/);
+  assert.doesNotMatch(app,/^let\\s+showArchived\\b/m,
+    'archived disclosure must not remain a top-level app.js mutable binding');
+  assert.doesNotMatch(app,/^let\\s+_moreExpanded\\b/m);
+  assert.doesNotMatch(app,/^let\\s+_doneExpanded\\b/m);
+  assert.match(app,/showArchived:todayControllerState\.showArchived/);
+  assert.match(app,/onShowArchived:\(\)\s*=>\s*\{\s*todayControllerState\.showArchived\s*=\s*true;\s*render\(\);\s*\}/);
+  assert.match(app,/onHideArchived:\(\)\s*=>\s*\{\s*todayControllerState\.showArchived\s*=\s*false;\s*render\(\);\s*\}/);
+  assert.doesNotMatch(app,/\\b_moreExpanded\\b|\\b_doneExpanded\\b/,
+    'unused expansion flags and reset assignments must be removed rather than retained');
 });
