@@ -259,6 +259,11 @@ async function main() {
     assert.equal(await phoneReminder.getAttribute('data-due-date'),todoDate,
       'An overdue reminder must retain its original due date until completion');
     assert.match(await phoneReminder.innerText(),/Overdue/);
+    await page.getByRole('button',{name:'Previous day'}).click();
+    assert.equal(await page.locator('.today-anytime-tasks').count(),0,
+      'Current-day task reminders must not be shown while browsing a historical day');
+    await page.getByRole('button',{name:'Next day'}).click();
+    await phoneReminder.waitFor();
     await phoneReminder.getByRole('button',{name:'Mark complete: Pay phone bill'}).click();
 
     const todoAfterTodayCompletion = await page.evaluate(() => {
