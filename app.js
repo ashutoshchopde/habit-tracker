@@ -3754,24 +3754,15 @@ function openHabitForm(habit){
     updateSummary();
   };
 
-  const iconPanel = el('section', {
-    id: 'habit-panel-icon',
-    class: 'habit-config-panel',
-    'aria-label': 'Icon options'
-  });
-  iconPanel.hidden = true;
-  const iconLabel = el('label', { id: 'habit-form-icon-label' }, 'Icon');
-  const iconWrap = el('div', {
-    class: 'icon-grid habit-quick-icons',
-    role: 'group',
-    'aria-labelledby': 'habit-form-icon-label'
-  });
-  const iconOpts = [];
-  const customInput = el('input', {
-    id: 'habit-form-icon-custom',
-    type: 'text',
-    placeholder: 'Or type emoji',
-    value: draft.icon && !QUICK_ICONS.includes(draft.icon) ? draft.icon : ''
+  const {
+    iconPanel,
+    iconOptions:iconOpts,
+    customInput
+  } = window.HabitFormView.renderIconPanel(c,{
+    el,
+    draft,
+    quickIcons:QUICK_ICONS,
+    initial:currentInitial()
   });
 
   function currentInitial(){
@@ -3781,34 +3772,16 @@ function openHabitForm(habit){
     draft.icon = value;
     iconOpts.forEach(option => {
       const selected = option.val === value;
-      option.el.classList.toggle('sel', selected);
-      option.el.setAttribute('aria-pressed', String(selected));
+      option.el.classList.toggle('sel',selected);
+      option.el.setAttribute('aria-pressed',String(selected));
     });
     customInput.value = value && !QUICK_ICONS.includes(value) ? value : '';
     updateSummary();
   }
-  function makeIconButton(value, display){
-    const button = el('button', {
-      type: 'button',
-      class: 'icon-option' + (draft.icon === value ? ' sel' : '') + (value === '' ? ' letter-opt' : ''),
-      'aria-label': value === '' ? 'Initials (' + currentInitial() + ')' : value,
-      'aria-pressed': String(draft.icon === value)
-    }, display);
-    button.onclick = () => setIcon(value);
-    iconOpts.push({ el: button, val: value });
-    return button;
-  }
-  iconWrap.appendChild(makeIconButton('', currentInitial()));
-  QUICK_ICONS.forEach(value => iconWrap.appendChild(makeIconButton(value, value)));
-  const customIconLabel = el('label', {
-    class: 'sr-only',
-    for: 'habit-form-icon-custom'
-  }, 'Or type emoji');
+  iconOpts.forEach(option => {
+    option.el.onclick = () => setIcon(option.val);
+  });
   customInput.oninput = () => setIcon(customInput.value.trim());
-  iconPanel.appendChild(iconLabel);
-  iconPanel.appendChild(iconWrap);
-  iconPanel.appendChild(customIconLabel);
-  iconPanel.appendChild(customInput);
 
   const colorPanel = el('section', {
     id: 'habit-panel-color',
