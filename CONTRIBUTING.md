@@ -29,11 +29,11 @@ See the [Build and CI Troubleshooting Guide](docs/BUILD_TROUBLESHOOTING.md) for 
 
 The project requires Node.js `^20.19.0`, `^22.13.0`, or `>=24` (the supported runtimes required by ESLint 10). CI runs on Node.js 24.
 
-Install the project development dependencies from the repository root:
+Install the exact project development dependencies from the committed npm lockfile:
 
 ```sh
-npm install
-npx playwright install chromium
+npm ci
+npx playwright install chromium firefox webkit
 ```
 
 On Linux, install Chromium's operating-system dependencies as well:
@@ -50,11 +50,11 @@ npm test
 npm run build:pwa
 ```
 
-The complete test command includes unit and browser smoke tests, storage integration tests, accessibility auditing, the Asia/Kolkata / America/Los_Angeles / Pacific/Auckland date matrix, PWA regressions, security/privacy engineering-control tests, and documentation checks. The PWA build writes a deployable site to `_site/` with a generated service-worker precache and release-version asset.
+The complete test command includes pure-model coverage thresholds, unit tests, storage integration tests, accessibility auditing, the Asia/Kolkata / America/Los_Angeles / Pacific/Auckland date matrix, PWA regressions, security/privacy engineering-control tests, and documentation checks. The full Playwright smoke suite is kept separate as `npm run test:smoke` and runs once per browser-engine matrix entry in CI. The PWA build writes a deployable site to `_site/` with a generated service-worker precache and release-version asset.
 
 The security suite checks CSP requirements, safe DOM construction, service-worker origin/cache boundaries, immutable workflow action pins, read-only CI permissions, secret scanning, and repository ownership configuration. The browser smoke suite starts its own local HTTP server and exercises key UI flows, persistence, import/export, keyboard and responsive behavior, and offline app-shell loading.
 
-Every pull request runs the security suite, Gitleaks secret/history scanning, ESLint security rules, unit tests and browser smoke tests inside the required `lint` check. The main-branch ruleset requires that check before merge. Do not bypass or rename the `lint` job without updating the repository ruleset and these tests.
+Every pull request runs parallel code-quality/secret scanning, the required test suite, and the Playwright smoke suite in Chromium, Firefox, and WebKit. The stable required `lint` check aggregates all of those results. The main-branch ruleset requires that check before merge. Do not bypass or rename the `lint` job without updating the repository ruleset and these tests.
 
 The axe-core audit is a test-only dependency and is not loaded by the application. See [the accessibility test and manual validation backlog](docs/accessibility-testing.md) for its coverage, colour-contrast caveat, and deferred physical-device screen-reader checks.
 
@@ -69,11 +69,11 @@ http://localhost:4173/?selftest=1
 The required Chromium smoke suite runs with the main CI gate. Pull requests also run the same shared smoke suite in Firefox and Playwright WebKit through a browser matrix. Run an engine locally with:
 
 ```sh
-PLAYWRIGHT_BROWSER=firefox node tests/smoke.cjs
-PLAYWRIGHT_BROWSER=webkit node tests/smoke.cjs
+PLAYWRIGHT_BROWSER=firefox npm run test:smoke
+PLAYWRIGHT_BROWSER=webkit npm run test:smoke
 ```
 
-Install the selected browser first with `npx playwright install firefox webkit`. The harness defaults to Chromium when the environment variable is not set.
+Install the selected browser first with `npx playwright install chromium firefox webkit`. The harness defaults to Chromium when the environment variable is not set.
 
 See [the Browser Compatibility and Real-Device Test Plan](docs/browser-compatibility.md) for the physical-device checklist, offline/PWA lifecycle steps, accessibility checks, and a results template. Playwright WebKit is not a substitute for testing native Safari; physical iPhone Safari, installed iPhone PWA, and Android Chrome checks must be recorded separately.
 
@@ -103,7 +103,7 @@ Do not add an image and describe it as an app screenshot unless it was captured 
 
 ## Before opening a pull request
 
-- Run `node --test tests/security.cjs tests/unit.cjs tests/smoke.cjs` when changing app or CI code.
+- Run `npm run lint`, `npm test`, and `npm run test:smoke` when changing app or CI code.
 - Check the diff for accidental secrets and credentials before pushing.
 - Run the built-in self-test at `?selftest=1`.
 - Check light and dark themes, a narrow/mobile viewport, and a desktop viewport.
