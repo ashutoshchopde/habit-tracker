@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 19 December 2026  
-> **Latest main checkpoint:** `bf12380fa855a6ada9b105beefa128a74a06369a`
+> **Latest main checkpoint:** `fbc71c0fd2e80d906cf530e468545b9b60d0df52`
 
 ## 1. What we are creating
 
@@ -191,6 +191,7 @@ The CI workflow also performs JavaScript syntax checks, ESLint security linting,
 - PR #164 — bounded To-Do persistence in app metadata, strict backup import/export, encrypted-storage compatibility, restore completeness and erase handling.
 - PR #165 — first-class To-Do tab, month planner, overdue carryovers, Add Task floating action, accessible create/edit form, and complete/stop controls.
 - PR #166 — accessible Today `Anytime` reminders for active due/overdue tasks, with completion delegated through the shared recurrence transition. Added browser smoke, focus-restoration, and layout/accessibility regression coverage.
+- PR #167 — deterministic demo screenshots using shared `Asia/Kolkata` timezone, schedule-aware fixture validation and a blocking pull-request artifact gate.
 
 ### Verified post-merge validation for PR #167
 
