@@ -37,7 +37,11 @@ before(async () => {
   await waitForServer(origin);
   browser = await chromium.launch({ headless: true });
   page = await browser.newPage();
-  await page.addInitScript(() => { window.__HT_TEST__ = true; });
+  await page.addInitScript(() => {
+    window.__HT_TEST__ = true;
+    // Unit tests exercise the normal app shell, not the first-run welcome screen.
+    localStorage.setItem('ht:onboarding:completed:v1', '1');
+  });
   await page.goto(origin, { waitUntil: 'networkidle' });
   await page.evaluate(() => window.HabitAppReady);
   api = await page.evaluate(() => ({ constants: window.__HT_TEST_API__.constants }));
