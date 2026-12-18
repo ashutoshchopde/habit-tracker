@@ -93,13 +93,9 @@ let _lastDayKey = '';
 let _moreExpanded = false;
 let _doneExpanded = false;
 const todayControllerState = window.TodayControllerState.create();
-let _titleObserver = null;
-let _scrollEdgeObserver = null;
-let _titleScrollRoot = null;
-let _titleScrollHandler = null;
-let _titleScrollIntentCleanup = null;
 const statsControllerState = window.StatsControllerState.create();
 const modalLifecycle = window.ModalLifecycle.create({ document, window });
+const viewScrollLifecycle = window.ViewScrollLifecycle.create({ window });
 let statsPreferences = {
   monthlyCollapsed:true, yearlyCollapsed:true, weeklyCollapsed:true,
   categoriesCollapsed:true, sort:'attention'
@@ -2188,76 +2184,22 @@ function renderLargeTitle(view,title){
   const sentinel = el('div',{class:'large-title-sentinel','aria-hidden':'true'});
   view.appendChild(heading);
   view.appendChild(sentinel);
-  if (_titleObserver){ _titleObserver.disconnect(); _titleObserver = null; }
-  if (_titleScrollRoot && _titleScrollHandler){
-    _titleScrollRoot.removeEventListener('scroll',_titleScrollHandler);
-  }
-  if (_titleScrollIntentCleanup) _titleScrollIntentCleanup();
-  if (_scrollEdgeObserver) _scrollEdgeObserver.disconnect();
   const scrollRoot = document.getElementById('view');
-  let userScrollDirection = 0;
-  let touchStartY = null;
-  const onWheel = event => {
-    if (Math.abs(event.deltaY) > 3) userScrollDirection = Math.sign(event.deltaY);
-  };
-  const onTouchStart = event => {
-    touchStartY = event.touches && event.touches.length ? event.touches[0].clientY : null;
-  };
-  const onTouchMove = event => {
-    if (touchStartY === null || !event.touches || !event.touches.length) return;
-    const nextY = event.touches[0].clientY;
-    const fingerDelta = touchStartY - nextY;
-    if (Math.abs(fingerDelta) > 3) userScrollDirection = Math.sign(fingerDelta);
-    touchStartY = nextY;
-  };
-  const onTouchEnd = () => { touchStartY = null; };
-  const onKeyDown = event => {
-    if (['ArrowDown','PageDown',' '].includes(event.key)) userScrollDirection = 1;
-    else if (['ArrowUp','PageUp'].includes(event.key)) userScrollDirection = -1;
-  };
-  scrollRoot.addEventListener('wheel',onWheel,{passive:true});
-  scrollRoot.addEventListener('touchstart',onTouchStart,{passive:true});
-  scrollRoot.addEventListener('touchmove',onTouchMove,{passive:true});
-  scrollRoot.addEventListener('touchend',onTouchEnd,{passive:true});
-  scrollRoot.addEventListener('touchcancel',onTouchEnd,{passive:true});
-  scrollRoot.addEventListener('keydown',onKeyDown);
-  _titleScrollIntentCleanup = () => {
-    scrollRoot.removeEventListener('wheel',onWheel);
-    scrollRoot.removeEventListener('touchstart',onTouchStart);
-    scrollRoot.removeEventListener('touchmove',onTouchMove);
-    scrollRoot.removeEventListener('touchend',onTouchEnd);
-    scrollRoot.removeEventListener('touchcancel',onTouchEnd);
-    scrollRoot.removeEventListener('keydown',onKeyDown);
-    touchStartY = null;
-    userScrollDirection = 0;
-  };
-  const updateTitleCollapse = () => {
+  const updateTitleCollapse = direction => {
     const titleBottom = heading.getBoundingClientRect().bottom;
     const viewTop = scrollRoot.getBoundingClientRect().top;
     const currentScrollTop = scrollRoot.scrollTop;
     updateScrollEdgeIndicators(scrollRoot);
     topbar.classList.toggle('is-scrolled',titleBottom <= viewTop);
-    if (currentScrollTop <= 8 || userScrollDirection < 0) tabbar.classList.remove('is-minimized');
-    else if (userScrollDirection > 0 && currentScrollTop > 8) tabbar.classList.add('is-minimized');
-    userScrollDirection = 0;
+    if (currentScrollTop <= 8 || direction < 0) tabbar.classList.remove('is-minimized');
+    else if (direction > 0 && currentScrollTop > 8) tabbar.classList.add('is-minimized');
   };
-  _titleScrollRoot = scrollRoot;
-  _titleScrollHandler = updateTitleCollapse;
-  scrollRoot.addEventListener('scroll',updateTitleCollapse,{passive:true});
-  updateScrollEdgeIndicators(scrollRoot);
-  if(typeof MutationObserver==='function'){
-    _scrollEdgeObserver=new MutationObserver(()=>updateScrollEdgeIndicators(scrollRoot));
-    _scrollEdgeObserver.observe(scrollRoot,{
-      childList:true,subtree:true,attributes:true,attributeFilter:['hidden']
-    });
-  }
-  requestAnimationFrame(updateTitleCollapse);
-  if (typeof IntersectionObserver === 'function'){
-    _titleObserver = new IntersectionObserver(() => updateTitleCollapse(),{
-      root:scrollRoot,rootMargin:'0px',threshold:0
-    });
-    _titleObserver.observe(sentinel);
-  }
+  viewScrollLifecycle.start({
+    scrollRoot,
+    sentinel,
+    onScroll:updateTitleCollapse,
+    updateScrollEdgeIndicators
+  });
 }
 
 function focusViewHeading(){
