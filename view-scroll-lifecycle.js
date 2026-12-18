@@ -22,21 +22,20 @@
     }
 
     function start(options = {}){
-      dispose();
       const {
-        scrollRoot,heading,sentinel,onScroll,updateScrollEdgeIndicators
+        scrollRoot,sentinel,onScroll,updateScrollEdgeIndicators
       } = options;
       if (!scrollRoot || typeof scrollRoot.addEventListener !== 'function' ||
-          !heading || typeof heading.getBoundingClientRect !== 'function' ||
           !sentinel || typeof onScroll !== 'function' ||
           typeof updateScrollEdgeIndicators !== 'function'){
-        throw new TypeError('View scroll lifecycle requires a scroll root, heading, sentinel and callbacks');
+        throw new TypeError('View scroll lifecycle requires a scroll root, sentinel and callbacks');
       }
+      dispose();
 
       let active = true;
       let userScrollDirection = 0;
       let touchStartY = null;
-      let animationFrame = null;
+      let animationFrame;
       let titleObserver = null;
       let edgeObserver = null;
 
@@ -107,7 +106,7 @@
         }
         if (titleObserver) titleObserver.disconnect();
         if (edgeObserver) edgeObserver.disconnect();
-        if (animationFrame !== null && typeof window.cancelAnimationFrame === 'function'){
+        if (animationFrame !== null && animationFrame !== undefined && typeof window.cancelAnimationFrame === 'function'){
           window.cancelAnimationFrame(animationFrame);
         }
         titleObserver = null;
