@@ -343,11 +343,19 @@ async function main(){
     await fallbackPage.locator('#vault-unlock-error').filter({hasText:'Incorrect passphrase'}).waitFor();
     await fallbackPage.locator('#vault-unlock-passphrase').fill('strong fallback device passphrase');
     const fallbackUnlockDiagnostic=await fallbackPage.evaluate(async()=>{
+      const raw=localStorage.getItem('ht:meta:v1');
+      let recordShape='missing';
+      try {
+        const parsed=JSON.parse(raw);
+        recordShape=parsed && typeof parsed==='object' ? Object.keys(parsed).sort().join(',') : typeof parsed;
+      } catch (_) {
+        recordShape=typeof raw;
+      }
       try {
         await window.HabitStorage.initialize({passphrase:'strong fallback device passphrase'});
-        return {ok:true};
+        return {ok:true,recordShape};
       } catch(error) {
-        return {ok:false,code:error.code || '',recordKey:error.recordKey || '',message:error.message};
+        return {ok:false,code:error.code || '',recordKey:error.recordKey || '',message:error.message,recordShape};
       }
     });
     assert.deepEqual(fallbackUnlockDiagnostic,{ok:true},
