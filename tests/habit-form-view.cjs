@@ -554,8 +554,8 @@ test('Habit Form Icon panel renders accessible quick choices and a custom emoji 
   assert.equal(result.iconLabel.textContent,'Icon');
   assert.equal(result.iconWrap.getAttribute('role'),'group');
   assert.equal(result.iconWrap.getAttribute('aria-labelledby'),'habit-form-icon-label');
-  assert.deepEqual(result.iconOptions.map(option=>option.val),['','📚','💪','💧','🧘']);
-  assert.deepEqual(result.iconOptions.map(option=>option.el.getAttribute('aria-pressed')),
+  assert.deepEqual(Array.from(result.iconOptions,option=>option.val),['','📚','💪','💧','🧘']);
+  assert.deepEqual(Array.from(result.iconOptions,option=>option.el.getAttribute('aria-pressed')),
     ['false','false','false','false','true']);
   assert.equal(result.iconOptions[0].el.textContent,'R');
   assert.equal(result.iconOptions[0].el.getAttribute('aria-label'),'Initials (R)');
