@@ -184,7 +184,7 @@ async function createHabitAndVerifyPersistence(page){
   return title;
 }
 
-async function verifyUpdateActivation(page,localUpdateServer){
+async function verifyUpdateActivation(page,updateServer){
   const registrationBefore = await page.evaluate(async()=>{
     const registration = await navigator.serviceWorker.ready;
     return {
@@ -197,7 +197,7 @@ async function verifyUpdateActivation(page,localUpdateServer){
   assert.equal(registrationBefore.waiting,false,'there must not be an unexplained waiting worker');
   assert.equal(registrationBefore.controlled,true,'the page must be controlled by the PWA worker');
 
-  if(!localUpdateServer){
+  if(!updateServer){
     const update = await page.evaluate(async()=>{
       const registration = await navigator.serviceWorker.ready;
       await registration.update();
@@ -216,7 +216,7 @@ async function verifyUpdateActivation(page,localUpdateServer){
       navigator.serviceWorker.addEventListener('controllerchange',()=>resolve(true),{once:true});
     });
   });
-  localUpdateServer.enableWorkerUpdate();
+  updateServer.enableWorkerUpdate();
   await page.evaluate(async()=>{
     const registration = await navigator.serviceWorker.ready;
     await registration.update();
@@ -308,7 +308,7 @@ async function main(){
     await verifyPrecache(runtime,origin);
 
     const persistedTitle = await createHabitAndVerifyPersistence(page);
-    const updateMethod = await verifyUpdateActivation(page,staticServer);
+    const updateMethod = await verifyUpdateActivation(page,serverHandle);
     await verifyOfflineReload(context,page,persistedTitle);
     assert.deepEqual(pageErrors,[],'the deployed PWA acceptance run must not raise uncaught page errors');
 
