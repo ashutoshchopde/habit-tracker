@@ -46,7 +46,9 @@ function cachedResponse(request) {
 
 function storeSuccessfulResponse(request, response) {
   if (!response || !response.ok) return Promise.resolve();
-  return openCache().then(cache => cache.put(request, response.clone()));
+  // Clone before the response is handed to the page and may be consumed.
+  const cacheableResponse = response.clone();
+  return openCache().then(cache => cache.put(request, cacheableResponse));
 }
 
 function handleNavigation(event) {
