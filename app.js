@@ -5,9 +5,9 @@ import { createBackupStore } from './backup-store.mjs';
 import { createBackupInspector } from './backup-inspector.mjs';
 import { LocalDiagnostics } from './local-diagnostics.mjs';
 import { HabitTrackerBuild } from './release-version.mjs';
-import { StatsModel } from './stats-model.mjs';
-import { SettingsModel } from './settings-model.mjs';
-import { HabitFormModel } from './habit-form-model.mjs';
+import { StatsModel } from './src/models/stats-model.mjs';
+import { SettingsModel } from './src/models/settings-model.mjs';
+import { HabitFormModel } from './src/models/habit-form-model.mjs';
 import {
   renderSheetChrome as renderHabitFormSheetChrome,
   renderSummary as renderHabitFormSummary,
@@ -19,13 +19,13 @@ import {
   renderColorPanel as renderHabitFormColorPanel,
   renderStartDatePanel as renderHabitFormStartDatePanel
 } from './habit-form-view.mjs';
-import { TodoModel } from './todo-model.mjs';
+import { TodoModel } from './src/models/todo-model.mjs';
 import { createTodoStore, TODO_STORAGE_KEY } from './todo-store.mjs';
 import { createTodoController } from './todo-controller.mjs';
 import { createTodoControllerState } from './todo-controller-state.mjs';
 import { renderTodoView, renderTodayReminderRow } from './todo-view.mjs';
 import { renderTodoFormView } from './todo-form-view.mjs';
-import { CalendarHistoryModel } from './calendar-history-model.mjs';
+import { CalendarHistoryModel } from './src/models/calendar-history-model.mjs';
 import { openCalendarView } from './calendar-view.mjs';
 import { createHabitDetailController } from './habit-detail-controller.mjs';
 import {
@@ -40,7 +40,7 @@ import {
   renderRestoreCenter as renderBackupRestoreCenter
 } from './backup-view.mjs';
 import { createBackupController } from './backup-controller.mjs';
-import { TodayModel } from './today-model.mjs';
+import { TodayModel } from './src/models/today-model.mjs';
 import { createTodayControllerState } from './today-controller-state.mjs';
 import {
   renderHeader as renderTodayViewHeader,

@@ -3,7 +3,7 @@
 const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
 let model;
-const modelReady = import('../calendar-history-model.mjs').then(module => { model = module.CalendarHistoryModel; });
+const modelReady = import('../src/models/calendar-history-model.mjs').then(module => { model = module.CalendarHistoryModel; });
 const test = (name, callback) => nodeTest(name, async () => {
   await modelReady;
   return callback();

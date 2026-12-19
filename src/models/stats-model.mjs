@@ -1,4 +1,4 @@
-import { toLocalDateKey } from './date-key.mjs';
+import { toLocalDateKey } from '../../date-key.mjs';
 
   const DAY_MS = 86400000;
 

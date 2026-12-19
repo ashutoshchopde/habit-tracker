@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 let CalendarHistoryModel;
 let openCalendarView;
 const modelReady = Promise.all([
-  import('../calendar-history-model.mjs'),
+  import('../src/models/calendar-history-model.mjs'),
   import('../calendar-view.mjs')
 ]).then(([modelModule,viewModule]) => {
   CalendarHistoryModel = modelModule.CalendarHistoryModel;
@@ -341,7 +341,7 @@ test('Calendar View is a named ESM dependency and removes the legacy global', ()
   assert.match(source,/^export function openCalendarView\(/m);
   assert.doesNotMatch(source,/window\.HabitCalendarView|globalThis\.HabitCalendarView/);
   assert.doesNotMatch(appEntry,/calendar-view\.js|calendar-view\.mjs/);
-  assert.ok(app.includes("import { CalendarHistoryModel } from './calendar-history-model.mjs';"),
+  assert.ok(app.includes("import { CalendarHistoryModel } from './src/models/calendar-history-model.mjs';"),
     'CalendarHistoryModel must remain a direct ESM dependency of app.js');
   assert.doesNotMatch(app,/window\.CalendarHistoryModel/);
   assert.doesNotMatch(app,/function openCalendar\(habitId\)/);

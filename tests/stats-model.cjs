@@ -7,7 +7,7 @@ const {pathToFileURL}=require('node:url');
 
 let model;
 before(async()=>{
-  const statsModelModule=await import(pathToFileURL(path.join(__dirname,'..','stats-model.mjs')).href);
+  const statsModelModule=await import(pathToFileURL(path.join(__dirname,'..','src','models','stats-model.mjs')).href);
   model=statsModelModule.StatsModel;
 });
 

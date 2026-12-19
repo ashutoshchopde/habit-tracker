@@ -16,9 +16,9 @@ let createStatsControllerState;
 let renderStatsView;
 before(async()=>{
   const [statsModule,settingsModule,calendarModule,stateModule,viewModule]=await Promise.all([
-    import(pathToFileURL(path.join(root,'stats-model.mjs')).href),
-    import(pathToFileURL(path.join(root,'settings-model.mjs')).href),
-    import(pathToFileURL(path.join(root,'calendar-history-model.mjs')).href),
+    import(pathToFileURL(path.join(root,'src','models','stats-model.mjs')).href),
+    import(pathToFileURL(path.join(root,'src','models','settings-model.mjs')).href),
+    import(pathToFileURL(path.join(root,'src','models','calendar-history-model.mjs')).href),
     import(pathToFileURL(path.join(root,'stats-controller-state.mjs')).href),
     import(pathToFileURL(path.join(root,'stats-view.mjs')).href)
   ]);
@@ -188,8 +188,8 @@ test('app imports Stats View directly and preserves Settings View ESM compositio
     'Settings View must be reached through app.js rather than entrypoint side effects');
   assert.match(statsView, /^export function renderStatsView\(/m);
   assert.doesNotMatch(statsView, /window\.HabitStatsView|global\.HabitStatsView|globalThis\.HabitStatsView/);
-  assert.ok(app.includes("import { SettingsModel } from './settings-model.mjs';"));
-  assert.ok(app.includes("import { StatsModel } from './stats-model.mjs';"));
+  assert.ok(app.includes("import { SettingsModel } from './src/models/settings-model.mjs';"));
+  assert.ok(app.includes("import { StatsModel } from './src/models/stats-model.mjs';"));
 });
 
 test('Stats view rejects missing model dependencies instead of using hidden globals', () => {
@@ -268,7 +268,7 @@ test('Stats controller state is imported by app.js without absorbing persisted p
   assert.match(app, /^import \{ createStatsControllerState \} from '\.\/stats-controller-state\.mjs';/m);
   assert.doesNotMatch(app, /window\.StatsControllerState/);
   assert.match(app, /const statsControllerState = createStatsControllerState\(\);/);
-  assert.match(app, /import \{ StatsModel \} from '\.\/stats-model\.mjs';/);
+  assert.match(app, /import \{ StatsModel \} from '\.\/src\/models\/stats-model\.mjs';/);
   for (const name of ['statsTab','heatmapState','weekReviewOffset','yearHeatmapOffset']) {
     assert.doesNotMatch(app, new RegExp('^let\\s+' + name + '\\b', 'm'),
       name + ' must be owned by StatsControllerState');

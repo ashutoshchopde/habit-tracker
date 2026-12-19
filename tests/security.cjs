@@ -25,14 +25,25 @@ const moduleOrderIndex = source => appEntryImports.indexOf(source.startsWith('./
 const styles = read('styles.css');
 const app = read('app.js');
 const dateKey = read('date-key.mjs');
-const todayModel = read('today-model.mjs');
+const todayModel = read('src/models/today-model.mjs');
 const todayViewModule = read('today-view.mjs');
 const habitFormViewModule = read('habit-form-view.mjs');
-const habitFormModel = read('habit-form-model.mjs');
-const todoModel = read('todo-model.mjs');
-const calendarHistoryModel = read('calendar-history-model.mjs');
-const statsModel = read('stats-model.mjs');
-const settingsModel = read('settings-model.mjs');
+const habitFormModel = read('src/models/habit-form-model.mjs');
+const todoModel = read('src/models/todo-model.mjs');
+const calendarHistoryModel = read('src/models/calendar-history-model.mjs');
+const statsModel = read('src/models/stats-model.mjs');
+const settingsModel = read('src/models/settings-model.mjs');
+
+for (const modelFile of [
+  'calendar-history-model.mjs','habit-form-model.mjs','settings-model.mjs',
+  'stats-model.mjs','today-model.mjs','todo-model.mjs'
+]){
+  assert.equal(fs.existsSync(path.join(root,modelFile)),false,
+    modelFile + ' must not remain at the repository root after the src/models migration');
+  assert.equal(fs.existsSync(path.join(root,'src','models',modelFile)),true,
+    modelFile + ' must exist in src/models');
+}
+
 const calendarView = read('calendar-view.mjs');
 const statsView = read('stats-view.mjs');
 const settingsView = read('settings-view.mjs');
@@ -396,11 +407,11 @@ test('To-Do Form View is a named ESM dependency and is included in PWA precache'
 });
 
 test('SettingsModel and Settings View are named ESM dependencies included in PWA precache', () => {
-  assert.match(app, /import \{ SettingsModel \} from '\.\/settings-model\.mjs';/);
+  assert.match(app, /import \{ SettingsModel \} from '\.\/src\/models\/settings-model\.mjs';/);
   assert.doesNotMatch(app, /window\.SettingsModel/);
   assert.match(settingsModel, /export const SettingsModel = Object\.freeze/);
   assert.doesNotMatch(settingsModel, /global\.SettingsModel/);
-  assert.ok(generatedSw.includes('./settings-model.mjs'));
+  assert.ok(generatedSw.includes('./src/models/settings-model.mjs'));
   assert.doesNotMatch(appEntry, /settings-model\.js|settings-model\.mjs/,
     'SettingsModel is a direct application dependency, not a legacy entrypoint side effect');
   assert.match(app, /^import \{ renderSettingsView \} from '\.\/settings-view\.mjs';/m);
@@ -413,41 +424,41 @@ test('SettingsModel and Settings View are named ESM dependencies included in PWA
 });
 
 test('TodayModel is a named ESM dependency and is included in PWA precache',()=>{
-  assert.match(app,/import \{ TodayModel \} from '\.\/today-model\.mjs';/);
+  assert.match(app,/import \{ TodayModel \} from '\.\/src\/models\/today-model\.mjs';/);
   assert.doesNotMatch(app,/window\.TodayModel/);
   assert.match(todayModel,/export const TodayModel = Object\.freeze/);
   assert.doesNotMatch(todayModel,/global\.TodayModel/);
-  assert.ok(generatedSw.includes('./today-model.mjs'));
+  assert.ok(generatedSw.includes('./src/models/today-model.mjs'));
   assert.doesNotMatch(appEntry,/today-model\.js|today-model\.mjs/,
     'TodayModel must be loaded through the app static import graph');
 });
  
 test('HabitFormModel is a named ESM dependency and is included in PWA precache',()=>{
-  assert.ok(app.includes("import { HabitFormModel } from './habit-form-model.mjs';"));
+  assert.ok(app.includes("import { HabitFormModel } from './src/models/habit-form-model.mjs';"));
   assert.doesNotMatch(app,/window\.HabitFormModel/);
   assert.match(habitFormModel,/export const HabitFormModel = Object\.freeze/);
   assert.doesNotMatch(habitFormModel,/global\.HabitFormModel/);
-  assert.ok(generatedSw.includes('./habit-form-model.mjs'));
+  assert.ok(generatedSw.includes('./src/models/habit-form-model.mjs'));
   assert.doesNotMatch(appEntry,/habit-form-model\.js|habit-form-model\.mjs/,
     'HabitFormModel must be loaded through the app static import graph');
 });
 
 test('TodoModel is a named ESM dependency and is included in PWA precache',()=>{
-  assert.ok(app.includes("import { TodoModel } from './todo-model.mjs';"));
+  assert.ok(app.includes("import { TodoModel } from './src/models/todo-model.mjs';"));
   assert.doesNotMatch(app,/window\.TodoModel/);
   assert.match(todoModel,/export const TodoModel\s*=\s*Object\.freeze/);
   assert.doesNotMatch(todoModel,/global\.TodoModel/);
-  assert.ok(generatedSw.includes('./todo-model.mjs'));
+  assert.ok(generatedSw.includes('./src/models/todo-model.mjs'));
   assert.doesNotMatch(appEntry,/todo-model\.js|todo-model\.mjs/,
     'TodoModel must be loaded through the app static import graph');
 });
 
 test('CalendarHistoryModel is a named ESM dependency and is included in PWA precache', () => {
-  assert.ok(app.includes("import { CalendarHistoryModel } from './calendar-history-model.mjs';"));
+  assert.ok(app.includes("import { CalendarHistoryModel } from './src/models/calendar-history-model.mjs';"));
   assert.doesNotMatch(app,/window\.CalendarHistoryModel/);
   assert.match(calendarHistoryModel,/export const CalendarHistoryModel = Object\.freeze/);
   assert.doesNotMatch(calendarHistoryModel,/global\.CalendarHistoryModel/);
-  assert.ok(generatedSw.includes('./calendar-history-model.mjs'));
+  assert.ok(generatedSw.includes('./src/models/calendar-history-model.mjs'));
   assert.doesNotMatch(appEntry,/calendar-history-model\.js|calendar-history-model\.mjs/,
     'CalendarHistoryModel must be loaded through the app static import graph');
   assert.doesNotMatch(app,/function openCalendar\(habitId\)/);
@@ -522,11 +533,11 @@ test('Stats View is a named ESM dependency and is included in PWA precache', () 
   assert.doesNotMatch(generatedSw, /\.\/stats-view\.js/);
   assert.doesNotMatch(appEntry, /stats-view\.js|stats-view\.mjs/,
     'Stats View must be reached through app.js and precached transitively');
-  assert.ok(app.includes("import { SettingsModel } from './settings-model.mjs';"));
-  assert.ok(app.includes("import { StatsModel } from './stats-model.mjs';"));
-  assert.ok(statsModel.includes("import { toLocalDateKey } from './date-key.mjs';"));
+  assert.ok(app.includes("import { SettingsModel } from './src/models/settings-model.mjs';"));
+  assert.ok(app.includes("import { StatsModel } from './src/models/stats-model.mjs';"));
+  assert.ok(statsModel.includes("import { toLocalDateKey } from '../../date-key.mjs';"));
   assert.ok(statsModel.includes('export const StatsModel = Object.freeze({'));
-  assert.ok(generatedSw.includes('./stats-model.mjs'));
+  assert.ok(generatedSw.includes('./src/models/stats-model.mjs'));
 });
 
 test('App test API exposes injected storage and support factories only in test mode',()=>{
@@ -903,12 +914,12 @@ test('daily notes remain bounded across the extracted Calendar view and backup i
 
 test('date-key and StatsModel are consumed through named ESM exports',()=>{
   assert.ok(app.includes("import { toLocalDateKey } from './date-key.mjs';"));
-  assert.ok(app.includes("import { StatsModel } from './stats-model.mjs';"));
+  assert.ok(app.includes("import { StatsModel } from './src/models/stats-model.mjs';"));
   assert.ok(app.includes('return toLocalDateKey(d);'));
   assert.doesNotMatch(app,/window\.StatsModel|window\.HabitDateKey/);
   assert.match(dateKey,/export function toLocalDateKey\(value\)/);
   assert.doesNotMatch(dateKey,/HabitDateKey|compatibilityGlobal/);
-  assert.ok(statsModel.includes("import { toLocalDateKey } from './date-key.mjs';"));
+  assert.ok(statsModel.includes("import { toLocalDateKey } from '../../date-key.mjs';"));
   assert.ok(statsModel.includes('return toLocalDateKey(cloneLocalDate(date));'));
   assert.ok(statsModel.includes('export const StatsModel = Object.freeze({'));
   assert.doesNotMatch(statsModel,/global\.StatsModel|global\.HabitDateKey/);
@@ -918,7 +929,7 @@ test('date-key and StatsModel are consumed through named ESM exports',()=>{
   assert.doesNotMatch(statsModel,/String\(value\.getMonth\(\)\+1\)\.padStart/);
   assert.ok(!appEntry.includes('./date-key.mjs'));
   assert.ok(!appEntry.includes('./stats-model.js'));
-  assert.ok(!appEntry.includes('./stats-model.mjs'));
+  assert.ok(!appEntry.includes('./src/models/stats-model.mjs'));
 });
 test('Locked-vault recovery remains scrollable on short viewports', () => {
   assert.match(styles,/\.vault-unlock\s*\{[^}]*display:flex;[^}]*overflow-y:auto/s,
@@ -929,11 +940,11 @@ test('Locked-vault recovery remains scrollable on short viewports', () => {
 
 
 test('To-Do data uses an isolated encrypted record and validated backup compatibility',()=>{
-  assert.ok(app.includes("import { TodoModel } from './todo-model.mjs';"),
+  assert.ok(app.includes("import { TodoModel } from './src/models/todo-model.mjs';"),
     'The task model must be a direct app ESM dependency');
   assert.ok(app.includes("import { createTodoStore, TODO_STORAGE_KEY } from './todo-store.mjs';"),
     'To-Do persistence must be isolated behind its own ESM store');
-  assert.match(generatedSw,/\.\/todo-model\.mjs/,
+  assert.match(generatedSw,/\.\/src\/models\/todo-model\.mjs/,
     'The task model must be part of the generated offline precache');
   assert.match(generatedSw,/\.\/todo-store\.mjs/,
     'The dedicated persistence store must be part of the generated offline precache');

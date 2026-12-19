@@ -6,7 +6,7 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 let model;
 before(async()=>{
-  const module=await import(pathToFileURL(path.join(__dirname,'..','settings-model.mjs')).href);
+  const module=await import(pathToFileURL(path.join(__dirname,'..','src','models','settings-model.mjs')).href);
   model=module.SettingsModel;
 });
 const plain=value=>JSON.parse(JSON.stringify(value));
