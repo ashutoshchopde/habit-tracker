@@ -358,7 +358,7 @@ Move backup UI orchestration out of \`app.js\`: export/import sheet actions, enc
 
 **PR 6C — Habit detail/controller boundary**
 
-After the dependency inventory, extract the remaining habit-detail/calendar interaction orchestration that is still embedded in \`app.js\`. Reuse \`calendar-history-model.js\`, \`calendar-view.js\`, \`today-model.js\` and existing form modules. Avoid creating a second source of truth for habit completion or history.
+After the dependency inventory, extract the remaining habit-detail/calendar interaction orchestration that is still embedded in \`app.js\`. Reuse \`calendar-history-model.mjs\`, \`calendar-view.js\`, \`today-model.mjs\` and existing form modules. Avoid creating a second source of truth for habit completion or history.
 
 **PR 6D — Composition cleanup**
 
