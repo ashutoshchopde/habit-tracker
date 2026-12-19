@@ -124,6 +124,10 @@ test('new encrypted backups use versioned PBKDF2-HMAC-SHA-256 at 600,000 iterati
   assert.equal(encrypted.version,3);
   assert.equal(encrypted.kdf,'PBKDF2-HMAC-SHA-256');
   assert.equal(encrypted.iterations,600000);
+  assert.match(securityPolicy,/format v3/i);
+  assert.match(securityPolicy,/additional authenticated data/i);
+  assert.match(complianceGuide,/format v3/i);
+  assert.match(complianceGuide,/additional authenticated data/i);
   assert.equal(new Uint8Array(Buffer.from(encrypted.salt,'base64')).length,16);
   assert.equal(new Uint8Array(Buffer.from(encrypted.iv,'base64')).length,12);
   assert.equal(await api.decryptData(encrypted,password),plaintext);
