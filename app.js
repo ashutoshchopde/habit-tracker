@@ -5,6 +5,7 @@ import { HabitFormModel } from './habit-form-model.mjs';
 import { TodoModel } from './todo-model.mjs';
 import { CalendarHistoryModel } from './calendar-history-model.mjs';
 import { HabitForgivingAnalytics } from './forgiving-analytics.mjs';
+import { HabitGoalStore } from './goal-store.mjs';
 import { TodayModel } from './today-model.mjs';
 
 (() => {
@@ -109,7 +110,7 @@ function createEmptyAppState(){
 }
 let state = createEmptyAppState();
 const activityStore = window.HabitActivityStore.createActivityStore(window.HabitStorage);
-const goalStore = window.HabitGoalStore.createGoalStore(window.HabitStorage);
+const goalStore = HabitGoalStore.createGoalStore(window.HabitStorage);
 const backupStore = window.HabitBackupStore.createBackupStore(window.HabitStorage,{
   latestKey:AUTOBACKUP_1,
   previousKey:AUTOBACKUP_2,
@@ -465,7 +466,7 @@ function migrateHabit(h, i){
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(h.startDate)) h.startDate = formatLocalDate(new Date());
   Object.assign(h, sanitizeTrackingConfig(h));
-  Object.assign(h, window.HabitGoalStore.sanitizeGoalConfig(h));
+  Object.assign(h, HabitGoalStore.sanitizeGoalConfig(h));
   return h;
 }
 function saveThemeBootstrapSettings(){
@@ -503,7 +504,7 @@ function saveMeta(){
     if (h && typeof h === 'object') {
       h.category = sanitizeCategory(h.category);
       Object.assign(h, sanitizeTrackingConfig(h));
-      Object.assign(h, window.HabitGoalStore.sanitizeGoalConfig(h));
+      Object.assign(h, HabitGoalStore.sanitizeGoalConfig(h));
     }
   }
   window.HabitStorage.setItem(META_KEY, JSON.stringify(state));
@@ -1593,7 +1594,7 @@ function sanitizeHabit(h, i){
     icon: (typeof h.icon === 'string') ? h.icon.slice(0, 12) : '',
     order: Number.isFinite(h.order) ? h.order : i,
     ...sanitizeTrackingConfig(h),
-    ...window.HabitGoalStore.sanitizeGoalConfig(h),
+    ...HabitGoalStore.sanitizeGoalConfig(h),
     archived: !!h.archived,
     paused: !!h.paused,
     startDate: (typeof h.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.startDate))

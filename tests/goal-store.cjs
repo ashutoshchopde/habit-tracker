@@ -1,0 +1,117 @@
+'use strict';
+
+const { test: nodeTest } = require('node:test');
+const assert = require('node:assert/strict');
+
+let HabitGoalStore;
+const moduleReady = import('../goal-store.mjs').then(module => {
+  HabitGoalStore = module.HabitGoalStore;
+});
+const test = (name, callback) => nodeTest(name, async () => {
+  await moduleReady;
+  return callback();
+});
+
+function createMemoryStorage(initialEntries = []) {
+  const values = new Map(initialEntries);
+  return {
+    get length(){ return values.size; },
+    key(index){ return [...values.keys()][index] ?? null; },
+    getItem(key){ return values.has(key) ? values.get(key) : null; },
+    setItem(key,value){ values.set(String(key),String(value)); },
+    removeItem(key){ values.delete(key); },
+    values
+  };
+}
+
+test('goal configuration validates direction separately from tracking type and bounds limits',()=>{
+  assert.deepEqual(HabitGoalStore.sanitizeGoalConfig({
+    trackingType:'quantitative',targetValue:5,unit:'pages'
+  }),{
+    goalDirection:'build',trackingType:'quantitative',targetValue:5,unit:'pages',
+    limitPeriod:'daily',limitValue:null,sloTarget:80
+  });
+  assert.deepEqual(HabitGoalStore.sanitizeGoalConfig({
+    goalDirection:'reduce',trackingType:'timer',targetValue:1800,
+    limitPeriod:'weekly',limitValue:3,sloTarget:95
+  }),{
+    goalDirection:'reduce',trackingType:'timer',targetValue:1800,unit:'seconds',
+    limitPeriod:'weekly',limitValue:3,sloTarget:95
+  });
+  assert.equal(HabitGoalStore.sanitizeGoalConfig({
+    goalDirection:'unknown',trackingType:'binary',targetValue:12,limitValue:4
+  }).goalDirection,'build');
+  assert.equal(HabitGoalStore.sanitizeGoalConfig({
+    trackingType:'binary',targetValue:12,limitValue:4
+  }).targetValue,null);
+});
+
+test('goal events sanitize optional fields and reject invalid IDs, dates, quantities and source values',()=>{
+  const clean=HabitGoalStore.sanitizeEvent({
+    id:'event-1',date:'2026-12-17',kind:'occurrence'
+  },'habit_1');
+  assert.deepEqual(clean,{
+    id:'event-1',habitId:'habit_1',date:'2026-12-17',kind:'occurrence',
+    value:null,durationSeconds:null,trigger:'',reason:'',source:'app',createdAt:null
+  });
+  assert.equal(HabitGoalStore.sanitizeEvent({
+    id:'bad-date',date:'2026-02-30',kind:'occurrence'
+  },'habit_1'),null);
+  assert.equal(HabitGoalStore.sanitizeEvent({
+    id:'bad-measurement',date:'2026-12-17',kind:'measurement',value:-1
+  },'habit_1'),null);
+  assert.equal(HabitGoalStore.sanitizeEvent({
+    id:'bad-source',date:'2026-12-17',kind:'occurrence',source:'remote'
+  },'habit_1'),null);
+});
+
+test('goal buckets require the supported schema, matching month, and unique event IDs',()=>{
+  const valid={
+    schemaVersion:1,
+    events:[
+      {id:'event-1',date:'2026-12-17',kind:'occurrence'},
+      {id:'event-2',date:'2026-12-18',kind:'occurrence'}
+    ]
+  };
+  assert.equal(HabitGoalStore.sanitizeBucket(valid,'habit1','2026-12').events.length,2);
+  assert.equal(HabitGoalStore.sanitizeBucket(valid,'habit1','2026-11'),null);
+  assert.equal(HabitGoalStore.sanitizeBucket({schemaVersion:2,events:[]},'habit1','2026-12'),null);
+  assert.equal(HabitGoalStore.sanitizeBucket({
+    schemaVersion:1,events:[valid.events[0],valid.events[0]]
+  },'habit1','2026-12'),null);
+});
+
+test('goal store persists, orders, removes, and serializes validated events within the injected adapter',()=>{
+  const storage=createMemoryStorage();
+  const store=HabitGoalStore.createGoalStore(storage);
+  store.add({
+    id:'event-later',habitId:'habit1',date:'2026-12-17',kind:'occurrence',
+    createdAt:'2026-12-17T09:00:00.000Z'
+  });
+  store.add({
+    id:'event-earlier',habitId:'habit1',date:'2026-12-17',kind:'occurrence',
+    createdAt:'2026-12-17T08:00:00.000Z'
+  });
+  store.add({
+    id:'event-next-month',habitId:'habit1',date:'2027-01-02',kind:'occurrence'
+  });
+  assert.deepEqual(store.listForHabit('habit1').map(event=>event.id),[
+    'event-earlier','event-later','event-next-month'
+  ]);
+  const decemberKey='ht:g:habit1:2026-12';
+  const clean=store.sanitizeBucketString(storage.getItem(decemberKey),'habit1','2026-12');
+  assert.equal(JSON.parse(clean).events.length,2);
+  assert.equal(store.remove('habit1','event-earlier','2026-12-17'),true);
+  assert.equal(store.remove('habit1','event-earlier','2026-12-17'),false);
+  assert.deepEqual(store.listForHabit('habit1').map(event=>event.id),[
+    'event-later','event-next-month'
+  ]);
+});
+
+test('goal store rejects invalid storage adapters and fails closed on corrupted buckets',()=>{
+  assert.throws(()=>HabitGoalStore.createGoalStore({}),/Storage-compatible/);
+  const storage=createMemoryStorage([['ht:g:habit1:2026-12','not-json']]);
+  const store=HabitGoalStore.createGoalStore(storage);
+  assert.throws(()=>store.listForHabit('habit1'),/invalid JSON/);
+  assert.equal(store.sanitizeBucketString('not-json','habit1','2026-12'),null);
+});
