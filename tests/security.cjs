@@ -24,6 +24,7 @@ const app = read('app.js');
 const dateKey = read('date-key.mjs');
 const todayModel = read('today-model.mjs');
 const todayViewModule = read('today-view.mjs');
+const habitFormViewModule = read('habit-form-view.mjs');
 const habitFormModel = read('habit-form-model.mjs');
 const todoModel = read('todo-model.mjs');
 const calendarHistoryModel = read('calendar-history-model.mjs');
@@ -151,7 +152,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './backup-view.js',
     './backup-controller.js',
     './today-controller-state.js',
-    './habit-form-view.js',
     './calendar-view.js',
     './todo-controller-state.js',
     './todo-controller.js',
@@ -173,6 +173,8 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
   assert.ok(!assets.includes('./todo-form-view.js'),'The retired classic To-Do Form View script must not enter the app shell');
   assert.ok(assets.includes('./today-view.mjs'),'PWA discovery must include the transitive Today View module');
   assert.ok(!assets.includes('./today-view.js'),'The retired classic Today View script must not enter the app shell');
+  assert.ok(assets.includes('./habit-form-view.mjs'),'PWA discovery must include the transitive Habit Form View module');
+  assert.ok(!assets.includes('./habit-form-view.js'),'The retired classic Habit Form View script must not enter the app shell');
   assert.ok(assets.includes('./settings-view.mjs'),'PWA discovery must include the transitive Settings View module');
   assert.ok(!assets.includes('./settings-view.js'),'The retired classic Settings View script must not enter the app shell');
   assert.ok(assets.includes('./floating-action-view.mjs'),'PWA discovery must include the transitive Floating Action View module');
@@ -203,7 +205,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['stats-controller-state.mjs',statsControllerState],['app.js',app],['today-view.mjs',todayViewModule],['settings-view.mjs',settingsView],['todo-view.mjs',todoViewModule],['todo-form-view.mjs',todoFormViewModule],['calendar-view.js',calendarView],['stats-view.mjs',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['stats-controller-state.mjs',statsControllerState],['app.js',app],['today-view.mjs',todayViewModule],['habit-form-view.mjs',habitFormViewModule],['settings-view.mjs',settingsView],['todo-view.mjs',todoViewModule],['todo-form-view.mjs',todoFormViewModule],['calendar-view.js',calendarView],['stats-view.mjs',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -302,6 +304,26 @@ test('Backup presentation and controller modules load after crypto and before th
   assert.match(backupController,/global\.HabitBackupController\s*=\s*Object\.freeze/);
   assert.match(generatedSw,/\.\/backup-view\.js/);
   assert.match(generatedSw,/\.\/backup-controller\.js/);
+});
+
+test('Habit Form View is a named ESM dependency and is included in PWA precache', () => {
+  const exports = [
+    'renderSheetChrome','renderSummary','renderSchedulePanel','renderTimePanel',
+    'renderCategoryPanel','renderTrackingPanel','renderIconPanel',
+    'renderColorPanel','renderStartDatePanel'
+  ];
+  for (const name of exports) {
+    assert.ok(habitFormViewModule.includes('function ' + name + '('),
+      name + ' must remain a function in the ESM module');
+    assert.ok(app.includes(name.replace(/^render/,'renderHabitForm')),
+      name + ' must be wired into app.js with an explicit import');
+  }
+  assert.match(app,/from '\.\/habit-form-view\.mjs';/);
+  assert.doesNotMatch(app,/window\.HabitFormView/);
+  assert.doesNotMatch(habitFormViewModule,/window\.HabitFormView|globalThis\.HabitFormView/);
+  assert.ok(generatedSw.includes('./habit-form-view.mjs'));
+  assert.ok(!generatedSw.includes('./habit-form-view.js'));
+  assert.doesNotMatch(appEntry,/habit-form-view\.js|habit-form-view\.mjs/);
 });
 
 test('Today View is a named ESM dependency and is included in PWA precache', () => {

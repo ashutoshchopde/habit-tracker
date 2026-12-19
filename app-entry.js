@@ -6,7 +6,6 @@ import './backup-crypto.js';
 import './backup-view.js';
 import './backup-controller.js';
 import './today-controller-state.js';
-import './habit-form-view.js';
 import './calendar-view.js';
 import './todo-controller-state.js';
 import './todo-controller.js';

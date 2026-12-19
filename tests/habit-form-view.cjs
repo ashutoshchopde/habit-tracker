@@ -1,15 +1,20 @@
 'use strict';
 
-const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
-
-const { test } = require('node:test');
+const { test:nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root,name),'utf8');
+let habitFormViewModule;
+const viewModuleReady=import('../habit-form-view.mjs').then(module=>{
+  habitFormViewModule=module;
+});
+const test=(name,callback)=>nodeTest(name,async()=>{
+  await viewModuleReady;
+  return callback();
+});
 
 function createNode(tag,attributes = {},...children){
   const node = {
@@ -62,8 +67,6 @@ function walk(node,predicate,matches = []){
 }
 
 function createHarness(){
-  const window = {};
-  vm.runInNewContext(read('habit-form-view.js'),{window});
   const container = createNode('div');
   const modalSheet = {
     dataset:{},
@@ -81,7 +84,7 @@ function createHarness(){
     modalSheet,
     onCancel:() => calls.push('cancel')
   };
-  return {view:window.HabitFormView,container,modalSheet,context,calls};
+  return {view:habitFormViewModule,container,modalSheet,context,calls};
 }
 
 test('Habit Form view exposes a narrow sheet chrome API and validates dependencies',()=>{
@@ -176,25 +179,31 @@ test('sheet detent drag threshold and click toggling remain coordinated',()=>{
     'Pointer cancellation must reset the drag without trapping the toggle');
 });
 
-test('Habit Form view loads before app composition and its model is imported directly',()=>{
+test('Habit Form View is imported through named ESM exports and app preserves its renderer contracts',()=>{
   const app = read('app.js');
-  const imports = readModuleOrder(root);
-  const viewScript = moduleOrderIndex(imports,'habit-form-view.js');
-  const appScript = moduleOrderIndex(imports,'app.js');
-  assert.ok(viewScript >= 0 && appScript > viewScript,
-    'Habit Form view must load before app.js');
+  const entry = read('app-entry.js');
+  const source = read('habit-form-view.mjs');
+  const exports = [
+    'renderSheetChrome','renderSummary','renderSchedulePanel','renderTimePanel',
+    'renderCategoryPanel','renderTrackingPanel','renderIconPanel',
+    'renderColorPanel','renderStartDatePanel'
+  ];
+  const aliases = [
+    'renderHabitFormSheetChrome','renderHabitFormSummary','renderHabitFormSchedulePanel',
+    'renderHabitFormTimePanel','renderHabitFormCategoryPanel','renderHabitFormTrackingPanel',
+    'renderHabitFormIconPanel','renderHabitFormColorPanel','renderHabitFormStartDatePanel'
+  ];
   assert.ok(app.includes("import { HabitFormModel } from './habit-form-model.mjs';"),
-    'HabitFormModel must be loaded as a direct ESM dependency of app.js');
-  assert.ok(app.includes('window.HabitFormView.renderSheetChrome(c,{'));
-  assert.ok(app.includes('window.HabitFormView.renderSummary(c,{'));
+    'HabitFormModel remains a direct ESM dependency of app.js');
+  assert.ok(app.includes("from './habit-form-view.mjs';"),
+    'Habit Form View must be imported directly by app.js');
+  for(const name of exports) assert.equal(typeof habitFormViewModule[name],'function',name + ' must be a named module export');
+  for(const alias of aliases) assert.ok(app.includes(alias),alias + ' must be imported by app.js');
+  assert.doesNotMatch(app,/window\.HabitFormView/);
+  assert.doesNotMatch(source,/window\.HabitFormView|globalThis\.HabitFormView/);
+  assert.doesNotMatch(entry,/habit-form-view\.js|habit-form-view\.mjs/,
+    'Habit Form View must be reached through the app static import graph');
   assert.ok(app.includes('el,isEdit'));
-  assert.ok(app.includes('window.HabitFormView.renderSchedulePanel(c,{'));
-  assert.ok(app.includes('window.HabitFormView.renderTimePanel(c,{'));
-  assert.ok(app.includes('window.HabitFormView.renderCategoryPanel(c,{'));
-  assert.ok(app.includes('window.HabitFormView.renderTrackingPanel(c,{'));
-  assert.ok(app.includes('window.HabitFormView.renderIconPanel(c,{'));
-  assert.ok(app.includes('window.HabitFormView.renderColorPanel(c,{'));
-  assert.ok(app.includes('window.HabitFormView.renderStartDatePanel(c,{'));
 });
 
 
