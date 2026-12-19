@@ -97,6 +97,7 @@ test('Base64 conversion round-trips empty, single-byte, chunk-boundary, multi-ch
       'round-trip bytes must match exactly for '+size+' bytes');
   }
   assert.deepEqual(Array.from(cryptoApi.b64ToU8('')),[]);
+  assert.throws(()=>cryptoApi.b64ToU8('A'.repeat(3_000_001)),/Invalid encrypted backup field/);
 });
 
 test('AES-GCM rejects malformed, truncated and tampered salt, IV and ciphertext',async()=>{
