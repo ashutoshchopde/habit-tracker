@@ -15,6 +15,7 @@ const styles = read('styles.css');
 const app = read('app.js');
 const dateKey = read('date-key.mjs');
 const todayModel = read('today-model.mjs');
+const habitFormModel = read('habit-form-model.mjs');
 const statsModel = read('stats-model.mjs');
 const settingsModel = read('settings-model.mjs');
 const calendarView = read('calendar-view.js');
@@ -131,7 +132,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './backup-controller.js',
     './today-controller-state.js',
     './today-view.js',
-    './habit-form-model.js',
     './habit-form-view.js',
     './calendar-history-model.js',
     './calendar-view.js',
@@ -226,6 +226,16 @@ test('TodayModel is a named ESM dependency and is included in PWA precache',()=>
   assert.ok(generatedSw.includes('./today-model.mjs'));
   assert.doesNotMatch(appEntry,/today-model\.js|today-model\.mjs/,
     'TodayModel must be loaded through the app static import graph');
+});
+ 
+test('HabitFormModel is a named ESM dependency and is included in PWA precache',()=>{
+  assert.ok(app.includes("import { HabitFormModel } from './habit-form-model.mjs';"));
+  assert.doesNotMatch(app,/window\.HabitFormModel/);
+  assert.match(habitFormModel,/export const HabitFormModel = Object\.freeze/);
+  assert.doesNotMatch(habitFormModel,/global\.HabitFormModel/);
+  assert.ok(generatedSw.includes('./habit-form-model.mjs'));
+  assert.doesNotMatch(appEntry,/habit-form-model\.js|habit-form-model\.mjs/,
+    'HabitFormModel must be loaded through the app static import graph');
 });
 
 test('Calendar presentation module loads after its model, is scanned and is precached', () => {
