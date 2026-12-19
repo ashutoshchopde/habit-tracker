@@ -259,9 +259,9 @@ test('Today progress uses a neutral empty state and clamps untrusted percentage 
 test('Today view module is loaded before app.js and app delegates overview rendering',()=>{
   const html = read('index.html');
   const app = read('app.js');
-  const modelScript = html.indexOf('<script src="./today-model.js"></script>');
-  const viewScript = html.indexOf('<script src="./today-view.js"></script>');
-  const appScript = html.indexOf('<script src="./app.js"></script>');
+  const modelScript = html.search(/<script\b[^>]*\bsrc="\.\/today-model\.js"[^>]*>/);
+  const viewScript = html.search(/<script\b[^>]*\bsrc="\.\/today-view\.js"[^>]*>/);
+  const appScript = html.search(/<script\b[^>]*\bsrc="\.\/app\.js"[^>]*>/);
   assert.ok(modelScript >= 0 && viewScript > modelScript && appScript > viewScript,
     'Today view must load after its model and before the application bootstrap');
   assert.match(app,/window\.HabitTodayView\.renderHeader\(viewDate,/);
@@ -765,10 +765,10 @@ test('Today controller state normalizes invalid external values at its boundary'
 test('Today controller state loads before app.js and replaces the five file-scoped Today bindings',()=>{
   const html = read('index.html');
   const app = read('app.js');
-  const modelScript = html.indexOf('<script src="./today-model.js"></script>');
-  const stateScript = html.indexOf('<script src="./today-controller-state.js"></script>');
-  const viewScript = html.indexOf('<script src="./today-view.js"></script>');
-  const appScript = html.indexOf('<script src="./app.js"></script>');
+  const modelScript = html.search(/<script\b[^>]*\bsrc="\.\/today-model\.js"[^>]*>/);
+  const stateScript = html.search(/<script\b[^>]*\bsrc="\.\/today-controller-state\.js"[^>]*>/);
+  const viewScript = html.search(/<script\b[^>]*\bsrc="\.\/today-view\.js"[^>]*>/);
+  const appScript = html.search(/<script\b[^>]*\bsrc="\.\/app\.js"[^>]*>/);
   assert.ok(modelScript >= 0 && stateScript > modelScript && viewScript > stateScript &&
     appScript > viewScript,
   'Today controller state must load after its model and before its view/app composition');
