@@ -1,5 +1,7 @@
 'use strict';
 
+const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -134,10 +136,10 @@ test('viewport tracking remains safe when visualViewport is unavailable',()=>{
 });
 
 test('app loads the controller before app.js and delegates focus and viewport ownership',()=>{
-  const html=read('index.html');
   const app=read('app.js');
-  const controller=html.indexOf('<script defer src="./modal-lifecycle.js"></script>');
-  const appScript=html.indexOf('<script defer src="./app.js"></script>');
+  const imports=readModuleOrder(root);
+  const controller=moduleOrderIndex(imports,'modal-lifecycle.js');
+  const appScript=moduleOrderIndex(imports,'app.js');
   assert.ok(controller>=0 && appScript>controller);
   assert.match(app,/const modalLifecycle = window\.ModalLifecycle\.create\(\{ document, window \}\);/);
   assert.match(app,/modalLifecycle\.startViewportTracking\(\)/);
