@@ -586,6 +586,8 @@ async function main() {
       largeTitle:'2.125rem', title1:'1.75rem', body:'1.0625rem', caption2:'0.6875rem'
     }, 'The interface must expose the shared semantic iOS typography scale');
 
+    await higPage.locator('#inline-add-habit').evaluate(node =>
+      Promise.all(node.getAnimations().map(animation => animation.finished)));
     const phoneTargets = await higPage.locator('#inline-add-habit, #tabs .tab').evaluateAll(nodes =>
       nodes.map(node => {
         const rect = node.getBoundingClientRect();
@@ -596,8 +598,12 @@ async function main() {
       'Primary iPhone actions must meet 44x44pt minimum targets: ' + JSON.stringify(phoneTargets));
     const addActionGap = await higPage.evaluate(() => {
       const add = document.getElementById('inline-add-habit').getBoundingClientRect();
-      const lastCompletion = [...document.querySelectorAll('.today-slide.active .grouped-row .check')]
-        .filter(node => node.getBoundingClientRect().width > 0)
+      const lastCompletion = [...document.querySelectorAll('#view .grouped-row .check')]
+        .filter(node => {
+          const rect=node.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0;
+        })
+        .sort((left,right) => left.getBoundingClientRect().bottom-right.getBoundingClientRect().bottom)
         .at(-1);
       if (!lastCompletion) return { addTop:add.top, lastCompletionBottom:null, gap:null };
       const completion = lastCompletion.getBoundingClientRect();
