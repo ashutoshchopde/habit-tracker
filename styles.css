@@ -149,7 +149,8 @@ body{
 }
 #view{
   flex:1;min-height:0;min-width:0;
-  padding-block:calc(env(safe-area-inset-top) + 4px) calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 16px);
+  padding-block:calc(env(safe-area-inset-top) + 4px) calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 40px);
+  scroll-padding-block-end:calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 24px);
   padding-inline:calc(var(--content-inset) + var(--safe-area-inline-start)) calc(var(--content-inset) + var(--safe-area-inline-end));
   overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;
   -webkit-overflow-scrolling:touch;
