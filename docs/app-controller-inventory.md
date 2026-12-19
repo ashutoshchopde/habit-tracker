@@ -4,6 +4,33 @@
 **Baseline file:** `app.js` (5157 lines)  
 **Inventory method:** top-level function declarations anchored at column zero; top-level `let` bindings anchored at column zero. Line references below are for this baseline commit only.
 
+## Feature-controller extraction status
+
+### To-Do controller — PR 6A
+
+The To-Do feature orchestration is extracted into `todo-controller.js` (this PR).
+
+**Ownership**
+- `TodoController` owns planner composition, month navigation callbacks, create/edit form orchestration, completion/reopen/stop transitions, Today due-task selection, Today reminder callbacks and action-focus restoration.
+- `TodoModel` remains the sole owner of task validation, recurrence scheduling, completion rules and undo semantics.
+- `TodoControllerState` remains the sole owner of the selected planner month.
+- `TodoView` and `TodoFormView` remain the owners of planner/form markup. `TodoView.renderTodayReminderRow()` also owns the Today reminder row markup.
+- `app.js` continues to own the authoritative `state.todos` array and its existing `saveMeta()` persistence path. It injects read/commit callbacks into the controller; no second task collection is introduced.
+
+**Controller dependencies**
+- Task access/commit callbacks, the existing model/state/view/form-view modules, the app element factory, date/format/ID services, modal/focus services, rerender/notification callbacks and a diagnostic callback.
+- `dispose()` is idempotent and prevents retained view/form callbacks from invoking app services after teardown.
+
+**Remaining composition in `app.js`**
+- Construct the controller and connect it to the shared state and app lifecycle.
+- Dispatch the To-Do tab to `todoController.render()`.
+- Supply Today carousel integration through `getTodayDueTasks()` and `renderTodayReminderRow()` controller methods.
+
+**Validation**
+- `tests/todo-controller.cjs` covers model delegation, planner navigation, create/edit, complete/undo/stop, persistence failures, instance isolation and disposal.
+- `tests/todo-view.cjs` covers the Today reminder row contract.
+- Existing To-Do model/view/form and browser smoke suites remain in the required merge gate.
+
 ## Executive inventory
 
 - **193 top-level function declarations** are present in `app.js`. This count excludes arrow functions, function expressions, class methods and nested functions.
