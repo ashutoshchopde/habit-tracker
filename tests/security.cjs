@@ -151,7 +151,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'The single module entry point must delegate the complete dependency graph to app.js');
   for(const dependency of [
     "import { LocalDiagnostics } from './local-diagnostics.mjs';",
-    "import { HabitStorage } from './storage.mjs';",
+    "import { HabitStorage, setStorageAdapterForTests } from './storage.mjs';",
     "import { BackupCrypto } from './backup-crypto.mjs';",
     "import { createBackupStore } from './backup-store.mjs';",
     "import { createBackupInspector } from './backup-inspector.mjs';",
