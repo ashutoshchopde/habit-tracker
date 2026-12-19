@@ -17,6 +17,7 @@ const pwaInstallController = read('pwa-install-controller.mjs');
 const onboardingView = read('onboarding-view.mjs');
 const floatingActionView = read('floating-action-view.mjs');
 const statsControllerState = read('stats-controller-state.mjs');
+const settingsView = read('settings-view.mjs');
 const appEntryImports = [...appEntry.matchAll(/^\s*import\s+['"]([^'"]+)['"]\s*;/gm)].map(match => match[1]);
 const moduleOrderIndex = source => appEntryImports.indexOf(source.startsWith('./') ? source : './' + source);
 const styles = read('styles.css');
@@ -157,7 +158,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './todo-controller.js',
     './habit-detail-view.js',
     './habit-detail-controller.js',
-    './settings-view.js',
     './stats-view.js',
     './release-version.js',
     './app.js',
@@ -167,6 +167,8 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
 
   const assets=discoverAssets(root);
   assert.ok(assets.includes('./app-entry.js'),'PWA discovery must include the application module entry');
+  assert.ok(assets.includes('./settings-view.mjs'),'PWA discovery must include the transitive Settings View module');
+  assert.ok(!assets.includes('./settings-view.js'),'The retired classic Settings View script must not enter the app shell');
   assert.ok(assets.includes('./stats-controller-state.mjs'),'PWA discovery must include the transitive StatsControllerState module');
   assert.ok(!assets.includes('./stats-controller-state.js'),'The retired classic StatsControllerState script must not enter the app shell');
   assert.ok(assets.includes('./floating-action-view.mjs'),'PWA discovery must include the transitive Floating Action View module');
@@ -197,7 +199,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['stats-controller-state.mjs',statsControllerState],['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['settings-view.mjs',settingsView],['stats-controller-state.mjs',statsControllerState],['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -221,6 +223,16 @@ test('StatsControllerState is a named ESM dependency and is included in PWA prec
   assert.doesNotMatch(statsControllerState, /window\.StatsControllerState|globalThis\.StatsControllerState/);
   assert.ok(generatedSw.includes('./stats-controller-state.mjs'));
   assert.doesNotMatch(appEntry, /stats-controller-state\.js|stats-controller-state\.mjs/);
+});
+
+test('Settings View is a named ESM dependency and is included in PWA precache', () => {
+  assert.match(app, /^import \{ renderSettingsView \} from '\.\/settings-view\.mjs';/m);
+  assert.doesNotMatch(app, /window\.HabitSettingsView/);
+  assert.match(app, /renderSettingsView\(view,\s*\{/);
+  assert.match(settingsView, /^export function renderSettingsView\(/m);
+  assert.doesNotMatch(settingsView, /window\.HabitSettingsView|globalThis\.HabitSettingsView/);
+  assert.ok(generatedSw.includes('./settings-view.mjs'));
+  assert.doesNotMatch(appEntry, /settings-view\.js|settings-view\.mjs/);
 });
 
 test('Floating Action View is a named ESM dependency and is included in PWA precache', () => {
@@ -299,10 +311,6 @@ test('Backup presentation and controller modules load after crypto and before th
 });
 
 test('SettingsModel is a named ESM dependency and is included in PWA precache',()=>{
-  const settingsViewScript=moduleOrderIndex('./settings-view.js');
-  const appScript=moduleOrderIndex('./app.js');
-  assert.ok(settingsViewScript>=0 && appScript>settingsViewScript,
-    'SettingsView must load before app composition');
   assert.match(app,/import \{ SettingsModel \} from '\.\/settings-model\.mjs';/);
   assert.doesNotMatch(app,/window\.SettingsModel/);
   assert.match(settingsModel,/export const SettingsModel = Object\.freeze/);
@@ -310,9 +318,6 @@ test('SettingsModel is a named ESM dependency and is included in PWA precache',(
   assert.ok(generatedSw.includes('./settings-model.mjs'));
   assert.doesNotMatch(appEntry,/settings-model\.js|settings-model\.mjs/,
     'SettingsModel is a direct application dependency, not a legacy entrypoint side effect');
-  assert.match(app,/window\.HabitSettingsView\.render\(view,/);
-  assert.match(generatedSw,/\.\/settings-view\.js/);
-  assert.match(settingsView,/global\.HabitSettingsView\s*=\s*Object\.freeze/);
 });
 
 test('TodayModel is a named ESM dependency and is included in PWA precache',()=>{
@@ -379,12 +384,11 @@ test('Habit detail view and controller load after calendar and To-Do modules and
   assert.match(generatedSw,/\.\/habit-detail-controller\.js/);
 });
 
-test('Stats presentation follows SettingsView and imports named ESM domain models',()=>{
-  const settingsViewScript=moduleOrderIndex('./settings-view.js');
+test('Stats presentation remains before app and imports named ESM domain models',()=>{
   const statsViewScript=moduleOrderIndex('./stats-view.js');
   const appScript=moduleOrderIndex('./app.js');
-  assert.ok(settingsViewScript>=0 && statsViewScript>settingsViewScript && appScript>statsViewScript,
-    'Settings and Stats presentation modules must load before app.js');
+  assert.ok(statsViewScript>=0 && appScript>statsViewScript,
+    'Stats presentation must load before app.js; Settings View is imported directly by app.js');
   assert.ok(app.includes("import { SettingsModel } from './settings-model.mjs';"));
   assert.ok(app.includes("import { StatsModel } from './stats-model.mjs';"));
   assert.ok(statsModel.includes("import { toLocalDateKey } from './date-key.mjs';"));
