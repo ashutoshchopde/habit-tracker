@@ -60,7 +60,7 @@ test('version-3 backup authentication binds the header and prevents downgrade to
   const envelope=await cryptoApi.encryptData(plaintext,PASSWORD);
   assert.equal(envelope.version,3);
 
-  await assert.rejects(()=>cryptoApi.decryptData({...envelope,version:2},PASSWORD),
+  await assert.rejects(()=>cryptoApi.decryptData({...envelope,version:2},PASSWORD),undefined,
     'editing a v3 header to v2 must not bypass its authenticated additional data');
   await assert.rejects(()=>cryptoApi.decryptData({...envelope,iterations:599999},PASSWORD));
   await assert.rejects(()=>cryptoApi.decryptData({...envelope,kdf:'PBKDF2-HMAC-SHA-1'},PASSWORD));
