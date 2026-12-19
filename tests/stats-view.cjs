@@ -77,7 +77,7 @@ function createHarness(initialTab = 'habits') {
     todayDate: () => new Date(2026, 5, 15, 12),
     rerender: () => { calls.rerenders++; },
     viewState,
-    CalendarHistoryModel: appWindow.CalendarHistoryModel,
+    CalendarHistoryModel,
     StatsModel,
     statsDisclosureKeys: SettingsModel.STATS_DISCLOSURE_KEYS,
     computeBestDayOfWeek: fn,
