@@ -227,7 +227,7 @@ test('quick backfill derives active rows and delegates inline toggle and trackin
   const context=h.viewResults.backfill[0].context;
   assert.deepEqual(JSON.parse(JSON.stringify(context.rows.map(item=>item.habit.id))),['quantity','timer','binary']);
   assert.equal(context.rows[0].tracked,true);
-  assert.match(context.rows[0].detail,/10 / 100 pages/);
+  assert.match(context.rows[0].detail,/10 \/ 100 pages/);
   assert.equal(context.rows[2].done,false);
   assert.equal(context.onToggle('binary',false),true);
   assert.equal(context.onToggle('binary',true),false);
