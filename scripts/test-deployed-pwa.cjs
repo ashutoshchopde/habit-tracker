@@ -298,7 +298,7 @@ async function main(){
     await verifyPrecache(runtime,origin);
 
     const persistedTitle = await createHabitAndVerifyPersistence(page);
-    const updateMethod = await verifyUpdateActivation(page,localUpdateServer);
+    const updateMethod = await verifyUpdateActivation(page,staticServer);
     await verifyOfflineReload(context,page,persistedTitle);
     assert.deepEqual(pageErrors,[],'the deployed PWA acceptance run must not raise uncaught page errors');
 
