@@ -219,7 +219,6 @@ function createHarness(options = {}) {
 }
 
 test('Calendar view exports an explicit renderer and rejects a missing context', () => {
-  const harness = createHarness();
   assert.equal(typeof openCalendarView, 'function');
   assert.throws(() => openCalendarView('habit-1', null),
     /application context/);
