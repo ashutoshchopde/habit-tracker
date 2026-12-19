@@ -1,6 +1,7 @@
 import { toLocalDateKey } from './date-key.mjs';
 import { StatsModel } from './stats-model.mjs';
 import { SettingsModel } from './settings-model.mjs';
+import { HabitFormModel } from './habit-form-model.mjs';
 import { TodayModel } from './today-model.mjs';
 
 (() => {
@@ -3079,7 +3080,7 @@ async function logBreakOccurrence(habit){
 function openHabitForm(habit){
   modalLifecycle.captureFocusRestore();
   const isEdit = !!habit;
-  const draft = window.HabitFormModel.createDraft(habit,{
+  const draft = HabitFormModel.createDraft(habit,{
     id:newId(),
     color:COLORS[state.habits.length % COLORS.length],
     order:state.habits.reduce((mx,h) => Math.max(mx,h.order),-1) + 1,
@@ -3496,7 +3497,7 @@ function openHabitForm(habit){
   if (startPanel) c.appendChild(startPanel);
 
   function saveHabit(){
-    const prepared = window.HabitFormModel.prepareSave({
+    const prepared = HabitFormModel.prepareSave({
       draft,
       name:nameInput.value,
       category:categorySelect.value,
