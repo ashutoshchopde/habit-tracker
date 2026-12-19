@@ -106,7 +106,7 @@ test('HTML has no inline JavaScript, inline event handlers, or third-party scrip
     assert.ok(src[1].startsWith('./'), `Script must be served from this origin: ${src[1]}`);
   }
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'Inline event-handler attributes are prohibited');
-  const blockedScheme = ['java','script'].join('') + '\s*:';
+  const blockedScheme = ['java','script'].join('') + '\\s*:';
   assert.doesNotMatch(html, new RegExp(blockedScheme,'i'), 'unsafe script URL is prohibited');
 });
 
@@ -676,7 +676,7 @@ test('App composition passes controller methods directly instead of retaining pa
   for (const name of ['autoBackup','checkAutoBackup','toggleDay','openQuickBackfill','openCalendar',
     'readQuickLogFavorites','sanitizeQuickLogFavorites','openTrackingEntry','inspectAutoBackupSlot',
     'getBackupHealth','restoreAutoBackupSlot','restoreAutoBackup']){
-    assert.doesNotMatch(app,new RegExp('function\s+'+name+'\s*\('),name+' should delegate to its feature controller');
+    assert.doesNotMatch(app,new RegExp('function\\s+'+name+'\\s*\\('),name+' should delegate to its feature controller');
   }
   assert.match(app,/autoBackup:backupController\.createSnapshot/);
   assert.match(app,/restoreAutoBackupSlot:backupController\.restoreSnapshot/);
