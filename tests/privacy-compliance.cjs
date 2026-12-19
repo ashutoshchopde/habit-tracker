@@ -121,7 +121,7 @@ test('new encrypted backups use versioned PBKDF2-HMAC-SHA-256 at 600,000 iterati
   const plaintext='{"app":"habit-tracker","version":29}';
   const encrypted=await api.encryptData(plaintext,password);
   assert.equal(encrypted.encrypted,true);
-  assert.equal(encrypted.version,2);
+  assert.equal(encrypted.version,3);
   assert.equal(encrypted.kdf,'PBKDF2-HMAC-SHA-256');
   assert.equal(encrypted.iterations,600000);
   assert.equal(new Uint8Array(Buffer.from(encrypted.salt,'base64')).length,16);
