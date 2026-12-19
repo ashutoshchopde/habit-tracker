@@ -6,6 +6,8 @@ Production runs use `storage.js` as the only storage adapter consumed by the app
 
 The UI waits for storage initialization before loading habit state. The adapter hydrates its in-memory cache from IndexedDB once at startup; reads during the session are served from that cache. Individual writes are persisted through IndexedDB transactions. Multi-key operations use `applyBatch`, which commits all puts/deletes in a single read-write transaction.
 
+To-Dos are persisted independently under `ht:todo:v1`; habits and preferences remain in `ht:meta:v1`. Task edits therefore serialize and encrypt only the task list, not the larger habits/settings metadata record. Existing IndexedDB profiles with embedded `meta.todos` are migrated atomically to the new key and the embedded field is removed. JSON backups continue to include `meta.todos` for backward-compatible import/export.
+
 ## Safety and recovery
 
 - Automatic backups are orchestrated by `app.js` and persisted by `backup-store.js`. The store awaits pending writes, saves the latest snapshot as the safety boundary, updates timestamp metadata best-effort, and rotates the previous snapshot without invalidating the latest commit.
@@ -27,6 +29,7 @@ The localStorage adapter is selected only when the automated test harness sets `
 - `backup-store.js`: backup snapshot commits, timestamp maintenance, failure markers and best-effort previous-slot rotation.
 - `backup-inspector.js`: restore-point validation, restore-completeness checks, backup health summaries and storage-size reporting.
 - `backup-crypto.js`: AES-GCM encryption/decryption and PBKDF2 key derivation for encrypted JSON backups.
+- `todo-store.mjs`: dedicated task-list persistence, legacy metadata migration and isolated task writes.
 - `activity-store.js`: validated daily activity records.
 - `goal-store.js`: validated Break occurrences and Reduce measurements.
 - `forgiving-analytics.js`: forgiving activity and recovery calculations.

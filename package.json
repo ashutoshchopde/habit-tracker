@@ -8,8 +8,8 @@
     "node": "^20.19.0 || ^22.13.0 || >=24"
   },
   "scripts": {
-    "test": "npm run test:models:coverage && npm run test:unit && npm run test:security && npm run test:pwa && npm run test:timezone && npm run test:docs && npm run test:backup-crypto",
-    "test:unit": "node --test tests/forgiving-analytics.cjs tests/goal-store.cjs tests/activity-store.cjs tests/packs.cjs tests/date-key.cjs tests/today-view.cjs tests/onboarding-view.cjs tests/habit-form-view.cjs tests/calendar-view.cjs tests/stats-view.cjs tests/modal-lifecycle.cjs tests/view-scroll-lifecycle.cjs tests/settings-view.cjs tests/today-controller-state.cjs tests/stats-controller-state.cjs tests/floating-action-view.cjs tests/todo-model.cjs tests/todo-controller-state.cjs tests/backup-controller.cjs tests/backup-view.cjs tests/habit-detail-controller.cjs tests/habit-detail-view.cjs tests/todo-controller.cjs tests/todo-view.cjs tests/todo-form-view.cjs",
+    "test": "npm run test:models:coverage && npm run test:unit && npm run test:security && npm run test:pwa && npm run test:timezone && npm run test:docs && npm run test:backup-crypto && npm run test:deployment-safety",
+    "test:unit": "node --test tests/todo-store.cjs tests/forgiving-analytics.cjs tests/goal-store.cjs tests/activity-store.cjs tests/packs.cjs tests/date-key.cjs tests/today-view.cjs tests/onboarding-view.cjs tests/habit-form-view.cjs tests/calendar-view.cjs tests/stats-view.cjs tests/modal-lifecycle.cjs tests/view-scroll-lifecycle.cjs tests/settings-view.cjs tests/today-controller-state.cjs tests/stats-controller-state.cjs tests/floating-action-view.cjs tests/todo-model.cjs tests/todo-controller-state.cjs tests/backup-controller.cjs tests/backup-view.cjs tests/habit-detail-controller.cjs tests/habit-detail-view.cjs tests/todo-controller.cjs tests/todo-view.cjs tests/todo-form-view.cjs",
     "test:security": "node --test tests/security.cjs tests/privacy-compliance.cjs tests/local-diagnostics.cjs",
     "test:pwa": "node --test tests/pwa-regressions.cjs tests/module-graph.cjs tests/service-worker-fetch.cjs tests/pwa-install-controller.cjs tests/css-logical-properties.cjs",
     "test:storage": "node tests/storage.cjs",
@@ -21,6 +21,7 @@
     "test:unit-browser": "node --test tests/unit.cjs",
     "test:smoke": "node tests/smoke.cjs",
     "test:backup-crypto": "node --test tests/backup-crypto.cjs",
+    "test:deployment-safety": "node --test tests/deployed-security-posture.cjs",
     "test:models:coverage": "node --experimental-test-coverage --test --test-coverage-include='*-model.*js' --test-coverage-lines=70 --test-coverage-functions=70 --test-coverage-branches=60 tests/today-model.cjs tests/calendar-history-model.cjs tests/stats-model.cjs tests/settings-model.cjs tests/habit-form-model.cjs tests/todo-model.cjs",
     "test:deployed-pwa": "node scripts/test-deployed-pwa.cjs"
   },

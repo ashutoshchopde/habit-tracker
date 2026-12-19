@@ -20,6 +20,7 @@ import {
   renderStartDatePanel as renderHabitFormStartDatePanel
 } from './habit-form-view.mjs';
 import { TodoModel } from './todo-model.mjs';
+import { createTodoStore, TODO_STORAGE_KEY } from './todo-store.mjs';
 import { createTodoController } from './todo-controller.mjs';
 import { createTodoControllerState } from './todo-controller-state.mjs';
 import { renderTodoView, renderTodayReminderRow } from './todo-view.mjs';
@@ -73,7 +74,7 @@ const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1';
 const QUICK_LOG_FAVORITES_KEY = 'ht:quick_log_favorites:v1';
 const MAX_QUICK_LOG_FAVORITES = 4;
 const THEME_CACHE_KEY = 'ht:theme:v1';
-const APP_DATA_SCHEMA_VERSION = 33;
+const APP_DATA_SCHEMA_VERSION = 34;
 const FIRST_RUN_COMPLETED_KEY = 'ht:onboarding:completed:v1';
 const TOAST_DURATION_MS = 3000;
 const MAX_IMPORT_ENTRIES = 5000;
@@ -156,6 +157,12 @@ function createEmptyAppState(){
   };
 }
 let state = createEmptyAppState();
+const todoStore = createTodoStore({
+  // Resolve the active adapter on each operation so browser tests can swap
+  // storage implementations without leaving this store bound to an old one.
+  getItem:key=>HabitStorage.getItem(key),
+  setItem:(key,value)=>HabitStorage.setItem(key,value)
+},sanitizeStoredTodos);
 const activityStore = HabitActivityStore.createActivityStore(HabitStorage);
 const goalStore = HabitGoalStore.createGoalStore(HabitStorage);
 const backupStore = createBackupStore(HabitStorage,{
@@ -189,16 +196,8 @@ const statsControllerState = createStatsControllerState();
 const modalLifecycle = createModalLifecycle({ document, window });
 const viewScrollLifecycle = createViewScrollLifecycle({ window });
 const todoController = createTodoController({
-  getTasks:()=>state.todos,
-  commitTasks:nextTodos=>{
-    const previousTodos=state.todos;
-    state.todos=nextTodos;
-    try { saveMeta(); }
-    catch(error){
-      state.todos=previousTodos;
-      throw error;
-    }
-  },
+  getTasks:()=>Array.isArray(state.todos) ? state.todos : [],
+  commitTasks:nextTodos=>{ saveTodos(nextTodos); },
   model:TodoModel,
   state:todoControllerState,
   view:Object.freeze({render:renderTodoView,renderTodayReminderRow}),
@@ -438,34 +437,55 @@ function currentTimeSlot(){
 }
 
 /* ---------- storage ---------- */
-function loadMeta(){
-  try {
-    const raw = HabitStorage.getItem(META_KEY);
-    if (!raw) return;
-    const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.habits)) return;
-    const themeSettings = sanitizeThemeSettings(parsed.themePreset,parsed.customTheme);
-    const themeSettingsChanged = parsed.themePreset !== themeSettings.themePreset ||
+async function loadMeta(){
+  let parsed=null;
+  const raw=HabitStorage.getItem(META_KEY);
+  if(raw){
+    try { parsed=JSON.parse(raw); }
+    catch {
+      recordAppDiagnostic('storage-read-failed');
+      console.warn('Stored app metadata could not be loaded.');
+    }
+  }
+
+  const hasMetadata=Boolean(parsed && Array.isArray(parsed.habits));
+  // The dedicated record takes precedence. When it is absent, TodoStore uses
+  // the old meta.todos array as a one-time migration source.
+  const todoSnapshot=todoStore.read(hasMetadata ? parsed.todos : undefined);
+  let metaChanged=false;
+  if(hasMetadata){
+    const themeSettings=sanitizeThemeSettings(parsed.themePreset,parsed.customTheme);
+    const themeSettingsChanged=parsed.themePreset!==themeSettings.themePreset ||
       JSON.stringify(parsed.customTheme == null ? null : parsed.customTheme) !== JSON.stringify(themeSettings.customTheme);
-    const preferences = SettingsModel.sanitizeAppPreferences(
+    const preferences=SettingsModel.sanitizeAppPreferences(
       parsed,themeSettings,sanitizeName
     );
-    const todos=sanitizeStoredTodos(parsed.todos);
-    const todosChanged=JSON.stringify(parsed.todos === undefined ? null : parsed.todos) !== JSON.stringify(todos);
     const schemaChanged=parsed.version!==APP_DATA_SCHEMA_VERSION;
-    state = {
+    const legacyTodosPresent=Object.prototype.hasOwnProperty.call(parsed,'todos');
+    state={
       version:APP_DATA_SCHEMA_VERSION,
       habits:parsed.habits.map(migrateHabit).filter(Boolean),
-      todos,
+      todos:todoSnapshot.tasks,
       ...preferences
     };
-    // Persist invalid or obsolete theme/task values once so they are not repeatedly
-    // normalized on every launch. Legacy profiles acquire an empty To-Do list.
-    if (themeSettingsChanged || todosChanged || schemaChanged) saveMeta();
-  } catch {
-    recordAppDiagnostic('storage-read-failed');
-    console.warn('Stored app metadata could not be loaded.');
+    // Remove legacy embedded tasks and persist the standalone record in the
+    // same IndexedDB transaction. This keeps migration crash-safe.
+    metaChanged=themeSettingsChanged || schemaChanged || legacyTodosPresent;
+  }else{
+    state={...createEmptyAppState(),todos:todoSnapshot.tasks};
   }
+
+  const setEntries=[];
+  if(todoSnapshot.needsPersist){
+    setEntries.push([TODO_STORAGE_KEY,todoSnapshot.serialized]);
+  }
+  if(metaChanged){
+    setEntries.push([META_KEY,serializeMetaRecord(state)]);
+  }
+  if(setEntries.length){
+    await HabitStorage.applyBatch({setEntries,removeKeys:[]});
+  }
+  if(metaChanged) saveThemeBootstrapSettings();
 }
 function sanitizeGraceUsed(obj){
   return SettingsModel.sanitizeGraceUsed(obj);
@@ -551,8 +571,23 @@ function loadThemeBootstrapSettings(){
   }
 }
 
+function serializeMetaRecord(sourceState=state){
+  const metadata={...sourceState};
+  delete metadata.todos;
+  return JSON.stringify(metadata);
+}
+function saveTodos(nextTodos=state.todos){
+  const previousTodos=state.todos;
+  try{
+    const clean=todoStore.save(nextTodos);
+    state.todos=clean;
+    return clean;
+  }catch(error){
+    state.todos=previousTodos;
+    throw error;
+  }
+}
 function saveMeta(){
-  state.todos=sanitizeStoredTodos(state.todos);
   for (const h of state.habits){
     if (h && typeof h === 'object') {
       h.category = sanitizeCategory(h.category);
@@ -560,7 +595,7 @@ function saveMeta(){
       Object.assign(h, HabitGoalStore.sanitizeGoalConfig(h));
     }
   }
-  HabitStorage.setItem(META_KEY, JSON.stringify(state));
+  HabitStorage.setItem(META_KEY,serializeMetaRecord(state));
   saveThemeBootstrapSettings();
 }
 function monthKey(id,y,m){ return `${DATA_PREFIX}${id}:${y}-${String(m+1).padStart(2,'0')}`; }
@@ -1767,12 +1802,13 @@ async function applyImport(clean){
   // Keep the safety restore points produced immediately before import. Only
   // replace the current personal datasets/preferences; never evict the only
   // recovery copy as part of the same restore operation.
-  const isAppDataKey = key => key === META_KEY || key === STATS_PREFERENCES_KEY ||
+  const isAppDataKey = key => key === META_KEY || key === TODO_STORAGE_KEY || key === STATS_PREFERENCES_KEY ||
     key === QUICK_LOG_FAVORITES_KEY || key.startsWith(DATA_PREFIX) ||
     key.startsWith(NOTE_PREFIX) || key.startsWith(ACTIVITY_PREFIX) || key.startsWith(GOAL_PREFIX);
   const removeKeys = HabitStorage.keys().filter(isAppDataKey);
   const setEntries = [
-    [META_KEY,JSON.stringify(clean.meta)],
+    [META_KEY,serializeMetaRecord(clean.meta)],
+    [TODO_STORAGE_KEY,JSON.stringify(sanitizeStoredTodos(clean.meta.todos))],
     [STATS_PREFERENCES_KEY,JSON.stringify(clean.preferences.stats)],
     [QUICK_LOG_FAVORITES_KEY,JSON.stringify(clean.preferences.quickLogFavorites)]
   ];
@@ -1801,7 +1837,8 @@ async function applyImport(clean){
     return true;
   } catch {
     recordAppDiagnostic('storage-write-failed');
-    loadMeta();
+    // applyBatch is atomic; a failed commit has not changed the active cache or
+    // the in-memory state, so do not retry a second write during error recovery.
     render();
     void showAppAlert('The backup could not be imported. Your existing data was left unchanged.',{title:'Import failed'});
     return false;
@@ -1897,7 +1934,7 @@ async function deleteHabitAndHistory(habitId){
     // snapshots may contain copies of the deleted habit.
     await HabitStorage.applyBatch({
       setEntries:[
-        [META_KEY,JSON.stringify(nextState)],
+        [META_KEY,serializeMetaRecord(nextState)],
         [STATS_PREFERENCES_KEY,JSON.stringify(nextStatsPreferences)],
         [QUICK_LOG_FAVORITES_KEY,JSON.stringify(nextFavorites)]
       ],
@@ -4314,9 +4351,9 @@ function checkDayRollover(){
 }
 
 /* ---------- init ---------- */
-function init(){
+async function init(){
   console.log(`Habit Tracker v${HabitTrackerBuild.version} loaded`);
-  loadMeta();
+  await loadMeta();
   firstRunPending = state.habits.length === 0 &&
     !HabitStorage.getItem(FIRST_RUN_COMPLETED_KEY);
   loadThemeBootstrapSettings();
@@ -4418,10 +4455,11 @@ if (window.__HT_TEST__ === true) {
     createEmptyAppState,
     sanitizeStoredTodos,
     sanitizeImportedTodos,
+    saveTodos,
     setState: next => { state = next; _monthCache = new Map(); },
     resetMonthCache: () => { _monthCache = new Map(); },
     constants: {
-      APP_DATA_SCHEMA_VERSION, FIRST_RUN_COMPLETED_KEY, TOAST_DURATION_MS, MAX_IMPORT_ENTRIES, MAX_TODO_ENTRIES, MAX_NOTE_LENGTH, META_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, GOAL_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
+      APP_DATA_SCHEMA_VERSION, FIRST_RUN_COMPLETED_KEY, TOAST_DURATION_MS, MAX_IMPORT_ENTRIES, MAX_TODO_ENTRIES, MAX_NOTE_LENGTH, META_KEY, TODO_STORAGE_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, GOAL_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
       AUTOBACKUP_2, AUTOBACKUP_TIME, BACKUP_FAILED_FLAG,
       COLORS, COLOR_NAMES, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
     },
@@ -4697,7 +4735,7 @@ function bootApplication(){
   });
   const start = async () => {
     await initializeProtectedStorage();
-    init();
+    await init();
     setupVaultAutoLock();
   };
   window.HabitAppReady = start().catch(error => {

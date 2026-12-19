@@ -1,0 +1,60 @@
+'use strict';
+
+export const TODO_STORAGE_KEY = 'ht:todo:v1';
+
+export function createTodoStore(storage, sanitizeTasks){
+  if(!storage || typeof storage.getItem!=='function' ||
+      typeof storage.setItem!=='function'){
+    throw new TypeError('To-Do store requires a storage adapter');
+  }
+  if(typeof sanitizeTasks!=='function'){
+    throw new TypeError('To-Do store requires a task sanitizer');
+  }
+
+  function normalize(value){
+    const tasks=sanitizeTasks(value);
+    if(!Array.isArray(tasks)){
+      throw new TypeError('To-Do sanitizer must return an array');
+    }
+    return tasks;
+  }
+
+  function read(legacyTasks){
+    const raw=storage.getItem(TODO_STORAGE_KEY);
+    if(raw===null){
+      const tasks=normalize(legacyTasks);
+      return Object.freeze({
+        tasks,
+        serialized:JSON.stringify(tasks),
+        needsPersist:true,
+        migrated:true
+      });
+    }
+
+    let parsed;
+    try {
+      parsed=JSON.parse(raw);
+    }catch(_error){
+      throw new Error('Stored To-Do data is malformed. The saved record was left unchanged.');
+    }
+    if(!Array.isArray(parsed)){
+      throw new Error('Stored To-Do data is not a task list. The saved record was left unchanged.');
+    }
+    const tasks=normalize(parsed);
+    const serialized=JSON.stringify(tasks);
+    return Object.freeze({
+      tasks,
+      serialized,
+      needsPersist:serialized!==raw,
+      migrated:false
+    });
+  }
+
+  function save(tasks){
+    const clean=normalize(tasks);
+    storage.setItem(TODO_STORAGE_KEY,JSON.stringify(clean));
+    return clean;
+  }
+
+  return Object.freeze({read,save});
+}
