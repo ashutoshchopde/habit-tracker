@@ -9,7 +9,6 @@ import './backup-inspector.js';
 import './backup-crypto.js';
 import './backup-view.js';
 import './backup-controller.js';
-import './today-model.js';
 import './today-controller-state.js';
 import './today-view.js';
 import './habit-form-model.js';

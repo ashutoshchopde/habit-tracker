@@ -261,11 +261,12 @@ test('Today progress uses a neutral empty state and clamps untrusted percentage 
 test('Today view module is loaded before app.js and app delegates overview rendering',()=>{
   const app = read('app.js');
   const imports=readModuleOrder(root);
-  const modelScript = moduleOrderIndex(imports,'today-model.js');
   const viewScript = moduleOrderIndex(imports,'today-view.js');
   const appScript = moduleOrderIndex(imports,'app.js');
-  assert.ok(modelScript >= 0 && viewScript > modelScript && appScript > viewScript,
-    'Today view must load after its model and before the application bootstrap');
+  assert.ok(viewScript >= 0 && appScript > viewScript,
+    'Today view must load before the application bootstrap');
+  assert.ok(app.includes("import { TodayModel } from './today-model.mjs';"),
+    "TodayModel must be a direct native ESM dependency of app.js");
   assert.match(app,/window\.HabitTodayView\.renderHeader\(viewDate,/);
   assert.match(app,/window\.HabitTodayView\.renderProgress\(active,viewDate,/);
   assert.ok(app.includes('window.HabitTodayView.renderFilters(view,'));
@@ -771,13 +772,13 @@ test('Today controller state normalizes invalid external values at its boundary'
 test('Today controller state loads before app.js and replaces the five file-scoped Today bindings',()=>{
   const app = read('app.js');
   const imports=readModuleOrder(root);
-  const modelScript = moduleOrderIndex(imports,'today-model.js');
   const stateScript = moduleOrderIndex(imports,'today-controller-state.js');
   const viewScript = moduleOrderIndex(imports,'today-view.js');
   const appScript = moduleOrderIndex(imports,'app.js');
-  assert.ok(modelScript >= 0 && stateScript > modelScript && viewScript > stateScript &&
-    appScript > viewScript,
-  'Today controller state must load after its model and before its view/app composition');
+  assert.ok(stateScript >= 0 && viewScript > stateScript && appScript > viewScript,
+    'Today controller state must load before the view and app composition');
+  assert.ok(app.includes("import { TodayModel } from './today-model.mjs';"),
+    'TodayModel must load as a direct ESM dependency of app.js');
   assert.match(app,/const todayControllerState = window\.TodayControllerState\.create\(\);/);
   for (const name of [
     'todaySearchQuery','todayCategoryFilter','todayDateOffset',

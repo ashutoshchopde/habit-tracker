@@ -1,6 +1,7 @@
 import { toLocalDateKey } from './date-key.mjs';
 import { StatsModel } from './stats-model.mjs';
 import { SettingsModel } from './settings-model.mjs';
+import { TodayModel } from './today-model.mjs';
 
 (() => {
 'use strict';
@@ -330,7 +331,7 @@ const habitDetailController = window.HabitDetailController.create({
     render,
     showModal
   }),
-  todayModel:window.TodayModel,
+  todayModel:TodayModel,
   calendarView:window.HabitCalendarView,
   view:window.HabitDetailView,
   storage:window.HabitStorage,
@@ -2409,7 +2410,7 @@ function render(){
 }
 
 function filterTodayHabits(habits,query = '',category = 'all'){
-  return window.TodayModel.filterHabits(habits,query,category,sanitizeCategory);
+  return TodayModel.filterHabits(habits,query,category,sanitizeCategory);
 }
 
 function rerenderTodayFilters(focusId, cursorPosition){
@@ -2424,7 +2425,7 @@ function rerenderTodayFilters(focusId, cursorPosition){
 
 /* ---------- today ---------- */
 function getTodayViewDate(){
-  return window.TodayModel.getViewDate(todayDate(),todayControllerState.dateOffset);
+  return TodayModel.getViewDate(todayDate(),todayControllerState.dateOffset);
 }
 
 function isCompletedOnDate(habit,date){
@@ -2439,7 +2440,7 @@ function isCompletedOnDate(habit,date){
 }
 
 function buildTodayCarouselSlides(bySlot,isPending,completedInSlotFor,dueTasks=[]){
-  return window.TodayModel.buildCarouselSlides(
+  return TodayModel.buildCarouselSlides(
     bySlot,
     isPending,
     completedInSlotFor,
@@ -2480,7 +2481,7 @@ function renderTodayProgress(active,viewDate){
   return window.HabitTodayView.renderProgress(active,viewDate,{
     dateOffset:todayControllerState.dateOffset,
     el,
-    summarizeProgress:(habits,date) => window.TodayModel.summarizeProgress(
+    summarizeProgress:(habits,date) => TodayModel.summarizeProgress(
       habits,
       date,
       isScheduledOn,

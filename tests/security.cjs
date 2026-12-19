@@ -14,6 +14,7 @@ const moduleOrderIndex = source => appEntryImports.indexOf(source.startsWith('./
 const styles = read('styles.css');
 const app = read('app.js');
 const dateKey = read('date-key.mjs');
+const todayModel = read('today-model.mjs');
 const statsModel = read('stats-model.mjs');
 const settingsModel = read('settings-model.mjs');
 const calendarView = read('calendar-view.js');
@@ -128,7 +129,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './backup-crypto.js',
     './backup-view.js',
     './backup-controller.js',
-    './today-model.js',
     './today-controller-state.js',
     './today-view.js',
     './habit-form-model.js',
@@ -218,6 +218,16 @@ test('SettingsModel is a named ESM dependency and is included in PWA precache',(
   assert.match(settingsView,/global\.HabitSettingsView\s*=\s*Object\.freeze/);
 });
 
+test('TodayModel is a named ESM dependency and is included in PWA precache',()=>{
+  assert.match(app,/import \{ TodayModel \} from '\.\/today-model\.mjs';/);
+  assert.doesNotMatch(app,/window\.TodayModel/);
+  assert.match(todayModel,/export const TodayModel = Object\.freeze/);
+  assert.doesNotMatch(todayModel,/global\.TodayModel/);
+  assert.ok(generatedSw.includes('./today-model.mjs'));
+  assert.doesNotMatch(appEntry,/today-model\.js|today-model\.mjs/,
+    'TodayModel must be loaded through the app static import graph');
+});
+
 test('Calendar presentation module loads after its model, is scanned and is precached', () => {
   const calendarModelScript = moduleOrderIndex('./calendar-history-model.js');
   const calendarViewScript = moduleOrderIndex('./calendar-view.js');
@@ -230,16 +240,15 @@ test('Calendar presentation module loads after its model, is scanned and is prec
   assert.match(calendarView,/global\.HabitCalendarView\s*=\s*Object\.freeze/);
 });
 
-test('Habit detail view and controller load after calendar and app models and are precached',()=>{
+test('Habit detail view and controller load after calendar and To-Do modules and are precached',()=>{
   const calendarModelScript=moduleOrderIndex('./calendar-history-model.js');
   const calendarViewScript=moduleOrderIndex('./calendar-view.js');
-  const todayModelScript=moduleOrderIndex('./today-model.js');
   const todoControllerScript=moduleOrderIndex('./todo-controller.js');
   const detailViewScript=moduleOrderIndex('./habit-detail-view.js');
   const detailControllerScript=moduleOrderIndex('./habit-detail-controller.js');
   const appScript=moduleOrderIndex('./app.js');
   assert.ok(calendarModelScript>=0 && calendarViewScript>calendarModelScript &&
-    todayModelScript>=0 && detailViewScript>todoControllerScript &&
+    detailViewScript>todoControllerScript &&
     detailControllerScript>detailViewScript && appScript>detailControllerScript,
     'calendar/Today/To-Do dependencies must load before the habit detail view/controller and app');
   assert.match(habitDetailController,/return calendarView\.open\(habitId,getCalendarContext\(\)\)/);

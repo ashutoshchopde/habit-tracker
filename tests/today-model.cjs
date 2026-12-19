@@ -1,10 +1,13 @@
 'use strict';
 
-const { test } = require('node:test');
+const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
-global.window = {};
-require('../today-model.js');
-const model = global.window.TodayModel;
+let model;
+const modelReady = import('../today-model.mjs').then(module => { model = module.TodayModel; });
+const test = (name, callback) => nodeTest(name, async () => {
+  await modelReady;
+  return callback();
+});
 const plain = value => JSON.parse(JSON.stringify(value));
 
 function habit(id,name,category='Personal'){
