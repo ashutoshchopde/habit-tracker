@@ -31,6 +31,25 @@ test('README documents current To-Do UX and keeps real-device acceptance explici
   assert.match(readme,/Do not interpret successful automated CI or axe results as evidence/);
 });
 
+test('root application assets and engineering plan live in dedicated directories',()=>{
+  const readme=read('README.md');
+  for(const expected of [
+    'src/app.js','src/bootstrap/theme.js','src/bootstrap/themes.js',
+    'assets/css/','assets/icons/','docs/planning/plan.md'
+  ]) assert.ok(readme.includes(expected),'README project structure must include '+expected);
+  for(const filename of [
+    'app.js','styles.css','a11y-contrast.css','theme.js','themes.js',
+    'icon-180.png','icon-192.png','icon-512.png','icon-512-maskable.png','icon.svg','plan.md'
+  ]) assert.equal(fs.existsSync(path.join(root,filename)),false,
+    filename+' must not remain at the repository root');
+  for(const filename of [
+    'src/app.js','src/bootstrap/theme.js','src/bootstrap/themes.js',
+    'assets/css/styles.css','assets/css/a11y-contrast.css','assets/icons/icon.svg',
+    'docs/planning/plan.md'
+  ]) assert.equal(fs.existsSync(path.join(root,filename)),true,
+    filename+' must exist at its documented location');
+});
+
 test('active Markdown docs do not describe localStorage as primary habit-data persistence',()=>{
   function markdownFiles(directory){
     return fs.readdirSync(directory,{withFileTypes:true}).flatMap(entry=>{

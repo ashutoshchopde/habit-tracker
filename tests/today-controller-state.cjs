@@ -64,7 +64,7 @@ test('archived visibility survives unrelated Today filters, date navigation and 
 });
 
 test('app binds archived visibility and callbacks to TodayControllerState and removes write-only flags',()=>{
-  const app=read('app.js');
+  const app=read('src/app.js');
   assert.match(app,/showArchived:\s*todayControllerState\.archivedSectionVisible/);
   assert.match(app,/todayControllerState\.showArchivedSection\(\)/);
   assert.match(app,/todayControllerState\.hideArchivedSection\(\)/);
@@ -74,10 +74,10 @@ test('app binds archived visibility and callbacks to TodayControllerState and re
 
 
 test('Today controller state is a named ESM dependency rather than a window global', () => {
-  const app=read('app.js');
+  const app=read('src/app.js');
   const entry=read('app-entry.js');
   const moduleSource=read('src/controllers/today-controller-state.mjs');
-  assert.match(app,/^import \{ createTodayControllerState \} from '\.\/src\/controllers\/today-controller-state\.mjs';/m);
+  assert.match(app,/^import \{ createTodayControllerState \} from '\.\/controllers\/today-controller-state\.mjs';/m);
   assert.match(app,/const todayControllerState = createTodayControllerState\(\);/);
   assert.doesNotMatch(app,/window\.TodayControllerState/);
   assert.doesNotMatch(entry,/today-controller-state\.js|today-controller-state\.mjs/);

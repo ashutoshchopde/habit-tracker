@@ -14,10 +14,11 @@ const DEPLOYED_URL = process.env.HABIT_TRACKER_URL || '';
 // Derive the complete transitive module graph from the same asset discovery
 // routine used by the PWA builder. The explicit list guards critical entrypoints.
 const EXPECTED_MODULES = [...new Set(
-  discoverAssets(ROOT).filter(asset => asset === './app-entry.js' || asset.endsWith('.mjs'))
+  discoverAssets(ROOT).filter(asset => asset === './app-entry.js' || asset === './src/app.js' || asset.endsWith('.mjs'))
 )].sort();
 const REQUIRED_MODULES = [
   './app-entry.js',
+  './src/app.js',
   './src/models/calendar-history-model.mjs',
   './src/models/habit-form-model.mjs',
   './src/models/settings-model.mjs',

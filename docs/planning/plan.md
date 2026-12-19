@@ -66,7 +66,7 @@ The catch counts above are a working inventory, not an instruction to eliminate 
 | Step 6B — Backup controller | Complete | PR [#182](https://github.com/ashutoshchopde/habit-tracker/pull/182) merged; quality, CodeQL, Chromium/Firefox/WebKit, storage, axe and Pages checks passed. |
 | Step 6C — Habit detail controller | Complete | PR [#183](https://github.com/ashutoshchopde/habit-tracker/pull/183) merged at `7dab665`; post-merge CI and Pages deployment passed. |
 | Step 6D — Composition cleanup | Complete | PR [#184](https://github.com/ashutoshchopde/habit-tracker/pull/184) merged at `b364718`; post-merge CI, Chromium/Firefox/WebKit, axe, storage, demo-assets, deployed security posture and GitHub Pages deployment passed. |
-| Step 7 — ES-module/bundle ADR | Decision complete | [ADR-0001](docs/adr/0001-native-es-modules-without-bundling.md) selects native browser ES modules without a bundler; implementation is sequenced as Steps 7A–7F. |
+| Step 7 — ES-module/bundle ADR | Decision complete | [ADR-0001](../adr/0001-native-es-modules-without-bundling.md) selects native browser ES modules without a bundler; implementation is sequenced as Steps 7A–7F. |
 
 ---
 
@@ -390,7 +390,7 @@ After the dependency inventory, extract the remaining habit-detail/calendar inte
 
 ### Step 7 — Adopt native ES modules without a bundler
 
-**Decision:** [ADR-0001 — Native ES modules without bundling](docs/adr/0001-native-es-modules-without-bundling.md) is accepted.
+**Decision:** [ADR-0001 — Native ES modules without bundling](../adr/0001-native-es-modules-without-bundling.md) is accepted.
 
 The project will move from ordered classic-script globals to browser-native ES modules with explicit static imports/exports. No bundler or runtime dependency is introduced. Keep `themes.js` and `theme.js` synchronous and classic for pre-paint theme application; keep the generated `sw.js` as a classic Service Worker. This decision is about dependency correctness and maintainability, not an assumed performance improvement.
 

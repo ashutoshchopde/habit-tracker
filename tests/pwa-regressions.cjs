@@ -12,7 +12,7 @@ const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const html = read('index.html');
 const manifest = JSON.parse(read('manifest.json'));
 const sw = read('sw.js');
-const contrastCss = read('a11y-contrast.css');
+const contrastCss = read('assets/css/a11y-contrast.css');
 
 function pngInfo(filename){
   const data = fs.readFileSync(path.join(root, filename));
@@ -108,9 +108,9 @@ test('index metadata includes a concise description and Open Graph preview field
 test('PWA manifest declares opaque 192/512 PNG icons and a maskable safe-area icon', () => {
   const icons = manifest.icons || [];
   const specs = [
-    ['icon-192.png','192x192','any',192],
-    ['icon-512.png','512x512','any',512],
-    ['icon-512-maskable.png','512x512','maskable',512]
+    ['assets/icons/icon-192.png','192x192','any',192],
+    ['assets/icons/icon-512.png','512x512','any',512],
+    ['assets/icons/icon-512-maskable.png','512x512','maskable',512]
   ];
   for (const [src,size,purpose,dimension] of specs){
     const declared = icons.find(icon => icon.src === src);
@@ -123,7 +123,7 @@ test('PWA manifest declares opaque 192/512 PNG icons and a maskable safe-area ic
     assert.ok(![4,6].includes(info.colorType) && !info.hasTransparencyChunk,
       src + ' must be fully opaque');
   }
-  const maskable = pngInfo('icon-512-maskable.png');
+  const maskable = pngInfo('assets/icons/icon-512-maskable.png');
   assert.ok(maskable.whitePixels && maskable.whitePixels.length > 0,
     'maskable icon must contain visible white foreground artwork');
   const safeRadius = maskable.width * 0.4;
@@ -132,7 +132,7 @@ test('PWA manifest declares opaque 192/512 PNG icons and a maskable safe-area ic
     assert.ok(radius <= safeRadius,
       'maskable foreground artwork must remain inside the central 80% safe circle');
   }
-  const legacy = pngInfo('icon-180.png');
+  const legacy = pngInfo('assets/icons/icon-180.png');
   assert.equal(legacy.colorType,2,'the iOS touch icon must use RGB rather than RGBA');
   assert.equal(legacy.hasTransparencyChunk,false,'the iOS touch icon must not contain transparency');
 });
@@ -217,13 +217,13 @@ test('bottom sheet sizing follows visualViewport and scrolls focused controls in
   const lifecycle = read('src/utils/modal-lifecycle.mjs');
   assert.match(lifecycle,/visualViewport/);
   assert.match(lifecycle,/scrollIntoView\(\{\s*block:\s*['"]nearest['"]/);
-  assert.match(read('styles.css'),/--vv-height/);
-  assert.match(read('styles.css'),/--vv-offset-top/);
-  assert.match(read('styles.css'),/max-height:\s*min\(90dvh,\s*calc\(var\(--vv-height/);
+  assert.match(read('assets/css/styles.css'),/--vv-height/);
+  assert.match(read('assets/css/styles.css'),/--vv-offset-top/);
+  assert.match(read('assets/css/styles.css'),/max-height:\s*min\(90dvh,\s*calc\(var\(--vv-height/);
 });
 
 test('theme-color is synchronized to the active computed theme surface', () => {
-  const app = read('app.js');
+  const app = read('src/app.js');
   assert.match(app,/function syncThemeColor\(/);
   assert.match(app,/getComputedStyle\(document\.documentElement\)/);
   assert.match(app,/applyThemePreset\(presetId\)[\s\S]{0,600}syncThemeColor\(/);
@@ -246,10 +246,10 @@ test('high contrast preference strengthens muted text and separators', () => {
 
 test('confetti canvas presentation is controlled by a stylesheet class', () => {
   assert.match(html,/<canvas\s+id="confetti-canvas"\s+aria-hidden="true"><\/canvas>/);
-  const css = read('styles.css');
+  const css = read('assets/css/styles.css');
   assert.match(css,/#confetti-canvas\.is-active\s*\{[^}]*display:\s*block/);
-  assert.match(read('app.js'),/canvas\.classList\.add\(['"]is-active['"]\)/);
-  assert.match(read('app.js'),/canvas\.classList\.remove\(['"]is-active['"]\)/);
+  assert.match(read('src/app.js'),/canvas\.classList\.add\(['"]is-active['"]\)/);
+  assert.match(read('src/app.js'),/canvas\.classList\.remove\(['"]is-active['"]\)/);
 });
 test('Pages release-version validation matches the generated JSON string literal',()=>{
   const fs=require('node:fs');

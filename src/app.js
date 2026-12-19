@@ -1,13 +1,13 @@
-import { toLocalDateKey } from './src/utils/date-key.mjs';
-import { HabitStorage, setStorageAdapterForTests, createIndexedDBStorage } from './src/stores/storage.mjs';
-import { BackupCrypto } from './src/utils/backup-crypto.mjs';
-import { createBackupStore } from './src/stores/backup-store.mjs';
-import { createBackupInspector } from './src/utils/backup-inspector.mjs';
-import { LocalDiagnostics } from './src/utils/local-diagnostics.mjs';
-import { HabitTrackerBuild } from './release-version.mjs';
-import { StatsModel } from './src/models/stats-model.mjs';
-import { SettingsModel } from './src/models/settings-model.mjs';
-import { HabitFormModel } from './src/models/habit-form-model.mjs';
+import { toLocalDateKey } from './utils/date-key.mjs';
+import { HabitStorage, setStorageAdapterForTests, createIndexedDBStorage } from './stores/storage.mjs';
+import { BackupCrypto } from './utils/backup-crypto.mjs';
+import { createBackupStore } from './stores/backup-store.mjs';
+import { createBackupInspector } from './utils/backup-inspector.mjs';
+import { LocalDiagnostics } from './utils/local-diagnostics.mjs';
+import { HabitTrackerBuild } from '../release-version.mjs';
+import { StatsModel } from './models/stats-model.mjs';
+import { SettingsModel } from './models/settings-model.mjs';
+import { HabitFormModel } from './models/habit-form-model.mjs';
 import {
   renderSheetChrome as renderHabitFormSheetChrome,
   renderSummary as renderHabitFormSummary,
@@ -18,30 +18,30 @@ import {
   renderIconPanel as renderHabitFormIconPanel,
   renderColorPanel as renderHabitFormColorPanel,
   renderStartDatePanel as renderHabitFormStartDatePanel
-} from './src/views/habit-form-view.mjs';
-import { TodoModel } from './src/models/todo-model.mjs';
-import { createTodoStore, TODO_STORAGE_KEY } from './src/stores/todo-store.mjs';
-import { createTodoController } from './src/controllers/todo-controller.mjs';
-import { createTodoControllerState } from './src/controllers/todo-controller-state.mjs';
-import { renderTodoView, renderTodayReminderRow } from './src/views/todo-view.mjs';
-import { renderTodoFormView } from './src/views/todo-form-view.mjs';
-import { CalendarHistoryModel } from './src/models/calendar-history-model.mjs';
-import { openCalendarView } from './src/views/calendar-view.mjs';
-import { createHabitDetailController } from './src/controllers/habit-detail-controller.mjs';
+} from './views/habit-form-view.mjs';
+import { TodoModel } from './models/todo-model.mjs';
+import { createTodoStore, TODO_STORAGE_KEY } from './stores/todo-store.mjs';
+import { createTodoController } from './controllers/todo-controller.mjs';
+import { createTodoControllerState } from './controllers/todo-controller-state.mjs';
+import { renderTodoView, renderTodayReminderRow } from './views/todo-view.mjs';
+import { renderTodoFormView } from './views/todo-form-view.mjs';
+import { CalendarHistoryModel } from './models/calendar-history-model.mjs';
+import { openCalendarView } from './views/calendar-view.mjs';
+import { createHabitDetailController } from './controllers/habit-detail-controller.mjs';
 import {
   renderTrackingEntry as renderHabitTrackingEntry,
   renderQuickBackfill as renderHabitQuickBackfill
-} from './src/views/habit-detail-view.mjs';
-import { HabitForgivingAnalytics } from './src/utils/forgiving-analytics.mjs';
-import { HabitGoalStore } from './src/stores/goal-store.mjs';
-import { HabitActivityStore } from './src/stores/activity-store.mjs';
+} from './views/habit-detail-view.mjs';
+import { HabitForgivingAnalytics } from './utils/forgiving-analytics.mjs';
+import { HabitGoalStore } from './stores/goal-store.mjs';
+import { HabitActivityStore } from './stores/activity-store.mjs';
 import {
   renderExportSheet as renderBackupExportSheet,
   renderRestoreCenter as renderBackupRestoreCenter
-} from './src/views/backup-view.mjs';
-import { createBackupController } from './src/controllers/backup-controller.mjs';
-import { TodayModel } from './src/models/today-model.mjs';
-import { createTodayControllerState } from './src/controllers/today-controller-state.mjs';
+} from './views/backup-view.mjs';
+import { createBackupController } from './controllers/backup-controller.mjs';
+import { TodayModel } from './models/today-model.mjs';
+import { createTodayControllerState } from './controllers/today-controller-state.mjs';
 import {
   renderHeader as renderTodayViewHeader,
   renderProgress as renderTodayViewProgress,
@@ -50,16 +50,16 @@ import {
   renderBackupBanner as renderTodayViewBackupBanner,
   renderEmptyState as renderTodayViewEmptyState,
   renderArchivedSection as renderTodayViewArchivedSection
-} from './src/views/today-view.mjs';
-import { HABIT_PACKS } from './src/data/packs.mjs';
-import { createModalLifecycle } from './src/utils/modal-lifecycle.mjs';
-import { createViewScrollLifecycle } from './src/utils/view-scroll-lifecycle.mjs';
-import { createPwaInstallController } from './src/controllers/pwa-install-controller.mjs';
-import { renderOnboardingView } from './src/views/onboarding-view.mjs';
-import { renderFloatingActionView } from './src/views/floating-action-view.mjs';
-import { renderSettingsView } from './src/views/settings-view.mjs';
-import { renderStatsView } from './src/views/stats-view.mjs';
-import { createStatsControllerState } from './src/controllers/stats-controller-state.mjs';
+} from './views/today-view.mjs';
+import { HABIT_PACKS } from './data/packs.mjs';
+import { createModalLifecycle } from './utils/modal-lifecycle.mjs';
+import { createViewScrollLifecycle } from './utils/view-scroll-lifecycle.mjs';
+import { createPwaInstallController } from './controllers/pwa-install-controller.mjs';
+import { renderOnboardingView } from './views/onboarding-view.mjs';
+import { renderFloatingActionView } from './views/floating-action-view.mjs';
+import { renderSettingsView } from './views/settings-view.mjs';
+import { renderStatsView } from './views/stats-view.mjs';
+import { createStatsControllerState } from './controllers/stats-controller-state.mjs';
 
 const META_KEY = 'ht:meta:v1';
 const DATA_PREFIX = 'ht:d:';

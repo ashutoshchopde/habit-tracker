@@ -2,7 +2,7 @@
 
 ## Scope
 
-This inventory records the lifecycle resources coordinated by `app.js` and the modules that now own their setup and teardown. It is a maintenance map, not a proposal to move lifecycle code without tests.
+This inventory records the lifecycle resources coordinated by `src/app.js` and the modules that now own their setup and teardown. It is a maintenance map, not a proposal to move lifecycle code without tests.
 
 ## Current ownership
 
@@ -31,14 +31,14 @@ The focused suites are `tests/modal-lifecycle.cjs` and `tests/view-scroll-lifecy
 
 ## Extracted lifecycle boundaries
 
-- **PR #146 — modal lifecycle:** `modal-lifecycle.js` owns focus-target capture/restoration and viewport/focus listener tracking. `app.js` retains modal content construction, initial-focus selection, navigation decisions and close orchestration.
-- **PR #148 — view scroll lifecycle:** `view-scroll-lifecycle.js` owns large-title and scroll-edge observer registration, scroll-intent listeners, animation-frame cancellation and idempotent disposal. `app.js` supplies the active scroll root, title sentinel and presentation callbacks.
+- **PR #146 — modal lifecycle:** `modal-lifecycle.js` owns focus-target capture/restoration and viewport/focus listener tracking. `src/app.js` retains modal content construction, initial-focus selection, navigation decisions and close orchestration.
+- **PR #148 — view scroll lifecycle:** `view-scroll-lifecycle.js` owns large-title and scroll-edge observer registration, scroll-intent listeners, animation-frame cancellation and idempotent disposal. `src/app.js` supplies the active scroll root, title sentinel and presentation callbacks.
 
 Both extractions preserve the existing UI and navigation behavior. The modules own browser-resource lifetimes; the application remains the composition root.
 
 ## Remaining composition responsibilities
 
-`app.js` continues to decide when a modal or view is opened, what content is rendered, which heading is active, and how navigation state changes. Do not move these decisions into the lifecycle modules.
+`src/app.js` continues to decide when a modal or view is opened, what content is rendered, which heading is active, and how navigation state changes. Do not move these decisions into the lifecycle modules.
 
 Any future lifecycle extraction should:
 - expose an explicit start/stop or disposer contract;

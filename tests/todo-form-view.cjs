@@ -125,10 +125,10 @@ test('form error summary can be populated and cleared accessibly',()=>{
 
 
 test('app imports the To-Do Form View renderer directly and passes it to TodoController',()=>{
-  const app=read('app.js');
+  const app=read('src/app.js');
   const entry=read('app-entry.js');
   const moduleSource=read('src/views/todo-form-view.mjs');
-  assert.match(app,/^import \{ renderTodoFormView \} from '\.\/src\/views\/todo-form-view\.mjs';/m);
+  assert.match(app,/^import \{ renderTodoFormView \} from '\.\/views\/todo-form-view\.mjs';/m);
   assert.doesNotMatch(app,/window\.TodoFormView/);
   assert.match(app,/formView:Object\.freeze\(\{render:renderTodoFormView\}\)/);
   assert.doesNotMatch(entry,/todo-form-view\.js|todo-form-view\.mjs/);

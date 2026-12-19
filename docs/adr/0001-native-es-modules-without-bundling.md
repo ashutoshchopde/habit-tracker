@@ -13,7 +13,7 @@ Use one application module entry point (planned: `app-entry.js`) and explicit st
 
 Two existing exceptions remain classic scripts:
 
-1. `themes.js` and `theme.js` remain synchronous in the document head. They apply the stored/system theme and validated theme preset before first paint. They are deliberately outside the deferred application module graph.
+1. `src/bootstrap/themes.js` and `src/bootstrap/theme.js` remain synchronous in the document head. They apply the stored/system theme and validated theme preset before first paint. They are deliberately outside the deferred application module graph.
 2. `sw.js` remains a separately generated classic Service Worker. Converting the application to modules does not justify changing the worker execution model.
 
 Keep `window.HabitAppReady` as the browser-visible readiness signal if it remains useful to the running app and smoke harness. Keep `window.__HT_TEST_API__` only as a test-mode bridge, created only when `window.__HT_TEST__ === true`. Feature models, views, stores and controllers should ultimately expose their APIs through module exports rather than permanent `window.Habit*` globals.
@@ -63,7 +63,7 @@ After import-graph precaching is complete, introduce a single deferred module en
 
 Keep static, same-origin imports and avoid dynamic code generation. Preserve the current CSP posture; do not add `unsafe-eval`, inline scripts, remote module origins or a permissive policy to make the migration easier.
 
-Do not change the pre-paint theme path during the first module migration. The two synchronous theme scripts are an intentional exception and remain ordered. `release-version.mjs` is explicitly imported by `app.js`; the PWA builder emits the package version as a named ESM export. Storage, backup, diagnostics and build metadata are imported directly rather than published as production globals.
+Do not change the pre-paint theme path during the first module migration. The two synchronous theme scripts are an intentional exception and remain ordered. `release-version.mjs` is explicitly imported by `src/app.js`; the PWA builder emits the package version as a named ESM export. Storage, backup, diagnostics and build metadata are imported directly rather than published as production globals.
 
 ### Testing
 
@@ -92,7 +92,7 @@ Keep the migration sequential; do not run competing branches that modify `index.
 2. **7B — ESM entry-point bridge.** Add the single module entry point and migrate the application loading manifest. Keep compatibility globals temporarily so behavior remains unchanged while dependencies move.
 3. **7C — Leaf utilities and domain modules.** Convert leaf utilities, stores and models to named exports/imports; add direct source-level tests.
 4. **7D — Feature views and controllers.** Convert feature modules in dependency order and reduce compatibility globals after each complete feature cluster.
-5. **7E — Application composition root.** Convert `app.js` into the module composition root, import feature APIs directly, and remove obsolete feature globals. Preserve only intentional public/test bridges.
+5. **7E — Application composition root.** Convert `src/app.js` into the module composition root, import feature APIs directly, and remove obsolete feature globals. Preserve only intentional public/test bridges.
 6. **7F — Cleanup and deployed PWA acceptance.** Remove legacy order assertions and temporary bridges, document the final graph, and run full CI plus a deployed cold-start/offline/update acceptance pass.
 
 Each phase is a focused PR with its own tests and rollback boundary. Do not combine the complete conversion with unrelated product changes.

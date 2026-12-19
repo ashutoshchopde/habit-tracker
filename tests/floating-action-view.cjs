@@ -100,12 +100,12 @@ test('renderer does not mutate the host or register duplicate actions on its own
 
 test('app places accessible add actions after Today and To-Do lists instead of using a fixed overlay', () => {
   const html = read('index.html');
-  const app = read('app.js');
+  const app = read('src/app.js');
   const entry = read('app-entry.js');
   const moduleSource = read('src/views/floating-action-view.mjs');
   const todoView = read('src/views/todo-view.mjs');
-  const css = read('styles.css');
-  assert.match(app, /^import \{ renderFloatingActionView \} from '\.\/src\/views\/floating-action-view\.mjs';/m);
+  const css = read('assets/css/styles.css');
+  assert.match(app, /^import \{ renderFloatingActionView \} from '\.\/views\/floating-action-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitFloatingActionView/);
   assert.match(app, /function createInlineAddAction\(action\)/);
   assert.match(app, /renderAddAction:\(\)=>createInlineAddAction\('todo'\)/);

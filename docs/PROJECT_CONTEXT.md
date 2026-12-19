@@ -242,3 +242,16 @@ At the start of a new development session:
 **Step 8 module migrations:** Models PR #234, Stores PR #235, Views PR #237 and Controllers PR #240 are merged. Step 8E (PR #241) completes the root audit by placing the shared utility/lifecycle/backup modules in `src/utils/` and the starter-pack catalogue in `src/data/`, updating app and nested-module imports, direct test paths, security/precache expectations, deployed-PWA required modules and documentation. `release-version.mjs` remains at the root because the PWA build generates it there. Browser entrypoints and the synchronous `theme.js` / `themes.js` bootstrap also remain at the root.
 
 **Behavioral scope:** organization only. No habit/To-Do data schema, backup format, runtime behavior, UI behavior, offline caching strategy, or theme bootstrap order is intentionally changed. The generated module graph and deployed-PWA checks remain required merge gates.
+
+
+## 13. Source and asset layout cleanup — 20 December 2026
+
+The repository layout cleanup groups the remaining application code and static resources without changing behavior:
+
+- `src/app.js` is the application composition module; root `app-entry.js` remains a minimal browser entry shim.
+- `src/bootstrap/theme.js` and `src/bootstrap/themes.js` retain synchronous classic-script loading before first paint.
+- `assets/css/` contains the main stylesheet and accessibility contrast overrides.
+- `assets/icons/` contains all PWA and iOS icons referenced by the HTML shell and manifest.
+- `docs/planning/plan.md` contains the active engineering plan.
+
+The root is reserved for the HTML/PWA boundaries, generated version module, package/tool configuration, and conventional project documents. PR verification must continue to cover module-graph discovery, generated precache, clean-install/update/offline behavior, and the unchanged theme bootstrap ordering.

@@ -2559,7 +2559,7 @@ async function main() {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
       const cache = await caches.open(cacheName);
-      for (const asset of ['./index.html', './styles.css', './src/models/today-model.mjs', './src/models/habit-form-model.mjs', './src/models/todo-model.mjs', './src/stores/goal-store.mjs', './src/stores/activity-store.mjs', './src/stores/storage.mjs', './src/stores/backup-store.mjs', './src/stores/todo-store.mjs', './src/utils/forgiving-analytics.mjs', './src/models/calendar-history-model.mjs', './src/utils/date-key.mjs', './src/models/stats-model.mjs', './src/models/settings-model.mjs', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
+      for (const asset of ['./index.html', './assets/css/styles.css', './src/models/today-model.mjs', './src/models/habit-form-model.mjs', './src/models/todo-model.mjs', './src/stores/goal-store.mjs', './src/stores/activity-store.mjs', './src/stores/storage.mjs', './src/stores/backup-store.mjs', './src/stores/todo-store.mjs', './src/utils/forgiving-analytics.mjs', './src/models/calendar-history-model.mjs', './src/utils/date-key.mjs', './src/models/stats-model.mjs', './src/models/settings-model.mjs', './src/app.js', './manifest.json', './assets/icons/icon-192.png', './assets/icons/icon-512.png', './assets/icons/icon-512-maskable.png']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
       localStorage.setItem('offline-smoke-marker', 'persisted');

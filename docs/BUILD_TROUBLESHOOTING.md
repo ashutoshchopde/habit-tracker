@@ -9,7 +9,7 @@ This guide is a development checklist, not a guarantee that future builds cannot
 
 ## 1. Failures found and fixes
 
-### 1.1 A syntax error in `themes.js` stopped the theme registry from loading
+### 1.1 A syntax error in `src/bootstrap/themes.js` stopped the theme registry from loading
 
 **Observed symptom**
 
@@ -23,12 +23,12 @@ tests/smoke.cjs:763
 
 **Root cause**
 
-The Gruvbox dark palette in `themes.js` was missing a comma after `red: '#FC7E6F'` and before the `gradColors` property. The syntax error prevented the entire file from executing, so `window.HABIT_THEMES` was never populated. The missing theme in the picker was a downstream symptom; the actual fault was the JavaScript parse error.
+The Gruvbox dark palette in `src/bootstrap/themes.js` was missing a comma after `red: '#FC7E6F'` and before the `gradColors` property. The syntax error prevented the entire file from executing, so `window.HABIT_THEMES` was never populated. The missing theme in the picker was a downstream symptom; the actual fault was the JavaScript parse error.
 
 **Fix applied**
 
 - Added the missing comma.
-- Added `node --check themes.js` to the CI syntax-check command.
+- Added `node --check src/bootstrap/themes.js` to the CI syntax-check command.
 - Added a unit regression test asserting that `window.HABIT_THEMES` exists and contains exactly the six expected built-in themes: Catppuccin, Dracula, GitHub, Gruvbox, Nord and Solarized. The test also checks the required light and dark palette objects.
 
 **Prevention**
@@ -132,11 +132,11 @@ PLAYWRIGHT_BROWSER=webkit npm run test:smoke
 The CI syntax step currently checks these files; keep this list aligned with executable JavaScript added to the project:
 
 ```sh
-node --check app.js
-node --check themes.js
+node --check src/app.js
+node --check src/bootstrap/themes.js
 node --check activity-store.js
 node --check forgiving-analytics.js
-node --check theme.js
+node --check src/bootstrap/theme.js
 node --check sw.js
 node --check tests/security.cjs
 node --check tests/unit.cjs
@@ -169,14 +169,14 @@ Always inspect the latest workflow run for the latest commit. A successful run o
 
 ## 5. Repository-specific safeguards
 
-- **Do not omit theme/configuration files from syntax checks.** `themes.js` is executable JavaScript and must remain in the CI syntax list.
+- **Do not omit theme/configuration files from syntax checks.** `src/bootstrap/themes.js` is executable JavaScript and must remain in the CI syntax list.
 - **Do not use timeouts to hide script-loading failures.** Fix the script error or broken fixture.
 - **Do not lower test thresholds to suppress a genuine accessibility regression.**
 - **Keep browser tests deterministic.** Use explicit viewport sizes, predictable sample data and isolated browser contexts.
 - **Preserve pinned CI actions and least-privilege permissions.** Security tests validate workflow policy; do not replace immutable action commit pins with floating tags or broaden token permissions without review.
 - **Keep test dependencies out of production.** Playwright and axe-core are development/CI tooling, not app runtime dependencies.
 - **Preserve case-sensitive paths.** File references that work on a case-insensitive workstation may fail on Linux CI.
-- **Update PWA versions when cached assets change.** Increment the service-worker cache version in `sw.js` and the app version in `app.js`; otherwise installed clients may continue serving stale files and appear not to contain the fix.
+- **Update PWA versions when cached assets change.** Increment the service-worker cache version in `sw.js` and the app version in `src/app.js`; otherwise installed clients may continue serving stale files and appear not to contain the fix.
 - **Add regression coverage with each fix.** A defect is not fully addressed until a test would fail if the same defect were reintroduced.
 
 ## 6. Latest verified result for this change set

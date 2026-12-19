@@ -181,10 +181,10 @@ Browser suite में मुख्य navigation, habit management, backup औ
 | फ़ाइल | उपयोग |
 |---|---|
 | `index.html` | Application shell और security policy |
-| `app.js` | ऐप का मुख्य लॉजिक |
-| `styles.css` | UI styling और base themes |
-| `theme.js` | शुरुआती theme initialization |
-| `themes.js` | पहले से उपलब्ध theme palettes |
+| `src/app.js` | ऐप का मुख्य लॉजिक |
+| `assets/css/styles.css` | UI styling और base themes |
+| `src/bootstrap/theme.js` | शुरुआती theme initialization |
+| `src/bootstrap/themes.js` | पहले से उपलब्ध theme palettes |
 | `packs.js` | शुरुआती habit packs |
 | `manifest.json` | PWA metadata |
 | `sw.js` | Offline caching और updates |
