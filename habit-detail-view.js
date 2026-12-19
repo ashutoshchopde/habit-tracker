@@ -173,7 +173,7 @@ function renderTrackingEntry(container,context){
 
 function renderQuickBackfill(container,context){
   validateContainer(container);
-  validateContext(context,['onCancel','onToggle','onOpenTracking','checkmarkSvg']);
+  validateContext(context,['onCancel','onToggle','onOpenTracking','checkmarkSvg','makeAvatar','contrastTextColor']);
   if(!Array.isArray(context.rows)) throw new TypeError('Quick backfill requires rows');
   const {el}=context;
   container.innerHTML='';
