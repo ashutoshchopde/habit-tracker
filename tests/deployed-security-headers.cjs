@@ -1,6 +1,7 @@
 'use strict';
 
 const SITE_URL=process.env.HABIT_TRACKER_URL || 'https://ashutoshchopde.github.io/habit-tracker/';
+const EXPECTED_RELEASE_VERSION=require('../package.json').version;
 const REQUIRED_POLICY={
   'strict-transport-security':/max-age=\d+/i,
   'x-content-type-options':/^nosniff$/i,
@@ -9,6 +10,23 @@ const REQUIRED_POLICY={
   'permissions-policy':/camera=\(\).*microphone=\(\).*geolocation=\(\)/i,
   'cross-origin-opener-policy':/^same-origin$/i
 };
+
+function parseReleaseVersion(source,expectedVersion=EXPECTED_RELEASE_VERSION){
+  if(typeof source!=='string') throw new TypeError('Deployed release-version.mjs must be text.');
+  const match=source.match(/export\s+const\s+HabitTrackerBuild\s*=\s*Object\.freeze\(\{\s*version\s*:\s*(['"])([^'"]+)\1\s*\}\)\s*;/);
+  if(!match) throw new Error('Deployed release-version.mjs does not contain a valid HabitTrackerBuild version export.');
+  const version=match[2];
+  if(version==='development'){
+    throw new Error('Deployed release-version.mjs reports "development". GitHub Pages may be serving the raw source branch instead of the generated Actions artifact.');
+  }
+  if(!/^\d+\.\d+\.\d+$/.test(version)){
+    throw new Error('Deployed release-version.mjs does not contain a stable semantic release version.');
+  }
+  if(version!==expectedVersion){
+    throw new Error('Deployed release version '+version+' does not match repository package.json version '+expectedVersion+'.');
+  }
+  return version;
+}
 
 function metaContent(html,name){
   const tags=html.match(/<meta\b[^>]*>/gi) || [];
@@ -26,6 +44,7 @@ function metaContent(html,name){
 async function main(){
   let response=null;
   let html='';
+  let deployedReleaseVersion='';
   let lastError=null;
   for(let attempt=1;attempt<=12;attempt++){
     const controller=new AbortController();
@@ -37,6 +56,13 @@ async function main(){
       const policy=candidate.headers.get('content-security-policy') || (policyMatch && policyMatch[1]) || '';
       if(candidate.ok && candidate.url.startsWith('https://') &&
           /frame-src\s+'none'/i.test(policy)){
+        const releaseUrl=new URL('release-version.mjs',candidate.url);
+        const releaseResponse=await fetch(releaseUrl,{cache:'no-store',redirect:'follow',signal:controller.signal});
+        if(!releaseResponse.ok || !releaseResponse.url.startsWith('https://') ||
+            new URL(releaseResponse.url).origin!==new URL(candidate.url).origin){
+          throw new Error('The deployed release-version.mjs asset is missing or was not served over the app HTTPS origin.');
+        }
+        deployedReleaseVersion=parseReleaseVersion(await releaseResponse.text());
         response=candidate;
         html=body;
         break;
@@ -86,6 +112,7 @@ async function main(){
   }
   console.log('Deployed URL:',response.url);
   console.log('HTTP status:',response.status);
+  console.log('Release version:',deployedReleaseVersion);
   console.log('CSP source:',cspHeader?'HTTP response header':'HTML meta policy (GitHub Pages fallback)');
   console.log('CSP directives:',policyChecks.map(([name])=>name).join(', '));
   console.log('HTTP response-header audit:');
@@ -97,7 +124,11 @@ async function main(){
   console.log('Note: missing response headers are reported, not silently treated as implemented. GitHub Pages does not expose per-repository custom response-header configuration; see docs/DEPLOYED_HOST_SECURITY.md.');
 }
 
-main().catch(error=>{
-  console.error('Deployed security posture check failed:',error.message);
-  process.exitCode=1;
-});
+if(require.main===module){
+  main().catch(error=>{
+    console.error('Deployed security posture check failed:',error.message);
+    process.exitCode=1;
+  });
+}
+
+module.exports={parseReleaseVersion};
