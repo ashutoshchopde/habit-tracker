@@ -3027,7 +3027,7 @@ test('backup inspector verifies restore completeness and reports storage health'
       keys:() => Array.from(records.keys()),
       getItem:key => records.has(key) ? records.get(key) : null
     };
-    const inspector = window.HabitBackupInspector.createBackupInspector(
+    const inspector = window.__HT_TEST_API__.backupInspectorFactory.createBackupInspector(
       storage,
       parsed => {
         if (!parsed || !parsed.meta || !Array.isArray(parsed.meta.habits)) return null;
@@ -3104,7 +3104,7 @@ test('backup store commits the latest snapshot before best-effort rotation and p
         calls.push((batch.setEntries || []).map(entry => entry[0]).join(',') || 'remove');
       }
     };
-    const backup = window.HabitBackupStore.createBackupStore(storage,{
+    const backup = window.__HT_TEST_API__.backupStoreFactory.createBackupStore(storage,{
       latestKey:'backup:latest',
       previousKey:'backup:previous',
       timestampKey:'backup:time',
@@ -3155,7 +3155,7 @@ test('backup store commits the latest snapshot before best-effort rotation and p
 
 test('IndexedDB initialization is shared and committed mutations synchronize across tabs', async () => {
   const result = await page.evaluate(async () => {
-    const factory = window.HabitStorageFactory;
+    const factory = window.__HT_TEST_API__.storageFactory;
     const databaseName = 'habit-tracker-multitab-coordination-test';
     let openCount = 0;
     const indexedDB = {
@@ -3221,7 +3221,7 @@ test('blocked IndexedDB opens close a connection that succeeds after fallback', 
         return request;
       }
     };
-    const storage = window.HabitStorageFactory.createIndexedDBStorage({
+    const storage = window.__HT_TEST_API__.storageFactory.createIndexedDBStorage({
       databaseName:'habit-tracker-blocked-open-test',
       indexedDB,
       fallback:null
@@ -3239,7 +3239,7 @@ test('blocked IndexedDB opens close a connection that succeeds after fallback', 
     return {
       backend:storage.backend,
       initializationError:storage.initializationError && storage.initializationError.message,
-      diagnosticCodes:window.HabitDiagnostics.snapshot().map(entry=>entry.code),
+      diagnosticCodes:window.__HT_TEST_API__.diagnostics.snapshot().map(entry=>entry.code),
       closeCount
     };
   });
@@ -3257,7 +3257,7 @@ test('blocked IndexedDB opens close a connection that succeeds after fallback', 
 
 test('IndexedDB storage persists batches across instances and ignores legacy localStorage data', async () => {
   const result = await page.evaluate(async () => {
-    const factory = window.HabitStorageFactory;
+    const factory = window.__HT_TEST_API__.storageFactory;
     const databaseName = 'habit-tracker-unit-storage';
     localStorage.setItem('ht:meta:v1','legacy-local-data-must-not-be-imported');
     const first = factory.createIndexedDBStorage({
@@ -3699,7 +3699,7 @@ test('IndexedDB version changes close cross-tab listeners and tolerate missing B
       postMessage(){}
       close(){ this.closeCount++; }
     }
-    const storage = window.HabitStorageFactory.createIndexedDBStorage({
+    const storage = window.__HT_TEST_API__.storageFactory.createIndexedDBStorage({
       databaseName:'habit-tracker-versionchange-lifecycle-test',
       indexedDB,BroadcastChannel:TrackingBroadcastChannel,fallback:null
     });
@@ -3714,7 +3714,7 @@ test('IndexedDB version changes close cross-tab listeners and tolerate missing B
     storage.close();
     const closeRemainedIdempotent = channel ? channel.closeCount === versionChangeClosedChannel : true;
 
-    const withoutChannel = window.HabitStorageFactory.createIndexedDBStorage({
+    const withoutChannel = window.__HT_TEST_API__.storageFactory.createIndexedDBStorage({
       databaseName:'habit-tracker-no-broadcast-channel-test',
       indexedDB,fallback:null,BroadcastChannel:null
     });
@@ -3738,7 +3738,7 @@ test('IndexedDB version changes close cross-tab listeners and tolerate missing B
 
 test('IndexedDB record-read failures are classified without exposing the underlying error', async () => {
   const result = await page.evaluate(async () => {
-    const factory = window.HabitStorageFactory;
+    const factory = window.__HT_TEST_API__.storageFactory;
     const nativeIndexedDB = window.indexedDB;
     const databaseName = 'habit-tracker-read-error-test';
     const indexedDB = {
@@ -3798,7 +3798,7 @@ test('IndexedDB record-read failures are classified without exposing the underly
     const outcome={
       backend:storage.backend,
       initializationError:storage.initializationError && storage.initializationError.name,
-      diagnostics:window.HabitDiagnostics.snapshot()
+      diagnostics:window.__HT_TEST_API__.diagnostics.snapshot()
     };
     storage.close();
     return outcome;
@@ -3885,12 +3885,12 @@ test('vault status rejects a metadata request when its IndexedDB transaction abo
         return wrapped;
       }
     };
-    const storage=window.HabitStorageFactory.createIndexedDBStorage({
+    const storage=window.__HT_TEST_API__.storageFactory.createIndexedDBStorage({
       databaseName,indexedDB,fallback:null,testMode:true
     });
     await storage.initialize();
     const status=await storage.getVaultStatus();
-    const diagnostics=window.HabitDiagnostics.snapshot();
+    const diagnostics=window.__HT_TEST_API__.diagnostics.snapshot();
     storage.close();
     return {
       status,
@@ -3907,7 +3907,7 @@ test('vault status rejects a metadata request when its IndexedDB transaction abo
 
 test('IndexedDB hydration rejects a read whose transaction aborts after request success', async () => {
   const result = await page.evaluate(async () => {
-    const factory = window.HabitStorageFactory;
+    const factory = window.__HT_TEST_API__.storageFactory;
     const databaseName = 'habit-tracker-hydration-abort-test';
     const nativeIndexedDB = window.indexedDB;
     const indexedDB = {
@@ -3979,7 +3979,7 @@ test('IndexedDB hydration rejects a read whose transaction aborts after request 
     const outcome = {
       backend:storage.backend,
       initializationError:storage.initializationError && storage.initializationError.message,
-      diagnosticCodes:window.HabitDiagnostics.snapshot().map(entry=>entry.code)
+      diagnosticCodes:window.__HT_TEST_API__.diagnostics.snapshot().map(entry=>entry.code)
     };
     storage.close();
     return outcome;
@@ -4069,7 +4069,7 @@ test('IndexedDB aborted quota-like writes roll back cache, avoid broadcasts, and
       }
     };
     const databaseName = 'habit-tracker-quota-abort-integrity-test';
-    const storage = window.HabitStorageFactory.createIndexedDBStorage({
+    const storage = window.__HT_TEST_API__.storageFactory.createIndexedDBStorage({
       databaseName,indexedDB,BroadcastChannel:TestBroadcastChannel,
       fallback:null,testMode:true
     });
@@ -4087,7 +4087,7 @@ test('IndexedDB aborted quota-like writes roll back cache, avoid broadcasts, and
 
     storage.setItem('quota:record','retried-value');
     await storage.flush();
-    const second = window.HabitStorageFactory.createIndexedDBStorage({
+    const second = window.__HT_TEST_API__.storageFactory.createIndexedDBStorage({
       databaseName,indexedDB,BroadcastChannel:TestBroadcastChannel,
       fallback:null,testMode:true
     });
@@ -4098,7 +4098,7 @@ test('IndexedDB aborted quota-like writes roll back cache, avoid broadcasts, and
     second.close();
     return {
       backend:storage.backend,failureName,valueAfterFailure,
-      diagnosticCodes:window.HabitDiagnostics.snapshot().map(entry=>entry.code),
+      diagnosticCodes:window.__HT_TEST_API__.diagnostics.snapshot().map(entry=>entry.code),
       broadcastsBeforeFailure,broadcastsAfterFailure,
       persistedAfterRetry,broadcastsAfterRetry
     };
@@ -4122,7 +4122,7 @@ test('IndexedDB aborted quota-like writes roll back cache, avoid broadcasts, and
 test('legacy metadata migrates to an empty To-Do list and persists the new schema', async () => {
   const result = await page.evaluate(() => {
     const api = window.__HT_TEST_API__;
-    const storage = window.HabitStorage;
+    const storage = window.__HT_TEST_API__.storage;
     const key = api.constants.META_KEY;
     const originalState = JSON.parse(JSON.stringify(api.getState()));
     const originalMeta = storage.getItem(key);
@@ -4156,7 +4156,7 @@ test('To-Do metadata is saved, exported and automatically backed up without a se
   const result = await page.evaluate(async () => {
     const {TodoModel} = await import('/todo-model.mjs');
     const api = window.__HT_TEST_API__;
-    const storage = window.HabitStorage;
+    const storage = window.__HT_TEST_API__.storage;
     const constants = api.constants;
     const originalState = JSON.parse(JSON.stringify(api.getState()));
     const originalMeta = storage.getItem(constants.META_KEY);
@@ -4259,7 +4259,7 @@ test('failed To-Do restore leaves the active task list and habit metadata unchan
   const result = await page.evaluate(async () => {
     const {TodoModel} = await import('/todo-model.mjs');
     const api = window.__HT_TEST_API__;
-    const storage = window.HabitStorage;
+    const storage = window.__HT_TEST_API__.storage;
     const constants = api.constants;
     const originalState = JSON.parse(JSON.stringify(api.getState()));
     const originalMeta = storage.getItem(constants.META_KEY);
@@ -4280,7 +4280,7 @@ test('failed To-Do restore leaves the active task list and habit metadata unchan
       const clean = api.sanitizeImport(api.collectExportSnapshot({
         ...api.getState(),todos:[importedTask]
       }));
-      const realStorage = window.HabitStorage;
+      const realStorage = window.__HT_TEST_API__.storage;
       const failingStorage = Object.create(realStorage);
       Object.defineProperty(failingStorage,'applyBatch',{
         configurable:true,
@@ -4321,7 +4321,7 @@ test('Erase all data clears persisted To-Do metadata and resets the in-memory ta
   const result = await page.evaluate(async () => {
     const {TodoModel} = await import('/todo-model.mjs');
     const api = window.__HT_TEST_API__;
-    const storage = window.HabitStorage;
+    const storage = window.__HT_TEST_API__.storage;
     if(storage.isVaultEnabled) return {skipped:true};
     const originalState = JSON.parse(JSON.stringify(api.getState()));
     const originalEntries = storage.keys().map(key=>[key,storage.getItem(key)]);
