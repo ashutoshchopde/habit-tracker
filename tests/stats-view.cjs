@@ -171,7 +171,7 @@ test('Stats tablist supports ArrowRight wraparound and Enter-equivalent activati
   assert.equal(harness.nodes.get('stats-tab-overview').focused, true);
 });
 
-test('index loads Stats view after its model and Settings module, and app delegates rendering', () => {
+test('Settings and Stats views load before app composition with direct ESM model dependencies', () => {
   const app = read('app.js');
   const imports=readModuleOrder(root);
   const settingsView = moduleOrderIndex(imports,'settings-view.js');
