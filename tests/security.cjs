@@ -678,6 +678,9 @@ test('Deployed PWA acceptance verifies production install, module precache, upda
   assert.ok(packageJson.scripts['test:deployed-pwa'].includes('scripts/test-deployed-pwa.cjs'));
   assert.ok(deployedPwaAcceptance.includes('HABIT_TRACKER_URL'));
   assert.ok(deployedPwaAcceptance.includes('discoverAssets(ROOT)'));
+  assert.ok(deployedPwaAcceptance.includes('new URL(asset,runtime.scope)'));
+  assert.ok(deployedPwaAcceptance.includes('runtime.cacheEntries'));
+  assert.ok(deployedPwaAcceptance.includes('cachedPathSample'));
   assert.ok(deployedPwaAcceptance.includes('Start with an empty tracker'));
   assert.ok(deployedPwaAcceptance.includes('navigator.serviceWorker.controller'));
   assert.ok(deployedPwaAcceptance.includes('registration.update()'));
