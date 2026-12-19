@@ -326,6 +326,8 @@
       return new Promise((resolve,reject)=>{
         let transaction;
         let settled=false;
+        let record=null;
+        let requestSucceeded=false;
         const fail=error=>{
           if(settled) return;
           settled=true;
@@ -334,15 +336,24 @@
         };
         try { transaction=database.transaction(RECORDS_STORE,'readonly'); }
         catch(error){ fail(error); return; }
-        const request=transaction.objectStore(RECORDS_STORE).get(key);
-        request.onsuccess=()=>{
+        transaction.oncomplete=()=>{
           if(settled) return;
           settled=true;
-          resolve(request.result || null);
+          resolve(requestSucceeded ? record : null);
         };
-        request.onerror=()=>fail(request.error);
         transaction.onerror=()=>fail(transaction.error);
         transaction.onabort=()=>fail(transaction.error || new DOMException('IndexedDB metadata read aborted','AbortError'));
+        try {
+          const request=transaction.objectStore(RECORDS_STORE).get(key);
+          request.onsuccess=()=>{
+            record=request.result || null;
+            requestSucceeded=true;
+          };
+          request.onerror=()=>fail(request.error);
+        } catch(error) {
+          try { transaction.abort(); } catch (_abortError) { /* The read error below remains authoritative. */ }
+          fail(error);
+        }
       });
     }
 
@@ -749,6 +760,7 @@
             if(marker && marker.backend==='indexeddb'){
               throw vaultError('VAULT_STORAGE_UNAVAILABLE','The protected IndexedDB database is unavailable. The app will not open an unprotected fallback copy.');
             }
+            recordLocalDiagnostic('indexeddb-initialization-fallback');
             backend=fallback ? 'localstorage' : 'memory';
             if(backend==='localstorage'){
               // The fallback event contains only a safe category, never the error message.
