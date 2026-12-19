@@ -397,6 +397,26 @@ async function main(){
       'The localStorage fallback clear operation must not erase other same-origin applications');
     await fallbackContext.close();
 
+    // Confirm that an open failure is recorded while the existing fallback remains usable.
+    const openFailureContext=await browser.newContext();
+    const openFailurePage=await openFailureContext.newPage();
+    await openFailurePage.addInitScript(()=>{
+      Object.defineProperty(window,'indexedDB',{
+        configurable:true,
+        value:{open(){ throw new DOMException('IDB blocked','SecurityError'); }}
+      });
+    });
+    await openFailurePage.goto(origin,{waitUntil:'networkidle'});
+    await openFailurePage.evaluate(()=>window.HabitAppReady);
+    const openFailure=await openFailurePage.evaluate(()=>({
+      backend:window.HabitStorage.backend,
+      diagnostics:window.HabitDiagnostics.snapshot()
+    }));
+    assert.equal(openFailure.backend,'localstorage');
+    assert.ok(openFailure.diagnostics.some(entry=>entry.code==='indexeddb-open-failed'));
+    assert.equal(JSON.stringify(openFailure.diagnostics).includes('IDB blocked'),false);
+    await openFailureContext.close();
+
     // Isolated profile exercises the real five-minute timer without making the
     // primary encryption/disable path flaky or shortening the production timer.
     const recoveryContext=await browser.newContext();
