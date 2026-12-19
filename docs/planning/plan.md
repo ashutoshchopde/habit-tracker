@@ -458,7 +458,7 @@ All application modules are now grouped by responsibility under `src/`: models, 
 | src/data/ | Static starter habit-pack catalogue |
 | src/utils/ | Backup crypto and inspection, local date keys, diagnostics, lifecycle helpers, and forgiving analytics |
 
-Keep these files at the root as browser/build boundaries: index.html, app-entry.js, app.js, sw.js, styles.css, manifest.json, icons, generated release-version.mjs, and the pre-paint themes.js / theme.js pair. The classic theme bootstrap must remain synchronous and before first paint; do not convert it to a deferred/module script as part of file organization.
+Keep the root intentionally small and limited to browser/build and repository boundaries: `index.html`, the thin `app-entry.js` shim, `sw.js`, `manifest.json`, build-generated `release-version.mjs`, `package.json` / lockfile, `eslint.config.cjs`, `.gitignore`, and conventional repository documents (`README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md`, `LICENSE`). The application composition module is `src/app.js`; pre-paint classic scripts are in `src/bootstrap/`; CSS and icons are in `assets/css/` and `assets/icons/`; the active plan is `docs/planning/plan.md`. The theme scripts must remain synchronous, classic, ordered, and before first paint.
 
 #### Migration sequence
 
@@ -469,6 +469,8 @@ Keep these files at the root as browser/build boundaries: index.html, app-entry.
 5. **8E — Root audit:** move the seven remaining shared utility/lifecycle/backup modules into `src/utils/` and the starter-pack catalogue into `src/data/`; update every static import, direct test, security/precache assertion, deployed-module requirement and documentation index. Keep `release-version.mjs` at the root because the PWA build generates it there; keep application entrypoints and pre-paint theme scripts at the root.
 
 Do not run these category migrations in parallel. Each PR must leave the repository fully buildable and mergeable before the next one starts.
+
+6. **8F — Remaining root-file cleanup:** move the large composition source to `src/app.js`; move the synchronous classic theme scripts to `src/bootstrap/` without changing their head order; group stylesheets in `assets/css/` and icons in `assets/icons/`; move the active plan to `docs/planning/plan.md`. Keep the root module shim, browser/PWA boundaries, generated version artifact, package/tooling files, and standard repository documents at the root. This is a path-only change; it must not change UI behavior, storage, theme timing, manifest scope, or offline semantics.
 
 #### Required validation
 
