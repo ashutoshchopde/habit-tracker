@@ -123,7 +123,7 @@ test('ordered app scripts defer while the theme bootstrap remains synchronous be
     './floating-action-view.js',
     './app.js'
   ];
-  const tags = [...html.matchAll(/<script\\b([^>]*)src="([^"]+)"([^>]*)><\\/script>/gi)];
+  const tags = [...html.matchAll(/<script\b([^>]*)src="([^"]+)"([^>]*)><\/script>/gi)];
   const sources = tags.map(match => match[2]);
   const headEnd = html.indexOf('</head>');
 
@@ -136,29 +136,29 @@ test('ordered app scripts defer while the theme bootstrap remains synchronous be
     if(index < 2){
       assert.ok(tag.index < headEnd,
         'Only the two theme bootstrap scripts may execute in the document head');
-      assert.doesNotMatch(attributes,/\\bdefer\\b|\\basync\\b/i,
+      assert.doesNotMatch(attributes,/\bdefer\b|\basync\b/i,
         'Theme bootstrap scripts must remain synchronous to apply theme before first paint');
     }else{
       assert.ok(tag.index > headEnd,
         'Non-critical application scripts must remain in the body');
-      assert.match(attributes,/\\bdefer\\b/i,
+      assert.match(attributes,/\bdefer\b/i,
         sources[index] + ' must download without blocking parsing and execute in order');
-      assert.doesNotMatch(attributes,/\\basync\\b/i,
+      assert.doesNotMatch(attributes,/\basync\b/i,
         'Ordered global dependencies must never use async');
-      assert.doesNotMatch(attributes,/\\btype\\s*=\\s*["']module["']/i,
+      assert.doesNotMatch(attributes,/\btype\s*=\s*["']module["']/i,
         'Classic-script globals remain in use until the module migration is separately reviewed');
     }
     assert.ok(discoverAssets(root).includes(sources[index]),
       'PWA asset discovery must continue to precache ' + sources[index]);
   }
 
-  assert.match(themes,/window\\.HABIT_THEMES\\s*=/,
+  assert.match(themes,/window\.HABIT_THEMES\s*=/,
     'The first synchronous bootstrap script must define the preset catalog');
-  assert.match(theme,/window\\.HABIT_THEMES/,
+  assert.match(theme,/window\.HABIT_THEMES/,
     'The second synchronous bootstrap script consumes the preset catalog');
-  assert.match(theme,/document\\.documentElement\\.setAttribute\\('data-theme', resolved\\)/,
+  assert.match(theme,/document\.documentElement\.setAttribute\('data-theme', resolved\)/,
     'The saved/system theme must be applied synchronously before the deferred app modules');
-  assert.match(theme,/document\\.head\\.appendChild\\(style\\)/,
+  assert.match(theme,/document\.head\.appendChild\(style\)/,
     'A saved preset must install its validated CSS during the synchronous theme bootstrap');
 });
 
