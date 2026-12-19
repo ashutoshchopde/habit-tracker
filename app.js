@@ -12,6 +12,7 @@ import { HABIT_PACKS } from './packs.mjs';
 import { createModalLifecycle } from './modal-lifecycle.mjs';
 import { createViewScrollLifecycle } from './view-scroll-lifecycle.mjs';
 import { createPwaInstallController } from './pwa-install-controller.mjs';
+import { renderOnboardingView } from './onboarding-view.mjs';
 
 (() => {
 'use strict';
@@ -2331,7 +2332,7 @@ function createSampleData(){
 }
 
 function renderFirstRun(view){
-  window.HabitOnboardingView.render(view,{
+  renderOnboardingView(view,{
     el,
     installState:installState(),
     installShareSvg,
