@@ -210,7 +210,7 @@ test('create form uses the model factory and commits through the injected shared
   assert.equal(context.id,'generated-task-id');
   assert.equal(context.onSubmit({title:'Pay water bill',dueDate:'2026-12-20',recurrence:'monthly'}),true);
   const modelCall=h.calls.find(call=>call[0]==='createTask');
-  assert.deepEqual(modelCall[1],{
+  assert.deepEqual(JSON.parse(JSON.stringify(modelCall[1])),{
     title:'Pay water bill',dueDate:'2026-12-20',recurrence:'monthly',id:'generated-task-id'
   });
   assert.equal(h.tasks.length,4);
@@ -246,7 +246,7 @@ test('complete delegates the occurrence and completion date to the model, commit
   assert.equal(h.controller.complete('overdue','2026-12-14'),true);
   const call=h.calls.find(item=>item[0]==='completeTask');
   assert.equal(call[1].id,'overdue');
-  assert.deepEqual(call[2],{completedDate:'2026-12-19',expectedDueDate:'2026-12-14'});
+  assert.deepEqual(JSON.parse(JSON.stringify(call[2])),{completedDate:'2026-12-19',expectedDueDate:'2026-12-14'});
   assert.equal(h.tasks[0].dueDate,'2027-01-14');
   assert.equal(h.counters.commits,1);
   assert.equal(h.counters.rerenders,1);
@@ -269,7 +269,7 @@ test('undo delegates expected occurrence values to the model before committing',
   const h=createHarness();
   assert.equal(h.controller.undoComplete('completed','2026-12-08','2026-12-08'),true);
   const call=h.calls.find(item=>item[0]==='undoLastCompletion');
-  assert.deepEqual(call[2],{expectedDueDate:'2026-12-08',expectedCompletedDueDate:'2026-12-08'});
+  assert.deepEqual(JSON.parse(JSON.stringify(call[2])),{expectedDueDate:'2026-12-08',expectedCompletedDueDate:'2026-12-08'});
   assert.equal(h.counters.commits,1);
   assert.equal(h.notifications.at(-1),'Task completion reversed');
 });
@@ -287,7 +287,7 @@ test('stop delegates expected due date to TodoModel and commits the stopped task
   const h=createHarness();
   assert.equal(h.controller.stop('overdue','2026-12-14'),true);
   const call=h.calls.find(item=>item[0]==='stopTask');
-  assert.deepEqual(call[2],{expectedDueDate:'2026-12-14'});
+  assert.deepEqual(JSON.parse(JSON.stringify(call[2])),{expectedDueDate:'2026-12-14'});
   assert.equal(h.tasks[0].status,'stopped');
   assert.equal(h.notifications.at(-1),'Recurring task stopped');
 });
