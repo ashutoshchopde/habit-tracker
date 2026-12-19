@@ -21,6 +21,11 @@ const MAX_IMPORT_ENTRIES = 5000;
 const MAX_TODO_ENTRIES = 1000;
 const MAX_NOTE_LENGTH = 2000;
 
+function recordAppDiagnostic(code){
+  const diagnostics=window.HabitDiagnostics;
+  if(diagnostics && typeof diagnostics.record==='function') diagnostics.record(code);
+}
+
 // Muted pastel accents make habit colours softer while retaining clear hue distinctions.
 const COLORS = ['#E7B0B8','#F0C7A1','#EBDD9D','#B9D0B0','#AFCFC5','#B7CDE3','#BCC3E6','#CBBBE5','#E2BED3','#C6C4BD'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
@@ -316,7 +321,11 @@ function migrateHabit(h, i){
 }
 function saveThemeBootstrapSettings(){
   const settings = window.SettingsModel.themeBootstrapSnapshot(state);
-  try { window.localStorage.setItem(THEME_CACHE_KEY,JSON.stringify(settings)); } catch { /* Bootstrap settings are an optional first-paint cache. */ }
+  try { window.localStorage.setItem(THEME_CACHE_KEY,JSON.stringify(settings)); }
+  catch {
+    recordAppDiagnostic('app-preferences-write-failed');
+    /* Bootstrap settings are an optional first-paint cache. */
+  }
 }
 function loadThemeBootstrapSettings(){
   try {
@@ -334,6 +343,7 @@ function loadThemeBootstrapSettings(){
     saveThemeBootstrapSettings();
     return true;
   } catch {
+    recordAppDiagnostic('app-preferences-read-failed');
     return false;
   }
 }
@@ -1635,6 +1645,7 @@ function listLegacyLocalAppKeys(){
     }
     return keys;
   }catch{
+    recordAppDiagnostic('storage-read-failed');
     return null;
   }
 }
@@ -1647,6 +1658,7 @@ function removeLegacyLocalAppKeys(matches){
     }
     return true;
   }catch{
+    recordAppDiagnostic('storage-cleanup-failed');
     return false;
   }
 }
@@ -1741,6 +1753,7 @@ async function eraseAllAppData(){
     return window.HabitStorage.keys().every(key=>!key.startsWith('ht:')) &&
       listLegacyLocalAppKeys()?.length===0;
   }catch{
+    recordAppDiagnostic('app-erasure-failed');
     return false;
   }
 }
@@ -1840,12 +1853,19 @@ async function openExportSheet(){
     saveEncrypted.disabled = true;
     try {
       await window.HabitStorage.flush();
+    } catch {
+      saveEncrypted.disabled = false;
+      showToast('Could not save all changes. Please try again.');
+      return;
+    }
+    try {
       const json = JSON.stringify(await encryptData(JSON.stringify(collectExportSnapshot()), pass), null, 2);
       savedFile = saveExportFile(json);
       shareBtn.disabled = false;
       showToast('Encrypted backup saved');
       render();
     } catch {
+      recordAppDiagnostic('app-backup-failed');
       saveEncrypted.disabled = false;
       await showAppAlert('Encryption failed.',{title:'Encryption failed'});
     }
@@ -3110,13 +3130,16 @@ function loadStatsPreferences(){
     const parsed = JSON.parse(window.HabitStorage.getItem(STATS_PREFERENCES_KEY) || '{}');
     statsPreferences = window.SettingsModel.sanitizeStatsPreferences(parsed);
   } catch {
+    recordAppDiagnostic('app-preferences-read-failed');
     statsPreferences = window.SettingsModel.defaultStatsPreferences();
   }
 }
 
 function saveStatsPreferences(){
   try { window.HabitStorage.setItem(STATS_PREFERENCES_KEY, JSON.stringify(statsPreferences)); }
-  catch (e) { console.warn('Stats preferences could not be saved', e); }
+  catch {
+    recordAppDiagnostic('app-preferences-write-failed');
+  }
 }
 
 function renderStats(view) {
@@ -3350,6 +3373,7 @@ function readQuickLogFavorites(){
     const parsed=raw ? JSON.parse(raw) : {};
     return sanitizeQuickLogFavorites(parsed,state.habits);
   }catch{
+    recordAppDiagnostic('app-preferences-read-failed');
     return {};
   }
 }
