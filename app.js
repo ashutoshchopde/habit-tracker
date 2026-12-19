@@ -1604,10 +1604,11 @@ async function applyImport(clean){
       ? 'Restore complete'
       : 'Restore complete, but older browser-stored copies could not be cleared; review this site’s browser storage');
     return true;
-  } catch (error) {
+  } catch {
+    recordAppDiagnostic('storage-write-failed');
     loadMeta();
     render();
-    void showAppAlert('Import failed: ' + (error.message || 'storage error') + '. Your existing data was left unchanged.',{title:'Import failed'});
+    void showAppAlert('The backup could not be imported. Your existing data was left unchanged.',{title:'Import failed'});
     return false;
   }
 }
@@ -2378,8 +2379,9 @@ function openTodoForm(task){
         hideModal();
         render();
         showToast(task?'Task updated':'Task added');
-      }catch(error){
-        showToast(error&&error.message?error.message:'Could not save this task');
+      }catch {
+        recordAppDiagnostic('storage-write-failed');
+        showToast('Could not save this task. Your existing task list was not changed.');
       }
     }
   });
