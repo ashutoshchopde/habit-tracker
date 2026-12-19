@@ -284,10 +284,11 @@ async function main() {
     await page.getByRole('button',{name:'Add task'}).click();
     await page.getByRole('dialog').waitFor();
     await audit(page,'To-Do task form (light theme)');
-    const overdueDate=await page.evaluate(()=>{
+    const overdueDate=await page.evaluate(async()=>{
+      const {toLocalDateKey}=await import('./date-key.mjs');
       const date=new Date();
       date.setDate(date.getDate()-1);
-      return window.HabitDateKey.toLocalDateKey(date);
+      return toLocalDateKey(date);
     });
     await page.locator('#todo-task-title').fill('Accessibility overdue reminder');
     await page.locator('#todo-task-date').fill(overdueDate);
