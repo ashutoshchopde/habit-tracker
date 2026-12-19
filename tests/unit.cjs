@@ -544,7 +544,7 @@ test('weekday labels respect the selected week start and browser locale', async 
 
 test('date, bitmask and identifier helpers', async () => {
   assert.equal(await page.evaluate(async () => {
-    const {toLocalDateKey}=await import('./date-key.mjs');
+    const {toLocalDateKey}=await import('./src/utils/date-key.mjs');
     return toLocalDateKey(new Date(2025,0,5,23,59));
   }), '2025-01-05');
   assert.equal(await call('formatLocalDate', {__date:'2025-01-15T00:00:00'}), '2025-01-15');
