@@ -1344,7 +1344,7 @@ function haptic(ms = 10){
   }
   if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return false;
   try { return navigator.vibrate(duration) !== false; }
-  catch (_) { return false; }
+  catch (_) { /* Vibration is optional; a failed device API must not block input. */ return false; }
 }
 function avatarInitial(name){
   const t = (name || '').trim(); if (!t) return '?';
