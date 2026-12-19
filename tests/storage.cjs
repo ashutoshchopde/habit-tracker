@@ -330,7 +330,8 @@ async function main(){
         errorName,
         unrelated:localStorage.getItem('unrelated-app:key'),
         fallbackRecord:localStorage.getItem('ht:test:fallback-record'),
-        failedRecord:localStorage.getItem('ht:test:quota-fail')
+        failedRecord:localStorage.getItem('ht:test:quota-fail'),
+        diagnostics:window.HabitDiagnostics.snapshot()
       };
     });
     assert.equal(failedFallbackWrite.errorName,'QuotaExceededError');
