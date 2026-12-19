@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { discoverStaticModuleGraph } = require('./module-graph.cjs');
 
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_OUTPUT = path.join(DEFAULT_ROOT, '_site');
@@ -41,8 +42,22 @@ function discoverAssets(rootDir = DEFAULT_ROOT){
   }
 
   const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
+  const moduleEntries = [];
   for(const match of html.matchAll(/<(?:script|link|img|source)\b[^>]*?\b(?:src|href|poster)\s*=\s*["']([^"']+)["']/gi)){
     add(match[1],'./index.html');
+  }
+  for(const match of html.matchAll(/<script\b([^>]*)>/gi)){
+    const attributes = match[1];
+    if(!/\btype\s*=\s*["']module["']/i.test(attributes)) continue;
+    const sourceMatch = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(attributes);
+    if(!sourceMatch){
+      throw new Error('Inline module scripts are not supported by the static PWA module graph');
+    }
+    moduleEntries.push(sourceMatch[1]);
+  }
+  if(moduleEntries.length){
+    const moduleAssets = discoverStaticModuleGraph(root,moduleEntries);
+    for(const asset of moduleAssets) add(asset,'./index.html');
   }
   for(const match of html.matchAll(/<meta\b[^>]*?\b(?:property|name)\s*=\s*["'](?:og:image|twitter:image)["'][^>]*?\bcontent\s*=\s*["']([^"']+)["']/gi)){
     add(match[1],'./index.html');

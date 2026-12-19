@@ -1,0 +1,149 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { test } = require('node:test');
+
+const { discoverStaticModuleGraph } = require('../scripts/module-graph.cjs');
+const { discoverAssets, assetFingerprint, buildPwa } = require('../scripts/build-pwa.cjs');
+
+function createFixture(){
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'habit-tracker-module-graph-'));
+  fs.mkdirSync(path.join(root,'src','features'),{recursive:true});
+  fs.writeFileSync(path.join(root,'index.html'),
+    '<!doctype html><html><head><script type="module" src="./src/app-entry.js"></script></head><body></body></html>');
+  fs.writeFileSync(path.join(root,'package.json'),JSON.stringify({name:'module-fixture',version:'1.2.3'}));
+  fs.writeFileSync(path.join(root,'sw.js'),
+    "const CACHE = 'habit-tracker-source';\nconst NAVIGATION_TIMEOUT_MS = 1800;\nconst ASSETS = [];\n");
+  fs.writeFileSync(path.join(root,'src','app-entry.js'),[
+    "import { featureValue } from './features/feature.js';",
+    "export { sharedValue } from './shared.js';",
+    'export const appValue = featureValue;'
+  ].join('\n'));
+  fs.writeFileSync(path.join(root,'src','features','feature.js'),[
+    "import { sharedValue } from '../../src/shared.js';",
+    "import './helper.mjs';",
+    "import '../../src/app-entry.js';",
+    'export const featureValue = sharedValue + 1;'
+  ].join('\n'));
+  fs.writeFileSync(path.join(root,'src','features','helper.mjs'),'export const helperValue = true;\n');
+  fs.writeFileSync(path.join(root,'src','shared.js'),[
+    '/* This comment must not create an import edge: import "./missing-comment.js"; */',
+    'const example = "import ./missing-string.js";',
+    "import './features/feature.js';",
+    'export const sharedValue = 41 + example.length - example.length;'
+  ].join('\n'));
+  return root;
+}
+
+function withFixture(callback){
+  const root = createFixture();
+  try { callback(root); }
+  finally { fs.rmSync(root,{recursive:true,force:true}); }
+}
+
+test('module graph follows static imports and re-exports, deduplicates cycles, and ignores comments/strings',()=>{
+  withFixture(root=>{
+    const modules=discoverStaticModuleGraph(root,['./src/app-entry.js']);
+    assert.deepEqual(modules,[
+      './src/app-entry.js',
+      './src/features/feature.js',
+      './src/features/helper.mjs',
+      './src/shared.js'
+    ]);
+  });
+});
+
+test('PWA asset discovery includes every transitive module and build fingerprints those files',()=>{
+  withFixture(root=>{
+    const assets=discoverAssets(root);
+    for(const expected of [
+      './index.html','./sw.js','./src/app-entry.js','./src/features/feature.js',
+      './src/features/helper.mjs','./src/shared.js'
+    ]){
+      assert.ok(assets.includes(expected),'module graph must include ' + expected);
+    }
+    const firstFingerprint=assetFingerprint(root,assets);
+    fs.writeFileSync(path.join(root,'src','features','helper.mjs'),'export const helperValue = false;\n');
+    const nextAssets=discoverAssets(root);
+    const nextFingerprint=assetFingerprint(root,nextAssets);
+    assert.notEqual(nextFingerprint,firstFingerprint,
+      'changing a transitive module must change the Service Worker cache fingerprint');
+
+    const output=path.join(os.tmpdir(),'habit-tracker-module-graph-output-' + process.pid + '-' + Date.now());
+    try {
+      const build=buildPwa({rootDir:root,outputDir:output});
+      assert.ok(build.assets.includes('./src/features/helper.mjs'));
+      const generatedWorker=fs.readFileSync(path.join(output,'sw.js'),'utf8');
+      assert.match(generatedWorker,/\.\/src\/features\/helper\.mjs/);
+      assert.ok(fs.existsSync(path.join(output,'src','features','helper.mjs')));
+    } finally {
+      fs.rmSync(output,{recursive:true,force:true});
+    }
+  });
+});
+
+test('module graph rejects remote, bare, absolute, query and fragment specifiers',()=>{
+  const unsupported=[
+    "import 'https://example.com/remote.js';",
+    "import 'shared-package';",
+    "import '/root-module.js';",
+    "import './local.js?v=2';",
+    "import './local.js#fragment';"
+  ];
+  for(const source of unsupported){
+    withFixture(root=>{
+      fs.writeFileSync(path.join(root,'src','app-entry.js'),source);
+      assert.throws(
+        ()=>discoverStaticModuleGraph(root,['./src/app-entry.js']),
+        /relative|site root|query|fragment|specifier|absolute/i,
+        source
+      );
+    });
+  }
+});
+
+test('module graph rejects dynamic imports until their assets can be statically precached',()=>{
+  withFixture(root=>{
+    fs.writeFileSync(path.join(root,'src','app-entry.js'),"const load = () => import('./lazy.js');\n");
+    assert.throws(
+      ()=>discoverStaticModuleGraph(root,['./src/app-entry.js']),
+      /dynamic import\(\) is not supported/
+    );
+  });
+});
+
+test('module graph rejects missing imports and root-escaping paths',()=>{
+  withFixture(root=>{
+    fs.writeFileSync(path.join(root,'src','app-entry.js'),"import './missing.js';\n");
+    assert.throws(()=>discoverStaticModuleGraph(root,['./src/app-entry.js']),/does not exist/);
+  });
+  withFixture(root=>{
+    fs.writeFileSync(path.join(root,'src','app-entry.js'),"import '../../../outside.js';\n");
+    assert.throws(()=>discoverStaticModuleGraph(root,['./src/app-entry.js']),/escapes the site root/);
+  });
+});
+
+test('module graph rejects a symlink whose target escapes the site root',()=>{
+  withFixture(root=>{
+    const outside=path.join(os.tmpdir(),'habit-tracker-module-graph-outside-' + process.pid + '.js');
+    fs.writeFileSync(outside,'export const outside = true;\n');
+    try {
+      fs.symlinkSync(outside,path.join(root,'src','outside.js'));
+      fs.writeFileSync(path.join(root,'src','app-entry.js'),"import './outside.js';\n");
+      assert.throws(()=>discoverStaticModuleGraph(root,['./src/app-entry.js']),/symlink resolves outside/);
+    } finally {
+      fs.rmSync(outside,{force:true});
+    }
+  });
+});
+
+test('module graph rejects inline, remote, absolute or query-bearing module entry points',()=>{
+  for(const entry of ['app-entry.js','../app-entry.js','https://example.com/app.js','./app.js?x=1','./app.js#anchor']){
+    withFixture(root=>{
+      assert.throws(()=>discoverStaticModuleGraph(root,[entry]),/relative|site root|query|fragment|specifier/i);
+    });
+  }
+});
