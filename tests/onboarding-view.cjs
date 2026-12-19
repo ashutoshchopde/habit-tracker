@@ -75,7 +75,7 @@ function createHarness(installState='unsupported'){
 
 test('onboarding renderer exposes a narrow API and validates its dependencies',()=>{
   const h=createHarness();
-  assert.equal(typeof h.view.render,'function');
+  assert.equal(typeof h.render,'function');
   assert.throws(()=>h.render(null,h.context),/root element/);
   assert.throws(()=>h.render(h.container,null),/application context/);
   assert.throws(()=>h.render(h.container,{...h.context,el:null}),/element factory/);
