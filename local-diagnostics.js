@@ -28,6 +28,7 @@
     'storage-rollback-failed',
     'storage-cleanup-failed',
     'vault-metadata-invalid',
+    'vault-unlock-failed',
     'vault-integrity-failed',
     'vault-storage-unavailable',
     'vault-marker-write-failed',
