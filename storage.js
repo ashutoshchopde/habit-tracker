@@ -392,7 +392,7 @@
             recordLocalDiagnostic(diagnosticCodeForError(error,'indexeddb-read-failed'));
             lastWriteError=error;
             if(typeof global.CustomEvent==='function'){
-              global.dispatchEvent(new CustomEvent('habitstorageerror',{detail:{name:error.name,message:error.message}}));
+              global.dispatchEvent(new CustomEvent('habitstorageerror',{detail:{code:diagnosticCodeForError(error,'indexeddb-read-failed')}}));
             }
           });
         };
@@ -580,7 +580,7 @@
         lastWriteError = error;
         if (typeof rollback === 'function') rollback();
         if (typeof global.CustomEvent === 'function'){
-          global.dispatchEvent(new CustomEvent('habitstorageerror',{detail:{name:error.name,message:error.message}}));
+          global.dispatchEvent(new CustomEvent('habitstorageerror',{detail:{code:diagnosticCodeForError(error,'storage-write-failed')}}));
         }
         throw error;
       });
