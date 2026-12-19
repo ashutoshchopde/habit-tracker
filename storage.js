@@ -16,6 +16,7 @@
   }
 
   function diagnosticCodeForError(error,fallback){
+    if(error && error.name==='AbortError') return 'indexeddb-transaction-aborted';
     if(error && error.name==='QuotaExceededError') return 'storage-quota-exceeded';
     if(error && error.code==='VAULT_CORRUPT') return 'vault-integrity-failed';
     if(error && error.code==='VAULT_METADATA_INVALID') return 'vault-metadata-invalid';
@@ -70,6 +71,7 @@
           request = indexedDBApi.open(config.databaseName || DATABASE_NAME,DATABASE_VERSION);
         } catch (error) {
           settled = true;
+          recordLocalDiagnostic('indexeddb-open-failed');
           reject(error);
           return;
         }
@@ -96,11 +98,13 @@
         request.onerror = () => {
           if (settled) return;
           settled = true;
+          recordLocalDiagnostic('indexeddb-open-failed');
           reject(request.error || new Error('Could not open IndexedDB'));
         };
         request.onblocked = () => {
           if (settled) return;
           settled = true;
+          recordLocalDiagnostic('indexeddb-open-failed');
           reject(new Error('Habit storage is blocked by another open tab. Close older app tabs and retry.'));
         };
       });
@@ -125,7 +129,7 @@
           resolve(records);
         };
         transaction.onerror = () => fail(transaction.error);
-        transaction.onabort = () => fail(transaction.error);
+        transaction.onabort = () => fail(transaction.error || new DOMException('IndexedDB read aborted','AbortError'));
         try {
           const request = transaction.objectStore(RECORDS_STORE).getAll();
           request.onsuccess = () => { records = request.result || []; };
@@ -507,7 +511,7 @@
           resolve();
         };
         transaction.onerror = () => fail(transaction.error);
-        transaction.onabort = () => fail(transaction.error);
+        transaction.onabort = () => fail(transaction.error || new DOMException('IndexedDB write aborted','AbortError'));
         try {
           const store = transaction.objectStore(RECORDS_STORE);
           const applyOperations=()=>{
