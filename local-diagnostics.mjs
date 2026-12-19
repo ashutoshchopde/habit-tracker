@@ -61,18 +61,11 @@ export function createLocalDiagnostics(nowProvider) {
   return Object.freeze({ record, snapshot });
 }
 
-/*
- * Temporary compatibility bridge: storage.js and app.js still consume this
- * allow-listed facade as a browser global. Remove it after those consumers
- * migrate to named imports in the later application-composition phase.
- */
-if (typeof window !== 'undefined' && window && typeof window === 'object') {
-  const instance = createLocalDiagnostics();
+export const LocalDiagnostics = createLocalDiagnostics();
+if (typeof window !== 'undefined' && window &&
+    (window.__HT_TEST__ === true || window.__HT_TEST_STORAGE_BRIDGE__ === true)) {
   window.HabitDiagnostics = Object.freeze({
-    CAPACITY,
-    EVENT_CODES,
-    createLocalDiagnostics,
-    record: instance.record,
-    snapshot: instance.snapshot
+    CAPACITY,EVENT_CODES,createLocalDiagnostics,
+    record:LocalDiagnostics.record,snapshot:LocalDiagnostics.snapshot
   });
 }

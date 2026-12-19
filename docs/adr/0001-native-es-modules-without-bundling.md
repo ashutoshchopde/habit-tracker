@@ -63,7 +63,7 @@ After import-graph precaching is complete, introduce a single deferred module en
 
 Keep static, same-origin imports and avoid dynamic code generation. Preserve the current CSP posture; do not add `unsafe-eval`, inline scripts, remote module origins or a permissive policy to make the migration easier.
 
-Do not change the pre-paint theme path during the first module migration. The two synchronous theme scripts are an intentional exception and remain ordered. `release-version.js` should become an explicitly imported build-metadata module when the application graph is migrated.
+Do not change the pre-paint theme path during the first module migration. The two synchronous theme scripts are an intentional exception and remain ordered. `release-version.mjs` is explicitly imported by `app.js`; the PWA builder emits the package version as a named ESM export. Storage, backup, diagnostics and build metadata are imported directly rather than published as production globals.
 
 ### Testing
 

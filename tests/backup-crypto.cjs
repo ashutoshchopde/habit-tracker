@@ -1,28 +1,17 @@
 'use strict';
 
-const { test } = require('node:test');
+const { test:nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
 const { webcrypto } = require('node:crypto');
-const { TextEncoder, TextDecoder } = require('node:util');
 
-const source = fs.readFileSync(path.join(__dirname,'..','backup-crypto.js'),'utf8');
-const browserWindow = {
-  crypto:webcrypto,
-  btoa:value=>Buffer.from(value,'binary').toString('base64'),
-  atob:value=>Buffer.from(value,'base64').toString('binary')
-};
-vm.runInNewContext(source,{
-  window:browserWindow,
-  TextEncoder,
-  TextDecoder,
-  Uint8Array,
-  ArrayBuffer,
-  Promise
+let cryptoApi;
+const moduleReady=import('../backup-crypto.mjs').then(module=>{
+  cryptoApi=module.BackupCrypto;
 });
-const cryptoApi=browserWindow.HabitBackupCrypto;
+const test=(name,callback)=>nodeTest(name,async()=>{
+  await moduleReady;
+  return callback();
+});
 const PASSWORD='correct horse battery staple';
 
 test('versioned AES-GCM backup round-trips with bounded PBKDF2 metadata',async()=>{

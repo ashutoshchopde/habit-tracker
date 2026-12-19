@@ -260,10 +260,10 @@ test('Pages release-version validation matches the generated JSON string literal
   const output=fs.mkdtempSync(path.join(os.tmpdir(),'habit-tracker-pwa-version-'));
   try{
     buildPwa({rootDir:root,outputDir:output});
-    const generatedVersion=fs.readFileSync(path.join(output,'release-version.js'),'utf8');
+    const generatedVersion=fs.readFileSync(path.join(output,'release-version.mjs'),'utf8');
     assert.ok(generatedVersion.includes('version:' + JSON.stringify(packageJson.version)),
       'build-pwa.cjs must emit the package version as a JSON string literal');
-    assert.ok(pagesWorkflow.includes('grep -Fq "version:\\\"${VERSION}\\\"" _site/release-version.js'),
+    assert.ok(pagesWorkflow.includes('grep -Fq "version:\\\"${VERSION}\\\"" _site/release-version.mjs'),
       'Pages must validate the double-quoted version emitted by build-pwa.cjs');
     assert.doesNotMatch(pagesWorkflow,/grep -q "version:'\\$\\{VERSION\\}'"/,
       'Pages must not expect a single-quoted version literal');

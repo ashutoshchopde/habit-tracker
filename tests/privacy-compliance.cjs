@@ -1,22 +1,29 @@
 'use strict';
 
-const test = require('node:test');
+const { test:nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { webcrypto } = require('node:crypto');
-const { TextEncoder, TextDecoder } = require('node:util');
+const { TextEncoder } = require('node:util');
+
+let BackupCrypto;
+const cryptoModuleReady=import('../backup-crypto.mjs').then(module=>{
+  BackupCrypto=module.BackupCrypto;
+});
+const test=(name,callback)=>nodeTest(name,async()=>{
+  await cryptoModuleReady;
+  return callback();
+});
 
 const root = path.resolve(__dirname,'..');
 const read = name => fs.readFileSync(path.join(root,name),'utf8');
 const app = read('app.js');
 const html = read('index.html');
-const storage = read('storage.js');
+const storage = read('storage.mjs');
 const serviceWorker = read('sw.js');
 const securityPolicy = read('SECURITY.md');
 const readme = read('README.md');
-const cryptoSource = read('backup-crypto.js');
 const workflow = read('.github/workflows/ci.yaml');
 const eslintConfig = read('eslint.config.cjs');
 const packageJson = JSON.parse(read('package.json'));
@@ -68,7 +75,7 @@ test('GDPR erasure and Canadian destruction safeguards remove all app-owned loca
     'the user must be able to find the destructive erasure action');
   assert.match(app,/key\.startsWith\('ht:'\)/,
     'erasure must be limited to this app namespace, not unrelated same-origin localStorage');
-  assert.match(app,/await window\.HabitStorage\.flush\(/,
+  assert.match(app,/await HabitStorage\.flush\(/,
     'erasure must wait for persistence before confirming success');
   assert.match(app,/window\.localStorage\.removeItem\(THEME_CACHE_KEY\)/,
     'the legacy theme bootstrap copy must also be erased');
@@ -111,13 +118,7 @@ test('GDPR and Canadian privacy disclosures accurately explain storage, hosting 
 });
 
 test('new encrypted backups use versioned PBKDF2-HMAC-SHA-256 at 600,000 iterations', async () => {
-  const context = {
-    window:{crypto:webcrypto,btoa,atob,TextEncoder,TextDecoder},
-    Uint8Array,TextEncoder,TextDecoder,ArrayBuffer,DataView,
-    btoa,atob,console
-  };
-  vm.runInNewContext(cryptoSource,context,{filename:'backup-crypto.js'});
-  const api=context.window.HabitBackupCrypto;
+  const api=BackupCrypto;
   const password='correct horse battery staple';
   const plaintext='{"app":"habit-tracker","version":29}';
   const encrypted=await api.encryptData(plaintext,password);
@@ -138,13 +139,7 @@ test('new encrypted backups use versioned PBKDF2-HMAC-SHA-256 at 600,000 iterati
 });
 
 test('legacy 100,000-iteration encrypted backups remain importable without allowing attacker-selected work factors', async () => {
-  const context = {
-    window:{crypto:webcrypto,btoa,atob,TextEncoder,TextDecoder},
-    Uint8Array,TextEncoder,TextDecoder,ArrayBuffer,DataView,
-    btoa,atob,console
-  };
-  vm.runInNewContext(cryptoSource,context,{filename:'backup-crypto.js'});
-  const api=context.window.HabitBackupCrypto;
+  const api=BackupCrypto;
   const password='legacy backup password';
   const plaintext='legacy-backup-payload';
   const salt=webcrypto.getRandomValues(new Uint8Array(16));

@@ -1,5 +1,9 @@
-(function (global) {
+import { BackupCrypto } from './backup-crypto.mjs';
+import { LocalDiagnostics } from './local-diagnostics.mjs';
+
+const storageFactories = (() => {
   'use strict';
+  const global = typeof window !== 'undefined' ? window : globalThis;
 
   const DATABASE_NAME = 'habit-tracker-data';
   const DATABASE_VERSION = 1;
@@ -11,9 +15,7 @@
   const VAULT_CHECK_TEXT = 'habit-tracker-local-vault-check:v1';
 
   function recordLocalDiagnostic(code){
-    const diagnostics=global.HabitDiagnostics;
-    if(!diagnostics || typeof diagnostics.record!=='function') return;
-    try { diagnostics.record(code); }
+    try { LocalDiagnostics.record(code); }
     catch (_error) { /* Diagnostics must never alter storage success or failure semantics. */ }
   }
 
@@ -185,7 +187,7 @@
     }
 
         function vaultCrypto(){
-      const cryptoApi=global.HabitBackupCrypto;
+      const cryptoApi=BackupCrypto;
       if(!global.crypto?.subtle || !cryptoApi ||
           typeof cryptoApi.deriveKey!=='function' ||
           typeof cryptoApi.u8ToB64!=='function' ||
@@ -1217,10 +1219,26 @@
     return Object.freeze(api);
   }
 
-  if (global.__HT_TEST__ === true){
-    global.HabitStorage = createLocalStorageTestAdapter(global.localStorage);
-    global.HabitStorageFactory = Object.freeze({createIndexedDBStorage:createIndexedDBStorage});
-  } else {
-    global.HabitStorage = createIndexedDBStorage();
+  return {createIndexedDBStorage,createLocalStorageTestAdapter};
+})();
+export const {createIndexedDBStorage,createLocalStorageTestAdapter} = storageFactories;
+const storageGlobal = typeof window !== 'undefined' ? window : globalThis;
+export let HabitStorage = storageGlobal.__HT_TEST__ === true
+  ? createLocalStorageTestAdapter(storageGlobal.localStorage)
+  : createIndexedDBStorage();
+export function setStorageAdapterForTests(adapter){
+  if (storageGlobal.__HT_TEST__ !== true){
+    throw new Error('Storage adapter overrides are disabled outside automated test mode');
   }
-})(window);
+  if (!adapter || typeof adapter.getItem !== 'function' ||
+      typeof adapter.setItem !== 'function' || typeof adapter.applyBatch !== 'function'){
+    throw new TypeError('Test storage adapter must expose getItem, setItem and applyBatch');
+  }
+  HabitStorage = adapter;
+  storageGlobal.HabitStorage = adapter;
+  return adapter;
+}
+if (storageGlobal.__HT_TEST__ === true || storageGlobal.__HT_TEST_STORAGE_BRIDGE__ === true) {
+  storageGlobal.HabitStorage = HabitStorage;
+  storageGlobal.HabitStorageFactory = Object.freeze({createIndexedDBStorage});
+}

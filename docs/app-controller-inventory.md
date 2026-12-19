@@ -385,7 +385,7 @@ The following groups enumerate all 26 top-level mutable bindings in `app.js` at 
 | Calendar presentation | `calendar-view.js` | Supply validated habit/history context and handle callbacks. |
 | Stats model / settings model | `stats-model.js`, `settings-model.js` | Coordinate selected tab, filters and preference persistence. |
 | Settings / Stats presentation | `settings-view.js`, `stats-view.js` | Inject commands and refresh after actions. |
-| Storage and domain stores | `storage.js`, `activity-store.js`, `goal-store.js`, `backup-store.js`, `backup-inspector.js` | Compose stores and coordinate transaction outcomes. |
+| Storage and domain stores | `storage.mjs`, `activity-store.js`, `goal-store.js`, `backup-store.mjs`, `backup-inspector.mjs` | Compose stores and coordinate transaction outcomes. |
 | PWA / protected storage | Service worker and vault/storage modules | Coordinate lifecycle and user-facing recovery; do not duplicate security logic. |
 
 ## Dependency and ownership observations

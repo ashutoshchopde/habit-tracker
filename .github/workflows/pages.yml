@@ -8,6 +8,7 @@ on:
       - 'manifest.json'
       - 'sw.js'
       - '*.js'
+      - '*.mjs'
       - '*.css'
       - 'icon*'
       - 'docs/screenshots/**'
@@ -47,11 +48,11 @@ jobs:
           test -s _site/index.html
           test -s _site/manifest.json
           test -s _site/sw.js
-          test -s _site/release-version.js
+          test -s _site/release-version.mjs
           VERSION=$(node -p 'require("./package.json").version')
           grep -q "habit-tracker-v${VERSION}-" _site/sw.js
           grep -q "cache:'reload'" _site/sw.js
-          grep -Fq "version:\"${VERSION}\"" _site/release-version.js
+          grep -Fq "version:\"${VERSION}\"" _site/release-version.mjs
       - name: Configure GitHub Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Upload Pages artifact

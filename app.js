@@ -1,4 +1,10 @@
 import { toLocalDateKey } from './date-key.mjs';
+import { HabitStorage, setStorageAdapterForTests } from './storage.mjs';
+import { BackupCrypto } from './backup-crypto.mjs';
+import { createBackupStore } from './backup-store.mjs';
+import { createBackupInspector } from './backup-inspector.mjs';
+import { LocalDiagnostics } from './local-diagnostics.mjs';
+import { HabitTrackerBuild } from './release-version.mjs';
 import { StatsModel } from './stats-model.mjs';
 import { SettingsModel } from './settings-model.mjs';
 import { HabitFormModel } from './habit-form-model.mjs';
@@ -78,9 +84,7 @@ const MAX_TODO_ENTRIES = 1000;
 const MAX_NOTE_LENGTH = 2000;
 
 function recordAppDiagnostic(code){
-  const diagnostics=window.HabitDiagnostics;
-  if(!diagnostics || typeof diagnostics.record!=='function') return;
-  try { diagnostics.record(code); }
+  try { LocalDiagnostics.record(code); }
   catch (_error) { /* Diagnostic collection must not interrupt the user action. */ }
 }
 
@@ -155,16 +159,16 @@ function createEmptyAppState(){
   };
 }
 let state = createEmptyAppState();
-const activityStore = HabitActivityStore.createActivityStore(window.HabitStorage);
-const goalStore = HabitGoalStore.createGoalStore(window.HabitStorage);
-const backupStore = window.HabitBackupStore.createBackupStore(window.HabitStorage,{
+const activityStore = HabitActivityStore.createActivityStore(HabitStorage);
+const goalStore = HabitGoalStore.createGoalStore(HabitStorage);
+const backupStore = createBackupStore(HabitStorage,{
   latestKey:AUTOBACKUP_1,
   previousKey:AUTOBACKUP_2,
   timestampKey:AUTOBACKUP_TIME,
   failedKey:BACKUP_FAILED_FLAG
 });
-const backupInspector = window.HabitBackupInspector.createBackupInspector(
-  window.HabitStorage,
+const backupInspector = createBackupInspector(
+  HabitStorage,
   sanitizeImport,
   {
     metaKey:META_KEY,
@@ -220,7 +224,7 @@ const todoController = createTodoController({
 const backupController = createBackupController({
   store:backupStore,
   inspector:backupInspector,
-  storage:window.HabitStorage,
+  storage:HabitStorage,
   keys:{latestKey:AUTOBACKUP_1,previousKey:AUTOBACKUP_2,failedKey:BACKUP_FAILED_FLAG},
   view:Object.freeze({
     renderExportSheet:renderBackupExportSheet,
@@ -232,7 +236,7 @@ const backupController = createBackupController({
   validateImport:parsed=>sanitizeImport(parsed),
   applyImport:clean=>applyImport(clean),
   saveExportFile:json=>saveExportFile(json),
-  flushStorage:()=>window.HabitStorage.flush(),
+  flushStorage:()=>HabitStorage.flush(),
   encryptData:(contents,password)=>encryptData(contents,password),
   decryptData:(payload,password)=>decryptData(payload,password),
   getModalHost:()=>document.getElementById('modal-content'),
@@ -269,7 +273,7 @@ let statsPreferences = {
 /* ---------- crypto ---------- */
 const {
   u8ToB64,b64ToU8,deriveKey,encryptData,decryptData
-} = window.HabitBackupCrypto;
+} = BackupCrypto;
 
 /* ---------- helpers ---------- */
 function sanitizeColor(c) { return (typeof c === 'string' && /^#[0-9A-Fa-f]{6}$/.test(c)) ? c : COLORS[0]; }
@@ -374,7 +378,7 @@ const habitDetailController = createHabitDetailController({
     isCompletedOnDate,
     isSameDay,
     isScheduledOn,
-    HabitStorage:window.HabitStorage,
+    HabitStorage:HabitStorage,
     maxNoteLength:MAX_NOTE_LENGTH,
     noteKey,
     toggleDay:habitDetailController.toggleDay,
@@ -391,7 +395,7 @@ const habitDetailController = createHabitDetailController({
     renderTrackingEntry:renderHabitTrackingEntry,
     renderQuickBackfill:renderHabitQuickBackfill
   }),
-  storage:window.HabitStorage,
+  storage:HabitStorage,
   quickLogFavoritesKey:QUICK_LOG_FAVORITES_KEY,
   maxQuickLogFavorites:MAX_QUICK_LOG_FAVORITES,
   el,
@@ -439,7 +443,7 @@ function currentTimeSlot(){
 /* ---------- storage ---------- */
 function loadMeta(){
   try {
-    const raw = window.HabitStorage.getItem(META_KEY);
+    const raw = HabitStorage.getItem(META_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw);
     if (!parsed || !Array.isArray(parsed.habits)) return;
@@ -497,12 +501,12 @@ function migrateHabit(h, i){
   if (!['morning','afternoon','evening','anytime'].includes(h.timeOfDay)) h.timeOfDay = 'anytime';
   if (!h.startDate) {
     let earliest = null;
-    for (const k of window.HabitStorage.keys()) {
+    for (const k of HabitStorage.keys()) {
       if (k.startsWith(`${DATA_PREFIX}${h.id}:`)) {
         const match = k.match(/:(\d{4})-(\d{2})$/);
         if (match) {
           const y = parseInt(match[1], 10), m = parseInt(match[2], 10) - 1;
-          const mask = parseInt(window.HabitStorage.getItem(k), 36);
+          const mask = parseInt(HabitStorage.getItem(k), 36);
           if (Number.isFinite(mask)) {
             for (let d = 1; d <= daysInMonth(y, m); d++) {
               if (getBit(mask, d - 1) === 1) {
@@ -559,7 +563,7 @@ function saveMeta(){
       Object.assign(h, HabitGoalStore.sanitizeGoalConfig(h));
     }
   }
-  window.HabitStorage.setItem(META_KEY, JSON.stringify(state));
+  HabitStorage.setItem(META_KEY, JSON.stringify(state));
   saveThemeBootstrapSettings();
 }
 function monthKey(id,y,m){ return `${DATA_PREFIX}${id}:${y}-${String(m+1).padStart(2,'0')}`; }
@@ -568,14 +572,14 @@ function loadMonth(id,y,m){
   const k = monthKey(id,y,m);
   if (_monthCache.has(k)) return _monthCache.get(k);
   let v = 0;
-  const raw = window.HabitStorage.getItem(k);
+  const raw = HabitStorage.getItem(k);
   if (raw) { const n = parseInt(raw, 36); if (Number.isFinite(n)) v = n >>> 0; }
   _monthCache.set(k, v);
   return v;
 }
 function saveMonth(id,y,m,mask){
   const k = monthKey(id,y,m);
-  window.HabitStorage.setItem(k, (mask >>> 0).toString(36));
+  HabitStorage.setItem(k, (mask >>> 0).toString(36));
   _monthCache.delete(k);
 }
 function migrateActivityHistory(){
@@ -1769,7 +1773,7 @@ async function applyImport(clean){
   const isAppDataKey = key => key === META_KEY || key === STATS_PREFERENCES_KEY ||
     key === QUICK_LOG_FAVORITES_KEY || key.startsWith(DATA_PREFIX) ||
     key.startsWith(NOTE_PREFIX) || key.startsWith(ACTIVITY_PREFIX) || key.startsWith(GOAL_PREFIX);
-  const removeKeys = window.HabitStorage.keys().filter(isAppDataKey);
+  const removeKeys = HabitStorage.keys().filter(isAppDataKey);
   const setEntries = [
     [META_KEY,JSON.stringify(clean.meta)],
     [STATS_PREFERENCES_KEY,JSON.stringify(clean.preferences.stats)],
@@ -1782,8 +1786,8 @@ async function applyImport(clean){
   try {
     // A single IndexedDB transaction keeps current data intact when an import
     // cannot be committed because of quota, validation or transaction errors.
-    await window.HabitStorage.applyBatch({setEntries,removeKeys});
-    const legacyCleanupComplete = window.HabitStorage.backend !== 'indexeddb' ||
+    await HabitStorage.applyBatch({setEntries,removeKeys});
+    const legacyCleanupComplete = HabitStorage.backend !== 'indexeddb' ||
       removeLegacyLocalAppKeys(isAppDataKey);
     state = clean.meta;
     statsPreferences = clean.preferences.stats;
@@ -1834,12 +1838,12 @@ function collectExportSnapshot(snapshotState = state, options = {}){
     key.startsWith(ACTIVITY_PREFIX + excludedHabitId + ':') ||
     key.startsWith(GOAL_PREFIX + excludedHabitId + ':')
   );
-  for (const k of window.HabitStorage.keys()){
+  for (const k of HabitStorage.keys()){
     if(belongsToExcludedHabit(k)) continue;
-    if (k.startsWith(DATA_PREFIX)) data.data[k] = window.HabitStorage.getItem(k);
-    if (k.startsWith(NOTE_PREFIX)) data.notes[k] = window.HabitStorage.getItem(k);
-    if (k.startsWith(ACTIVITY_PREFIX)) data.activities[k] = window.HabitStorage.getItem(k);
-    if (k.startsWith(GOAL_PREFIX)) data.goalEvents[k] = window.HabitStorage.getItem(k);
+    if (k.startsWith(DATA_PREFIX)) data.data[k] = HabitStorage.getItem(k);
+    if (k.startsWith(NOTE_PREFIX)) data.notes[k] = HabitStorage.getItem(k);
+    if (k.startsWith(ACTIVITY_PREFIX)) data.activities[k] = HabitStorage.getItem(k);
+    if (k.startsWith(GOAL_PREFIX)) data.goalEvents[k] = HabitStorage.getItem(k);
   }
   return data;
 }
@@ -1874,7 +1878,7 @@ async function deleteHabitAndHistory(habitId){
   const existing=state.habits.find(habit=>habit && habit.id===habitId);
   if(!existing) return {deleted:false,backupSaved:false};
   try{
-    await window.HabitStorage.flush();
+    await HabitStorage.flush();
     const nextState={
       ...state,
       habits:state.habits.filter(habit=>habit.id!==habitId),
@@ -1882,7 +1886,7 @@ async function deleteHabitAndHistory(habitId){
     };
     const nextStatsPreferences=SettingsModel.sanitizeStatsPreferences(statsPreferences);
     const nextFavorites=habitDetailController.sanitizeQuickLogFavorites(habitDetailController.readQuickLogFavorites(),nextState.habits);
-    const keys=window.HabitStorage.keys();
+    const keys=HabitStorage.keys();
     const matchesDeletedHabit = key =>
       key.startsWith(DATA_PREFIX + habitId + ':') ||
       key.startsWith(NOTE_PREFIX + habitId + ':') ||
@@ -1894,7 +1898,7 @@ async function deleteHabitAndHistory(habitId){
     ];
     // Commit the deletion and clear both old restore points atomically; old
     // snapshots may contain copies of the deleted habit.
-    await window.HabitStorage.applyBatch({
+    await HabitStorage.applyBatch({
       setEntries:[
         [META_KEY,JSON.stringify(nextState)],
         [STATS_PREFERENCES_KEY,JSON.stringify(nextStatsPreferences)],
@@ -1916,7 +1920,7 @@ async function deleteHabitAndHistory(habitId){
       state.lastBackupAt=backupController.lastSavedAt();
       try{
         saveMeta();
-        await window.HabitStorage.flush();
+        await HabitStorage.flush();
       }catch { /* The completed erasure is not undone by a failed metadata flush. */ }
     }
     return {deleted:true,backupSaved,legacyCleanupFailed:false};
@@ -1930,14 +1934,14 @@ async function eraseAllAppData(){
   try{
     // Restrict deletion to this app's namespace. Cache Storage and browser
     // storage are origin-shared; never clear unrelated same-origin apps.
-    const appKeys=window.HabitStorage.keys().filter(key=>key.startsWith('ht:'));
-    await window.HabitStorage.applyBatch({setEntries:[],removeKeys:appKeys});
-    if(window.HabitStorage.isVaultEnabled){
-      await window.HabitStorage.disableEncryption();
+    const appKeys=HabitStorage.keys().filter(key=>key.startsWith('ht:'));
+    await HabitStorage.applyBatch({setEntries:[],removeKeys:appKeys});
+    if(HabitStorage.isVaultEnabled){
+      await HabitStorage.disableEncryption();
     }
     if(!removeLegacyLocalAppKeys(()=>true)) return false;
     window.localStorage.removeItem(THEME_CACHE_KEY);
-    await window.HabitStorage.flush();
+    await HabitStorage.flush();
     state=createEmptyAppState();
     statsPreferences=SettingsModel.defaultStatsPreferences();
     _monthCache=new Map();
@@ -1951,14 +1955,14 @@ async function eraseAllAppData(){
     // Resetting theme and rendering may write fresh default bootstrap/meta
     // values. Remove those as the final operation so a completed erasure
     // leaves no app-owned records in either active or legacy browser storage.
-    const postRenderKeys=window.HabitStorage.keys().filter(key=>key.startsWith('ht:'));
+    const postRenderKeys=HabitStorage.keys().filter(key=>key.startsWith('ht:'));
     if(postRenderKeys.length){
-      await window.HabitStorage.applyBatch({setEntries:[],removeKeys:postRenderKeys});
+      await HabitStorage.applyBatch({setEntries:[],removeKeys:postRenderKeys});
     }
     if(!removeLegacyLocalAppKeys(()=>true)) return false;
     window.localStorage.removeItem(THEME_CACHE_KEY);
-    await window.HabitStorage.flush();
-    return window.HabitStorage.keys().every(key=>!key.startsWith('ht:')) &&
+    await HabitStorage.flush();
+    return HabitStorage.keys().every(key=>!key.startsWith('ht:')) &&
       listLegacyLocalAppKeys()?.length===0;
   }catch{
     recordAppDiagnostic('app-erasure-failed');
@@ -2000,12 +2004,12 @@ function buildCSVContent(){
       console.warn('Activity records could not be read for CSV export.');
     }
     const legacyPrefix = DATA_PREFIX + h.id + ':';
-    for (const key of window.HabitStorage.keys()){
+    for (const key of HabitStorage.keys()){
       if (!key.startsWith(legacyPrefix)) continue;
       const match = key.slice(legacyPrefix.length).match(/^(\d{4})-(\d{2})$/);
       if (!match) continue;
       const year = Number(match[1]), month = Number(match[2]) - 1;
-      const mask = parseInt(window.HabitStorage.getItem(key),36);
+      const mask = parseInt(HabitStorage.getItem(key),36);
       if (!Number.isFinite(mask)) continue;
       for (let day=1;day<=daysInMonth(year,month);day++){
         if (getBit(mask,day-1) === 1) dates.add(formatLocalDate(new Date(year,month,day)));
@@ -2034,7 +2038,7 @@ function buildCSVContent(){
       } else {
         continue;
       }
-      const note = window.HabitStorage.getItem(noteKey(h.id,dateString)) || '';
+      const note = HabitStorage.getItem(noteKey(h.id,dateString)) || '';
       csv += [
         csvCell(dateString),csvCell(h.name),csvCell(status),
         csvCell(actual),csvCell(target),csvCell(unit),csvCell(note),
@@ -2318,7 +2322,7 @@ function focusViewHeading(){
 }
 
 function finishFirstRun(mode='empty'){
-  window.HabitStorage.setItem(FIRST_RUN_COMPLETED_KEY,mode);
+  HabitStorage.setItem(FIRST_RUN_COMPLETED_KEY,mode);
   firstRunPending = false;
   render();
   focusViewHeading();
@@ -2365,11 +2369,11 @@ function createSampleData(){
     }
   });
 
-  window.HabitStorage.setItem(
+  HabitStorage.setItem(
     noteKey(state.habits[0].id,formatLocalDate(today)),
     'Sample note: a short walk helped me reset and focus.'
   );
-  window.HabitStorage.setItem(FIRST_RUN_COMPLETED_KEY,'sample');
+  HabitStorage.setItem(FIRST_RUN_COMPLETED_KEY,'sample');
   saveMeta();
   firstRunPending = false;
   render();
@@ -2932,7 +2936,7 @@ function computeWeekReview(active,weekStart,today){
 
 function loadStatsPreferences(){
   try {
-    const parsed = JSON.parse(window.HabitStorage.getItem(STATS_PREFERENCES_KEY) || '{}');
+    const parsed = JSON.parse(HabitStorage.getItem(STATS_PREFERENCES_KEY) || '{}');
     statsPreferences = SettingsModel.sanitizeStatsPreferences(parsed);
   } catch {
     recordAppDiagnostic('app-preferences-read-failed');
@@ -2941,7 +2945,7 @@ function loadStatsPreferences(){
 }
 
 function saveStatsPreferences(){
-  try { window.HabitStorage.setItem(STATS_PREFERENCES_KEY, JSON.stringify(statsPreferences)); }
+  try { HabitStorage.setItem(STATS_PREFERENCES_KEY, JSON.stringify(statsPreferences)); }
   catch {
     recordAppDiagnostic('app-preferences-write-failed');
   }
@@ -3228,9 +3232,9 @@ function openHabitForm(habit){
   const trackingHistoryLocked = isEdit ? (() => {
     try {
       const hasActivityRecords = activityStore.listForHabit(draft.id).length > 0;
-      const hasLegacyCompletions = window.HabitStorage.keys().some(key => {
+      const hasLegacyCompletions = HabitStorage.keys().some(key => {
         if (!key.startsWith(DATA_PREFIX + draft.id + ':')) return false;
-        const mask = parseInt(window.HabitStorage.getItem(key),36);
+        const mask = parseInt(HabitStorage.getItem(key),36);
         return Number.isFinite(mask) && mask !== 0;
       });
       return hasActivityRecords || hasLegacyCompletions || goalHistoryLocked;
@@ -3775,8 +3779,8 @@ function renderSettings(view){
     triggerInstall,
     openPrivacy,
     habitThemes:window.HABIT_THEMES,
-    vaultEnabled:window.HabitStorage.isVaultEnabled,
-    appVersion:window.HabitTrackerBuild?.version || 'development'
+    vaultEnabled:HabitStorage.isVaultEnabled,
+    appVersion:HabitTrackerBuild.version
   });
 }
 /* ---------- install prompt ---------- */
@@ -4256,7 +4260,7 @@ function runSelfTest(){
     check('COLORS length', COLORS.length === 10);
     check('TYPES includes custom_week', TYPES.includes('custom_week'));
     check('SLOT_ORDER has 4 slots', SLOT_ORDER.length === 4);
-    check('snapshot exists', typeof window.HabitStorage.getItem(AUTOBACKUP_TIME) === 'string' || window.HabitStorage.getItem(AUTOBACKUP_TIME) === null);
+    check('snapshot exists', typeof HabitStorage.getItem(AUTOBACKUP_TIME) === 'string' || HabitStorage.getItem(AUTOBACKUP_TIME) === null);
     const fmt = formatLocalDate(new Date(2025, 0, 15));
     check('formatLocalDate', fmt === '2025-01-15');
     check('sanitizeName strips newlines', sanitizeName('a\nb') === 'a b');
@@ -4286,7 +4290,7 @@ function runSelfTest(){
   const overlay = document.createElement('div');
   overlay.className = 'self-test-results';
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.9);color:#fff;z-index:9999;padding:20px;overflow:auto;font-family:monospace;font-size:0.875rem';
-  overlay.appendChild(document.createTextNode('Self-test results (v' + (window.HabitTrackerBuild?.version || 'development') + ')'));
+  overlay.appendChild(document.createTextNode('Self-test results (v' + (HabitTrackerBuild.version) + ')'));
   overlay.appendChild(document.createElement('br'));
   overlay.appendChild(document.createElement('br'));
   for (const r of results){
@@ -4314,10 +4318,10 @@ function checkDayRollover(){
 
 /* ---------- init ---------- */
 function init(){
-  console.log(`Habit Tracker v${window.HabitTrackerBuild?.version || 'development'} loaded`);
+  console.log(`Habit Tracker v${HabitTrackerBuild.version} loaded`);
   loadMeta();
   firstRunPending = state.habits.length === 0 &&
-    !window.HabitStorage.getItem(FIRST_RUN_COMPLETED_KEY);
+    !HabitStorage.getItem(FIRST_RUN_COMPLETED_KEY);
   loadThemeBootstrapSettings();
   loadStatsPreferences();
   applyTextSize(state.textSize || 'standard');
@@ -4406,6 +4410,9 @@ function init(){
 // Expose internal logic only when an automated test explicitly opts in.
 if (window.__HT_TEST__ === true) {
   window.__HT_TEST_API__ = {
+    storage:HabitStorage,
+    setStorageAdapterForTests,
+    diagnostics:LocalDiagnostics,
     getState: () => state,
     createEmptyAppState,
     sanitizeStoredTodos,
@@ -4465,7 +4472,7 @@ function setupVaultUnlockRecovery(screen){
     confirm.disabled=true;
     error.textContent='Erasing protected app data…';
     try{
-      await window.HabitStorage.discardLockedVaultData();
+      await HabitStorage.discardLockedVaultData();
       screen.hidden=true;
       document.getElementById('app')?.removeAttribute('inert');
       document.getElementById('modal')?.removeAttribute('inert');
@@ -4509,19 +4516,19 @@ function requestVaultPassphrase(errorMessage=''){
 }
 
 async function initializeProtectedStorage(){
-  const vault=await window.HabitStorage.getVaultStatus();
+  const vault=await HabitStorage.getVaultStatus();
   if(vault.unavailable){
     throw new Error('This device contains protected data, but its original browser storage is unavailable. The app has not opened an unprotected fallback copy. Restore your encrypted backup in a browser profile where the original storage is available.');
   }
   if(!vault.enabled){
-    await window.HabitStorage.initialize();
+    await HabitStorage.initialize();
     return;
   }
   let errorMessage='';
   while(true){
     const passphrase=await requestVaultPassphrase(errorMessage);
     try{
-      await window.HabitStorage.initialize({passphrase});
+      await HabitStorage.initialize({passphrase});
       return;
     }catch(error){
       if(error && error.code==='VAULT_UNLOCK_FAILED'){
@@ -4543,7 +4550,7 @@ async function initializeProtectedStorage(){
 }
 
 function setupVaultAutoLock(){
-  if(!window.HabitStorage.isVaultEnabled) return;
+  if(!HabitStorage.isVaultEnabled) return;
   const idleTimeout=5*60*1000;
   let timer=null;
   let hiddenAt=null;
@@ -4552,7 +4559,7 @@ function setupVaultAutoLock(){
     if(locking) return;
     locking=true;
     if(timer) clearTimeout(timer);
-    window.HabitStorage.flush().catch(()=>{ /* Storage records the failure locally; reload still enforces the vault lock. */ }).finally(()=>window.location.reload());
+    HabitStorage.flush().catch(()=>{ /* Storage records the failure locally; reload still enforces the vault lock. */ }).finally(()=>window.location.reload());
   };
   const reset=()=>{
     if(locking) return;
@@ -4595,7 +4602,7 @@ function openDeviceDataProtection(){
   c.appendChild(el('div',{class:'sheet-header'},
     el('button',{class:'sheet-btn',type:'button',onclick:hideModal},'Done'),
     el('div',{class:'sheet-title'},'Device data protection')));
-  const enabled=window.HabitStorage.isVaultEnabled;
+  const enabled=HabitStorage.isVaultEnabled;
   c.appendChild(el('p',{class:'habit-meta'},
     enabled
       ? 'Your app-owned browser records are encrypted before they are written to persistent storage. The vault unlocks with your passphrase and automatically locks after five minutes without activity or five minutes in the background.'
@@ -4630,10 +4637,10 @@ function openDeviceDataProtection(){
     }
     action.disabled=true;
     try{
-      if(enabled) await window.HabitStorage.changeVaultPassphrase(value);
-      else await window.HabitStorage.enableEncryption(value);
+      if(enabled) await HabitStorage.changeVaultPassphrase(value);
+      else await HabitStorage.enableEncryption(value);
       status.textContent='Device data protection saved. Reloading into the protected session…';
-      await window.HabitStorage.flush();
+      await HabitStorage.flush();
       window.location.reload();
     }catch{
       recordAppDiagnostic('vault-storage-unavailable');
@@ -4651,7 +4658,7 @@ function openDeviceDataProtection(){
     const lockButton=el('button',{class:'btn secondary',type:'button',style:'width:100%;margin-top:10px'},'Lock now');
     lockButton.onclick=async()=>{
       lockButton.disabled=true;
-      await window.HabitStorage.flush();
+      await HabitStorage.flush();
       window.location.reload();
     };
     const disableButton=el('button',{class:'btn danger',type:'button',style:'width:100%;margin-top:10px'},'Turn off device encryption');
@@ -4663,7 +4670,7 @@ function openDeviceDataProtection(){
       if(!confirmed) return;
       disableButton.disabled=true;
       try{
-        await window.HabitStorage.disableEncryption();
+        await HabitStorage.disableEncryption();
         showToast('Device encryption turned off');
         render();
         hideModal();

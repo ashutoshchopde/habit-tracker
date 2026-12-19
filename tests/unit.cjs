@@ -4288,10 +4288,10 @@ test('failed To-Do restore leaves the active task list and habit metadata unchan
           throw new Error('simulated transactional write failure');
         }
       });
-      window.HabitStorage = failingStorage;
+      api.setStorageAdapterForTests(failingStorage);
       let restored = null;
       try { restored = await api.applyImport(clean); }
-      finally { window.HabitStorage = realStorage; }
+      finally { api.setStorageAdapterForTests(realStorage); }
       return {
         restored,
         todosUnchanged:JSON.stringify(api.getState().todos)===beforeTodos,
@@ -4303,7 +4303,7 @@ test('failed To-Do restore leaves the active task list and habit metadata unchan
         beforeHabitIds
       };
     } finally {
-      window.HabitStorage = storage;
+      api.setStorageAdapterForTests(storage);
       api.setState(originalState);
       if (originalMeta === null) storage.removeItem(constants.META_KEY);
       else storage.setItem(constants.META_KEY,originalMeta);

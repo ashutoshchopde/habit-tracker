@@ -1,7 +1,6 @@
-(function (global) {
-  'use strict';
+'use strict';
 
-  function createBackupInspector(storage, sanitizeImport, keys){
+export function createBackupInspector(storage, sanitizeImport, keys){
     if (!storage || typeof storage.keys !== 'function' ||
         typeof storage.getItem !== 'function' ||
         typeof sanitizeImport !== 'function'){
@@ -127,5 +126,6 @@
     return Object.freeze({inspectSlot,getHealth,formatSize});
   }
 
-  global.HabitBackupInspector = Object.freeze({createBackupInspector});
-})(window);
+if (typeof window !== 'undefined' && window.__HT_TEST__ === true) {
+  window.HabitBackupInspector = Object.freeze({createBackupInspector});
+}
