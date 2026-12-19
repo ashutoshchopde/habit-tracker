@@ -1072,7 +1072,8 @@
         }
       }
       if(broadcastChannel){
-        try { broadcastChannel.postMessage({type:'vault-state-changed'}); } catch (_) {}
+        try { broadcastChannel.postMessage({type:'vault-state-changed'}); }
+        catch (_error) { /* Storage is committed; cross-tab notification is optional. */ }
       }
       return true;
     }
