@@ -93,7 +93,8 @@ test('restore view marks damaged snapshots and guides users to a verified previo
 
 test('view components reject incomplete dependencies rather than silently rendering partial UI',()=>{
   const h=createHarness();
-  assert.throws(()=>h.view.renderExportSheet(h.root,{}),/Backup view context is required/);
+  assert.throws(()=>h.view.renderExportSheet(h.root,{}),/Backup view requires an element factory/);
+  assert.throws(()=>h.view.renderExportSheet(h.root,null),/Backup view context is required/);
   assert.throws(()=>h.view.renderRestoreCenter(h.root,{el:h.el,slots:[]}),/onCancel/);
 });
 
