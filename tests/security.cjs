@@ -373,7 +373,7 @@ test('TodayControllerState is a named ESM dependency and is included in PWA prec
 test('To-Do View is a named ESM dependency and is included in PWA precache', () => {
   assert.match(app, /^import \{ renderTodoView, renderTodayReminderRow \} from '\.\/todo-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.TodoView/);
-  assert.match(app, /view:Object\.freeze\(\{render:renderTodoView,renderTodayReminderRow\}\)/);
+  assert.match(app,/renderAddAction:\(\)=>createInlineAddAction\('todo'\)/);
   assert.match(todoViewModule, /^export function renderTodoView\(/m);
   assert.match(todoViewModule, /^export function renderTodayReminderRow\(/m);
   assert.doesNotMatch(todoViewModule, /window\.TodoView|globalThis\.TodoView/);

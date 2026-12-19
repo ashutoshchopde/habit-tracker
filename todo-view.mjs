@@ -2,11 +2,11 @@
 function validate(container,context){
   if(!container||typeof container.appendChild!=='function') throw new TypeError('A container element is required');
   if(!context||typeof context!=='object') throw new TypeError('A To-Do view context is required');
-  for(const key of ['selectedMonth','monthLabel','overdueTasks','monthTasks','completedTasks','formatDate','onPreviousMonth','onNextMonth','onEdit','onComplete','onUndoComplete','onStop']){
+  for(const key of ['selectedMonth','monthLabel','overdueTasks','monthTasks','completedTasks','formatDate','onPreviousMonth','onNextMonth','onEdit','onComplete','onUndoComplete','onStop','renderAddAction']){
     if(context[key]===undefined||context[key]===null) throw new TypeError('To-Do view requires '+key);
   }
   if(typeof context.el!=='function') throw new TypeError('A To-Do element factory is required');
-  for(const key of ['onPreviousMonth','onNextMonth','onEdit','onComplete','onUndoComplete','onStop','formatDate']){
+  for(const key of ['onPreviousMonth','onNextMonth','onEdit','onComplete','onUndoComplete','onStop','formatDate','renderAddAction']){
     if(typeof context[key]!=='function') throw new TypeError('To-Do view requires '+key);
   }
   for(const key of ['overdueTasks','monthTasks','completedTasks']){
@@ -94,8 +94,10 @@ export function renderTodoView(container,context){
       'No tasks for '+monthLabel+'. Add task to get started.');
     root.appendChild(emptyState);
   }
+  const addAction=context.renderAddAction();
+  root.appendChild(addAction);
   container.appendChild(root);
-  return {root,monthLabel:monthHeading,previousButton,nextButton,overdueSection,monthSection,completedSection,emptyState};
+  return {root,monthLabel:monthHeading,previousButton,nextButton,overdueSection,monthSection,completedSection,emptyState,addAction};
 }
 export function renderTodayReminderRow(task,context){
   if(!task||typeof task!=='object') throw new TypeError('A To-Do task is required');

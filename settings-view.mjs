@@ -228,7 +228,9 @@ export function renderSettingsView(view, context) {
   view.appendChild(g3);
 
   view.appendChild(el('div', {
-    class: 'habit-meta',
+    class: 'habit-meta app-credit',
     style: 'text-align:center;padding:28px 20px 8px'
-  }, 'Version ' + (appVersion || 'development') + ' · Data stays on this device'));
+  },
+    el('div', { class: 'app-version' }, 'Version ' + (appVersion || 'development')),
+    el('div', { class: 'app-credit-line' }, 'Created with ❤️ by Ashu & AI')));
 }

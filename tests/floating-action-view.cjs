@@ -98,21 +98,28 @@ test('renderer does not mutate the host or register duplicate actions on its own
   assert.deepEqual(h.calls,[]);
 });
 
-test('app imports the floating action renderer directly and shares the page-specific FAB', () => {
+test('app places accessible add actions after Today and To-Do lists instead of using a fixed overlay', () => {
   const html = read('index.html');
   const app = read('app.js');
   const entry = read('app-entry.js');
   const moduleSource = read('floating-action-view.mjs');
+  const todoView = read('todo-view.mjs');
+  const css = read('styles.css');
   assert.match(app, /^import \{ renderFloatingActionView \} from '\.\/floating-action-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitFloatingActionView/);
-  assert.match(app, /function syncFloatingAction\(\)/);
-  assert.match(app, /renderFloatingActionView\(host,\{/);
-  assert.match(app, /if \(firstRunPending \|\| !\['today','todo'\]\.includes\(currentView\)\)/);
-  assert.match(app, /onClick:isTodo\?\(\)=>todoController\.openForm\(\):\(\)=>openHabitForm\(null\)/);
-  assert.match(html, /id="floating-action-slot"/);
+  assert.match(app, /function createInlineAddAction\(action\)/);
+  assert.match(app, /renderAddAction:\(\)=>createInlineAddAction\('todo'\)/);
+  assert.equal((app.match(/view\.appendChild\(createInlineAddAction\('habit'\)\)/g) || []).length, 2);
+  assert.match(todoView, /const addAction=context\.renderAddAction\(\);\s*root\.appendChild\(addAction\);/);
+  assert.doesNotMatch(app, /syncFloatingAction/);
+  assert.doesNotMatch(html, /id="floating-action-slot"/);
   assert.doesNotMatch(html, /id="btnAdd"/);
   assert.doesNotMatch(app, /getElementById\('btnAdd'\)/);
   assert.doesNotMatch(entry, /floating-action-view\.js|floating-action-view\.mjs/);
+  assert.match(css, /\.inline-add-action-slot\s*\{/);
+  const buttonRules = css.match(/\.floating-action\s*\{([^}]*)\}/);
+  assert.ok(buttonRules);
+  assert.doesNotMatch(buttonRules[1], /position\s*:\s*fixed/);
   assert.match(moduleSource, /^export function renderFloatingActionView\(/m);
   assert.doesNotMatch(moduleSource, /window\.HabitFloatingActionView|globalThis\.HabitFloatingActionView/);
 });

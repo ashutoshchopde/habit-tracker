@@ -121,17 +121,16 @@ body{
 .backup-banner:active{background:rgba(255,149,0,.25)}
 .backup-banner:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 
-#floating-action-slot{display:contents}
+.inline-add-action-slot{
+  display:flex;justify-content:flex-end;align-items:center;
+  width:100%;margin-top:10px;padding:0 4px calc(64px + env(safe-area-inset-bottom));
+}
 .floating-action{
-  position:fixed;
-  inset-inline-end:calc(20px + var(--safe-area-inline-end));
-  bottom:calc(10px + env(safe-area-inset-bottom) + var(--tabbar-height) + 16px);
-  z-index:35;
   display:grid;place-items:center;
   width:56px;height:56px;min-width:56px;min-height:56px;
   padding:0;border:0;border-radius:50%;
   background:var(--blue);color:var(--blue-foreground,#fff);
-  box-shadow:0 8px 24px rgba(0,0,0,.2);
+  box-shadow:0 6px 18px rgba(0,0,0,.18);
   cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
   animation:floatingActionPop .24s cubic-bezier(.2,.8,.2,1) both;
 }
@@ -150,7 +149,8 @@ body{
 }
 #view{
   flex:1;min-height:0;min-width:0;
-  padding-block:calc(env(safe-area-inset-top) + 4px) calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 16px);
+  padding-block:calc(env(safe-area-inset-top) + 4px) calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 40px);
+  scroll-padding-block-end:calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 24px);
   padding-inline:calc(var(--content-inset) + var(--safe-area-inline-start)) calc(var(--content-inset) + var(--safe-area-inline-end));
   overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;
   -webkit-overflow-scrolling:touch;
@@ -2013,3 +2013,5 @@ input.settings-switch{width:51px;height:31px;min-width:51px;min-height:31px;flex
 .todo-reminder-complete{flex:0 0 auto;border-color:var(--blue);}
 .todo-reminder-complete:focus-visible{outline:3px solid var(--blue);outline-offset:3px;}
 @media(max-width:360px){.today-anytime-task-row{gap:8px;}}
+
+.app-credit-line{color:var(--muted);font-size:var(--type-footnote);}
