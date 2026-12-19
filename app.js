@@ -1926,8 +1926,9 @@ function importData(){
           return;
         }
         await applyImport(clean);
-      } catch (e){
-        await showAppAlert('Import failed: ' + e.message,{title:'Import failed'});
+      } catch {
+        recordAppDiagnostic('app-backup-failed');
+        await showAppAlert('This backup file could not be imported. Check that it is a valid Habit Tracker backup and try again.',{title:'Import failed'});
       }
     };
     reader.readAsText(file);
@@ -2069,7 +2070,7 @@ function exportICS(h){
   ];
   const ics = lines.join('\r\n');
   const file = new File([new Blob([ics], { type: 'text/calendar' })], `${h.name.replace(/\s+/g, '_')}.ics`, { type: 'text/calendar' });
-  if (navigator.share) navigator.share({ files: [file], title: 'Add Reminder' }).catch(() => {});
+  if (navigator.share) navigator.share({ files: [file], title: 'Add Reminder' }).catch(() => { /* Sharing is optional; the downloaded file remains available. */ });
   else downloadBlob(file, file.name);
 }
 
@@ -3729,7 +3730,7 @@ function openHabitForm(habit){
 
   const goalHistoryLocked = isEdit ? (() => {
     try { return goalStore.listForHabit(draft.id).length > 0; }
-    catch (_) { return true; }
+    catch (_) { /* Unknown goal history must conservatively prevent changing a tracked configuration. */ return true; }
   })() : false;
   const trackingHistoryLocked = isEdit ? (() => {
     try {
@@ -4930,7 +4931,7 @@ function init(){
   document.addEventListener('visibilitychange', checkDayRollover);
   setInterval(checkDayRollover, 60000);
 
-  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { /* Persistent-storage grants are browser-controlled and optional. */ });
 
   render();
 
@@ -5050,9 +5051,8 @@ function setupVaultUnlockRecovery(screen){
       document.getElementById('system-dialog')?.removeAttribute('inert');
       window.location.reload();
     }catch(cause){
-      error.textContent=cause && cause.message
-        ? cause.message
-        : 'Protected data could not be erased. The app has not opened an unprotected copy.';
+      recordAppDiagnostic('app-erasure-failed');
+      error.textContent='Protected data could not be erased. Retry or use your browser site-data controls. The app has not opened an unprotected copy.';
       confirm.disabled=false;
     }
   };
@@ -5131,7 +5131,7 @@ function setupVaultAutoLock(){
     if(locking) return;
     locking=true;
     if(timer) clearTimeout(timer);
-    window.HabitStorage.flush().catch(()=>{}).finally(()=>window.location.reload());
+    window.HabitStorage.flush().catch(()=>{ /* Storage records the failure locally; reload still enforces the vault lock. */ }).finally(()=>window.location.reload());
   };
   const reset=()=>{
     if(locking) return;
@@ -5215,7 +5215,8 @@ function openDeviceDataProtection(){
       await window.HabitStorage.flush();
       window.location.reload();
     }catch(error){
-      status.textContent=error.message || 'Device protection could not be enabled.';
+      recordAppDiagnostic('vault-storage-unavailable');
+      status.textContent='Device protection could not be enabled. Your saved data was not changed.';
       action.disabled=false;
     }
   };
@@ -5246,7 +5247,8 @@ function openDeviceDataProtection(){
         render();
         hideModal();
       }catch(error){
-        status.textContent=error.message || 'Encryption could not be turned off.';
+        recordAppDiagnostic('vault-storage-unavailable');
+        status.textContent='Device protection could not be turned off. Your saved data remains protected.';
         disableButton.disabled=false;
       }
     };
