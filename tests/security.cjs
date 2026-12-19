@@ -14,6 +14,7 @@ const localDiagnostics = read('local-diagnostics.mjs');
 const modalLifecycle = read('modal-lifecycle.mjs');
 const viewScrollLifecycle = read('view-scroll-lifecycle.mjs');
 const pwaInstallController = read('pwa-install-controller.mjs');
+const onboardingView = read('onboarding-view.mjs');
 const appEntryImports = [...appEntry.matchAll(/^\s*import\s+['"]([^'"]+)['"]\s*;/gm)].map(match => match[1]);
 const moduleOrderIndex = source => appEntryImports.indexOf(source.startsWith('./') ? source : './' + source);
 const styles = read('styles.css');
@@ -155,7 +156,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './habit-detail-view.js',
     './habit-detail-controller.js',
     './stats-controller-state.js',
-    './onboarding-view.js',
     './settings-view.js',
     './stats-view.js',
     './release-version.js',
@@ -167,6 +167,8 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
 
   const assets=discoverAssets(root);
   assert.ok(assets.includes('./app-entry.js'),'PWA discovery must include the application module entry');
+  assert.ok(assets.includes('./onboarding-view.mjs'),'PWA discovery must include the transitive Onboarding View module');
+  assert.ok(!assets.includes('./onboarding-view.js'),'The retired classic Onboarding View script must not enter the app shell');
   assert.ok(assets.includes('./pwa-install-controller.mjs'),'PWA discovery must include the transitive PWA Install Controller module');
   assert.ok(!assets.includes('./pwa-install-controller.js'),'The retired classic PWA Install Controller script must not enter the app shell');
   assert.ok(assets.includes('./view-scroll-lifecycle.mjs'),'PWA discovery must include the transitive ViewScrollLifecycle module');
@@ -191,7 +193,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -205,6 +207,16 @@ test('Application scripts avoid dynamic code execution and HTML-string injection
       'innerHTML may only be cleared; construct SVG/DOM nodes and use textContent for all content');
   }
   assert.doesNotMatch(app, /\.outerHTML\s*=/, 'outerHTML string replacement is prohibited');
+});
+
+test('Onboarding View is a named ESM dependency and is included in PWA precache', () => {
+  assert.match(app, /^import \{ renderOnboardingView \} from '\.\/onboarding-view\.mjs';/m);
+  assert.doesNotMatch(app, /window\.HabitOnboardingView/);
+  assert.match(app, /renderOnboardingView\(view,/);
+  assert.match(onboardingView, /^export function renderOnboardingView\(/m);
+  assert.doesNotMatch(onboardingView, /window\.HabitOnboardingView|globalThis\.HabitOnboardingView/);
+  assert.ok(generatedSw.includes('./onboarding-view.mjs'));
+  assert.doesNotMatch(appEntry, /onboarding-view\.js|onboarding-view\.mjs/);
 });
 
 test('PWA Install Controller is a named ESM dependency and is included in PWA precache', () => {
