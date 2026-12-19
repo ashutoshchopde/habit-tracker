@@ -1,5 +1,7 @@
 'use strict';
 
+const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -160,13 +162,13 @@ test('Stats tablist supports ArrowRight wraparound and Enter-equivalent activati
 });
 
 test('index loads Stats view after its model and Settings module, and app delegates rendering', () => {
-  const html = read('index.html');
   const app = read('app.js');
-  const statsModel = html.indexOf('<script defer src="./stats-model.js"></script>');
-  const settingsModel = html.indexOf('<script defer src="./settings-model.js"></script>');
-  const settingsView = html.indexOf('<script defer src="./settings-view.js"></script>');
-  const statsView = html.indexOf('<script defer src="./stats-view.js"></script>');
-  const appScript = html.indexOf('<script defer src="./app.js"></script>');
+  const imports=readModuleOrder(root);
+  const statsModel = moduleOrderIndex(imports,'stats-model.js');
+  const settingsModel = moduleOrderIndex(imports,'settings-model.js');
+  const settingsView = moduleOrderIndex(imports,'settings-view.js');
+  const statsView = moduleOrderIndex(imports,'stats-view.js');
+  const appScript = moduleOrderIndex(imports,'app.js');
   assert.ok(statsModel >= 0 && settingsModel > statsModel && settingsView > settingsModel &&
     statsView > settingsView && appScript > statsView);
   assert.match(app,/function renderStats\(view\)\s*\{\s*return window\.HabitStatsView\.render\(view,/);
@@ -246,12 +248,12 @@ test('Stats controller state normalizes invalid tabs, month values and future re
 });
 
 test('Stats controller state loads before the view and app without absorbing persisted preferences',()=>{
-  const html=read('index.html');
   const app=read('app.js');
-  const statsModel=html.indexOf('<script defer src="./stats-model.js"></script>');
-  const stateScript=html.indexOf('<script defer src="./stats-controller-state.js"></script>');
-  const statsView=html.indexOf('<script defer src="./stats-view.js"></script>');
-  const appScript=html.indexOf('<script defer src="./app.js"></script>');
+  const imports=readModuleOrder(root);
+  const statsModel=moduleOrderIndex(imports,'stats-model.js');
+  const stateScript=moduleOrderIndex(imports,'stats-controller-state.js');
+  const statsView=moduleOrderIndex(imports,'stats-view.js');
+  const appScript=moduleOrderIndex(imports,'app.js');
   assert.ok(statsModel>=0 && stateScript>statsModel && statsView>stateScript && appScript>statsView);
   assert.match(app,/const statsControllerState = window\.StatsControllerState\.create\(\);/);
   for(const name of ['statsTab','heatmapState','weekReviewOffset','yearHeatmapOffset']){

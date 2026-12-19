@@ -429,6 +429,17 @@ The project will move from ordered classic-script globals to browser-native ES m
 
 ---
 
+## Step 7 implementation tracking
+
+| Phase | Status | Scope |
+|---|---|---|
+| 7A — PWA module graph | Complete | PR [#187](https://github.com/ashutoshchopde/habit-tracker/pull/187) merged at `5141f65`; static import/re-export discovery, safe resolution, transitive precache and fingerprint tests. |
+| 7B — ESM entry-point bridge | In progress | Introduce one native module entrypoint while retaining the current feature globals and exact execution order. |
+| 7C — Leaf utilities and domain modules | Pending | Convert leaf modules to named exports/imports with direct source-level tests. |
+| 7D — Feature views/controllers | Pending | Convert feature modules and retire transitional globals incrementally. |
+| 7E — Application composition root | Pending | Convert app composition to named imports and remove feature namespaces. |
+| 7F — Deployed PWA acceptance | Pending | Remove compatibility assertions and verify fresh install, update, offline, storage, accessibility and browser matrix on deployed output. |
+
 ## 5. Pull-request sequence and ownership
 
 Keep these PRs sequential. Do not open competing branches that edit the same high-risk files.

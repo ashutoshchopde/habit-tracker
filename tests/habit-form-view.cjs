@@ -1,5 +1,7 @@
 'use strict';
 
+const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -175,11 +177,11 @@ test('sheet detent drag threshold and click toggling remain coordinated',()=>{
 });
 
 test('Habit Form view loads after its model and before the app bootstrap',()=>{
-  const html = read('index.html');
   const app = read('app.js');
-  const modelScript = html.indexOf('<script defer src="./habit-form-model.js"></script>');
-  const viewScript = html.indexOf('<script defer src="./habit-form-view.js"></script>');
-  const appScript = html.indexOf('<script defer src="./app.js"></script>');
+  const imports = readModuleOrder(root);
+  const modelScript = moduleOrderIndex(imports,'habit-form-model.js');
+  const viewScript = moduleOrderIndex(imports,'habit-form-view.js');
+  const appScript = moduleOrderIndex(imports,'app.js');
   assert.ok(modelScript >= 0 && viewScript > modelScript && appScript > viewScript,
     'Habit Form view must load after its model and before app.js');
   assert.ok(app.includes('window.HabitFormView.renderSheetChrome(c,{'));

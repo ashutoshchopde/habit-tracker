@@ -1,5 +1,7 @@
 'use strict';
 
+const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -95,8 +97,9 @@ test('renderer does not mutate the host or register duplicate actions on its own
 test('app uses the shared page-specific FAB on Today and To-Do',()=>{
   const html=read('index.html');
   const app=read('app.js');
-  const controllerIndex=html.indexOf('<script defer src="./floating-action-view.js"></script>');
-  const appIndex=html.indexOf('<script defer src="./app.js"></script>');
+  const imports=readModuleOrder(root);
+  const controllerIndex=moduleOrderIndex(imports,'floating-action-view.js');
+  const appIndex=moduleOrderIndex(imports,'app.js');
 
   assert.ok(controllerIndex>=0 && appIndex>controllerIndex);
   assert.match(html,/id="floating-action-slot"/);

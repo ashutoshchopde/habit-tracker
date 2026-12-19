@@ -1,5 +1,7 @@
 'use strict';
 
+const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -147,10 +149,10 @@ test('Settings view reflects protected-vault and install capability state', () =
   assert.ok(!view.textContent.includes('Home Screen'));
 });
 test('Settings view is loaded before app.js and receives explicit app dependencies',()=>{
-  const html=read('index.html');
   const app=read('app.js');
-  const settingsViewScript=html.indexOf('<script defer src="./settings-view.js"></script>');
-  const appScript=html.indexOf('<script defer src="./app.js"></script>');
+  const imports=readModuleOrder(root);
+  const settingsViewScript=moduleOrderIndex(imports,'settings-view.js');
+  const appScript=moduleOrderIndex(imports,'app.js');
   assert.ok(settingsViewScript >= 0 && settingsViewScript < appScript,
     'settings-view.js must load before app.js invokes it');
   assert.match(app,/window\.HabitSettingsView\.render\(view,\s*\{/);

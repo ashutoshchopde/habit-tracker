@@ -1,5 +1,7 @@
 'use strict';
 
+const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -150,10 +152,10 @@ test('stop removes both browser listeners, clears deferred state and is idempote
 });
 
 test('app loads PWAInstallController before app.js and delegates one-shot event ownership',()=>{
-  const html=read('index.html');
   const app=read('app.js');
-  const controllerIndex=html.indexOf('<script defer src="./pwa-install-controller.js"></script>');
-  const appIndex=html.indexOf('<script defer src="./app.js"></script>');
+  const imports=readModuleOrder(path.resolve(__dirname,'..'));
+  const controllerIndex=moduleOrderIndex(imports,'pwa-install-controller.js');
+  const appIndex=moduleOrderIndex(imports,'app.js');
   assert.ok(controllerIndex>=0 && appIndex>controllerIndex);
   assert.match(app,/window\.HabitPWAInstall\.create\(/);
   assert.match(app,/pwaInstallController\.start\(\)/);

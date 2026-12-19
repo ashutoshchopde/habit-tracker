@@ -322,16 +322,21 @@ test('Measured and break-habit calendars do not render binary streak controls', 
   assert.ok(breaking.modalContent.textContent.includes('Recent occurrence history'));
 });
 
-test('index loads Calendar view after its model and before app.js, and app delegates calendar rendering', () => {
-  const html = read('index.html');
+test('native module entry loads Calendar after its model and before app.js', () => {
+  const appEntry = read('app-entry.js');
   const app = read('app.js');
   const detailController = read('habit-detail-controller.js');
-  const modelIndex = html.indexOf('<script defer src="./calendar-history-model.js"></script>');
-  const viewIndex = html.indexOf('<script defer src="./calendar-view.js"></script>');
-  const detailControllerIndex = html.indexOf('<script defer src="./habit-detail-controller.js"></script>');
-  const appIndex = html.indexOf('<script defer src="./app.js"></script>');
+  const imports = [...appEntry.matchAll(/^\s*import\s+['"]([^'"]+)['"]\s*;/gm)]
+    .map(match => match[1]);
+  const moduleIndex = source => imports.indexOf(source.startsWith('./') ? source : './' + source);
+  const modelIndex = moduleIndex('./calendar-history-model.js');
+  const viewIndex = moduleIndex('./calendar-view.js');
+  const detailControllerIndex = moduleIndex('./habit-detail-controller.js');
+  const appIndex = moduleIndex('./app.js');
   assert.ok(modelIndex >= 0 && viewIndex > modelIndex &&
     detailControllerIndex > viewIndex && appIndex > detailControllerIndex);
+  assert.equal(appIndex,imports.length-1,
+    'app.js must remain the last side-effect import in the compatibility entrypoint');
   assert.doesNotMatch(app, /function openCalendar\(habitId\)/);
   assert.match(app, /openCalendar:habitDetailController\.openCalendar/);
   assert.match(detailController, /return calendarView\.open\(habitId,getCalendarContext\(\)\)/);

@@ -1,5 +1,7 @@
 'use strict';
 
+const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -136,10 +138,10 @@ for(const state of ['installed','unsupported']){
 }
 
 test('onboarding module loads before app.js and app delegates rendering without owning markup',()=>{
-  const html=read('index.html');
   const app=read('app.js');
-  const moduleIndex=html.indexOf('<script defer src="./onboarding-view.js"></script>');
-  const appIndex=html.indexOf('<script defer src="./app.js"></script>');
+  const imports=readModuleOrder(root);
+  const moduleIndex=moduleOrderIndex(imports,'onboarding-view.js');
+  const appIndex=moduleOrderIndex(imports,'app.js');
   assert.ok(moduleIndex>=0 && appIndex>moduleIndex);
   assert.match(app,/window\.HabitOnboardingView\.render\(view,/);
   assert.match(app,/onTrySampleData:createSampleData/);
