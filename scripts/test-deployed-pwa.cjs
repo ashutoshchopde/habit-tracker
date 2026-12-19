@@ -160,14 +160,33 @@ async function inspectProductionRuntime(page){
   },FORBIDDEN_GLOBALS);
 }
 
-async function verifyPrecache(runtime,baseUrl){
-  const paths = new Set(runtime.cacheEntries.map(value=>value.replace(/\/+$/,'')));
-  const missing = EXPECTED_MODULES.filter(asset=>{
-    const pathname = new URL(asset,baseUrl).pathname.replace(/\/+$/,'');
-    return !paths.has(pathname);
-  });
+async function verifyPrecache(runtime,pageUrl){
+  const page = new URL(pageUrl);
+  const scope = new URL(runtime.scope);
+  assert.equal(scope.origin,page.origin,
+    'the Service Worker scope must share the deployed app origin');
+  assert.ok(page.pathname.startsWith(scope.pathname),
+    'the active Service Worker scope must cover the deployed app URL');
+
+  // GitHub Pages serves this app below /habit-tracker/. Resolve expected cache
+  // keys against the actual registration scope, not the origin root or the
+  // workflow's deployment-output URL representation.
+  const expectedPaths = EXPECTED_MODULES.map(asset =>
+    new URL(asset,runtime.scope).pathname.replace(/\/+$/,'')
+  );
+  const cachedPaths = new Set(runtime.cacheEntries.map(value =>
+    new URL(value,pageUrl).pathname.replace(/\/+$/,'')
+  ));
+  const missing = expectedPaths.filter(pathname=>!cachedPaths.has(pathname));
   assert.deepEqual(missing,[],
-    'the active Service Worker cache must contain the complete ESM runtime graph');
+    'the active Service Worker cache must contain the complete ESM runtime graph; diagnostics='+
+    JSON.stringify({
+      pageUrl:page.href,
+      scope:scope.href,
+      cacheNames:runtime.cacheNames,
+      cachedPathSample:[...cachedPaths].slice(0,60),
+      expectedPathSample:expectedPaths.slice(0,60)
+    }));
   assert.ok(runtime.cacheNames.some(name=>/^habit-tracker-v\d+\.\d+\.\d+-[a-f0-9]{12}$/.test(name)),
     'the active app-shell cache must have the semantic version and asset fingerprint');
 }
