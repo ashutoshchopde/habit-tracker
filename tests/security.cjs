@@ -271,7 +271,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['src/controllers/pwa-install-controller.mjs',pwaInstallController],['src/views/onboarding-view.mjs',onboardingView],['src/views/floating-action-view.mjs',floatingActionView],['src/controllers/stats-controller-state.mjs',statsControllerState],['src/controllers/today-controller-state.mjs',todayControllerStateModule],['src/controllers/todo-controller-state.mjs',todoControllerStateModule],['src/controllers/todo-controller.mjs',todoController],['app.js',app],['src/views/today-view.mjs',todayViewModule],['src/views/habit-form-view.mjs',habitFormViewModule],['src/views/settings-view.mjs',settingsView],['src/views/todo-view.mjs',todoViewModule],['src/views/todo-form-view.mjs',todoFormViewModule],['src/views/calendar-view.mjs',calendarView],['src/views/stats-view.mjs',statsView],['backup-store.mjs',backupStore],['backup-inspector.mjs',backupInspector],['backup-crypto.mjs',backupCrypto],['src/views/backup-view.mjs',backupView],['src/controllers/backup-controller.mjs',backupController],['src/views/habit-detail-view.mjs',habitDetailView],['src/controllers/habit-detail-controller.mjs',habitDetailController],['storage.mjs',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['src/data/packs.mjs',packs],['src/utils/local-diagnostics.mjs',localDiagnostics],['src/utils/modal-lifecycle.mjs',modalLifecycle],['src/utils/view-scroll-lifecycle.mjs',viewScrollLifecycle],['src/controllers/pwa-install-controller.mjs',pwaInstallController],['src/views/onboarding-view.mjs',onboardingView],['src/views/floating-action-view.mjs',floatingActionView],['src/controllers/stats-controller-state.mjs',statsControllerState],['src/controllers/today-controller-state.mjs',todayControllerStateModule],['src/controllers/todo-controller-state.mjs',todoControllerStateModule],['src/controllers/todo-controller.mjs',todoController],['app.js',app],['src/views/today-view.mjs',todayViewModule],['src/views/habit-form-view.mjs',habitFormViewModule],['src/views/settings-view.mjs',settingsView],['src/views/todo-view.mjs',todoViewModule],['src/views/todo-form-view.mjs',todoFormViewModule],['src/views/calendar-view.mjs',calendarView],['src/views/stats-view.mjs',statsView],['backup-store.mjs',backupStore],['src/utils/backup-inspector.mjs',backupInspector],['src/utils/backup-crypto.mjs',backupCrypto],['src/views/backup-view.mjs',backupView],['src/controllers/backup-controller.mjs',backupController],['src/views/habit-detail-view.mjs',habitDetailView],['src/controllers/habit-detail-controller.mjs',habitDetailController],['storage.mjs',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['src/utils/forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -328,7 +328,7 @@ test('PWA Install Controller is a named ESM dependency and is included in PWA pr
 });
 
 test('ViewScrollLifecycle is a named ESM dependency and is included in PWA precache', () => {
-  assert.match(app, /^import \{ createViewScrollLifecycle \} from '\.\/view-scroll-lifecycle\.mjs';/m);
+  assert.match(app, /^import \{ createViewScrollLifecycle \} from '\.\/src\/utils\/view-scroll-lifecycle\.mjs';/m);
   assert.doesNotMatch(app, /window\.ViewScrollLifecycle/);
   assert.match(app, /const viewScrollLifecycle = createViewScrollLifecycle\(\{ window \}\);/);
   assert.match(viewScrollLifecycle, /^export function createViewScrollLifecycle\(/m);
@@ -338,7 +338,7 @@ test('ViewScrollLifecycle is a named ESM dependency and is included in PWA preca
 });
 
 test('ModalLifecycle is a named ESM dependency and is included in PWA precache', () => {
-  assert.match(app, /^import \{ createModalLifecycle \} from '\.\/modal-lifecycle\.mjs';/m);
+  assert.match(app, /^import \{ createModalLifecycle \} from '\.\/src\/utils\/modal-lifecycle\.mjs';/m);
   assert.doesNotMatch(app, /window\.ModalLifecycle/);
   assert.match(app, /const modalLifecycle = createModalLifecycle\(\{ document, window \}\);/);
   assert.match(modalLifecycle, /^export function createModalLifecycle\(/m);
@@ -353,14 +353,14 @@ test('Local Diagnostics is a named ESM dependency with no browser global facade'
   assert.match(localDiagnostics, /^export function createLocalDiagnostics\(/m);
   assert.match(localDiagnostics, /^export const LocalDiagnostics = createLocalDiagnostics\(\);/m);
   assert.doesNotMatch(localDiagnostics,/window\.HabitDiagnostics|globalThis\.HabitDiagnostics|__HT_TEST_STORAGE_BRIDGE__/);
-  assert.match(app,/^import \{ LocalDiagnostics \} from '\.\/local-diagnostics\.mjs';/m);
+  assert.match(app,/^import \{ LocalDiagnostics \} from '\.\/src\/utils\/local-diagnostics\.mjs';/m);
   assert.doesNotMatch(app,/window\.HabitDiagnostics/);
   assert.ok(generatedSw.includes('./src/utils/local-diagnostics.mjs'));
   assert.doesNotMatch(appEntry,/local-diagnostics\.js|local-diagnostics\.mjs/);
 });
 
 test('Backup Controller and View are named ESM dependencies and are transitively precached',()=>{
-  assert.match(app,/^import \{ BackupCrypto \} from '\.\/backup-crypto\.mjs';/m);
+  assert.match(app,/^import \{ BackupCrypto \} from '\.\/src\/utils\/backup-crypto\.mjs';/m);
   assert.match(storage,/^import \{ BackupCrypto \} from '\.\.\/utils\/backup-crypto\.mjs';/m);
   assert.match(app,/^import \{ createBackupController \} from '\.\/src\/controllers\/backup-controller\.mjs';/m);
   assert.match(app,/const backupController = createBackupController\(\{/);
@@ -638,7 +638,7 @@ test('IndexedDB storage and ActivityStore are named ESM dependencies and precach
 
 test('Backup Store and Inspector are named ESM dependencies and precached offline',()=>{
   assert.match(app,/^import \{ createBackupStore \} from '\.\/src\/stores\/backup-store\.mjs';/m);
-  assert.match(app,/^import \{ createBackupInspector \} from '\.\/backup-inspector\.mjs';/m);
+  assert.match(app,/^import \{ createBackupInspector \} from '\.\/src\/utils\/backup-inspector\.mjs';/m);
   assert.match(app,/const backupStore = createBackupStore\(HabitStorage,/);
   assert.match(app,/const backupInspector = createBackupInspector\(/);
   assert.match(backupStore,/^export function createBackupStore\(/m);
@@ -657,7 +657,7 @@ test('Backup Store and Inspector are named ESM dependencies and precached offlin
 
 
 test('Backup crypto is a named ESM dependency and precached offline', () => {
-  assert.match(app,/^import \{ BackupCrypto \} from '\.\/backup-crypto\.mjs';/m);
+  assert.match(app,/^import \{ BackupCrypto \} from '\.\/src\/utils\/backup-crypto\.mjs';/m);
   assert.match(storage,/^import \{ BackupCrypto \} from '\.\.\/utils\/backup-crypto\.mjs';/m);
   assert.match(backupCrypto,/^export const BackupCrypto = Object\.freeze\(/m);
   assert.doesNotMatch(app,/window\.HabitBackupCrypto/);

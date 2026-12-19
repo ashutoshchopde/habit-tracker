@@ -2,7 +2,7 @@
 
 **Planning date:** 20 December 2026  
 **Baseline branch:** \`main\`  
-**Baseline commit:** \`68578102e943d878faabb79a00f785b9bb6eae00\` (PR #172 merge)  
+**Current execution baseline:** `9c627a12cc8ee28205a8dc4f17ede05a76f3dee0` (PR #240 merge)
 **Execution model:** test-first, small sequential pull requests, full CI before each merge  
 **Scope:** service-worker correctness, error visibility, cryptographic hardening, lint coverage, script loading and application-controller decomposition.
 
@@ -443,7 +443,7 @@ The project will move from ordered classic-script globals to browser-native ES m
 ### Step 8 — Organize feature modules under src/
 
 **Priority:** P2 — maintainability, no runtime behavior change  
-**Status:** 8A Models (PR #234), 8B Stores (PR #235), 8C Views (PR #237), and 8D Controllers (PR #240) are complete. 8E Root audit is implemented in this change.
+**Status:** 8A Models (PR #234), 8B Stores (PR #235), 8C Views (PR #237), and 8D Controllers (PR #240) are complete. 8E Root audit is implemented in PR #241.
 
 All application modules are now grouped by responsibility under `src/`: models, stores, views, controllers, shared utilities/lifecycle modules, and static data. Step 8E completes the remaining shared-module placement and the final root/documentation audit.
 
@@ -457,7 +457,6 @@ All application modules are now grouped by responsibility under `src/`: models, 
 | src/stores/ | Activity, backup and goal stores, storage adapter, and To-Do store |
 | src/data/ | Static starter habit-pack catalogue |
 | src/utils/ | Backup crypto and inspection, local date keys, diagnostics, lifecycle helpers, and forgiving analytics |
-| src/utils/ | Shared date, diagnostics, lifecycle, crypto/backup helpers, analytics and other cross-feature utilities |
 
 Keep these files at the root as browser/build boundaries: index.html, app-entry.js, app.js, sw.js, styles.css, manifest.json, icons, generated release-version.mjs, and the pre-paint themes.js / theme.js pair. The classic theme bootstrap must remain synchronous and before first paint; do not convert it to a deferred/module script as part of file organization.
 
