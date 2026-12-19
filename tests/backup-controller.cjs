@@ -51,6 +51,7 @@ function createHarness(overrides={}){
       queueMicrotask(()=>this.onload&&this.onload());
     }
   }
+  let eraseCalls=0;
   const dependencies={
     store,inspector,storage:{
       getItem:key=>storageValues.get(key)||null,
