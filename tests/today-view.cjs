@@ -265,8 +265,8 @@ test('Today view module is loaded before app.js and app delegates overview rende
   const appScript = moduleOrderIndex(imports,'app.js');
   assert.ok(viewScript >= 0 && appScript > viewScript,
     'Today view must load before the application bootstrap');
-  assert.match(app,/import \\{ TodayModel \\} from '\\.\\/today-model\\.mjs';/,
-    'TodayModel must be a direct native ESM dependency of app.js');
+  assert.ok(app.includes("import { TodayModel } from './today-model.mjs';"),
+    "TodayModel must be a direct native ESM dependency of app.js");
   assert.match(app,/window\.HabitTodayView\.renderHeader\(viewDate,/);
   assert.match(app,/window\.HabitTodayView\.renderProgress\(active,viewDate,/);
   assert.ok(app.includes('window.HabitTodayView.renderFilters(view,'));
