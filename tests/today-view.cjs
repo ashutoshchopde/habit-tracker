@@ -270,7 +270,7 @@ test('Today View is imported as named ESM exports and app delegates overview ren
   const app = read('app.js');
   const entry = read('app-entry.js');
   const source = read('today-view.mjs');
-  assert.ok(app.includes("import { TodayModel } from './today-model.mjs';"),
+  assert.ok(app.includes("import { TodayModel } from './src/models/today-model.mjs';"),
     'TodayModel remains a direct native ESM dependency of app.js');
   assert.ok(app.includes("renderHeader as renderTodayViewHeader"));
   assert.ok(app.includes("renderProgress as renderTodayViewProgress"));
@@ -791,7 +791,7 @@ test('Today Controller State is a named ESM dependency and owns its five binding
   assert.match(source,/^export function createTodayControllerState\(/m);
   assert.doesNotMatch(source,/window\.TodayControllerState|globalThis\.TodayControllerState/);
   assert.doesNotMatch(entry,/today-controller-state\.js|today-controller-state\.mjs/);
-  assert.ok(app.includes("import { TodayModel } from './today-model.mjs';"),
+  assert.ok(app.includes("import { TodayModel } from './src/models/today-model.mjs';"),
     'TodayModel remains a direct ESM dependency of app.js');
   assert.ok(app.includes("from './today-view.mjs';"),
     'Today View remains an explicit ESM dependency of app.js');

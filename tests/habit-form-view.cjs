@@ -193,7 +193,7 @@ test('Habit Form View is imported through named ESM exports and app preserves it
     'renderHabitFormTimePanel','renderHabitFormCategoryPanel','renderHabitFormTrackingPanel',
     'renderHabitFormIconPanel','renderHabitFormColorPanel','renderHabitFormStartDatePanel'
   ];
-  assert.ok(app.includes("import { HabitFormModel } from './habit-form-model.mjs';"),
+  assert.ok(app.includes("import { HabitFormModel } from './src/models/habit-form-model.mjs';"),
     'HabitFormModel remains a direct ESM dependency of app.js');
   assert.ok(app.includes("from './habit-form-view.mjs';"),
     'Habit Form View must be imported directly by app.js');
