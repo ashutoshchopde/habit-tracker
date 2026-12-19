@@ -16,6 +16,7 @@ const app = read('app.js');
 const dateKey = read('date-key.mjs');
 const todayModel = read('today-model.mjs');
 const habitFormModel = read('habit-form-model.mjs');
+const todoModel = read('todo-model.mjs');
 const statsModel = read('stats-model.mjs');
 const settingsModel = read('settings-model.mjs');
 const calendarView = read('calendar-view.js');
@@ -135,7 +136,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './habit-form-view.js',
     './calendar-history-model.js',
     './calendar-view.js',
-    './todo-model.js',
     './todo-controller-state.js',
     './todo-view.js',
     './todo-form-view.js',
@@ -236,6 +236,16 @@ test('HabitFormModel is a named ESM dependency and is included in PWA precache',
   assert.ok(generatedSw.includes('./habit-form-model.mjs'));
   assert.doesNotMatch(appEntry,/habit-form-model\.js|habit-form-model\.mjs/,
     'HabitFormModel must be loaded through the app static import graph');
+});
+
+test('TodoModel is a named ESM dependency and is included in PWA precache',()=>{
+  assert.ok(app.includes("import { TodoModel } from './todo-model.mjs';"));
+  assert.doesNotMatch(app,/window\.TodoModel/);
+  assert.match(todoModel,/export const TodoModel\s*=\s*Object\.freeze/);
+  assert.doesNotMatch(todoModel,/global\.TodoModel/);
+  assert.ok(generatedSw.includes('./todo-model.mjs'));
+  assert.doesNotMatch(appEntry,/todo-model\.js|todo-model\.mjs/,
+    'TodoModel must be loaded through the app static import graph');
 });
 
 test('Calendar presentation module loads after its model, is scanned and is precached', () => {
@@ -450,7 +460,6 @@ test('Browser unlock screen isolates background controls and keeps passphrases b
 });
 
 test('To-Do completion rollback is optional, bounded and validated by the domain model',()=>{
-  const todoModel=read('todo-model.js');
   assert.match(todoModel,/lastCompletionUndo/);
   assert.match(todoModel,/function undoLastCompletion\(value,options\)/);
   assert.match(todoModel,/selectCompletedTasksForMonth/);
@@ -641,11 +650,9 @@ test('Locked-vault recovery remains scrollable on short viewports', () => {
 
 
 test('To-Do data shares app metadata, the encrypted storage boundary and validated backups',()=>{
-  const todoModelScript=moduleOrderIndex('./todo-model.js');
-  const appScript=moduleOrderIndex('./app.js');
-  assert.ok(todoModelScript>=0&&appScript>todoModelScript,
-    'The task model must load before app orchestration');
-  assert.match(generatedSw,/\.\/todo-model\.js/,
+  assert.ok(app.includes("import { TodoModel } from './todo-model.mjs';"),
+    'The task model must be a direct app ESM dependency');
+  assert.match(generatedSw,/\.\/todo-model\.mjs/,
     'The task model must be part of the generated offline precache');
   assert.match(app,/APP_DATA_SCHEMA_VERSION = 33/);
   assert.match(app,/MAX_TODO_ENTRIES = 1000/);
