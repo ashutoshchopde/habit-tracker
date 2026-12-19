@@ -196,7 +196,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     }
   }
 
-  assert.match(app,/^import \{ HABIT_PACKS \} from '\.\/packs\.mjs';/m,
+  assert.match(app,/^import \{ HABIT_PACKS \} from '\.\/src\/data\/packs\.mjs';/m,
     'App orchestration must import the habit-pack catalogue as a named ESM dependency');
   assert.doesNotMatch(app,/window\.HABIT_PACKS/,
     'The app must not read the retired habit-pack global');

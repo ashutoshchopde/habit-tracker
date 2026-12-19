@@ -8,7 +8,7 @@ const { webcrypto } = require('node:crypto');
 const { TextEncoder } = require('node:util');
 
 let BackupCrypto;
-const cryptoModuleReady=import('../backup-crypto.mjs').then(module=>{
+const cryptoModuleReady=import('../src/utils/backup-crypto.mjs').then(module=>{
   BackupCrypto=module.BackupCrypto;
 });
 const test=(name,callback)=>nodeTest(name,async()=>{
