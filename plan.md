@@ -444,7 +444,7 @@ Keep these PRs sequential. Do not open competing branches that edit the same hig
 | 6B | Backup controller extraction | \`app.js\`, new controller and tests | PR 6A |
 | 6C | Habit detail/calendar orchestration extraction | \`app.js\`, new controller and tests | PR 6B |
 | 6D | Composition cleanup and controller inventory | \`app.js\`, docs/tests | PR 6C |
-| 7 | ES-module/bundle ADR; implementation only if approved | build pipeline and module entry points | PR 6D |
+| 7A–7F | Native ES-module migration: PWA import graph, entry point, feature modules, composition root and deployed acceptance | `scripts/build-pwa.cjs`, `index.html`, ESM modules and tests | ADR-0001; phases are sequential |
 
 Each PR must have one coherent purpose, a bounded file set and tests that fail before the fix. After merging, verify the protected \`main\` head and post-merge CI before beginning the next branch.
 
