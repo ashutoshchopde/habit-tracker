@@ -96,3 +96,20 @@ test('view components reject incomplete dependencies rather than silently render
   assert.throws(()=>h.view.renderExportSheet(h.root,{}),/Backup view context is required/);
   assert.throws(()=>h.view.renderRestoreCenter(h.root,{el:h.el,slots:[]}),/onCancel/);
 });
+
+test('a failed later save preserves the previously saved file share action',async()=>{
+  const h=createHarness(),shared=[];
+  const firstFile={name:'saved.json'};
+  const controls=h.view.renderExportSheet(h.root,{
+    el:h.el,onCancel:()=>{},
+    onSavePlain:async()=>firstFile,
+    onSaveEncrypted:async()=>null,
+    onShare:file=>shared.push(file)
+  });
+  await controls.savePlain.onclick();
+  assert.equal(controls.share.disabled,false);
+  await controls.saveEncrypted.onclick();
+  assert.equal(controls.share.disabled,false);
+  controls.share.onclick();
+  assert.equal(shared[0],firstFile);
+});
