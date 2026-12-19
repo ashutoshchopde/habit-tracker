@@ -1,7 +1,15 @@
 'use strict';
 
-const { test } = require('node:test');
+const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
+let CalendarHistoryModel;
+const modelReady = import('../calendar-history-model.mjs').then(module => {
+  CalendarHistoryModel = module.CalendarHistoryModel;
+});
+const test = (name, callback) => nodeTest(name, async () => {
+  await modelReady;
+  return callback();
+});
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -83,8 +91,7 @@ function localDateKey(date) {
 }
 
 function createHarness(options = {}) {
-  const appWindow = {};
-  vm.runInNewContext(read('calendar-history-model.js'), { window: appWindow });
+  const appWindow = {CalendarHistoryModel};
   vm.runInNewContext(read('calendar-view.js'), { window: appWindow });
 
   const modalContent = createNode('div');
@@ -329,12 +336,14 @@ test('native module entry loads Calendar after its model and before app.js', () 
   const imports = [...appEntry.matchAll(/^\s*import\s+['"]([^'"]+)['"]\s*;/gm)]
     .map(match => match[1]);
   const moduleIndex = source => imports.indexOf(source.startsWith('./') ? source : './' + source);
-  const modelIndex = moduleIndex('./calendar-history-model.js');
   const viewIndex = moduleIndex('./calendar-view.js');
   const detailControllerIndex = moduleIndex('./habit-detail-controller.js');
   const appIndex = moduleIndex('./app.js');
-  assert.ok(modelIndex >= 0 && viewIndex > modelIndex &&
-    detailControllerIndex > viewIndex && appIndex > detailControllerIndex);
+  assert.ok(viewIndex >= 0 && detailControllerIndex > viewIndex &&
+    appIndex > detailControllerIndex);
+  assert.ok(app.includes("import { CalendarHistoryModel } from './calendar-history-model.mjs';"),
+    'CalendarHistoryModel must be imported directly by app.js');
+  assert.doesNotMatch(app,/window\.CalendarHistoryModel/);
   assert.equal(appIndex,imports.length-1,
     'app.js must remain the last side-effect import in the compatibility entrypoint');
   assert.doesNotMatch(app, /function openCalendar\(habitId\)/);
