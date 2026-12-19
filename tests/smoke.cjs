@@ -243,7 +243,7 @@ async function main() {
         script.type==='module' && script.src.endsWith('/app-entry.js'))
     }));
     assert.equal(startupState.legacySettingsGlobal,'undefined',
-      'The settings preferences model must load before app.js. Page errors: ' +
+      'The legacy SettingsModel global must stay absent while the module entrypoint initializes. Page errors: ' +
       pageErrors.join(' | ') + '. Failed requests: ' + failedRequests.join(' | '));
     assert.equal(startupState.moduleEntry,true,'native ESM app entry is present');
     assert.equal(startupState.appReady,true,
