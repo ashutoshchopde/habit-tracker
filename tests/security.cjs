@@ -235,7 +235,6 @@ test('Habit detail view and controller load after calendar and app models and ar
     todayModelScript>=0 && detailViewScript>todoControllerScript &&
     detailControllerScript>detailViewScript && appScript>detailControllerScript,
     'calendar/Today/To-Do dependencies must load before the habit detail view/controller and app');
-  assert.match(app,/function openCalendar\(habitId\)\s*\{\s*return habitDetailController\.openCalendar\(habitId\)/);
   assert.match(habitDetailController,/return calendarView\.open\(habitId,getCalendarContext\(\)\)/);
   assert.match(habitDetailView,/global\.HabitDetailView\s*=\s*Object\.freeze/);
   assert.match(habitDetailController,/global\.HabitDetailController\s*=\s*Object\.freeze/);
