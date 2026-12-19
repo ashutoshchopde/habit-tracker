@@ -127,14 +127,14 @@ body{
 }
 .floating-action{
   display:grid;place-items:center;
-  width:48px;height:48px;min-width:48px;min-height:48px;
+  width:56px;height:56px;min-width:56px;min-height:56px;
   padding:0;border:0;border-radius:50%;
   background:var(--blue);color:var(--blue-foreground,#fff);
-  box-shadow:0 5px 16px rgba(0,0,0,.16);
+  box-shadow:0 6px 18px rgba(0,0,0,.18);
   cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
   animation:floatingActionPop .24s cubic-bezier(.2,.8,.2,1) both;
 }
-.floating-action svg{width:24px;height:24px;}
+.floating-action svg{width:26px;height:26px;}
 .floating-action:active{transform:scale(.94);}
 .floating-action:focus-visible{outline:3px solid var(--blue);outline-offset:4px;}
 .floating-action[hidden]{display:none!important;}
