@@ -155,7 +155,7 @@
           themePreset:'default',
           customTheme:null
         }));
-      } catch(e) {}
+      } catch { /* Theme preference normalization is best-effort when storage is unavailable. */ }
     }
     if (preset === 'default') {
       if (typeof m.accentColor === 'string'
@@ -172,5 +172,5 @@
       style.textContent = buildThemeCSS(theme);
       document.head.appendChild(style);
     }
-  } catch(e){}
+  } catch { /* Early theme bootstrap must not prevent the app from starting. */ }
 })();
