@@ -14,7 +14,7 @@ const moduleOrderIndex = source => appEntryImports.indexOf(source.startsWith('./
 const styles = read('styles.css');
 const app = read('app.js');
 const dateKey = read('date-key.mjs');
-const statsModel = read('stats-model.js');
+const statsModel = read('stats-model.mjs');
 const calendarView = read('calendar-view.js');
 const statsView = read('stats-view.js');
 const settingsView = read('settings-view.js');
@@ -142,7 +142,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './todo-controller.js',
     './habit-detail-view.js',
     './habit-detail-controller.js',
-    './stats-model.js',
+    './stats-model.mjs',
     './stats-controller-state.js',
     './modal-lifecycle.js',
     './view-scroll-lifecycle.js',
@@ -246,7 +246,7 @@ test('Habit detail view and controller load after calendar and app models and ar
 });
 
 test('Stats presentation module loads after its models, is scanned and is precached', () => {
-  const statsModelScript = moduleOrderIndex('./stats-model.js');
+  const statsModelScript = moduleOrderIndex('./stats-model.mjs');
   const settingsModelScript = moduleOrderIndex('./settings-model.js');
   const settingsViewScript = moduleOrderIndex('./settings-view.js');
   const statsViewScript = moduleOrderIndex('./stats-view.js');
@@ -591,14 +591,19 @@ test('day-key helpers share one zero-padded local ISO representation', () => {
   assert.match(dateKey,/export function toLocalDateKey\(value\)/);
   assert.match(dateKey,/export const HabitDateKey = Object\.freeze/);
   assert.match(dateKey,/compatibilityGlobal\.HabitDateKey = HabitDateKey/);
-  assert.ok(statsModel.includes('global.HabitDateKey.toLocalDateKey(cloneLocalDate(date))'));
+  assert.match(statsModel,/import \{ toLocalDateKey \} from '\.\/date-key\.mjs';/);
+  assert.ok(statsModel.includes('toLocalDateKey(cloneLocalDate(date))'));
+  assert.match(statsModel,/export const StatsModel=Object\.freeze/);
+  assert.match(statsModel,/compatibilityGlobal\.StatsModel = StatsModel/);
+  assert.match(app,/import \{ StatsModel \} from '\.\/stats-model\.mjs';/);
+  assert.doesNotMatch(app,/window\.StatsModel/);
   assert.ok(dateKey.includes("String(date.getMonth()+1).padStart(2,'0')"));
   assert.ok(dateKey.includes("String(date.getDate()).padStart(2,'0')"));
   assert.doesNotMatch(app,/String\(d\.getMonth\(\)\+1\)\.padStart/);
   assert.doesNotMatch(statsModel,/String\(value\.getMonth\(\)\+1\)\.padStart/);
 
   const dateKeyScript=moduleOrderIndex('./date-key.mjs');
-  const statsModelScript=moduleOrderIndex('./stats-model.js');
+  const statsModelScript=moduleOrderIndex('./stats-model.mjs');
   const appScript=moduleOrderIndex('./app.js');
   assert.ok(dateKeyScript>=0 && statsModelScript>dateKeyScript && appScript>statsModelScript,
     'the shared date helper must load before both consumers');
