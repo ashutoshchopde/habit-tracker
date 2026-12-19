@@ -2,6 +2,17 @@ import { toLocalDateKey } from './date-key.mjs';
 import { StatsModel } from './stats-model.mjs';
 import { SettingsModel } from './settings-model.mjs';
 import { HabitFormModel } from './habit-form-model.mjs';
+import {
+  renderSheetChrome as renderHabitFormSheetChrome,
+  renderSummary as renderHabitFormSummary,
+  renderSchedulePanel as renderHabitFormSchedulePanel,
+  renderTimePanel as renderHabitFormTimePanel,
+  renderCategoryPanel as renderHabitFormCategoryPanel,
+  renderTrackingPanel as renderHabitFormTrackingPanel,
+  renderIconPanel as renderHabitFormIconPanel,
+  renderColorPanel as renderHabitFormColorPanel,
+  renderStartDatePanel as renderHabitFormStartDatePanel
+} from './habit-form-view.mjs';
 import { TodoModel } from './todo-model.mjs';
 import { renderTodoView, renderTodayReminderRow } from './todo-view.mjs';
 import { renderTodoFormView } from './todo-form-view.mjs';
@@ -3116,7 +3127,7 @@ function openHabitForm(habit){
   const c = document.getElementById('modal-content');
   c.innerHTML = '';
   const modalSheet=document.querySelector('#modal .modal-sheet');
-  const {saveButton:saveBtn,nameInput,actionFooter} = window.HabitFormView.renderSheetChrome(c,{
+  const {saveButton:saveBtn,nameInput,actionFooter} = renderHabitFormSheetChrome(c,{
     el,
     isEdit,
     draft,
@@ -3134,7 +3145,7 @@ function openHabitForm(habit){
     colorChip,
     colorDot,
     startChip
-  } = window.HabitFormView.renderSummary(c,{el,isEdit});
+  } = renderHabitFormSummary(c,{el,isEdit});
 
   const {
     schedulePanel,
@@ -3144,7 +3155,7 @@ function openHabitForm(habit){
     daysLabel,
     daysWrap,
     dayButtons:dayBtns
-  } = window.HabitFormView.renderSchedulePanel(c,{
+  } = renderHabitFormSchedulePanel(c,{
     el,
     draft,
     types:TYPES,
@@ -3216,7 +3227,7 @@ function openHabitForm(habit){
     limitPeriodLabel,limitPeriodSelect,limitValueLabel,limitValueInput,
     trackingTypeSelect,trackingTargetLabel,trackingTargetInput,
     trackingUnitLabel,trackingUnitInput,trackingHelp
-  } = window.HabitFormView.renderTrackingPanel(c,{
+  } = renderHabitFormTrackingPanel(c,{
     el,
     goalHistoryLocked,
     trackingHistoryLocked,
@@ -3327,7 +3338,7 @@ function openHabitForm(habit){
   const {
     timePanel,
     timeButtons:timeBtns
-  } = window.HabitFormView.renderTimePanel(c,{
+  } = renderHabitFormTimePanel(c,{
     el,
     draft,
     options:TIME_OF_DAY_OPTIONS
@@ -3345,7 +3356,7 @@ function openHabitForm(habit){
     };
   });
 
-  const {categoryPanel,categorySelect} = window.HabitFormView.renderCategoryPanel(c,{
+  const {categoryPanel,categorySelect} = renderHabitFormCategoryPanel(c,{
     el,
     categories:HABIT_CATEGORIES,
     selectedCategory:sanitizeCategory(draft.category)
@@ -3359,7 +3370,7 @@ function openHabitForm(habit){
     iconPanel,
     iconOptions:iconOpts,
     customInput
-  } = window.HabitFormView.renderIconPanel(c,{
+  } = renderHabitFormIconPanel(c,{
     el,
     draft,
     quickIcons:QUICK_ICONS,
@@ -3384,7 +3395,7 @@ function openHabitForm(habit){
   });
   customInput.oninput = () => setIcon(customInput.value.trim());
 
-  const {colorPanel,colorButtons} = window.HabitFormView.renderColorPanel(c,{
+  const {colorPanel,colorButtons} = renderHabitFormColorPanel(c,{
     el,
     colors:COLORS,
     colorNames:COLOR_NAMES,
@@ -3405,7 +3416,7 @@ function openHabitForm(habit){
   let startPanel = null;
   let startInput = null;
   if (isEdit){
-    const startDatePanel = window.HabitFormView.renderStartDatePanel(c,{
+    const startDatePanel = renderHabitFormStartDatePanel(c,{
       el,
       startDate:draft.startDate
     });

@@ -1,5 +1,3 @@
-(function(global){
-  'use strict';
 
   function requireContext(context){
     if (!context || typeof context !== 'object'){
@@ -735,5 +733,14 @@
     return Object.freeze({timePanel,timeLabel,timeSeg,timeButtons});
   }
 
-  global.HabitFormView = Object.freeze({renderSheetChrome,renderSummary,renderSchedulePanel,renderTimePanel,renderCategoryPanel,renderTrackingPanel,renderIconPanel,renderColorPanel,renderStartDatePanel});
-})(typeof window !== 'undefined' ? window : globalThis);
+export {
+  renderSheetChrome,
+  renderSummary,
+  renderSchedulePanel,
+  renderTimePanel,
+  renderCategoryPanel,
+  renderTrackingPanel,
+  renderIconPanel,
+  renderColorPanel,
+  renderStartDatePanel
+};
