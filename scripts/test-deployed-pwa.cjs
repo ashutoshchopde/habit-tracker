@@ -138,6 +138,62 @@ async function waitForReady(page){
   await page.evaluate(()=>window.HabitAppReady);
   await page.getByRole('heading',{name:'Today'}).waitFor({timeout:20000});
 }
+async function ensureServiceWorkerControlsPage(page,pageErrors){
+  const registration = await page.evaluate(async(timeoutMs)=>{
+    if(!('serviceWorker' in navigator)) return {supported:false};
+    const ready = navigator.serviceWorker.ready.then(value=>({
+      supported:true,
+      scope:value.scope,
+      activeState:value.active && value.active.state,
+      waiting:Boolean(value.waiting),
+      installing:Boolean(value.installing),
+      controlled:Boolean(navigator.serviceWorker.controller)
+    }));
+    const timeout = new Promise(resolve=>setTimeout(()=>resolve({timedOut:true}),timeoutMs));
+    return Promise.race([ready,timeout]);
+  },60000);
+
+  assert.equal(registration.supported,true,
+    'The deployed browser must support Service Workers');
+  assert.notEqual(registration.timedOut,true,
+    'The deployed Service Worker did not become active within 60 seconds; state='+
+      JSON.stringify({registration,pageErrors}));
+  assert.equal(registration.activeState,'activated',
+    'The deployed Service Worker must be active before the app is tested');
+
+  let reloadedForControl=false;
+  // The navigation that starts a first-time registration is not guaranteed
+  // to be controlled. Once an active worker is ready, reload and require the
+  // resulting page to be controlled before offline checks proceed.
+  if(!registration.controlled){
+    await page.reload({waitUntil:'networkidle',timeout:30000});
+    await waitForReady(page);
+    reloadedForControl=true;
+  }
+
+  try{
+    await page.waitForFunction(
+      ()=>navigator.serviceWorker.controller !== null,
+      null,{timeout:30000}
+    );
+  }catch(error){
+    const finalState=await page.evaluate(async()=>{
+      const current=await navigator.serviceWorker.getRegistration();
+      return {
+        supported:'serviceWorker' in navigator,
+        scope:current && current.scope,
+        activeState:current && current.active && current.active.state,
+        waiting:Boolean(current && current.waiting),
+        installing:Boolean(current && current.installing),
+        controlled:Boolean(navigator.serviceWorker.controller)
+      };
+    });
+    throw new Error('The active Service Worker did not claim the deployed app page: '+
+      JSON.stringify({registration,finalState,pageErrors,reloadedForControl})+'; '+error.message);
+  }
+
+  return {registration,reloadedForControl};
+}
 
 async function inspectProductionRuntime(page){
   return page.evaluate(async forbiddenGlobals=>{
@@ -336,10 +392,8 @@ async function main(){
     await page.getByRole('button',{name:'Start with an empty tracker'}).click();
     await waitForReady(page);
 
-    await page.waitForFunction(
-      ()=>navigator.serviceWorker.controller !== null,
-      null,{timeout:20000}
-    );
+    const serviceWorkerControl=await ensureServiceWorkerControlsPage(page,pageErrors);
+    console.log('[PWA Service Worker control]',JSON.stringify(serviceWorkerControl));
     const runtime = await inspectProductionRuntime(page);
     assert.equal(runtime.appTestApi,false,'test-only application API must not be exposed in production');
     assert.deepEqual(runtime.forbiddenGlobals,[],

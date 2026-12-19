@@ -1552,6 +1552,11 @@ async function main() {
       starterAfterClick.view.includes('Read 10 pages'),
       'Starter habit was not added/rendered after click: ' +
       JSON.stringify({starterAfterClick,pageErrors,browserMessages}));
+    // Starter creation writes through the asynchronous IndexedDB adapter.
+    // Wait for its transaction to commit before testing reload persistence.
+    await page.evaluate(async () => {
+      await window.__HT_TEST_API__.storage.flush();
+    });
     await page.reload({ waitUntil: 'networkidle' });
     await page.evaluate(() => window.HabitAppReady);
     const starterAfterReload = await page.evaluate(() => ({
