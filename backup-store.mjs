@@ -92,6 +92,4 @@ export function createBackupStore(storage, keys, options){
     return Object.freeze({writeSnapshot,lastSavedAt});
   }
 
-if (typeof window !== 'undefined' && window.__HT_TEST__ === true) {
-  window.HabitBackupStore = Object.freeze({createBackupStore});
-}
+
