@@ -3313,8 +3313,9 @@ test('IndexedDB storage persists batches across instances and ignores legacy loc
 });
 
 test('goal configuration defaults legacy habits to Build and separates direction from measurement', async () => {
-  const result = await page.evaluate(() => {
-    const store = window.HabitGoalStore;
+  const result = await page.evaluate(async () => {
+    const {HabitGoalStore} = await import('/goal-store.mjs');
+    const store = HabitGoalStore;
     return {
       legacy:store.sanitizeGoalConfig({trackingType:'quantitative',targetValue:5,unit:'pages'}),
       break:store.sanitizeGoalConfig({goalDirection:'break',trackingType:'binary'}),
@@ -3332,7 +3333,8 @@ test('goal configuration defaults legacy habits to Build and separates direction
 });
 
 test('goal event store validates, persists, orders and corrects multiple daily occurrences', async () => {
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
+    const {HabitGoalStore} = await import('/goal-store.mjs');
     const values = new Map();
     const storage = {
       get length(){ return values.size; },
@@ -3341,7 +3343,7 @@ test('goal event store validates, persists, orders and corrects multiple daily o
       setItem(key,value){ values.set(String(key),String(value)); },
       removeItem(key){ values.delete(key); }
     };
-    const store = window.HabitGoalStore.createGoalStore(storage);
+    const store = HabitGoalStore.createGoalStore(storage);
     const first = store.add({
       id:'event-one',habitId:'scrolling',date:'2026-12-17',kind:'occurrence',
       trigger:'Boredom',reason:'Opened social app',source:'app',createdAt:'2026-12-17T08:00:00.000Z'
@@ -3363,14 +3365,15 @@ test('goal event store validates, persists, orders and corrects multiple daily o
 });
 
 test('goal event validation rejects malformed dates, duplicate IDs, and unsafe quantities', async () => {
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
+    const {HabitGoalStore} = await import('/goal-store.mjs');
     const values = new Map();
     const storage = {
       get length(){ return values.size; }, key(index){ return [...values.keys()][index] ?? null; },
       getItem(key){ return values.get(key) ?? null; },
       setItem(key,value){ values.set(key,String(value)); }, removeItem(key){ values.delete(key); }
     };
-    const store = window.HabitGoalStore.createGoalStore(storage);
+    const store = HabitGoalStore.createGoalStore(storage);
     const valid = {id:'valid-event',habitId:'habit1',date:'2026-12-17',kind:'occurrence',source:'app'};
     let badDate=false, badValue=false, duplicate=false;
     try { store.add({...valid,id:'bad-date',date:'2026-02-30'}); } catch (_) { badDate=true; }
