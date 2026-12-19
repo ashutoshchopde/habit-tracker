@@ -1,18 +1,21 @@
 'use strict';
 
-const {test}=require('node:test');
+const {test,before}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const vm=require('node:vm');
 
 const root=path.resolve(__dirname,'..');
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');
 
+let createTodayControllerState;
+before(async()=>{
+  const module=await import('../today-controller-state.mjs');
+  createTodayControllerState=module.createTodayControllerState;
+});
+
 function createState(){
-  const sandbox={window:{}};
-  vm.runInNewContext(read('today-controller-state.js'),sandbox,{filename:'today-controller-state.js'});
-  return sandbox.window.TodayControllerState.create();
+  return createTodayControllerState();
 }
 
 test('Today controller state starts with archived section collapsed',()=>{
@@ -67,4 +70,17 @@ test('app binds archived visibility and callbacks to TodayControllerState and re
   assert.match(app,/todayControllerState\.hideArchivedSection\(\)/);
   assert.doesNotMatch(app,/\blet\s+showArchived\s*=/);
   assert.doesNotMatch(app,/_moreExpanded|_doneExpanded/);
+});
+
+
+test('Today controller state is a named ESM dependency rather than a window global', () => {
+  const app=read('app.js');
+  const entry=read('app-entry.js');
+  const moduleSource=read('today-controller-state.mjs');
+  assert.match(app,/^import \{ createTodayControllerState \} from '\.\/today-controller-state\.mjs';/m);
+  assert.match(app,/const todayControllerState = createTodayControllerState\(\);/);
+  assert.doesNotMatch(app,/window\.TodayControllerState/);
+  assert.doesNotMatch(entry,/today-controller-state\.js|today-controller-state\.mjs/);
+  assert.match(moduleSource,/^export function createTodayControllerState\(/m);
+  assert.doesNotMatch(moduleSource,/global\.TodayControllerState|window\.TodayControllerState/);
 });
