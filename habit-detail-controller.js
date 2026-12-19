@@ -161,7 +161,9 @@ function create(dependencies){
     if(!active()) return false;
     const habit=findHabit(habitId);
     if(!habit||!['quantitative','timer'].includes(habit.trackingType)) return false;
-    const selectedDate=date instanceof Date?new Date(date):new Date(String(date)+'T00:00:00');
+    const selectedDate=date&&typeof date.getTime==='function'
+      ?new Date(date.getTime())
+      :new Date(String(date)+'T00:00:00');
     if(!Number.isFinite(selectedDate.getTime())) return false;
     const dateString=formatLocalDate(selectedDate);
     const isTimer=habit.trackingType==='timer';
