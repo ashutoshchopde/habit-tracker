@@ -4,7 +4,7 @@ const {test:nodeTest}=require('node:test');
 const assert=require('node:assert/strict');
 
 let createBackupController;
-const controllerReady=import('../backup-controller.mjs').then(module=>{
+const controllerReady=import('../src/controllers/backup-controller.mjs').then(module=>{
   createBackupController=module.createBackupController;
 });
 const test=(name,callback)=>nodeTest(name,async()=>{

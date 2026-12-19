@@ -21,13 +21,13 @@ import {
 } from './src/views/habit-form-view.mjs';
 import { TodoModel } from './src/models/todo-model.mjs';
 import { createTodoStore, TODO_STORAGE_KEY } from './src/stores/todo-store.mjs';
-import { createTodoController } from './todo-controller.mjs';
-import { createTodoControllerState } from './todo-controller-state.mjs';
+import { createTodoController } from './src/controllers/todo-controller.mjs';
+import { createTodoControllerState } from './src/controllers/todo-controller-state.mjs';
 import { renderTodoView, renderTodayReminderRow } from './src/views/todo-view.mjs';
 import { renderTodoFormView } from './src/views/todo-form-view.mjs';
 import { CalendarHistoryModel } from './src/models/calendar-history-model.mjs';
 import { openCalendarView } from './src/views/calendar-view.mjs';
-import { createHabitDetailController } from './habit-detail-controller.mjs';
+import { createHabitDetailController } from './src/controllers/habit-detail-controller.mjs';
 import {
   renderTrackingEntry as renderHabitTrackingEntry,
   renderQuickBackfill as renderHabitQuickBackfill
@@ -39,9 +39,9 @@ import {
   renderExportSheet as renderBackupExportSheet,
   renderRestoreCenter as renderBackupRestoreCenter
 } from './src/views/backup-view.mjs';
-import { createBackupController } from './backup-controller.mjs';
+import { createBackupController } from './src/controllers/backup-controller.mjs';
 import { TodayModel } from './src/models/today-model.mjs';
-import { createTodayControllerState } from './today-controller-state.mjs';
+import { createTodayControllerState } from './src/controllers/today-controller-state.mjs';
 import {
   renderHeader as renderTodayViewHeader,
   renderProgress as renderTodayViewProgress,
@@ -54,12 +54,12 @@ import {
 import { HABIT_PACKS } from './packs.mjs';
 import { createModalLifecycle } from './modal-lifecycle.mjs';
 import { createViewScrollLifecycle } from './view-scroll-lifecycle.mjs';
-import { createPwaInstallController } from './pwa-install-controller.mjs';
+import { createPwaInstallController } from './src/controllers/pwa-install-controller.mjs';
 import { renderOnboardingView } from './src/views/onboarding-view.mjs';
 import { renderFloatingActionView } from './src/views/floating-action-view.mjs';
 import { renderSettingsView } from './src/views/settings-view.mjs';
 import { renderStatsView } from './src/views/stats-view.mjs';
-import { createStatsControllerState } from './stats-controller-state.mjs';
+import { createStatsControllerState } from './src/controllers/stats-controller-state.mjs';
 
 const META_KEY = 'ht:meta:v1';
 const DATA_PREFIX = 'ht:d:';

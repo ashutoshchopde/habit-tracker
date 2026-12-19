@@ -4,7 +4,7 @@ const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
 
 let createTodoControllerState;
-const stateReady = import('../todo-controller-state.mjs').then(module => {
+const stateReady = import('../src/controllers/todo-controller-state.mjs').then(module => {
   createTodoControllerState = module.createTodoControllerState;
 });
 const test = (name, callback) => nodeTest(name, async () => {

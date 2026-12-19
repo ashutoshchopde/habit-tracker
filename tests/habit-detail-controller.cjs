@@ -4,7 +4,7 @@ const {test:nodeTest}=require('node:test');
 const assert=require('node:assert/strict');
 
 let createHabitDetailController;
-const controllerReady=import('../habit-detail-controller.mjs').then(module=>{
+const controllerReady=import('../src/controllers/habit-detail-controller.mjs').then(module=>{
   createHabitDetailController=module.createHabitDetailController;
 });
 const test=(name,callback)=>nodeTest(name,async()=>{

@@ -333,7 +333,7 @@ test('Measured and break-habit calendars do not render binary streak controls', 
 test('Calendar View is a named ESM dependency and removes the legacy global', () => {
   const appEntry = read('app-entry.js');
   const app = read('app.js');
-  const detailController = read('habit-detail-controller.mjs');
+  const detailController = read('src/controllers/habit-detail-controller.mjs');
   const source = read('src/views/calendar-view.mjs');
   assert.match(app,/^import \{ openCalendarView \} from '\.\/src\/views\/calendar-view\.mjs';/m);
   assert.match(app,/calendarView:Object\.freeze\(\{\s*open:openCalendarView\s*\}\)/);
@@ -345,7 +345,7 @@ test('Calendar View is a named ESM dependency and removes the legacy global', ()
     'CalendarHistoryModel must remain a direct ESM dependency of app.js');
   assert.doesNotMatch(app,/window\.CalendarHistoryModel/);
   assert.doesNotMatch(app,/function openCalendar\(habitId\)/);
-  assert.match(app,/^import \{ createHabitDetailController \} from '\.\/habit-detail-controller\.mjs';/m);
+  assert.match(app,/^import \{ createHabitDetailController \} from '\.\/src\/controllers\/habit-detail-controller\.mjs';/m);
   assert.match(app,/const habitDetailController = createHabitDetailController\(\{/);
   assert.match(app,/openCalendar:habitDetailController\.openCalendar/);
   assert.match(detailController,/^export function createHabitDetailController\(/m);
