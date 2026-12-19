@@ -321,8 +321,10 @@ test('The compact top bar no longer reserves the removed leading action or paint
 test('Service worker only handles same-origin GET requests and reads its own cache', () => {
   assert.match(sw, /if\s*\(e\.request\.method\s*!==\s*'GET'\)\s*return;/);
   assert.match(sw, /if\s*\(url\.origin\s*!==\s*self\.location\.origin\)\s*return;/);
-  assert.match(sw, /caches\.open\(CACHE\)\.then\(cache\s*=>\s*cache\.match\(e\.request\)\)/);
-  assert.match(sw, /caches\.open\(CACHE\)\.then\(cache\s*=>\s*cache\.match\('\.\/index\.html'\)\)/);
+  assert.match(sw, /function openCache\(\)\s*\{\s*return Promise\.resolve\(\)\.then\(\(\) => caches\.open\(CACHE\)\);/);
+  assert.match(sw, /function cachedResponse\(request\)\s*\{\s*return openCache\(\)\s*\.then\(cache => cache\.match\(request\)\)/);
+  assert.match(sw, /cachedResponse\(e\.request\)/);
+  assert.match(sw, /cachedResponse\('\.\/index\.html'\)/);
   assert.doesNotMatch(sw, /\bcaches\.match\s*\(/,
     'Global CacheStorage.match can return entries belonging to other same-origin apps');
 });
