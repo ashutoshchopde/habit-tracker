@@ -2845,64 +2845,7 @@ function openQuickBackfill(active,yest){
   return habitDetailController.openQuickBackfill(active,yest);
 }
 
-function openQuickBackfill(active, yest){
-  modalLifecycle.captureFocusRestore();
-  const c = document.getElementById('modal-content'); c.innerHTML = '';
-  const y = yest.getFullYear(), m = yest.getMonth(), idx = yest.getDate() - 1;
-  c.appendChild(el('div', { class: 'sheet-header' },
-    el('button', { class: 'sheet-btn', type: 'button', onclick: () => { hideModal(); render(); } }, 'Cancel'),
-    el('div', { class: 'sheet-title' }, 'Log Yesterday'),
-    el('button', { class: 'sheet-btn primary', type: 'button', onclick: () => { hideModal(); render(); } }, 'Done')
-  ));
-  const g = el('div', { class: 'grouped', style: 'margin:0' });
-  active.filter(h => isScheduledOn(h, yest) && !isRestDay(h,yest)).forEach(h => {
-    const row = el('div', { class: 'grouped-row' }, makeAvatar(h, true));
-    const main = el('div',{class:'habit-main'},el('div',{class:'habit-name'},h.name));
-    if (['quantitative','timer'].includes(h.trackingType)){
-      const progress = getTrackingProgress(h,yest);
-      const detail = h.trackingType === 'timer'
-        ? formatTrackingAmount(progress.current,'timer') + ' / ' +
-          formatTrackingAmount(progress.target,'timer') + ' min'
-        : formatTrackingAmount(progress.current,'quantitative') + ' / ' +
-          formatTrackingAmount(progress.target,'quantitative') + ' ' + h.unit;
-      main.appendChild(el('div',{class:'habit-tracking-detail'},detail));
-      row.appendChild(main);
-      const log = el('button',{
-        class:'btn secondary',type:'button',
-        'aria-label':'Log ' + h.name + ' progress'
-      },'Log progress');
-      log.onclick = () => openTrackingEntry(h.id,yest);
-      row.appendChild(log);
-      g.appendChild(row);
-      return;
-    }
-    row.appendChild(main);
-    const done = isCompletedOnDate(h,yest);
-    const check = el('button', { class: 'check' + (done ? ' on' : ''), type: 'button',
-      style: done ? `background:${h.color};border-color:${h.color}` : `border-color:${h.color}`,
-      'aria-label':done ? 'Mark ' + h.name + ' not done' : 'Mark ' + h.name + ' done',
-      'aria-pressed':String(done) });
-    if (done) check.appendChild(checkmarkSvg(contrastTextColor(h.color)));
-    /* Inline toggle — flip the checkbox in place instead of re-opening the
-       modal, which previously re-attached listeners on every tap. */
-    check.onclick = () => {
-      const mask = loadMonth(h.id, y, m);
-      const isDone = getBit(mask, idx) === 1;
-      saveMonth(h.id, y, m, setBit(mask, idx, isDone ? 0 : 1));
-      syncActivityCompletion(h, yest, !isDone);
-      haptic(8);
-      check.classList.toggle('on', !isDone);
-      check.setAttribute('aria-pressed',String(!isDone));
-      check.style.background = !isDone ? h.color : '';
-      check.style.borderColor = h.color;
-      check.replaceChildren();
-      if (!isDone) check.appendChild(checkmarkSvg(contrastTextColor(h.color)));
-    };
-    row.appendChild(check); g.appendChild(row);
-  });
-  c.appendChild(g);
-  showModal();
-}
+
 
 /* ---------- insights ---------- */
 function computeBestDayOfWeek(active,today){
@@ -3168,84 +3111,7 @@ async function removeQuickLogFavorite(habitId,amount,trackingType,unit){
   return habitDetailController.removeQuickLogFavorite(habitId,amount,trackingType,unit);
 }
 
-function readQuickLogFavorites(){
-  try{
-    const raw=window.HabitStorage.getItem(QUICK_LOG_FAVORITES_KEY);
-    const parsed=raw ? JSON.parse(raw) : {};
-    return sanitizeQuickLogFavorites(parsed,state.habits);
-  }catch{
-    recordAppDiagnostic('app-preferences-read-failed');
-    return {};
-  }
-}
-function quickLogFavoriteScopeKey(habitId,trackingType,unit){
-  const scope=trackingType==='timer' ? 'timer-seconds' : 'quantity-'+String(unit || 'units');
-  return String(habitId)+'::'+scope;
-}
-function sanitizeQuickLogFavorites(value,habits){
-  const source=value && typeof value==='object' && !Array.isArray(value) ? value : {};
-  const validHabits=Array.isArray(habits) ? habits : [];
-  const clean={};
-  for(const habit of validHabits){
-    if(!habit || !['quantitative','timer'].includes(habit.trackingType) ||
-        typeof habit.id!=='string') continue;
-    const key=quickLogFavoriteScopeKey(habit.id,habit.trackingType,habit.unit);
-    const values=source[key];
-    if(!Array.isArray(values)) continue;
-    const maximum=habit.trackingType==='timer' ? 86400 : 1000000000;
-    const selected=[];
-    for(const value of values){
-      if(!Number.isFinite(value) || value<=0 || value>maximum) continue;
-      if(selected.some(existing=>Math.abs(existing-value)<0.000001)) continue;
-      selected.push(value);
-      if(selected.length>=MAX_QUICK_LOG_FAVORITES) break;
-    }
-    if(selected.length) clean[key]=selected;
-  }
-  return clean;
-}
-function getQuickLogFavorites(habitId,trackingType,unit){
-  const key=quickLogFavoriteScopeKey(habitId,trackingType,unit);
-  const values=readQuickLogFavorites()[key];
-  if(!Array.isArray(values)) return [];
-  const maximum=trackingType==='timer' ? 86400 : 1000000000;
-  return values.filter(value=>Number.isFinite(value) && value>0 && value<=maximum)
-    .slice(0,MAX_QUICK_LOG_FAVORITES);
-}
-async function persistQuickLogFavorites(map){
-  window.HabitStorage.setItem(QUICK_LOG_FAVORITES_KEY,JSON.stringify(map));
-  // IndexedDB writes are asynchronous; do not announce success until the
-  // preference has committed and the storage layer has not rolled it back.
-  await window.HabitStorage.flush();
-}
-async function addQuickLogFavorite(habitId,amount,trackingType,unit){
-  const maximum=trackingType==='timer' ? 86400 : 1000000000;
-  if(!Number.isFinite(amount) || amount<=0 || amount>maximum) return 'invalid';
-  const key=quickLogFavoriteScopeKey(habitId,trackingType,unit);
-  const map=readQuickLogFavorites();
-  const values=getQuickLogFavorites(habitId,trackingType,unit);
-  if(values.some(value=>Math.abs(value-amount)<0.000001)) return 'duplicate';
-  if(values.length>=MAX_QUICK_LOG_FAVORITES) return 'limit';
-  map[key]=[...values,amount];
-  try{
-    await persistQuickLogFavorites(map);
-    return 'saved';
-  }catch{
-    return 'storage-error';
-  }
-}
-async function removeQuickLogFavorite(habitId,amount,trackingType,unit){
-  const key=quickLogFavoriteScopeKey(habitId,trackingType,unit);
-  const map=readQuickLogFavorites();
-  const values=getQuickLogFavorites(habitId,trackingType,unit);
-  map[key]=values.filter(value=>Math.abs(value-amount)>=0.000001);
-  try{
-    await persistQuickLogFavorites(map);
-    return true;
-  }catch{
-    return false;
-  }
-}
+
 
 function openTrackingEntry(habitId,date){
   return habitDetailController.openTrackingEntry(habitId,date);
