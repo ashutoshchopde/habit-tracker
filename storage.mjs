@@ -1223,9 +1223,21 @@ const storageFactories = (() => {
 })();
 export const {createIndexedDBStorage,createLocalStorageTestAdapter} = storageFactories;
 const storageGlobal = typeof window !== 'undefined' ? window : globalThis;
-export const HabitStorage = storageGlobal.__HT_TEST__ === true
+export let HabitStorage = storageGlobal.__HT_TEST__ === true
   ? createLocalStorageTestAdapter(storageGlobal.localStorage)
   : createIndexedDBStorage();
+export function setStorageAdapterForTests(adapter){
+  if (storageGlobal.__HT_TEST__ !== true){
+    throw new Error('Storage adapter overrides are disabled outside automated test mode');
+  }
+  if (!adapter || typeof adapter.getItem !== 'function' ||
+      typeof adapter.setItem !== 'function' || typeof adapter.applyBatch !== 'function'){
+    throw new TypeError('Test storage adapter must expose getItem, setItem and applyBatch');
+  }
+  HabitStorage = adapter;
+  storageGlobal.HabitStorage = adapter;
+  return adapter;
+}
 if (storageGlobal.__HT_TEST__ === true || storageGlobal.__HT_TEST_STORAGE_BRIDGE__ === true) {
   storageGlobal.HabitStorage = HabitStorage;
   storageGlobal.HabitStorageFactory = Object.freeze({createIndexedDBStorage});
