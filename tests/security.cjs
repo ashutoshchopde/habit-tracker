@@ -44,7 +44,7 @@ const backupInspector = read('backup-inspector.js');
 const backupCrypto = read('backup-crypto.js');
 const backupView = read('backup-view.mjs');
 const backupController = read('backup-controller.js');
-const habitDetailView = read('habit-detail-view.js');
+const habitDetailView = read('habit-detail-view.mjs');
 const habitDetailController = read('habit-detail-controller.js');
 const forgivingAnalytics = read('forgiving-analytics.mjs');
 const theme = read('theme.js');
@@ -153,7 +153,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './backup-controller.js',
     './todo-controller-state.js',
     './todo-controller.js',
-    './habit-detail-view.js',
     './habit-detail-controller.js',
     './release-version.js',
     './app.js',
@@ -207,7 +206,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['stats-controller-state.mjs',statsControllerState],['today-controller-state.mjs',todayControllerStateModule],['app.js',app],['today-view.mjs',todayViewModule],['habit-form-view.mjs',habitFormViewModule],['settings-view.mjs',settingsView],['todo-view.mjs',todoViewModule],['todo-form-view.mjs',todoFormViewModule],['calendar-view.mjs',calendarView],['stats-view.mjs',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.mjs',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['stats-controller-state.mjs',statsControllerState],['today-controller-state.mjs',todayControllerStateModule],['app.js',app],['today-view.mjs',todayViewModule],['habit-form-view.mjs',habitFormViewModule],['settings-view.mjs',settingsView],['todo-view.mjs',todoViewModule],['todo-form-view.mjs',todoFormViewModule],['calendar-view.mjs',calendarView],['stats-view.mjs',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.mjs',backupView],['backup-controller.js',backupController],['habit-detail-view.mjs',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -458,18 +457,26 @@ test('Calendar View is a named ESM dependency and is included in PWA precache', 
   assert.match(habitDetailController,/return calendarView\.open\(habitId,getCalendarContext\(\)\)/);
 });
 
-test('Habit detail view and controller load after calendar and To-Do modules and are precached',()=>{
+test('Habit Detail View is a named ESM dependency and is included in PWA precache',()=>{
+  assert.match(app,/^import \{\s*renderTrackingEntry as renderHabitTrackingEntry,\s*renderQuickBackfill as renderHabitQuickBackfill\s*\} from '\.\/habit-detail-view\.mjs';/m);
+  assert.match(app,/view:Object\.freeze\(\{\s*renderTrackingEntry:renderHabitTrackingEntry,\s*renderQuickBackfill:renderHabitQuickBackfill\s*\}\)/);
+  assert.doesNotMatch(app,/window\.HabitDetailView/);
+  assert.match(habitDetailView,/^export function renderTrackingEntry\(/m);
+  assert.match(habitDetailView,/^export function renderQuickBackfill\(/m);
+  assert.doesNotMatch(habitDetailView,/window\.HabitDetailView|globalThis\.HabitDetailView/);
+  assert.doesNotMatch(appEntry,/habit-detail-view\.js|habit-detail-view\.mjs/);
+  assert.ok(generatedSw.includes('./habit-detail-view.mjs'));
+  assert.ok(!generatedSw.includes('./habit-detail-view.js'));
+});
+
+test('Habit Detail Controller loads after To-Do side effects and before app composition',()=>{
   const todoControllerScript=moduleOrderIndex('./todo-controller.js');
-  const detailViewScript=moduleOrderIndex('./habit-detail-view.js');
   const detailControllerScript=moduleOrderIndex('./habit-detail-controller.js');
   const appScript=moduleOrderIndex('./app.js');
-  assert.ok(detailViewScript>todoControllerScript &&
-    detailControllerScript>detailViewScript && appScript>detailControllerScript,
-    'Today and To-Do side-effect modules must load before the habit detail view/controller and app');
+  assert.ok(detailControllerScript>todoControllerScript && appScript>detailControllerScript,
+    'To-Do and Habit Detail Controller side effects must run before app composition');
   assert.match(habitDetailController,/return calendarView\.open\(habitId,getCalendarContext\(\)\)/);
-  assert.match(habitDetailView,/global\.HabitDetailView\s*=\s*Object\.freeze/);
   assert.match(habitDetailController,/global\.HabitDetailController\s*=\s*Object\.freeze/);
-  assert.match(generatedSw,/\.\/habit-detail-view\.js/);
   assert.match(generatedSw,/\.\/habit-detail-controller\.js/);
 });
 

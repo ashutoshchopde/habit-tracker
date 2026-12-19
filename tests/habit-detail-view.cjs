@@ -1,12 +1,16 @@
 'use strict';
 
-const {test}=require('node:test');
+const {test:nodeTest}=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
-const vm=require('node:vm');
 
-const source=fs.readFileSync(path.join(__dirname,'..','habit-detail-view.js'),'utf8');
+let HabitDetailView;
+const viewReady=import('../habit-detail-view.mjs').then(module=>{
+  HabitDetailView=module;
+});
+const test=(name,callback)=>nodeTest(name,async()=>{
+  await viewReady;
+  return callback();
+});
 
 class FakeNode{
   constructor(tag,attributes={},children=[]){
@@ -41,8 +45,6 @@ class FakeNode{
   get textContent(){return this.children.map(child=>child instanceof FakeNode?child.textContent:String(child)).join('');}
 }
 function createHarness(){
-  const sandbox={window:{}};
-  vm.runInNewContext(source,sandbox);
   const el=(tag,attributes,...children)=>new FakeNode(tag,attributes,children);
   const root=new FakeNode('main');
   const all=(node,predicate,result=[])=>{
@@ -50,8 +52,13 @@ function createHarness(){
     for(const child of node.children||[])if(child instanceof FakeNode)all(child,predicate,result);
     return result;
   };
-  return {view:sandbox.window.HabitDetailView,el,root,all};
+  return {view:HabitDetailView,el,root,all};
 }
+
+test('Habit Detail View exposes its named ESM renderers',()=>{
+  assert.equal(typeof HabitDetailView.renderTrackingEntry,'function');
+  assert.equal(typeof HabitDetailView.renderQuickBackfill,'function');
+});
 
 test('tracking entry view renders measured summary, quick presets and manual input',()=>{
   const h=createHarness(),calls=[];
