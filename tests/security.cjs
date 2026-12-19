@@ -219,12 +219,12 @@ test('SettingsModel is a named ESM dependency and is included in PWA precache',(
 });
 
 test('TodayModel is a named ESM dependency and is included in PWA precache',()=>{
-  assert.match(app,/import \\{ TodayModel \\} from '\\.\\/today-model\\.mjs';/);
-  assert.doesNotMatch(app,/window\\.TodayModel/);
-  assert.match(todayModel,/export const TodayModel = Object\\.freeze/);
-  assert.doesNotMatch(todayModel,/global\\.TodayModel/);
+  assert.match(app,/import \{ TodayModel \} from '\.\/today-model\.mjs';/);
+  assert.doesNotMatch(app,/window\.TodayModel/);
+  assert.match(todayModel,/export const TodayModel = Object\.freeze/);
+  assert.doesNotMatch(todayModel,/global\.TodayModel/);
   assert.ok(generatedSw.includes('./today-model.mjs'));
-  assert.doesNotMatch(appEntry,/today-model\\.js|today-model\\.mjs/,
+  assert.doesNotMatch(appEntry,/today-model\.js|today-model\.mjs/,
     'TodayModel must be loaded through the app static import graph');
 });
 
