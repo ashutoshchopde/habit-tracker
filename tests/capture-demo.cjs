@@ -38,6 +38,7 @@ async function readTodaySampleHabitNames(page){
     const api=window.__HT_TEST_API__;
     if(!api||typeof api.getState!=='function'||
         typeof api.isScheduledOn!=='function'||
+        typeof api.isCompletedOnDate!=='function'||
         typeof api.formatLocalDate!=='function'){
       throw new Error('Demo capture requires the test-only app state, date and scheduling APIs');
     }
@@ -49,10 +50,17 @@ async function readTodaySampleHabitNames(page){
         ?habits.filter(habit=>api.isScheduledOn(habit,today))
           .map(habit=>habit&&typeof habit.name==='string'?habit.name.trim():'')
           .filter(Boolean)
+        :[],
+      completedTodayNames:Array.isArray(habits)
+        ?habits.filter(habit=>api.isScheduledOn(habit,today)&&api.isCompletedOnDate(habit,today))
+          .map(habit=>habit&&typeof habit.name==='string'?habit.name.trim():'')
+          .filter(Boolean)
         :[]
     };
   });
   assert.ok(result.names.length>0,'Sample data must include a habit scheduled for the current local day');
+  assert.deepEqual(result.completedTodayNames,[],
+    'Demo sample data must leave today pending so scheduled habits remain visible across all carousel windows');
   return result;
 }
 
@@ -114,9 +122,9 @@ async function main() {
     await page.locator('#tabs [data-view="today"]').click();
     const moreToday = page.locator('#view .expander').filter({ hasText: 'more today' });
     if (await moreToday.count()) await moreToday.click();
-    // Anytime habits are intentionally repeated in multiple time windows.
-    // Confirm every sample habit scheduled for the current local day is present
-    // in the carousel DOM. Future/non-scheduled habits are not shown on Today.
+    // Sample-data generation leaves today's occurrences pending. Confirm every
+    // habit scheduled for the current local day is present in the carousel DOM.
+    // Future/non-scheduled habits are not shown on Today.
     const desktopSample=await readTodaySampleHabitNames(page);
     for (const name of desktopSample.names){
       await page.locator('#view .today-slide .habit-name').filter({hasText:name}).first().waitFor({state:'attached'});
