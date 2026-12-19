@@ -1,10 +1,13 @@
 'use strict';
 
-const { test } = require('node:test');
+const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
-global.window = {};
-require('../todo-model.js');
-const model = global.window.TodoModel;
+let model;
+const modelReady = import('../todo-model.mjs').then(module => { model = module.TodoModel; });
+const test = (name, callback) => nodeTest(name, async () => {
+  await modelReady;
+  return callback();
+});
 const plain = value => JSON.parse(JSON.stringify(value));
 
 function task(overrides = {}){
