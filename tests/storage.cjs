@@ -163,6 +163,9 @@ async function main(){
     await page.locator('#vault-unlock-passphrase').fill('incorrect vault passphrase');
     await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await page.locator('#vault-unlock-error').filter({hasText:'Incorrect passphrase'}).waitFor();
+    assert.ok(await page.evaluate(()=>
+      window.HabitDiagnostics.snapshot().some(entry=>entry.code==='vault-unlock-failed')
+    ),'wrong passphrases must be observable through a safe category only');
     assert.equal(await page.locator('#view').innerText(),'' ,
       'The app must not render private habit content behind the unlock gate');
     await page.locator('#vault-unlock-passphrase').fill('long secure device vault passphrase');
