@@ -4,7 +4,7 @@ This checklist separates repository changes from GitHub settings and release act
 
 ## Repository and product checks
 
-- [x] Application version is `6` in `app.js`.
+- [x] Application version is `6` in `src/app.js`.
 - [x] Service-worker cache is `habit-tracker-v15`.
 - [x] README includes the live app link, installation instructions, product features, privacy architecture, real desktop/iPhone-emulation screenshots, and the short demo GIF.
 - [x] Release notes are prepared in [`docs/releases/v6.0.0.md`](releases/v6.0.0.md).

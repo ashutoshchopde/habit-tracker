@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+const css = fs.readFileSync(path.join(__dirname, '..', 'assets/css/styles.css'), 'utf8');
 
 function physicalDirectionalDeclarations(source){
   const declarations = [];

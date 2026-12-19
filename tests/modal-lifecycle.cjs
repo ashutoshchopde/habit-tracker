@@ -138,9 +138,9 @@ test('viewport tracking remains safe when visualViewport is unavailable', async 
 });
 
 test('app imports the module directly and delegates focus and viewport ownership', () => {
-  const app = read('app.js');
+  const app = read('src/app.js');
   const moduleSource = read('src/utils/modal-lifecycle.mjs');
-  assert.match(app, /^import \{ createModalLifecycle \} from '\.\/src\/utils\/modal-lifecycle\.mjs';/m);
+  assert.match(app, /^import \{ createModalLifecycle \} from '\.\/utils\/modal-lifecycle\.mjs';/m);
   assert.doesNotMatch(app, /window\.ModalLifecycle/);
   assert.match(app, /const modalLifecycle = createModalLifecycle\(\{ document, window \}\);/);
   assert.match(app, /modalLifecycle\.startViewportTracking\(\)/);

@@ -83,7 +83,7 @@ Playwright WebKit is a useful Safari-engine signal, not a substitute for native 
 - **Keep the app lightweight:** avoid frameworks, build steps, and runtime dependencies unless there is a clear, documented reason.
 - **Respect the privacy model:** do not add analytics, third-party tracking, or third-party network calls. Keep application data local unless a feature is explicitly designed, documented, and reviewed otherwise.
 - **Understand service-worker traffic:** `sw.js` makes same-origin requests to load or refresh navigation and cached assets. Do not describe the entire application as making no network requests.
-- **Prevent XSS:** do not pass user-controlled strings to `innerHTML`. Prefer DOM APIs, `textContent`, and the `el()` helper in `app.js`.
+- **Prevent XSS:** do not pass user-controlled strings to `innerHTML`. Prefer DOM APIs, `textContent`, and the `el()` helper in `src/app.js`.
 - **Validate imported data:** treat backup and theme files as untrusted input; reject unexpected shapes, unsafe CSS values, and oversized files.
 - **Use one release version:** update the semantic app version in `package.json` for a release. `npm run build:pwa` derives the cache name, precache asset list, and visible release-version asset; do not hand-edit a cache counter or duplicate product-version constants.
 - **Preserve filename casing:** use the exact existing filenames to avoid cross-platform checkout issues.

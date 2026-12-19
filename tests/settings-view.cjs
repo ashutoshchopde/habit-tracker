@@ -155,10 +155,10 @@ test('Settings view reflects protected-vault and install capability state', () =
   assert.ok(!view.textContent.includes('Home Screen'));
 });
 test('app imports Settings View directly and supplies explicit application commands', () => {
-  const app = read('app.js');
+  const app = read('src/app.js');
   const entry = read('app-entry.js');
   const moduleSource = read('src/views/settings-view.mjs');
-  assert.match(app, /^import \{ renderSettingsView \} from '\.\/src\/views\/settings-view\.mjs';/m);
+  assert.match(app, /^import \{ renderSettingsView \} from '\.\/views\/settings-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitSettingsView/);
   assert.match(app, /renderSettingsView\(view,\s*\{/);
   assert.doesNotMatch(entry, /settings-view\.js|settings-view\.mjs/);
@@ -166,10 +166,10 @@ test('app imports Settings View directly and supplies explicit application comma
   assert.doesNotMatch(moduleSource, /window\.HabitSettingsView|globalThis\.HabitSettingsView/);
   assert.match(app, /habitThemes:window\.HABIT_THEMES/);
   assert.match(app, /vaultEnabled:HabitStorage\.isVaultEnabled/);
-  assert.match(app, /^import \{ HabitStorage, setStorageAdapterForTests, createIndexedDBStorage \} from '\.\/src\/stores\/storage\.mjs';/m);
+  assert.match(app, /^import \{ HabitStorage, setStorageAdapterForTests, createIndexedDBStorage \} from '\.\/stores\/storage\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitStorage/);
   assert.match(app, /appVersion:HabitTrackerBuild\.version/);
-  assert.match(app, /^import \{ HabitTrackerBuild \} from '\.\/release-version\.mjs';/m);
+  assert.match(app, /^import \{ HabitTrackerBuild \} from '\.\.\/release-version\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitTrackerBuild/);
 });
 

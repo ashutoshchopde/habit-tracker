@@ -190,9 +190,9 @@ test('view lifecycle remains functional without observer APIs',()=>{
 });
 
 test('app imports ViewScrollLifecycle directly and delegates resource ownership', () => {
-  const app = read('app.js');
+  const app = read('src/app.js');
   const moduleSource = read('src/utils/view-scroll-lifecycle.mjs');
-  assert.match(app, /^import \{ createViewScrollLifecycle \} from '\.\/src\/utils\/view-scroll-lifecycle\.mjs';/m);
+  assert.match(app, /^import \{ createViewScrollLifecycle \} from '\.\/utils\/view-scroll-lifecycle\.mjs';/m);
   assert.doesNotMatch(app, /window\.ViewScrollLifecycle/);
   assert.match(app, /const viewScrollLifecycle = createViewScrollLifecycle\(\{ window \}\);/);
   assert.match(app, /viewScrollLifecycle\.start\(/);

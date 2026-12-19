@@ -156,9 +156,9 @@ test('stop removes both browser listeners, clears deferred state and is idempote
 });
 
 test('app imports PWA Install Controller directly and delegates install behavior', () => {
-  const app = read('app.js');
+  const app = read('src/app.js');
   const moduleSource = read('src/controllers/pwa-install-controller.mjs');
-  assert.match(app, /^import \{ createPwaInstallController \} from '\.\/src\/controllers\/pwa-install-controller\.mjs';/m);
+  assert.match(app, /^import \{ createPwaInstallController \} from '\.\/controllers\/pwa-install-controller\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitPWAInstall/);
   assert.match(app, /const pwaInstallController = createPwaInstallController\(/);
   assert.match(app, /pwaInstallController\.start\(\)/);

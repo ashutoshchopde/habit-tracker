@@ -46,7 +46,7 @@ module.exports = [
     rules: sharedRules
   },
   {
-    files: ['app-entry.js','app.js'],
+    files: ['app-entry.js','src/app.js'],
     languageOptions: {
       sourceType: 'module'
     }

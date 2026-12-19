@@ -198,10 +198,10 @@ test('empty To-Do view exposes a clear month-specific empty state',()=>{
 });
 
 test('app imports the To-Do renderer functions directly and passes them to TodoController', () => {
-  const app = read('app.js');
+  const app = read('src/app.js');
   const entry = read('app-entry.js');
   const moduleSource = read('src/views/todo-view.mjs');
-  assert.match(app, /^import \{ renderTodoView, renderTodayReminderRow \} from '\.\/src\/views\/todo-view\.mjs';/m);
+  assert.match(app, /^import \{ renderTodoView, renderTodayReminderRow \} from '\.\/views\/todo-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.TodoView/);
   assert.match(app,/renderAddAction:\(\)=>createInlineAddAction\('todo'\)/);
   assert.doesNotMatch(entry, /todo-view\.js|todo-view\.mjs/);

@@ -175,11 +175,11 @@ test('Stats tablist supports ArrowRight wraparound and Enter-equivalent activati
 });
 
 test('app imports Stats View directly and preserves Settings View ESM composition', () => {
-  const app = read('app.js');
+  const app = read('src/app.js');
   const entry = read('app-entry.js');
   const statsView = read('src/views/stats-view.mjs');
-  assert.match(app, /^import \{ renderSettingsView \} from '\.\/src\/views\/settings-view\.mjs';/m);
-  assert.match(app, /^import \{ renderStatsView \} from '\.\/src\/views\/stats-view\.mjs';/m);
+  assert.match(app, /^import \{ renderSettingsView \} from '\.\/views\/settings-view\.mjs';/m);
+  assert.match(app, /^import \{ renderStatsView \} from '\.\/views\/stats-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitSettingsView|window\.HabitStatsView/);
   assert.match(app, /return renderStatsView\(view,\s*\{/);
   assert.doesNotMatch(entry, /stats-view\.js|stats-view\.mjs/,
@@ -188,8 +188,8 @@ test('app imports Stats View directly and preserves Settings View ESM compositio
     'Settings View must be reached through app.js rather than entrypoint side effects');
   assert.match(statsView, /^export function renderStatsView\(/m);
   assert.doesNotMatch(statsView, /window\.HabitStatsView|global\.HabitStatsView|globalThis\.HabitStatsView/);
-  assert.ok(app.includes("import { SettingsModel } from './src/models/settings-model.mjs';"));
-  assert.ok(app.includes("import { StatsModel } from './src/models/stats-model.mjs';"));
+  assert.ok(app.includes("import { SettingsModel } from './models/settings-model.mjs';"));
+  assert.ok(app.includes("import { StatsModel } from './models/stats-model.mjs';"));
 });
 
 test('Stats view rejects missing model dependencies instead of using hidden globals', () => {
@@ -258,17 +258,17 @@ test('Stats controller state normalizes invalid tabs, month values and future re
 });
 
 test('Stats controller state is imported by app.js without absorbing persisted preferences', () => {
-  const app = read('app.js');
+  const app = read('src/app.js');
   const entry = read('app-entry.js');
-  assert.ok(app.includes("import { renderStatsView } from './src/views/stats-view.mjs';"));
+  assert.ok(app.includes("import { renderStatsView } from './views/stats-view.mjs';"));
   assert.doesNotMatch(app, /window\.HabitStatsView/);
-  assert.match(app, /^import \{ renderSettingsView \} from '\.\/src\/views\/settings-view\.mjs';/m);
+  assert.match(app, /^import \{ renderSettingsView \} from '\.\/views\/settings-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitSettingsView/);
   assert.doesNotMatch(entry, /settings-view\.js|settings-view\.mjs/);
-  assert.match(app, /^import \{ createStatsControllerState \} from '\.\/src\/controllers\/stats-controller-state\.mjs';/m);
+  assert.match(app, /^import \{ createStatsControllerState \} from '\.\/controllers\/stats-controller-state\.mjs';/m);
   assert.doesNotMatch(app, /window\.StatsControllerState/);
   assert.match(app, /const statsControllerState = createStatsControllerState\(\);/);
-  assert.match(app, /import \{ StatsModel \} from '\.\/src\/models\/stats-model\.mjs';/);
+  assert.match(app, /import \{ StatsModel \} from '\.\/models\/stats-model\.mjs';/);
   for (const name of ['statsTab','heatmapState','weekReviewOffset','yearHeatmapOffset']) {
     assert.doesNotMatch(app, new RegExp('^let\\s+' + name + '\\b', 'm'),
       name + ' must be owned by StatsControllerState');

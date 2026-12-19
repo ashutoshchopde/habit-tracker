@@ -10,7 +10,7 @@ To-Dos are persisted independently under `ht:todo:v1`; habits and preferences re
 
 ## Safety and recovery
 
-- Automatic backups are orchestrated by `app.js` and persisted by `backup-store.js`. The store awaits pending writes, saves the latest snapshot as the safety boundary, updates timestamp metadata best-effort, and rotates the previous snapshot without invalidating the latest commit.
+- Automatic backups are orchestrated by `src/app.js` and persisted by `backup-store.js`. The store awaits pending writes, saves the latest snapshot as the safety boundary, updates timestamp metadata best-effort, and rotates the previous snapshot without invalidating the latest commit.
 - Imports/restores replace application records in one IndexedDB transaction. A quota or transaction failure leaves the existing records intact. `backup-inspector.js` verifies that every source record survives import sanitization before presenting a restore point as valid.
 - Export waits for pending writes before collecting the snapshot.
 - Browser storage errors are surfaced as `habitstorageerror` events.
@@ -33,8 +33,8 @@ The localStorage adapter is selected only when the automated test harness sets `
 - `activity-store.js`: validated daily activity records.
 - `goal-store.js`: validated Break occurrences and Reduce measurements.
 - `forgiving-analytics.js`: forgiving activity and recovery calculations.
-- `theme.js` / `themes.js`: theme bootstrap and theme definitions.
-- `app.js`: application orchestration and view rendering.
+- `src/bootstrap/theme.js` / `src/bootstrap/themes.js`: theme bootstrap and theme definitions.
+- `src/app.js`: application orchestration and view rendering.
 
 Further UI feature extraction should be incremental and test-led. The existing global app orchestration is not converted wholesale to ES modules in this change, avoiding a broad DOM lifecycle rewrite.
 
