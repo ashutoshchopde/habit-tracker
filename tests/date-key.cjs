@@ -2,17 +2,20 @@
 
 const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
 
-const {test}=require('node:test');
+const {test,before}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
+const {pathToFileURL}=require('node:url');
 
 const root=path.resolve(__dirname,'..');
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');
-const sandbox={window:{}};
-vm.runInNewContext(read('date-key.js'),sandbox,{filename:'date-key.js'});
-const api=sandbox.window.HabitDateKey;
+let api;
+before(async()=>{
+  const module=await import(pathToFileURL(path.join(root,'date-key.mjs')).href);
+  api=module.HabitDateKey;
+});
 
 function expectedLocalKey(date){
   return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+
@@ -64,8 +67,7 @@ test('cross-realm Date values use the same local calendar representation',()=>{
 });
 
 test('StatsModel delegates date-key formatting through the shared module',()=>{
-  const statsSandbox={window:{}};
-  vm.runInNewContext(read('date-key.js'),statsSandbox,{filename:'date-key.js'});
+  const statsSandbox={window:{HabitDateKey:api}};
   vm.runInNewContext(read('stats-model.js'),statsSandbox,{filename:'stats-model.js'});
   const model=statsSandbox.window.StatsModel;
   assert.equal(model.getReducePeriodStart(new Date(2026,0,1,22),'daily',1),'2026-01-01');
@@ -74,7 +76,7 @@ test('StatsModel delegates date-key formatting through the shared module',()=>{
 
 test('index loads the shared date-key module before StatsModel and app bootstrap',()=>{
   const imports=readModuleOrder(root);
-  const dateKeyIndex=moduleOrderIndex(imports,'date-key.js');
+  const dateKeyIndex=moduleOrderIndex(imports,'date-key.mjs');
   const statsModelIndex=moduleOrderIndex(imports,'stats-model.js');
   const appIndex=moduleOrderIndex(imports,'app.js');
   assert.ok(dateKeyIndex>=0 && statsModelIndex>dateKeyIndex && appIndex>statsModelIndex);
