@@ -200,15 +200,29 @@ async function verifyPrecache(runtime,pageUrl){
     'the active app-shell cache must have the semantic version and asset fingerprint');
 }
 
+async function findHabitInStats(page,title){
+  // Today renders only the active carousel slot. Verify the saved record in
+  // Stats > Habits instead, where the searchable list is independent of the
+  // current time slot and the habit's schedule.
+  await page.locator('#tabs [data-view="stats"]').click();
+  await page.getByRole('tab',{name:'Habits'}).click();
+  const search = page.getByRole('searchbox',{name:'Search habits by name or category'});
+  await search.fill(title);
+  await page.locator('[data-stats-habit]').filter({hasText:title}).waitFor({
+    state:'visible',
+    timeout:10000
+  });
+}
+
 async function createHabitAndVerifyPersistence(page){
   const title = 'Deployed PWA acceptance habit';
   await page.getByRole('button',{name:'Add habit'}).click();
   await page.getByPlaceholder('e.g. Read').fill(title);
   await page.locator('#modal-content').getByRole('button',{name:'Save'}).click();
-  await page.getByText(title,{exact:true}).first().waitFor();
+  await findHabitInStats(page,title);
   await page.reload({waitUntil:'networkidle'});
   await waitForReady(page);
-  await page.getByText(title,{exact:true}).first().waitFor();
+  await findHabitInStats(page,title);
   return title;
 }
 
@@ -276,14 +290,15 @@ async function verifyOfflineReload(context,page,title){
   try{
     await page.reload({waitUntil:'domcontentloaded',timeout:20000});
     await waitForReady(page);
-    await page.getByText(title,{exact:true}).first().waitFor({timeout:10000});
     const state = await page.evaluate(()=>({
       controlled:Boolean(navigator.serviceWorker.controller),
       ready:Boolean(window.HabitAppReady),
       todayText:document.getElementById('view')?.innerText || ''
     }));
     assert.equal(state.controlled,true,'the offline page must remain under Service Worker control');
+    assert.equal(state.ready,true,'the app must initialize from its cached module graph');
     assert.match(state.todayText,/Today/,'the app shell and initial view must render offline');
+    await findHabitInStats(page,title);
   }finally{
     await context.setOffline(false);
   }
