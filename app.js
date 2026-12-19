@@ -265,7 +265,6 @@ const habitDetailController = window.HabitDetailController.create({
   setBit,
   checkMilestone,
   fireConfetti,
-  getTodayDate:()=>todayDate(),
   recordDiagnostic:recordAppDiagnostic
 });
 const pwaInstallController = window.HabitPWAInstall.create({
@@ -3095,20 +3094,8 @@ function openCalendar(habitId){
 function readQuickLogFavorites(){
   return habitDetailController.readQuickLogFavorites();
 }
-function quickLogFavoriteScopeKey(habitId,trackingType,unit){
-  return habitDetailController.quickLogFavoriteScopeKey(habitId,trackingType,unit);
-}
 function sanitizeQuickLogFavorites(value,habits){
   return habitDetailController.sanitizeQuickLogFavorites(value,habits);
-}
-function getQuickLogFavorites(habitId,trackingType,unit){
-  return habitDetailController.getQuickLogFavorites(habitId,trackingType,unit);
-}
-async function addQuickLogFavorite(habitId,amount,trackingType,unit){
-  return habitDetailController.addQuickLogFavorite(habitId,amount,trackingType,unit);
-}
-async function removeQuickLogFavorite(habitId,amount,trackingType,unit){
-  return habitDetailController.removeQuickLogFavorite(habitId,amount,trackingType,unit);
 }
 
 
