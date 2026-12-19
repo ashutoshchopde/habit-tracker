@@ -1,4 +1,4 @@
-import './local-diagnostics.js';
+import './local-diagnostics.mjs';
 import './storage.js';
 import './backup-store.js';
 import './backup-inspector.js';
