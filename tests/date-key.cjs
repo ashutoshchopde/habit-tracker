@@ -1,5 +1,7 @@
 'use strict';
 
+const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
+
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -71,9 +73,9 @@ test('StatsModel delegates date-key formatting through the shared module',()=>{
 });
 
 test('index loads the shared date-key module before StatsModel and app bootstrap',()=>{
-  const html=read('index.html');
-  const dateKeyIndex=html.indexOf('<script defer src="./date-key.js"></script>');
-  const statsModelIndex=html.indexOf('<script defer src="./stats-model.js"></script>');
-  const appIndex=html.indexOf('<script defer src="./app.js"></script>');
+  const imports=readModuleOrder(root);
+  const dateKeyIndex=moduleOrderIndex(imports,'date-key.js');
+  const statsModelIndex=moduleOrderIndex(imports,'stats-model.js');
+  const appIndex=moduleOrderIndex(imports,'app.js');
   assert.ok(dateKeyIndex>=0 && statsModelIndex>dateKeyIndex && appIndex>statsModelIndex);
 });
