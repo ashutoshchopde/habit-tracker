@@ -1,4 +1,3 @@
-(function attachTodoModel(global){
 'use strict';
 
 const RECURRENCES=Object.freeze(['none','daily','weekly','monthly','yearly']);
@@ -451,7 +450,7 @@ function stopTask(value,options){
   return {ok:true,task:{...task,status:'stopped'}};
 }
 
-global.TodoModel=Object.freeze({
+export const TodoModel=Object.freeze({
   RECURRENCES,
   STATUSES,
   MAX_TITLE_LENGTH,
@@ -472,4 +471,3 @@ global.TodoModel=Object.freeze({
   updateTask,
   stopTask
 });
-})(typeof window!=='undefined'?window:globalThis);

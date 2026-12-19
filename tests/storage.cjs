@@ -107,7 +107,8 @@ async function main(){
 
     // Encrypt current IndexedDB records with a user passphrase and verify raw persisted values are ciphertext.
     const encrypted=await page.evaluate(async()=>{
-      const todo=window.TodoModel.createTask({
+      const {TodoModel}=await import('/todo-model.mjs');
+      const todo=TodoModel.createTask({
         id:'vault-todo-protected',
         title:'Pay electricity bill',
         dueDate:'2026-12-19',
