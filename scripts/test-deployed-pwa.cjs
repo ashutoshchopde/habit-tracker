@@ -110,7 +110,7 @@ async function waitForDeployedSite(url){
   let lastError = null;
   for(let attempt=0;attempt<24;attempt++){
     try{
-      const response = await fetch(url,{cache:'no-store',redirect:'follow'});
+      const response = await fetch(url,{cache:'no-store',redirect:'follow',signal:AbortSignal.timeout(10000)});
       if(response.ok && /text\/html/i.test(response.headers.get('content-type') || '')) return;
       lastError = new Error('GitHub Pages returned HTTP '+response.status);
     }catch(error){
@@ -280,10 +280,11 @@ async function main(){
   }else{
     await waitForDeployedSite(origin);
   }
-  const browser = await chromium.launch({headless:true});
+  let browser = null;
   let context = null;
   const pageErrors = [];
   try{
+    browser = await chromium.launch({headless:true});
     context = await browser.newContext({serviceWorkers:'allow'});
     const page = await context.newPage();
     page.on('pageerror',error=>pageErrors.push(error.message));
@@ -323,10 +324,16 @@ async function main(){
       pageErrors
     },null,2));
   }finally{
-    if(context) await context.close();
-    await browser.close();
-    if(serverHandle){
-      await new Promise(resolve=>serverHandle.server.close(resolve));
+    try{
+      if(context) await context.close();
+    }finally{
+      try{
+        if(browser) await browser.close();
+      }finally{
+        if(serverHandle && serverHandle.server.listening){
+          await new Promise(resolve=>serverHandle.server.close(resolve));
+        }
+      }
     }
   }
 }
