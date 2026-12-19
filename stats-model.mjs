@@ -1,7 +1,5 @@
 import { toLocalDateKey } from './date-key.mjs';
 
-'use strict';
-
   const DAY_MS = 86400000;
 
   function cloneLocalDate(value,label){
