@@ -234,3 +234,40 @@ test('completion toggle plan requires explicit side-effect selectors',()=>{
     /requires scheduling/
   );
 });
+
+
+test('To-Do occurrences are appended to each Today time-slot list and create a list when no habits exist',()=>{
+  const morning=habit('morning','Morning walk');
+  const evening=habit('evening','Read');
+  const tasks=[
+    {id:'bill',title:'Pay phone bill',dueDate:'2026-12-18'},
+    {id:'rent',title:'Pay rent',dueDate:'2026-12-18'}
+  ];
+  const slots={morning:[morning],afternoon:[],evening:[evening],anytime:[]};
+  const result=model.buildCarouselSlides(
+    slots,habit=>habit.id!=='morning',()=>null,{
+      morning:{label:'Morning'},evening:{label:'Evening'}
+    },tasks
+  );
+  assert.deepEqual(plain(result.map(slide=>slide.key)),['morning','evening']);
+  assert.deepEqual(plain(result[0].rows),[
+    {habit:morning},
+    {task:tasks[0]},
+    {task:tasks[1]}
+  ]);
+  assert.deepEqual(plain(result[1].rows),[
+    {habit:evening},
+    {task:tasks[0]},
+    {task:tasks[1]}
+  ]);
+  const taskOnly=model.buildCarouselSlides(
+    {morning:[],afternoon:[],evening:[],anytime:[]},
+    ()=>true,()=>null,{},tasks
+  );
+  assert.deepEqual(plain(taskOnly),[
+    {key:'anytime',rows:[{task:tasks[0]},{task:tasks[1]}]}
+  ]);
+  assert.deepEqual(plain(model.buildCarouselSlides(
+    {morning:[],afternoon:[],evening:[],anytime:[]},()=>true,()=>null,{},[]
+  )),[]);
+});

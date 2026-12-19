@@ -41,7 +41,7 @@
         !viewState.statsPreferences || !viewState.heatmapState ||
         !Number.isInteger(viewState.weekReviewOffset) ||
         !Number.isInteger(viewState.yearHeatmapOffset) ||
-        !['overview','habits','trends'].includes(viewState.statsTab)) {
+        !['overview','habits','tasks','trends'].includes(viewState.statsTab)) {
       throw new TypeError('Stats view received an incomplete application context');
     }
 
@@ -639,12 +639,43 @@ function renderStatsTrends(view,active,today){
 
 }
 
+function renderStatsTasks(view,tasks){
+  const records=Array.isArray(tasks)?tasks:[];
+  const pending=records.filter(task=>task&&task.status==='active').length;
+  const completedOccurrences=records.reduce((total,task)=>
+    total+(task&&Number.isInteger(task.completedCount)?task.completedCount:0),0);
+  const stopped=records.filter(task=>task&&task.status==='stopped').length;
+  const metrics=el('div',{class:'stats-metrics stats-task-metrics'},
+    el('div',{class:'stats-metric'},
+      el('strong',{},String(records.length)),
+      el('span',{},'Total tasks')),
+    el('div',{class:'stats-metric'},
+      el('strong',{},String(pending)),
+      el('span',{},'Pending')),
+    el('div',{class:'stats-metric'},
+      el('strong',{},String(completedOccurrences)),
+      el('span',{},'Completed occurrences')),
+    el('div',{class:'stats-metric'},
+      el('strong',{},String(stopped)),
+      el('span',{},'Stopped'))
+  );
+  view.appendChild(metrics);
+  if(!records.length){
+    view.appendChild(el('div',{class:'stats-empty'},
+      'Add tasks in the To-Do tab to see your task counts here.'));
+  }else{
+    view.appendChild(el('p',{class:'stats-task-footnote'},
+      'Counts show saved task records, active pending tasks and completed occurrences. Recurring tasks can have both a pending next occurrence and earlier completions.'));
+  }
+}
+
 function renderStats(view){
   const today = todayDate();
   const active = state.habits.filter(h => !h.archived).sort((a,b) => a.order - b.order);
   const views = [
     {id:'overview',label:'Overview'},
     {id:'habits',label:'Habits'},
+    {id:'tasks',label:'Tasks'},
     {id:'trends',label:'Trends'}
   ];
   const tabs = el('div',{class:'stats-tabs',role:'tablist','aria-label':'Stats sections'});
@@ -689,6 +720,7 @@ function renderStats(view){
     tabindex:'0'
   });
   if (viewState.statsTab === 'habits') renderStatsHabits(panel,active,today);
+  else if (viewState.statsTab === 'tasks') renderStatsTasks(panel,state.todos);
   else if (viewState.statsTab === 'trends') renderStatsTrends(panel,active,today);
   else renderStatsOverview(panel,active,today);
   view.appendChild(panel);

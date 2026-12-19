@@ -35,8 +35,13 @@
     return date;
   }
 
-  function buildCarouselSlides(bySlot,isPending,completedInSlotFor,slotOptions){
+  function buildCarouselSlides(bySlot,isPending,completedInSlotFor,slotOptions,dueTasks = []){
     const slots = bySlot && typeof bySlot === 'object' ? bySlot : {};
+    const tasks = Array.isArray(dueTasks) ? dueTasks.filter(task =>
+      task && typeof task.id === 'string' && task.id &&
+      typeof task.title === 'string' && task.title &&
+      typeof task.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(task.dueDate)
+    ) : [];
     const populatedSlots = FIXED_SLOT_KEYS.filter(key =>
       Array.isArray(slots[key]) && slots[key].length > 0
     );
@@ -52,17 +57,23 @@
         : DEFAULT_SLOT_LABELS[key] || key;
     };
     const sortPendingFirst = rows => rows
-      .map((row,index) => ({row,index,pending:!!pending(row.habit)}))
+      .map((row,index) => ({
+        row,index,
+        pending:row.habit?!!pending(row.habit):true
+      }))
       .sort((a,b) => Number(b.pending)-Number(a.pending) || a.index-b.index)
       .map(entry => entry.row);
-    const slideRows = (habits,carryovers = []) => sortPendingFirst([
-      ...habits.map(habit => ({habit})),
-      ...carryovers.map(item => ({habit:item.habit,carryoverLabel:item.label}))
-    ]);
+    const slideRows = (habits,carryovers = []) => [
+      ...sortPendingFirst([
+        ...habits.map(habit => ({habit})),
+        ...carryovers.map(item => ({habit:item.habit,carryoverLabel:item.label}))
+      ]),
+      ...tasks.map(task => ({task}))
+    ];
 
     if (!populatedSlots.length){
-      return Array.isArray(slots.anytime) && slots.anytime.length
-        ? [{key:'anytime',rows:slideRows(slots.anytime)}]
+      return Array.isArray(slots.anytime) && slots.anytime.length || tasks.length
+        ? [{key:'anytime',rows:slideRows(Array.isArray(slots.anytime)?slots.anytime:[])}]
         : [];
     }
 

@@ -54,7 +54,7 @@ function createHarness(initialTab = 'habits') {
   const calls = { rerenders: 0 };
   const fn = () => null;
   const context = {
-    state: { habits: [], weekStart: 1 },
+    state: { habits: [], todos: [], weekStart: 1 },
     document,
     el: createNode,
     icon: name => createNode('span', { 'data-icon': name }),
@@ -108,10 +108,32 @@ test('Stats view exposes a renderer and rejects missing application context', ()
 test('Stats view renders accessible section tabs and the empty Habits state', () => {
   const harness = createHarness('habits');
   assert.equal(harness.render(), true);
-  assert.match(harness.view.textContent, /OverviewHabitsTrends/);
+  assert.match(harness.view.textContent, /OverviewHabitsTasksTrends/);
   assert.match(harness.view.textContent, /Add a habit to see its individual progress and history/);
   assert.equal(harness.nodes.get('stats-tab-habits').getAttribute('aria-selected'), 'true');
   assert.equal(harness.nodes.get('stats-tab-overview').getAttribute('aria-selected'), 'false');
+});
+
+test('Stats Tasks tab presents simple task counts without habit analytics',()=>{
+  const harness=createHarness('tasks');
+  harness.context.state.todos=[
+    {id:'weekly',status:'active',completedCount:2},
+    {id:'rent',status:'active',completedCount:0},
+    {id:'electricity',status:'completed',completedCount:1},
+    {id:'stopped',status:'stopped',completedCount:0}
+  ];
+  assert.equal(harness.render(),true);
+  assert.equal(harness.nodes.get('stats-tab-tasks').getAttribute('aria-selected'),'true');
+  assert.match(harness.view.textContent,/Total tasks/);
+  assert.match(harness.view.textContent,/Pending/);
+  assert.match(harness.view.textContent,/Completed occurrences/);
+  assert.match(harness.view.textContent,/Stopped/);
+  assert.match(harness.view.textContent,/4/);
+  assert.match(harness.view.textContent,/2/);
+  assert.match(harness.view.textContent,/3/);
+  const taskPanel=harness.view.children[harness.view.children.length-1];
+  assert.equal(taskPanel.getAttribute('role'),'tabpanel');
+  assert.doesNotMatch(taskPanel.textContent,/streak|trend/i);
 });
 
 test('Stats tab activation updates selected state, rerenders and restores focus', () => {
@@ -182,6 +204,8 @@ test('Stats controller state owns isolated transient defaults',()=>{
   assert.equal(first.heatmapState.m,0);
   assert.equal(first.weekReviewOffset,0);
   assert.equal(first.yearHeatmapOffset,0);
+  first.statsTab='tasks';
+  assert.equal(first.statsTab,'tasks');
   first.statsTab='trends';
   first.heatmapState={y:2026,m:5};
   first.weekReviewOffset=-2;

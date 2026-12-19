@@ -310,7 +310,7 @@ test('new habits use the muted pastel palette in the Add Habit form', async () =
   assert.deepEqual(selectedColor.selectedNames,['Sage']);
   assert.equal(selectedColor.summaryLabel,'Color: Sage');
   assert.equal(selectedColor.dotBackground,'rgb(185, 208, 176)');
-  await page.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
+  await page.locator('.habit-form-actions').getByRole('button',{name:'Cancel'}).click();
 });
 
 test('all shipped built-in themes load before the theme picker is used', async () => {
@@ -3419,7 +3419,7 @@ test('editing a habit updates the Start date summary through the date panel cont
     assert.equal(result.chipLabel,'Start date: ' + result.expectedDate);
   } finally {
     try {
-      const cancelButton = page.locator('.habit-form-header').getByRole('button',{name:'Cancel'});
+      const cancelButton = page.locator('.habit-form-actions').getByRole('button',{name:'Cancel'});
       if (await cancelButton.count()) await cancelButton.click();
     } finally {
       await page.evaluate(state => window.__HT_TEST_API__.setState(state),originalState);
@@ -3446,7 +3446,7 @@ test('habit form exposes Build, Break and Reduce independently of measurement ty
   assert.equal(await page.locator('#habit-form-limit-value').isVisible(),true);
   assert.equal(await page.locator('#habit-form-tracking-type').isVisible(),true,
     'goal direction must remain separate from measurement type');
-  await page.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
+  await page.locator('.habit-form-actions').getByRole('button',{name:'Cancel'}).click();
 });
 
 test('goal event history survives export and validated import without changing Build defaults', async () => {
@@ -3646,7 +3646,7 @@ test('goal direction and measurement semantics lock after goal events exist', as
     return locked;
   });
   assert.deepEqual(result,{direction:true,tracking:true,unit:true});
-  await page.locator('.habit-form-header').getByRole('button',{name:'Cancel'}).click();
+  await page.locator('.habit-form-actions').getByRole('button',{name:'Cancel'}).click();
 });
 
 test('IndexedDB version changes close cross-tab listeners and tolerate missing BroadcastChannel', async () => {

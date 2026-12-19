@@ -12,6 +12,10 @@ const WCAG_TAGS = Object.freeze(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wc
 // list exact: newly discovered selectors remain merge-blocking.
 const INCOMPLETE_CONTRAST_ALLOWLIST = new Set([
   '.active > span',
+  // The selected Overview tab has an explicit opaque card surface; axe reports
+  // this exact target as incomplete when it sees the selected-tab shadow layer.
+  '#stats-tab-overview',
+  '#stats-tab-tasks',
   '.system-dialog-button',
   '.system-dialog-primary',
   '.system-dialog-secondary',
@@ -78,6 +82,14 @@ async function audit(page, label) {
     });
     await Promise.all(animations.map(animation => animation.finished.catch(() => {})));
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  // The compact title fades between opacity 0 and 1 as the large title scrolls
+  // out. Axe must inspect an endpoint, never a low-contrast interpolated frame.
+  await page.waitForFunction(() => {
+    const title=document.getElementById('viewTitle');
+    if(!title) return true;
+    const opacity=Number(getComputedStyle(title).opacity);
+    return opacity<=0.01||opacity>=0.99;
   });
   const result = await page.evaluate(async tags => {
     if (!window.axe || typeof window.axe.run !== 'function') {
@@ -221,7 +233,26 @@ async function main() {
 
     await page.locator('#tabs [data-view="stats"]').click();
     await page.getByRole('heading', { name: 'Stats' }).waitFor();
+    const overviewTabSurface=await page.locator('#stats-tab-overview').evaluate(element=>({
+      color:getComputedStyle(element).color,
+      background:getComputedStyle(element).backgroundColor
+    }));
+    assert.notEqual(overviewTabSurface.background,'rgba(0, 0, 0, 0)',
+      'The selected Stats tab must retain its opaque card surface for readable text');
+    assert.notEqual(overviewTabSurface.color,overviewTabSurface.background,
+      'The selected Stats tab must use a distinct foreground and background');
     await audit(page, 'Stats Overview (light theme)');
+
+    await page.getByRole('tab', { name:'Tasks' }).click();
+    const tasksTabSurface=await page.locator('#stats-tab-tasks').evaluate(element=>({
+      color:getComputedStyle(element).color,
+      background:getComputedStyle(element).backgroundColor
+    }));
+    assert.notEqual(tasksTabSurface.background,'rgba(0, 0, 0, 0)',
+      'The selected Tasks tab must retain its opaque card surface for readable text');
+    assert.notEqual(tasksTabSurface.color,tasksTabSurface.background,
+      'The selected Tasks tab must use a distinct foreground and background');
+    await audit(page,'Stats Tasks summary (light theme)');
 
     await page.getByRole('tab', { name:'Habits' }).click();
     await audit(page, 'Stats Habits list (light theme)');
@@ -273,29 +304,28 @@ async function main() {
     await page.getByRole('button',{name:'Save task',exact:true}).click();
     await page.locator('#toast-stack .toast-transient').waitFor({state:'detached'});
     await page.locator('#tabs [data-view="today"]').click();
-    await page.locator('.today-anytime-tasks').waitFor();
-    const reminderTextLayout=await page.locator('.today-anytime-task-row .habit-name').evaluate(node=>{
+    const reminderRow=page.locator('.today-slide.active .today-anytime-task-row');
+    await reminderRow.waitFor();
+    assert.equal(await page.locator('.today-anytime-tasks').count(),0,
+      'Due tasks must be integrated into the Today habit list, not a separate Anytime section');
+    const reminderTextLayout=await reminderRow.locator('.habit-name').evaluate(node=>{
       const rect=node.getBoundingClientRect();
       const button=node.parentElement.nextElementSibling;
-      const buttonStyle=button?getComputedStyle(button):null;
       return {
         width:rect.width,
         height:rect.height,
         buttonWidth:button?button.getBoundingClientRect().width:0,
-        buttonStyle:buttonStyle?{
-          width:buttonStyle.width,
-          display:buttonStyle.display,
-          marginTop:buttonStyle.marginTop
-        }:null
+        buttonClass:button?button.className:''
       };
     });
     assert.ok(reminderTextLayout.width>=100,
       'Reminder task titles must retain usable width beside the completion action');
     assert.ok(reminderTextLayout.height<120,
       'Reminder task titles must not collapse into a character-per-line column');
-    assert.ok(reminderTextLayout.buttonWidth>=88&&reminderTextLayout.buttonWidth<140,
-      'Reminder completion actions must size to their label, not expand to the full row width');
-    await audit(page,'Today with overdue To-Do reminder (light theme)');
+    assert.ok(reminderTextLayout.buttonWidth>=44&&reminderTextLayout.buttonWidth<80,
+      'Reminder completion must use the compact circular check control');
+    assert.match(reminderTextLayout.buttonClass,/todo-reminder-complete/);
+    await audit(page,'Today with merged overdue To-Do row (light theme)');
 
     await page.locator('#tabs [data-view="settings"]').click();
     await page.getByRole('heading', { name: 'Settings' }).waitFor();
