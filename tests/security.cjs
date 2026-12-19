@@ -285,14 +285,12 @@ test('ModalLifecycle is a named ESM dependency and is included in PWA precache',
   assert.doesNotMatch(appEntry, /modal-lifecycle\.js|modal-lifecycle\.mjs/);
 });
 
-test('Local Diagnostics is a named ESM dependency with test-only browser compatibility', () => {
+test('Local Diagnostics is a named ESM dependency and publishes no browser facade', () => {
   assert.match(localDiagnostics, /^export const CAPACITY\s*=\s*50;/m);
   assert.match(localDiagnostics, /^export const EVENT_CODES\s*=\s*Object\.freeze\(/m);
   assert.match(localDiagnostics, /^export function createLocalDiagnostics\(/m);
   assert.match(localDiagnostics, /^export const LocalDiagnostics = createLocalDiagnostics\(\);/m);
-  assert.match(localDiagnostics, /window\.__HT_TEST__ === true/);
-  assert.match(localDiagnostics, /window\.__HT_TEST_STORAGE_BRIDGE__ === true/);
-  assert.match(localDiagnostics, /window\.HabitDiagnostics\s*=\s*Object\.freeze\(/);
+  assert.doesNotMatch(localDiagnostics,/window\.HabitDiagnostics|globalThis\.HabitDiagnostics/);
   assert.match(app,/^import \{ LocalDiagnostics \} from '\.\/local-diagnostics\.mjs';/m);
   assert.doesNotMatch(app,/window\.HabitDiagnostics/);
   assert.ok(generatedSw.includes('./local-diagnostics.mjs'));
@@ -551,6 +549,12 @@ test('IndexedDB storage and ActivityStore are named ESM dependencies and precach
   assert.match(storage,/^export function setStorageAdapterForTests\(adapter\)/m);
   assert.match(storage,/storageGlobal\.__HT_TEST__ !== true/);
   assert.match(storage,/Storage adapter overrides are disabled outside automated test mode/);
+  assert.match(storage,/storageGlobal\.__HT_TEST_API__\.exposeStorage === true/);
+  assert.doesNotMatch(storage,/window\.HabitStorage|window\.HabitStorageFactory/);
+  assert.doesNotMatch(localDiagnostics,/window\.HabitDiagnostics/);
+  assert.doesNotMatch(backupCrypto,/window\.HabitBackupCrypto/);
+  assert.doesNotMatch(backupStore,/window\.HabitBackupStore/);
+  assert.doesNotMatch(backupInspector,/window\.HabitBackupInspector/);
   assert.ok(app.includes("import { HabitActivityStore } from './activity-store.mjs';"));
   assert.doesNotMatch(app,/window\.HabitActivityStore/);
   assert.match(activityStore,/export const HabitActivityStore = Object\.freeze/);
