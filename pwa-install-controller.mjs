@@ -1,4 +1,4 @@
-export function createPwaInstallController(options = '){
+export function createPwaInstallController(options = {}){
   const windowRef = options.window || globalThis;
   const navigatorRef = options.navigator || (windowRef && windowRef.navigator);
   if (!windowRef || typeof windowRef.addEventListener !== 'function'){
