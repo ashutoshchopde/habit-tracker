@@ -1,5 +1,5 @@
 import { toLocalDateKey } from './date-key.mjs';
-import { HabitStorage } from './storage.mjs';
+import { HabitStorage, setStorageAdapterForTests } from './storage.mjs';
 import { BackupCrypto } from './backup-crypto.mjs';
 import { createBackupStore } from './backup-store.mjs';
 import { createBackupInspector } from './backup-inspector.mjs';
@@ -4411,6 +4411,7 @@ function init(){
 if (window.__HT_TEST__ === true) {
   window.__HT_TEST_API__ = {
     storage:HabitStorage,
+    setStorageAdapterForTests,
     diagnostics:LocalDiagnostics,
     getState: () => state,
     createEmptyAppState,
