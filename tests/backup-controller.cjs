@@ -31,6 +31,7 @@ function createHarness(overrides={}){
   const store={
     async writeSnapshot(sourceValue){
       writes.push(sourceValue);
+      if(overrides.writePromise) await overrides.writePromise;
       if(overrides.writeResult===false) return false;
       if(typeof sourceValue==='function') await sourceValue();
       return true;
@@ -216,4 +217,17 @@ test('controller instances are isolated and disposal prevents further service ca
   assert.equal(await first.controller.createSnapshot(),false);
   assert.equal(first.calls.length,count);
   assert.equal(first.controller.isDisposed,true);
+});
+
+test('disposing during asynchronous sheet preparation prevents a late modal render',async()=>{
+  let release;
+  const pending=new Promise(resolve=>{release=resolve;});
+  const h=createHarness({writePromise:pending});
+  const opening=h.controller.openExportSheet();
+  await Promise.resolve();
+  h.controller.dispose();
+  release(true);
+  assert.equal(await opening,false);
+  assert.equal(h.calls.some(call=>call[0]==='renderExportSheet'),false);
+  assert.equal(h.calls.some(call=>call[0]==='showModal'),false);
 });
