@@ -699,14 +699,18 @@ test('Today controller state owns isolated query, category, date and carousel de
   assert.equal(second.carouselSlotKey,null);
 });
 
-test('app wires due To-Dos into Today carousel rows and the shared completion transition',()=>{
+test('app delegates Today To-Do reminders and completion to the extracted controller',()=>{
   const app=read('app.js');
-  assert.match(app,/function getTodayDueTasks\(\)/);
-  assert.match(app,/window\.TodoModel\.selectDueTasks\(/);
-  assert.match(app,/function renderTodayTodoRow\(task\)/);
-  assert.match(app,/renderTaskRow:renderTodayTodoRow/);
-  assert.match(app,/completeTodoTask\(task\.id,task\.dueDate\)/);
-  assert.match(app,/window\.TodoModel\.completeTask\(task,\{completedDate,expectedDueDate\}\)/);
+  const controller=read('todo-controller.js');
+  const view=read('todo-view.js');
+  assert.match(app,/todoController\.getTodayDueTasks\(\)/);
+  assert.match(app,/renderTaskRow:task=>todoController\.renderTodayReminderRow\(task\)/);
+  assert.match(controller,/function getTodayDueTasks\(\)/);
+  assert.match(controller,/model\.selectDueTasks\(tasks\(\),getTodayDate\(\)\)/);
+  assert.match(controller,/function renderTodayReminderRow\(task\)/);
+  assert.match(controller,/onComplete:\(id,expectedDueDate\)=>complete\(id,expectedDueDate\)/);
+  assert.match(view,/function renderTodayReminderRow\(task,context\)/);
+  assert.match(view,/context\.onComplete\(task\.id,task\.dueDate\)/);
   assert.doesNotMatch(app,/renderTodayAnytimeTasks|renderAnytimeTasks/,
     'Today task rendering must not create a separate Anytime section');
 });
