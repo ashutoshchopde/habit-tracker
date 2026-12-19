@@ -200,7 +200,13 @@ const todoController = createTodoController({
   commitTasks:nextTodos=>{ saveTodos(nextTodos); },
   model:TodoModel,
   state:todoControllerState,
-  view:Object.freeze({render:renderTodoView,renderTodayReminderRow}),
+  view:Object.freeze({
+    render:(container,context)=>renderTodoView(container,{
+      ...context,
+      renderAddAction:()=>createInlineAddAction('todo')
+    }),
+    renderTodayReminderRow
+  }),
   formView:Object.freeze({render:renderTodoFormView}),
   el,
   getTodayDate:()=>formatLocalDate(todayDate()),
@@ -2450,25 +2456,18 @@ function renderTodayCarousel(view,slideDefs,viewDate){
   });
 }
 
-function syncFloatingAction(){
-  const host = document.getElementById('floating-action-slot');
-  if (!host) return;
-  if (firstRunPending || !['today','todo'].includes(currentView)){
-    host.replaceChildren();
-    return;
-  }
-  const isTodo=currentView==='todo';
-  const id=isTodo?'floating-add-task':'floating-add-habit';
-  if(host.querySelector('#'+id)) return;
-  host.replaceChildren();
+function createInlineAddAction(action){
+  const isTodo=action==='todo';
+  const host=el('div',{class:'inline-add-action-slot'});
   renderFloatingActionView(host,{
     el,
     icon,
-    id,
+    id:isTodo?'inline-add-task':'inline-add-habit',
     label:isTodo?'Add task':'Add habit',
-    action:isTodo?'todo':'habit',
+    action,
     onClick:isTodo?()=>todoController.openForm():()=>openHabitForm(null)
   });
+  return host;
 }
 
 /* ---------- main render dispatcher ---------- */
@@ -2481,7 +2480,6 @@ function render(){
     renderLargeTitle(view,'Welcome');
     renderFirstRun(view);
     document.getElementById('tabs').hidden = true;
-    syncFloatingAction();
     return;
   }
   document.getElementById('tabs').hidden = false;
@@ -2500,7 +2498,6 @@ function render(){
     const existingIcon = t.querySelector('svg');
     if (symbol && existingIcon) existingIcon.replaceWith(icon(symbol,{filled:active}));
   });
-  syncFloatingAction();
   backupController.showPendingFailureNotice();
 }
 
@@ -2697,6 +2694,7 @@ function renderToday(view){
       },()=>true,()=>null,dueTasks);
       renderTodayCarousel(view,taskOnlySlides,viewDate);
     }
+    view.appendChild(createInlineAddAction('habit'));
     return;
   }
 
@@ -2766,6 +2764,7 @@ function renderToday(view){
     onShowArchived:() => { todayControllerState.showArchivedSection(); render(); },
     onHideArchived:() => { todayControllerState.hideArchivedSection(); render(); }
   });
+  view.appendChild(createInlineAddAction('habit'));
 }
 
 function renderHabitRow(h,today,y,m,options = {}){
