@@ -163,6 +163,9 @@ async function main(){
     await page.locator('#vault-unlock-passphrase').fill('incorrect vault passphrase');
     await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await page.locator('#vault-unlock-error').filter({hasText:'Incorrect passphrase'}).waitFor();
+    assert.ok(await page.evaluate(()=>
+      window.HabitDiagnostics.snapshot().some(entry=>entry.code==='vault-unlock-failed')
+    ),'wrong passphrases must be observable through a safe category only');
     assert.equal(await page.locator('#view').innerText(),'' ,
       'The app must not render private habit content behind the unlock gate');
     await page.locator('#vault-unlock-passphrase').fill('long secure device vault passphrase');
@@ -250,6 +253,9 @@ async function main(){
     await page.locator('#vault-unlock-passphrase').fill('another strong vault passphrase');
     await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await page.locator('#view[role="alert"]').filter({hasText:'integrity check'}).waitFor();
+    const integrityDiagnostics=await page.evaluate(()=>window.HabitDiagnostics.snapshot());
+    assert.ok(integrityDiagnostics.some(entry=>entry.code==='vault-integrity-failed'));
+    assert.ok(integrityDiagnostics.every(entry=>Object.keys(entry).length===2));
     assert.equal(await page.locator('#view').innerText().then(text=>text.includes('private habit data should not be visible')),false,
       'Corrupt encrypted data must not be partially exposed to the UI');
     await page.evaluate(async(record)=>{
@@ -330,7 +336,8 @@ async function main(){
         errorName,
         unrelated:localStorage.getItem('unrelated-app:key'),
         fallbackRecord:localStorage.getItem('ht:test:fallback-record'),
-        failedRecord:localStorage.getItem('ht:test:quota-fail')
+        failedRecord:localStorage.getItem('ht:test:quota-fail'),
+        diagnostics:window.HabitDiagnostics.snapshot()
       };
     });
     assert.equal(failedFallbackWrite.errorName,'QuotaExceededError');
@@ -338,6 +345,13 @@ async function main(){
     assert.equal(failedFallbackWrite.fallbackRecord,'fallback private note');
     assert.equal(failedFallbackWrite.failedRecord,null,
       'A failed fallback write must roll back only its own key');
+    assert.ok(failedFallbackWrite.diagnostics.some(entry=>entry.code==='storage-quota-exceeded'),
+      'QuotaExceededError must remain visible to the caller and create a safe local diagnostic');
+    assert.ok(failedFallbackWrite.diagnostics.every(entry=>
+      Object.keys(entry).sort().join(',')==='code,timestamp'),
+      'diagnostics may contain only a safe category and timestamp');
+    assert.equal(JSON.stringify(failedFallbackWrite.diagnostics).includes('quota-fail'),false);
+    assert.equal(JSON.stringify(failedFallbackWrite.diagnostics).includes('Simulated quota error'),false);
     const fallbackEnable=await fallbackPage.evaluate(async()=>{
       await window.HabitStorage.enableEncryption('strong fallback device passphrase');
       await window.HabitStorage.flush();
@@ -388,6 +402,60 @@ async function main(){
       'leave this other app alone',
       'The localStorage fallback clear operation must not erase other same-origin applications');
     await fallbackContext.close();
+
+    // Confirm that an open failure is recorded while the existing fallback remains usable.
+    const openFailureContext=await browser.newContext();
+    const openFailurePage=await openFailureContext.newPage();
+    await openFailurePage.addInitScript(()=>{
+      Object.defineProperty(window,'indexedDB',{
+        configurable:true,
+        value:{open(){ throw new DOMException('IDB blocked','SecurityError'); }}
+      });
+    });
+    await openFailurePage.goto(origin,{waitUntil:'networkidle'});
+    await openFailurePage.evaluate(()=>window.HabitAppReady);
+    const openFailure=await openFailurePage.evaluate(()=>({
+      backend:window.HabitStorage.backend,
+      diagnostics:window.HabitDiagnostics.snapshot()
+    }));
+    assert.equal(openFailure.backend,'localstorage');
+    assert.ok(openFailure.diagnostics.some(entry=>entry.code==='indexeddb-open-failed'));
+    assert.equal(JSON.stringify(openFailure.diagnostics).includes('IDB blocked'),false);
+    await openFailureContext.close();
+
+    // Force real IndexedDB transactions to abort and verify their safe error category.
+    const abortContext=await browser.newContext();
+    const abortPage=await abortContext.newPage();
+    await abortPage.goto(origin,{waitUntil:'networkidle'});
+    await abortPage.evaluate(()=>window.HabitAppReady);
+    const abortResults=await abortPage.evaluate(async()=>{
+      const original=IDBDatabase.prototype.transaction;
+      let abortMode='readonly';
+      IDBDatabase.prototype.transaction=function(...args){
+        const transaction=original.apply(this,args);
+        if(args[1]===abortMode){
+          queueMicrotask(()=>{
+            try { transaction.abort(); }
+            catch (_abortError) { /* The transaction may already be complete. */ }
+          });
+        }
+        return transaction;
+      };
+      await window.HabitStorage.getVaultStatus();
+      abortMode='readwrite';
+      window.HabitStorage.setItem('ht:test:abort','test');
+      let writeErrorName='';
+      try { await window.HabitStorage.flush(); }
+      catch(error){ writeErrorName=error.name; }
+      IDBDatabase.prototype.transaction=original;
+      return {
+        writeErrorName,
+        codes:window.HabitDiagnostics.snapshot().map(entry=>entry.code)
+      };
+    });
+    assert.equal(abortResults.writeErrorName,'AbortError');
+    assert.ok(abortResults.codes.includes('indexeddb-transaction-aborted'));
+    await abortContext.close();
 
     // Isolated profile exercises the real five-minute timer without making the
     // primary encryption/disable path flaky or shortening the production timer.

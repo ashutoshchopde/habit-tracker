@@ -21,6 +21,13 @@ const MAX_IMPORT_ENTRIES = 5000;
 const MAX_TODO_ENTRIES = 1000;
 const MAX_NOTE_LENGTH = 2000;
 
+function recordAppDiagnostic(code){
+  const diagnostics=window.HabitDiagnostics;
+  if(!diagnostics || typeof diagnostics.record!=='function') return;
+  try { diagnostics.record(code); }
+  catch (_error) { /* Diagnostic collection must not interrupt the user action. */ }
+}
+
 // Muted pastel accents make habit colours softer while retaining clear hue distinctions.
 const COLORS = ['#E7B0B8','#F0C7A1','#EBDD9D','#B9D0B0','#AFCFC5','#B7CDE3','#BCC3E6','#CBBBE5','#E2BED3','#C6C4BD'];
 const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
@@ -255,8 +262,9 @@ function loadMeta(){
     // Persist invalid or obsolete theme/task values once so they are not repeatedly
     // normalized on every launch. Legacy profiles acquire an empty To-Do list.
     if (themeSettingsChanged || todosChanged || schemaChanged) saveMeta();
-  } catch(error) {
-    console.warn('meta load failed',error);
+  } catch {
+    recordAppDiagnostic('storage-read-failed');
+    console.warn('Stored app metadata could not be loaded.');
   }
 }
 function sanitizeGraceUsed(obj){
@@ -316,7 +324,11 @@ function migrateHabit(h, i){
 }
 function saveThemeBootstrapSettings(){
   const settings = window.SettingsModel.themeBootstrapSnapshot(state);
-  try { window.localStorage.setItem(THEME_CACHE_KEY,JSON.stringify(settings)); } catch { /* Bootstrap settings are an optional first-paint cache. */ }
+  try { window.localStorage.setItem(THEME_CACHE_KEY,JSON.stringify(settings)); }
+  catch {
+    recordAppDiagnostic('app-preferences-write-failed');
+    /* Bootstrap settings are an optional first-paint cache. */
+  }
 }
 function loadThemeBootstrapSettings(){
   try {
@@ -334,6 +346,7 @@ function loadThemeBootstrapSettings(){
     saveThemeBootstrapSettings();
     return true;
   } catch {
+    recordAppDiagnostic('app-preferences-read-failed');
     return false;
   }
 }
@@ -375,10 +388,11 @@ function migrateActivityHistory(){
     state.activityMigrationVersion = window.HabitActivityStore.SCHEMA_VERSION;
     saveMeta();
     return result;
-  } catch (error) {
+  } catch {
     state.activityMigrationVersion = 0;
-    console.warn('Activity history migration was deferred; legacy completion history remains available.', error);
-    return { migrated:0, preserved:0, buckets:0, error:error.message };
+    recordAppDiagnostic('storage-read-failed');
+    console.warn('Activity history migration was deferred; legacy completion history remains available.');
+    return { migrated:0, preserved:0, buckets:0, error:'migration-failed' };
   }
 }
 function syncActivityCompletion(habit, date, completed, completionSlot){
@@ -398,8 +412,9 @@ function syncActivityCompletion(habit, date, completed, completionSlot){
       if (slot) record.completedInSlot = slot;
     }
     activityStore.set(record);
-  } catch (error) {
-    console.warn('Activity record mirror failed; legacy completion history remains available.', error);
+  } catch {
+    recordAppDiagnostic('storage-write-failed');
+    console.warn('Activity record mirror failed; legacy completion history remains available.');
   }
 }
 
@@ -574,14 +589,19 @@ function pctFor(c, e){ if (e <= 0) return null; return Math.round(Math.min(100, 
 
 function getHabitActivityMap(h){
   try { return new Map(activityStore.listForHabit(h.id).map(record => [record.date,record])); }
-  catch (error) {
-    console.warn('Activity records could not be read for forgiving analytics.', error);
+  catch {
+    recordAppDiagnostic('storage-read-failed');
+    console.warn('Activity records could not be read for forgiving analytics.');
     return new Map();
   }
 }
 function getActivityRecordForDate(h,date){
   try { return activityStore.get(h.id,formatLocalDate(date)); }
-  catch (error) { console.warn('Activity record could not be read.', error); return null; }
+  catch {
+    recordAppDiagnostic('storage-read-failed');
+    console.warn('Activity record could not be read.');
+    return null;
+  }
 }
 function isRestDay(h,date){
   const record = getActivityRecordForDate(h,date);
@@ -694,8 +714,9 @@ function recordTrackedProgress(habitId,date,increment){
   let saved;
   try {
     saved = activityStore.set(record);
-  } catch (error) {
-    console.warn('Tracked progress could not be saved.',error);
+  } catch {
+    recordAppDiagnostic('storage-write-failed');
+    console.warn('Tracked progress could not be saved.');
     return null;
   }
   // Keep the legacy completion mask as a compatibility mirror. The activity
@@ -704,8 +725,9 @@ function recordTrackedProgress(habitId,date,increment){
     const mask = loadMonth(habit.id,selectedDate.getFullYear(),selectedDate.getMonth());
     saveMonth(habit.id,selectedDate.getFullYear(),selectedDate.getMonth(),
       setBit(mask,selectedDate.getDate()-1,completed ? 1 : 0));
-  } catch (error) {
-    console.warn('Tracked progress was saved, but the legacy completion mirror failed.',error);
+  } catch {
+    recordAppDiagnostic('storage-write-failed');
+    console.warn('Tracked progress was saved, but the legacy completion mirror failed.');
   }
   return saved;
 }
@@ -1334,7 +1356,7 @@ function haptic(ms = 10){
   }
   if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return false;
   try { return navigator.vibrate(duration) !== false; }
-  catch (_) { return false; }
+  catch (_) { /* Vibration is optional; a failed device API must not block input. */ return false; }
 }
 function avatarInitial(name){
   const t = (name || '').trim(); if (!t) return '?';
@@ -1582,10 +1604,11 @@ async function applyImport(clean){
       ? 'Restore complete'
       : 'Restore complete, but older browser-stored copies could not be cleared; review this site’s browser storage');
     return true;
-  } catch (error) {
+  } catch {
+    recordAppDiagnostic('storage-write-failed');
     loadMeta();
     render();
-    void showAppAlert('Import failed: ' + (error.message || 'storage error') + '. Your existing data was left unchanged.',{title:'Import failed'});
+    void showAppAlert('The backup could not be imported. Your existing data was left unchanged.',{title:'Import failed'});
     return false;
   }
 }
@@ -1635,6 +1658,7 @@ function listLegacyLocalAppKeys(){
     }
     return keys;
   }catch{
+    recordAppDiagnostic('storage-read-failed');
     return null;
   }
 }
@@ -1647,6 +1671,7 @@ function removeLegacyLocalAppKeys(matches){
     }
     return true;
   }catch{
+    recordAppDiagnostic('storage-cleanup-failed');
     return false;
   }
 }
@@ -1702,6 +1727,7 @@ async function deleteHabitAndHistory(habitId){
     }
     return {deleted:true,backupSaved,legacyCleanupFailed:false};
   }catch{
+    recordAppDiagnostic('app-erasure-failed');
     return {deleted:false,backupSaved:false};
   }
 }
@@ -1741,6 +1767,7 @@ async function eraseAllAppData(){
     return window.HabitStorage.keys().every(key=>!key.startsWith('ht:')) &&
       listLegacyLocalAppKeys()?.length===0;
   }catch{
+    recordAppDiagnostic('app-erasure-failed');
     return false;
   }
 }
@@ -1840,12 +1867,19 @@ async function openExportSheet(){
     saveEncrypted.disabled = true;
     try {
       await window.HabitStorage.flush();
+    } catch {
+      saveEncrypted.disabled = false;
+      showToast('Could not save all changes. Please try again.');
+      return;
+    }
+    try {
       const json = JSON.stringify(await encryptData(JSON.stringify(collectExportSnapshot()), pass), null, 2);
       savedFile = saveExportFile(json);
       shareBtn.disabled = false;
       showToast('Encrypted backup saved');
       render();
     } catch {
+      recordAppDiagnostic('app-backup-failed');
       saveEncrypted.disabled = false;
       await showAppAlert('Encryption failed.',{title:'Encryption failed'});
     }
@@ -1892,8 +1926,9 @@ function importData(){
           return;
         }
         await applyImport(clean);
-      } catch (e){
-        await showAppAlert('Import failed: ' + e.message,{title:'Import failed'});
+      } catch {
+        recordAppDiagnostic('app-backup-failed');
+        await showAppAlert('This backup file could not be imported. Check that it is a valid Habit Tracker backup and try again.',{title:'Import failed'});
       }
     };
     reader.readAsText(file);
@@ -1915,8 +1950,9 @@ function buildCSVContent(){
     const dates = new Set();
     try {
       activityStore.listForHabit(h.id).forEach(record => dates.add(record.date));
-    } catch (error) {
-      console.warn('Activity records could not be read for CSV export.',error);
+    } catch {
+      recordAppDiagnostic('storage-read-failed');
+      console.warn('Activity records could not be read for CSV export.');
     }
     const legacyPrefix = DATA_PREFIX + h.id + ':';
     for (const key of window.HabitStorage.keys()){
@@ -2034,7 +2070,7 @@ function exportICS(h){
   ];
   const ics = lines.join('\r\n');
   const file = new File([new Blob([ics], { type: 'text/calendar' })], `${h.name.replace(/\s+/g, '_')}.ics`, { type: 'text/calendar' });
-  if (navigator.share) navigator.share({ files: [file], title: 'Add Reminder' }).catch(() => {});
+  if (navigator.share) navigator.share({ files: [file], title: 'Add Reminder' }).catch(() => { /* Sharing is optional; the downloaded file remains available. */ });
   else downloadBlob(file, file.name);
 }
 
@@ -2345,8 +2381,9 @@ function openTodoForm(task){
         hideModal();
         render();
         showToast(task?'Task updated':'Task added');
-      }catch(error){
-        showToast(error&&error.message?error.message:'Could not save this task');
+      }catch {
+        recordAppDiagnostic('storage-write-failed');
+        showToast('Could not save this task. Your existing task list was not changed.');
       }
     }
   });
@@ -3110,13 +3147,16 @@ function loadStatsPreferences(){
     const parsed = JSON.parse(window.HabitStorage.getItem(STATS_PREFERENCES_KEY) || '{}');
     statsPreferences = window.SettingsModel.sanitizeStatsPreferences(parsed);
   } catch {
+    recordAppDiagnostic('app-preferences-read-failed');
     statsPreferences = window.SettingsModel.defaultStatsPreferences();
   }
 }
 
 function saveStatsPreferences(){
   try { window.HabitStorage.setItem(STATS_PREFERENCES_KEY, JSON.stringify(statsPreferences)); }
-  catch (e) { console.warn('Stats preferences could not be saved', e); }
+  catch {
+    recordAppDiagnostic('app-preferences-write-failed');
+  }
 }
 
 function renderStats(view) {
@@ -3194,9 +3234,10 @@ async function logReduceMeasurement(habit){
     });
     showToast('Usage recorded');
     return true;
-  } catch (error) {
+  } catch {
+    recordAppDiagnostic('storage-write-failed');
     showToast('Could not save usage. Existing history is unchanged.');
-    console.warn('reduce measurement write failed',error);
+    console.warn('Reduce measurement write failed.');
     return false;
   }
 }
@@ -3293,9 +3334,10 @@ async function logBreakOccurrence(habit){
     });
     showToast('Occurrence recorded — use the insight to improve your system');
     return true;
-  } catch (error) {
+  } catch {
+    recordAppDiagnostic('storage-write-failed');
     showToast('Could not save occurrence. Your existing history is unchanged.');
-    console.warn('goal event write failed',error);
+    console.warn('Goal event write failed.');
     return false;
   }
 }
@@ -3350,6 +3392,7 @@ function readQuickLogFavorites(){
     const parsed=raw ? JSON.parse(raw) : {};
     return sanitizeQuickLogFavorites(parsed,state.habits);
   }catch{
+    recordAppDiagnostic('app-preferences-read-failed');
     return {};
   }
 }
@@ -3687,7 +3730,7 @@ function openHabitForm(habit){
 
   const goalHistoryLocked = isEdit ? (() => {
     try { return goalStore.listForHabit(draft.id).length > 0; }
-    catch (_) { return true; }
+    catch (_) { /* Unknown goal history must conservatively prevent changing a tracked configuration. */ return true; }
   })() : false;
   const trackingHistoryLocked = isEdit ? (() => {
     try {
@@ -4421,8 +4464,9 @@ function importThemeJSON(){
         injectThemeStyle('custom');
         hideModal(); render();
         showToast(`Theme "${clean.name}" applied`);
-      } catch (e){
-        await showAppAlert('Theme import failed: ' + e.message,{title:'Theme import failed'});
+      } catch {
+        recordAppDiagnostic('app-preferences-read-failed');
+        await showAppAlert('The theme file could not be imported. Your current theme was not changed.',{title:'Theme import failed'});
       }
     };
     reader.readAsText(file);
@@ -4887,7 +4931,7 @@ function init(){
   document.addEventListener('visibilitychange', checkDayRollover);
   setInterval(checkDayRollover, 60000);
 
-  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { /* Persistent-storage grants are browser-controlled and optional. */ });
 
   render();
 
@@ -4929,14 +4973,14 @@ function init(){
         if (document.visibilityState !== 'visible' || updateCheckInProgress) return;
         updateCheckInProgress = true;
         reg.update()
-          .catch(err => console.warn('SW update check failed', err))
+          .catch(() => console.warn('Service worker update check failed.'))
           .finally(() => { updateCheckInProgress = false; });
       };
 
       checkForUpdates();
       document.addEventListener('visibilitychange', checkForUpdates);
       window.addEventListener('pageshow', checkForUpdates);
-    }).catch(err => console.warn('SW failed', err));
+    }).catch(() => console.warn('Service worker registration failed.'));
   }
   document.getElementById('btnRefresh').onclick = () => window.location.reload();
 }
@@ -5006,10 +5050,9 @@ function setupVaultUnlockRecovery(screen){
       document.getElementById('modal')?.removeAttribute('inert');
       document.getElementById('system-dialog')?.removeAttribute('inert');
       window.location.reload();
-    }catch(cause){
-      error.textContent=cause && cause.message
-        ? cause.message
-        : 'Protected data could not be erased. The app has not opened an unprotected copy.';
+    }catch{
+      recordAppDiagnostic('app-erasure-failed');
+      error.textContent='Protected data could not be erased. Retry or use your browser site-data controls. The app has not opened an unprotected copy.';
       confirm.disabled=false;
     }
   };
@@ -5088,7 +5131,7 @@ function setupVaultAutoLock(){
     if(locking) return;
     locking=true;
     if(timer) clearTimeout(timer);
-    window.HabitStorage.flush().catch(()=>{}).finally(()=>window.location.reload());
+    window.HabitStorage.flush().catch(()=>{ /* Storage records the failure locally; reload still enforces the vault lock. */ }).finally(()=>window.location.reload());
   };
   const reset=()=>{
     if(locking) return;
@@ -5171,8 +5214,9 @@ function openDeviceDataProtection(){
       status.textContent='Device data protection saved. Reloading into the protected session…';
       await window.HabitStorage.flush();
       window.location.reload();
-    }catch(error){
-      status.textContent=error.message || 'Device protection could not be enabled.';
+    }catch{
+      recordAppDiagnostic('vault-storage-unavailable');
+      status.textContent='Device protection could not be enabled. Your saved data was not changed.';
       action.disabled=false;
     }
   };
@@ -5202,8 +5246,9 @@ function openDeviceDataProtection(){
         showToast('Device encryption turned off');
         render();
         hideModal();
-      }catch(error){
-        status.textContent=error.message || 'Encryption could not be turned off.';
+      }catch{
+        recordAppDiagnostic('vault-storage-unavailable');
+        status.textContent='Device protection could not be turned off. Your saved data remains protected.';
         disableButton.disabled=false;
       }
     };
@@ -5227,7 +5272,7 @@ function bootApplication(){
     setupVaultAutoLock();
   };
   window.HabitAppReady = start().catch(error => {
-    console.error('Habit Tracker could not initialize persistent storage.',error);
+    console.error('Habit Tracker could not initialize persistent storage.');
     const view = document.getElementById('view');
     if (view){
       view.textContent = error && error.message

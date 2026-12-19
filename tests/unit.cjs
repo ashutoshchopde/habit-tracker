@@ -3233,6 +3233,7 @@ test('blocked IndexedDB opens close a connection that succeeds after fallback', 
     return {
       backend:storage.backend,
       initializationError:storage.initializationError && storage.initializationError.message,
+      diagnosticCodes:window.HabitDiagnostics.snapshot().map(entry=>entry.code),
       closeCount
     };
   });
@@ -3242,6 +3243,10 @@ test('blocked IndexedDB opens close a connection that succeeds after fallback', 
   assert.match(result.initializationError,/blocked by another open tab/);
   assert.equal(result.closeCount,1,
     'the late database connection must be closed after fallback has already started');
+  assert.ok(result.diagnosticCodes.includes('indexeddb-open-failed'),
+    'a blocked IndexedDB open must be visible through a safe category');
+  assert.ok(result.diagnosticCodes.includes('indexeddb-initialization-fallback'),
+    'a permitted fallback must also be recorded without exposing the underlying error');
 });
 
 test('IndexedDB storage persists batches across instances and ignores legacy localStorage data', async () => {
@@ -3722,6 +3727,175 @@ test('IndexedDB version changes close cross-tab listeners and tolerate missing B
     'storage must remain functional when BroadcastChannel is unavailable');
 });
 
+test('IndexedDB record-read failures are classified without exposing the underlying error', async () => {
+  const result = await page.evaluate(async () => {
+    const factory = window.HabitStorageFactory;
+    const nativeIndexedDB = window.indexedDB;
+    const databaseName = 'habit-tracker-read-error-test';
+    const indexedDB = {
+      open(name,version){
+        const request = nativeIndexedDB.open(name,version);
+        const wrapped = {};
+        for (const property of ['onupgradeneeded','onerror','onblocked','onsuccess']){
+          Object.defineProperty(wrapped,property,{
+            get(){ return request[property]; },
+            set(value){ request[property] = value; }
+          });
+        }
+        Object.defineProperty(wrapped,'result',{
+          get(){
+            const database = request.result;
+            return new Proxy(database,{
+              get(target,property){
+                if(property!=='transaction') {
+                  const value=Reflect.get(target,property,target);
+                  return typeof value==='function' ? value.bind(target) : value;
+                }
+                return (...args)=>{
+                  const transaction=target.transaction(...args);
+                  return new Proxy(transaction,{
+                    get(tx,key){
+                      if(key!=='objectStore'){
+                        const value=Reflect.get(tx,key,tx);
+                        return typeof value==='function' ? value.bind(tx) : value;
+                      }
+                      return storeName=>{
+                        const store=tx.objectStore(storeName);
+                        return new Proxy(store,{
+                          get(objectStore,method){
+                            if(method==='getAll'){
+                              return ()=>{ throw new DOMException('private read failure detail','DataError'); };
+                            }
+                            const value=Reflect.get(objectStore,method,objectStore);
+                            return typeof value==='function' ? value.bind(objectStore) : value;
+                          }
+                        });
+                      };
+                    },
+                    set(tx,key,value){ return Reflect.set(tx,key,value,tx); }
+                  });
+                };
+              }
+            });
+          }
+        });
+        return wrapped;
+      }
+    };
+    const storage=factory.createIndexedDBStorage({
+      databaseName,indexedDB,fallback:null,testMode:true
+    });
+    await storage.initialize();
+    const outcome={
+      backend:storage.backend,
+      initializationError:storage.initializationError && storage.initializationError.name,
+      diagnostics:window.HabitDiagnostics.snapshot()
+    };
+    storage.close();
+    return outcome;
+  });
+
+  assert.equal(result.backend,'memory');
+  assert.ok(result.initializationError);
+  assert.ok(result.diagnostics.some(entry=>entry.code==='indexeddb-read-failed'));
+  assert.equal(JSON.stringify(result.diagnostics).includes('private read failure detail'),false);
+  assert.ok(result.diagnostics.every(entry=>Object.keys(entry).length===2));
+});
+
+test('vault status rejects a metadata request when its IndexedDB transaction aborts after request success', async () => {
+  const result = await page.evaluate(async () => {
+    const nativeIndexedDB = window.indexedDB;
+    const databaseName = 'habit-tracker-vault-status-abort-test';
+    const indexedDB = {
+      open(name,version){
+        const request = nativeIndexedDB.open(name,version);
+        const wrapped = {};
+        for (const property of ['onupgradeneeded','onerror','onblocked','onsuccess']){
+          Object.defineProperty(wrapped,property,{
+            get(){ return request[property]; },
+            set(value){ request[property] = value; }
+          });
+        }
+        Object.defineProperty(wrapped,'result',{
+          get(){
+            const database = request.result;
+            return new Proxy(database,{
+              get(target,property){
+                if(property!=='transaction'){
+                  const value=Reflect.get(target,property,target);
+                  return typeof value==='function' ? value.bind(target) : value;
+                }
+                return (...args)=>{
+                  const transaction=target.transaction(...args);
+                  return new Proxy(transaction,{
+                    get(tx,key){
+                      if(key!=='objectStore'){
+                        const value=Reflect.get(tx,key,tx);
+                        return typeof value==='function' ? value.bind(tx) : value;
+                      }
+                      return storeName=>{
+                        const store=tx.objectStore(storeName);
+                        return new Proxy(store,{
+                          get(objectStore,method){
+                            if(method==='get'){
+                              return (...params)=>{
+                                const read=objectStore.get(...params);
+                                return new Proxy(read,{
+                                  set(requestTarget,property,value){
+                                    if(property==='onsuccess'){
+                                      requestTarget.onsuccess=event=>{
+                                        value.call(requestTarget,event);
+                                        try { tx.abort(); } catch (_abortError) {
+                                          /* The read transaction may already have completed. */
+                                        }
+                                      };
+                                      return true;
+                                    }
+                                    requestTarget[property]=value;
+                                    return true;
+                                  },
+                                  get(requestTarget,property){
+                                    return Reflect.get(requestTarget,property,requestTarget);
+                                  }
+                                });
+                              };
+                            }
+                            const value=Reflect.get(objectStore,method,objectStore);
+                            return typeof value==='function' ? value.bind(objectStore) : value;
+                          }
+                        });
+                      };
+                    },
+                    set(tx,key,value){ return Reflect.set(tx,key,value,tx); }
+                  });
+                };
+              }
+            });
+          }
+        });
+        return wrapped;
+      }
+    };
+    const storage=window.HabitStorageFactory.createIndexedDBStorage({
+      databaseName,indexedDB,fallback:null,testMode:true
+    });
+    await storage.initialize();
+    const status=await storage.getVaultStatus();
+    const diagnostics=window.HabitDiagnostics.snapshot();
+    storage.close();
+    return {
+      status,
+      diagnosticCodes:diagnostics.map(entry=>entry.code)
+    };
+  });
+
+  assert.equal(result.status.enabled,false);
+  assert.equal(result.status.backend,'unavailable',
+    'an aborted vault metadata read must not be treated as a successful no-vault result');
+  assert.ok(result.diagnosticCodes.includes('indexeddb-transaction-aborted'),
+    'the late transaction abort must remain observable after its request succeeded');
+});
+
 test('IndexedDB hydration rejects a read whose transaction aborts after request success', async () => {
   const result = await page.evaluate(async () => {
     const factory = window.HabitStorageFactory;
@@ -3795,7 +3969,8 @@ test('IndexedDB hydration rejects a read whose transaction aborts after request 
     await storage.initialize();
     const outcome = {
       backend:storage.backend,
-      initializationError:storage.initializationError && storage.initializationError.message
+      initializationError:storage.initializationError && storage.initializationError.message,
+      diagnosticCodes:window.HabitDiagnostics.snapshot().map(entry=>entry.code)
     };
     storage.close();
     return outcome;
@@ -3804,6 +3979,8 @@ test('IndexedDB hydration rejects a read whose transaction aborts after request 
     'a read request succeeding is not enough to accept hydration if its transaction aborts');
   assert.ok(result.initializationError,
     'an aborted hydration transaction must be surfaced as an initialization failure');
+  assert.ok(result.diagnosticCodes.includes('indexeddb-transaction-aborted'),
+    'an aborted hydration transaction must be classified without storing its error details');
 });
 
 
@@ -3912,6 +4089,7 @@ test('IndexedDB aborted quota-like writes roll back cache, avoid broadcasts, and
     second.close();
     return {
       backend:storage.backend,failureName,valueAfterFailure,
+      diagnosticCodes:window.HabitDiagnostics.snapshot().map(entry=>entry.code),
       broadcastsBeforeFailure,broadcastsAfterFailure,
       persistedAfterRetry,broadcastsAfterRetry
     };
@@ -3919,6 +4097,8 @@ test('IndexedDB aborted quota-like writes roll back cache, avoid broadcasts, and
 
   assert.equal(result.backend,'indexeddb');
   assert.ok(result.failureName,'the aborted write must be reported to the caller');
+  assert.ok(result.diagnosticCodes.includes('indexeddb-transaction-aborted'),
+    'an aborted write must create a safe transaction diagnostic');
   assert.equal(result.valueAfterFailure,'committed-value',
     'a failed optimistic write must restore the last committed cache value');
   assert.equal(result.broadcastsAfterFailure,result.broadcastsBeforeFailure,
