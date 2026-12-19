@@ -273,10 +273,11 @@ async function main() {
       'The To-Do page must own its Add Task floating action');
     assert.equal(await page.getByRole('button',{name:'Previous month'}).count(),1);
     assert.equal(await page.getByRole('button',{name:'Next month'}).count(),1);
-    const todoDate = await page.evaluate(() => {
+    const todoDate = await page.evaluate(async () => {
+      const {toLocalDateKey}=await import('./date-key.mjs');
       const date = new Date();
       date.setDate(date.getDate()-3);
-      return window.HabitDateKey.toLocalDateKey(date);
+      return toLocalDateKey(date);
     });
     await page.getByRole('button',{name:'Add task',exact:true}).click();
     await page.getByRole('heading',{name:'Add task',exact:true}).waitFor();
@@ -297,7 +298,10 @@ async function main() {
     assert.equal(todoBeforeCompletion[0].dueDate,todoDate);
     assert.equal(todoBeforeCompletion[0].completedCount,0);
     // The same overdue occurrence must also be visible alongside habits in Today's active list.
-    const todayKey = await page.evaluate(() => window.HabitDateKey.toLocalDateKey(new Date()));
+    const todayKey = await page.evaluate(async () => {
+      const {toLocalDateKey}=await import('./date-key.mjs');
+      return toLocalDateKey(new Date());
+    });
     await page.locator('#tabs [data-view="today"]').click();
     await page.getByRole('heading',{name:'Today'}).waitFor();
     const todayTaskRows = page.locator('.today-slide.active .today-anytime-task-row');
@@ -2496,7 +2500,7 @@ async function main() {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
       const cache = await caches.open(cacheName);
-      for (const asset of ['./index.html', './styles.css', './today-model.js', './habit-form-model.js', './calendar-history-model.js', './stats-model.js', './settings-model.js', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
+      for (const asset of ['./index.html', './styles.css', './today-model.js', './habit-form-model.js', './calendar-history-model.js', './date-key.mjs', './stats-model.mjs', './settings-model.js', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
       localStorage.setItem('offline-smoke-marker', 'persisted');
