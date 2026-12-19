@@ -13,7 +13,7 @@ function validate(dependencies){
     'showModal','hideModal','render','showToast','haptic','recordTrackedProgress',
     'isScheduledOn','isCompletedOnDate','isRestDay','loadMonth','saveMonth',
     'syncActivityCompletion','getBit','setBit','checkMilestone','fireConfetti',
-    'getTodayDate','recordDiagnostic'
+    'recordDiagnostic'
   ];
   for(const name of functions){
     if(typeof dependencies[name]!=='function') throw new TypeError('Habit detail controller requires '+name);
@@ -53,7 +53,7 @@ function create(dependencies){
     formatLocalDate,captureModalFocusRestore,showModal,hideModal,render,showToast,
     haptic,recordTrackedProgress,isScheduledOn,isCompletedOnDate,isRestDay,
     loadMonth,saveMonth,syncActivityCompletion,getBit,setBit,checkMilestone,
-    fireConfetti,getTodayDate,recordDiagnostic
+    fireConfetti,recordDiagnostic
   }=dependencies;
   let disposed=false;
 
