@@ -265,14 +265,13 @@ test('Stats controller state is imported by app.js without absorbing persisted p
   const imports = readModuleOrder(root);
   const statsView = moduleOrderIndex(imports, 'stats-view.js');
   const appScript = moduleOrderIndex(imports, 'app.js');
-  assert.ok(statsView >= 0 && appScript > statsView,
-    'Stats View must load before app orchestration');
-  assert.match(app, /^import \{ createStatsControllerState \} from '\.\/stats-controller-state\.mjs';/m);
-  assert.doesNotMatch(app, /window\.StatsControllerState/);
-  assert.match(app, /const statsControllerState = createStatsControllerState\(\);/);
+  assert.ok(statsView >= 0 && appScript > statsView);
   assert.match(app, /^import \{ renderSettingsView \} from '\.\/settings-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitSettingsView/);
   assert.doesNotMatch(entry, /settings-view\.js|settings-view\.mjs/);
+  assert.match(app, /^import \{ createStatsControllerState \} from '\.\/stats-controller-state\.mjs';/m);
+  assert.doesNotMatch(app, /window\.StatsControllerState/);
+  assert.match(app, /const statsControllerState = createStatsControllerState\(\);/);
   assert.match(app, /import \{ StatsModel \} from '\.\/stats-model\.mjs';/);
   for (const name of ['statsTab','heatmapState','weekReviewOffset','yearHeatmapOffset']) {
     assert.doesNotMatch(app, new RegExp('^let\\s+' + name + '\\b', 'm'),
@@ -282,5 +281,3 @@ test('Stats controller state is imported by app.js without absorbing persisted p
   assert.match(app, /const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1'/);
   assert.match(app, /get statsPreferences\(\) \{ return statsPreferences; \}/);
 });
-
-
