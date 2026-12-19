@@ -72,14 +72,14 @@ function createHarness(overrides={}){
       return overrides.progressResult===undefined?{status:'completed'}:overrides.progressResult;
     },
     isScheduledOn:()=>true,
-    isCompletedOnDate:(habit,date)=>overrides.completed?.has(habit.id)||false,
+    isCompletedOnDate:(habit,_date)=>overrides.completed?.has(habit.id)||false,
     isRestDay:habit=>habit.id==='rest',
     loadMonth:(id,year,month)=>monthMasks.get(id+'-'+year+'-'+month)||0,
     saveMonth:(id,year,month,mask)=>{monthMasks.set(id+'-'+year+'-'+month,mask);calls.push(['saveMonth',id,year,month,mask]);},
-    syncActivityCompletion:(habit,date,done,slot)=>calls.push(['syncActivityCompletion',habit.id,done,slot]),
+    syncActivityCompletion:(habit,_date,done,slot)=>calls.push(['syncActivityCompletion',habit.id,done,slot]),
     getBit:(mask,index)=>(mask>>>index)&1,
     setBit:(mask,index,value)=>value?(mask|(1<<index))>>>0:(mask&~(1<<index))>>>0,
-    checkMilestone:(habit,date)=>calls.push(['checkMilestone',habit.id]),
+    checkMilestone:(habit,_date)=>calls.push(['checkMilestone',habit.id]),
     fireConfetti:()=>calls.push(['fireConfetti']),
     getTodayDate:()=>new Date(2026,11,19),
     recordDiagnostic:code=>diagnostics.push(code)
