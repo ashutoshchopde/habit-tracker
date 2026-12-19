@@ -921,19 +921,27 @@ test('Locked-vault recovery remains scrollable on short viewports', () => {
 });
 
 
-test('To-Do data shares app metadata, the encrypted storage boundary and validated backups',()=>{
+test('To-Do data uses an isolated encrypted record and validated backup compatibility',()=>{
   assert.ok(app.includes("import { TodoModel } from './todo-model.mjs';"),
     'The task model must be a direct app ESM dependency');
+  assert.ok(app.includes("import { createTodoStore, TODO_STORAGE_KEY } from './todo-store.mjs';"),
+    'To-Do persistence must be isolated behind its own ESM store');
   assert.match(generatedSw,/\.\/todo-model\.mjs/,
     'The task model must be part of the generated offline precache');
-  assert.match(app,/APP_DATA_SCHEMA_VERSION = 33/);
+  assert.match(generatedSw,/\.\/todo-store\.mjs/,
+    'The dedicated persistence store must be part of the generated offline precache');
+  assert.match(app,/APP_DATA_SCHEMA_VERSION = 34/);
   assert.match(app,/MAX_TODO_ENTRIES = 1000/);
-  assert.match(app,/state\.todos\s*=\s*sanitizeStoredTodos\(state\.todos\)/);
-  assert.match(app,/sanitizeImportedTodos\(parsed\.meta\.todos\)/);
-  assert.match(app,/HabitStorage\.setItem\(META_KEY, JSON\.stringify\(state\)\)/,
-    'Tasks must be persisted through the existing app metadata adapter');
-  assert.doesNotMatch(app,/ht:todo:/,
-    'Tasks must not create a separate storage namespace that could bypass export or vault encryption');
+  assert.match(app,/sanitizeStoredTodos\(value\)/);
+  assert.match(app,/sanitizeImportedTodos\(parsed\.meta\.todos\)/,
+    'The JSON backup format must continue to accept the legacy meta.todos field');
+  assert.match(app,/function serializeMetaRecord\(/);
+  assert.match(app,/delete metadata\.todos/);
+  assert.match(app,/todoStore\.save\(nextTodos\)/,
+    'Task edits must write through the dedicated To-Do record');
+  assert.match(app,/\[TODO_STORAGE_KEY,JSON\.stringify\(sanitizeStoredTodos\(clean\.meta\.todos\)\)\]/,
+    'Restore must atomically split the backup To-Do array into its own storage record');
+  assert.match(app,/ht:todo:v1/);
   assert.match(backupInspector,/cleanTodoCount !== sourceTodoCount/,
     'Backup restore must reject snapshots that cannot preserve all task records');
 });
