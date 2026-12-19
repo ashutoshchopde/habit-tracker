@@ -23,6 +23,8 @@ const backupInspector = read('backup-inspector.js');
 const backupCrypto = read('backup-crypto.js');
 const backupView = read('backup-view.js');
 const backupController = read('backup-controller.js');
+const habitDetailView = read('habit-detail-view.js');
+const habitDetailController = read('habit-detail-controller.js');
 const forgivingAnalytics = read('forgiving-analytics.js');
 const theme = read('theme.js');
 const themes = read('themes.js');
@@ -115,6 +117,8 @@ test('ordered app scripts defer while the theme bootstrap remains synchronous be
     './todo-view.js',
     './todo-form-view.js',
     './todo-controller.js',
+    './habit-detail-view.js',
+    './habit-detail-controller.js',
     './stats-model.js',
     './stats-controller-state.js',
     './modal-lifecycle.js',
@@ -168,7 +172,7 @@ test('ordered app scripts defer while the theme bootstrap remains synchronous be
 });
 
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['storage.js',storage],['activity-store.js',activityStore],['goal-store.js',goalStore],['forgiving-analytics.js',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.js',activityStore],['goal-store.js',goalStore],['forgiving-analytics.js',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -217,6 +221,26 @@ test('Calendar presentation module loads after its model, is scanned and is prec
   assert.match(app,/function openCalendar\(habitId\)\s*\{\s*return window\.HabitCalendarView\.open\(habitId,/);
   assert.match(generatedSw, /\.\/calendar-view\.js/);
   assert.match(calendarView,/global\.HabitCalendarView\s*=\s*Object\.freeze/);
+});
+
+test('Habit detail view and controller load after calendar and app models and are precached',()=>{
+  const calendarModelScript=html.indexOf('<script defer src="./calendar-history-model.js"></script>');
+  const calendarViewScript=html.indexOf('<script defer src="./calendar-view.js"></script>');
+  const todayModelScript=html.indexOf('<script defer src="./today-model.js"></script>');
+  const todoControllerScript=html.indexOf('<script defer src="./todo-controller.js"></script>');
+  const detailViewScript=html.indexOf('<script defer src="./habit-detail-view.js"></script>');
+  const detailControllerScript=html.indexOf('<script defer src="./habit-detail-controller.js"></script>');
+  const appScript=html.indexOf('<script defer src="./app.js"></script>');
+  assert.ok(calendarModelScript>=0 && calendarViewScript>calendarModelScript &&
+    todayModelScript>=0 && detailViewScript>todoControllerScript &&
+    detailControllerScript>detailViewScript && appScript>detailControllerScript,
+    'calendar/Today/To-Do dependencies must load before the habit detail view/controller and app');
+  assert.match(app,/function openCalendar\(habitId\)\s*\{\s*return habitDetailController\.openCalendar\(habitId\)/);
+  assert.match(habitDetailController,/return calendarView\.open\(habitId,getCalendarContext\(\)\)/);
+  assert.match(habitDetailView,/global\.HabitDetailView\s*=\s*Object\.freeze/);
+  assert.match(habitDetailController,/global\.HabitDetailController\s*=\s*Object\.freeze/);
+  assert.match(generatedSw,/\.\/habit-detail-view\.js/);
+  assert.match(generatedSw,/\.\/habit-detail-controller\.js/);
 });
 
 test('Stats presentation module loads after its models, is scanned and is precached', () => {
