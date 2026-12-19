@@ -2,9 +2,11 @@
 
 All notable project changes are documented here.
 
-## [Unreleased]
+## [7.0.0] — 2026-12-19
 
 ### Added
+- Replaced the fixed floating + overlay with an inline add row after the final visible habit or To-Do task, keeping completion controls unobstructed.
+- Updated the Settings footer to show the application version and “Created with ❤️ by Ashu & AI”.
 - Extracted Stats presentation, tabs, activity heatmaps, reliability overview composition, trends and habit summaries into `stats-view.js` with injected app dependencies and dedicated keyboard/navigation regression tests.
 - Extracted per-habit Calendar rendering into `calendar-view.js` with an explicit application context and focused month, note, completion, rest-day and script-order regression tests.
 - Extracted the Settings screen into `settings-view.js` with an explicit application context and focused control, backup, install, privacy and script-order tests.
@@ -43,7 +45,7 @@ All notable project changes are documented here.
 
 ## [6.0.0] — first tagged release
 
-The first planned public release, aligned with the application's displayed version 6. Publish the corresponding Git tag and GitHub Release after this launch PR is merged.
+The first public release baseline, aligned with application version 6.0.0.
 
 ### Highlights
 
