@@ -157,7 +157,12 @@ function createEmptyAppState(){
   };
 }
 let state = createEmptyAppState();
-const todoStore = createTodoStore(HabitStorage,sanitizeStoredTodos);
+const todoStore = createTodoStore({
+  // Resolve the active adapter on each operation so browser tests can swap
+  // storage implementations without leaving this store bound to an old one.
+  getItem:key=>HabitStorage.getItem(key),
+  setItem:(key,value)=>HabitStorage.setItem(key,value)
+},sanitizeStoredTodos);
 const activityStore = HabitActivityStore.createActivityStore(HabitStorage);
 const goalStore = HabitGoalStore.createGoalStore(HabitStorage);
 const backupStore = createBackupStore(HabitStorage,{
