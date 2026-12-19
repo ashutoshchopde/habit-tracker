@@ -141,7 +141,7 @@ function create(dependencies){
       task,
       todayDate:getTodayDate(),
       id:createId(),
-      onCancel:hideModal,
+      onCancel:()=>{if(isActive()) hideModal();},
       onSubmit:draft=>submitForm(task?task.id:null,draft)
     });
     showModal('#todo-task-title');
