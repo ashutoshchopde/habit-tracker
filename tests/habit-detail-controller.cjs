@@ -1,16 +1,18 @@
 'use strict';
 
-const {test}=require('node:test');
+const {test:nodeTest}=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
-const vm=require('node:vm');
 
-const source=fs.readFileSync(path.join(__dirname,'..','habit-detail-controller.js'),'utf8');
+let createHabitDetailController;
+const controllerReady=import('../habit-detail-controller.mjs').then(module=>{
+  createHabitDetailController=module.createHabitDetailController;
+});
+const test=(name,callback)=>nodeTest(name,async()=>{
+  await controllerReady;
+  return callback();
+});
 
 function createHarness(overrides={}){
-  const sandbox={window:{}};
-  vm.runInNewContext(source,sandbox,{filename:'habit-detail-controller.js'});
   const habits=[
     {id:'quantity',name:'Read pages',trackingType:'quantitative',unit:'pages',color:'#A8C9B8'},
     {id:'timer',name:'Meditate',trackingType:'timer',unit:'minutes',color:'#A8C9B8'},
@@ -84,15 +86,13 @@ function createHarness(overrides={}){
     getTodayDate:()=>new Date(2026,11,19),
     recordDiagnostic:code=>diagnostics.push(code)
   };
-  const controller=sandbox.window.HabitDetailController.create(dependencies);
+  const controller=createHabitDetailController(dependencies);
   return {controller,habits,storageValues,calls,notices,diagnostics,viewResults,dependencies,monthMasks,
     get flushCount(){return flushCount;}};
 }
 
 test('controller requires explicit collaborators and view contracts',()=>{
-  const sandbox={window:{}};
-  vm.runInNewContext(source,sandbox);
-  assert.throws(()=>sandbox.window.HabitDetailController.create({}),/requires getHabits/);
+  assert.throws(()=>createHabitDetailController(),/requires getHabits/);
 });
 
 test('quick-log favourite sanitization scopes values to tracking type and unit',()=>{

@@ -74,10 +74,10 @@ The backup workflow orchestration is extracted into `backup-controller.mjs`, exp
 
 ### Habit detail controller — PR 6C
 
-The habit detail interaction boundary is extracted into `habit-detail-controller.js`, with `habit-detail-view.js` owning measured-progress and quick-backfill sheet markup.
+The habit detail interaction boundary is extracted into `habit-detail-controller.mjs`, exporting `createHabitDetailController` as a named ESM factory imported directly by `app.js`; `habit-detail-view.mjs` owns measured-progress and quick-backfill sheet markup. No browser global or entrypoint side-effect import remains.
 
 **Ownership**
-- `HabitDetailController` owns measured-progress form orchestration, saved quick-log favourites, completion-toggle orchestration, quick-backfill interactions and calendar-view composition.
+- `HabitDetailController` owns measured-progress form orchestration, saved quick-log favourites, completion-toggle orchestration, quick-backfill interactions and calendar-view composition. Its `createHabitDetailController` factory is a named ESM export with no legacy global.
 - `TodayModel.planCompletionToggle()` remains the sole planner for binary completion changes; the controller commits through the existing month/activity persistence callbacks and retains milestone, haptic, full-render and all-done celebration behavior.
 - `HabitDetailView` owns tracking-entry and quick-backfill DOM markup. Existing `CalendarView` remains the owner of the calendar/detail sheet presentation.
 - The controller receives the current habit collection through a read callback and does not own a second copy of habit state.

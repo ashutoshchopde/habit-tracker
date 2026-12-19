@@ -47,7 +47,7 @@ const backupCrypto = read('backup-crypto.js');
 const backupView = read('backup-view.mjs');
 const backupController = read('backup-controller.mjs');
 const habitDetailView = read('habit-detail-view.mjs');
-const habitDetailController = read('habit-detail-controller.js');
+const habitDetailController = read('habit-detail-controller.mjs');
 const forgivingAnalytics = read('forgiving-analytics.mjs');
 const theme = read('theme.js');
 const themes = read('themes.js');
@@ -152,7 +152,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './backup-store.js',
     './backup-inspector.js',
     './backup-crypto.js',
-    './habit-detail-controller.js',
     './release-version.js',
     './app.js',
   ],'Module entrypoint must preserve the existing script execution order exactly');
@@ -207,7 +206,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['stats-controller-state.mjs',statsControllerState],['today-controller-state.mjs',todayControllerStateModule],['todo-controller-state.mjs',todoControllerStateModule],['todo-controller.mjs',todoController],['app.js',app],['today-view.mjs',todayViewModule],['habit-form-view.mjs',habitFormViewModule],['settings-view.mjs',settingsView],['todo-view.mjs',todoViewModule],['todo-form-view.mjs',todoFormViewModule],['calendar-view.mjs',calendarView],['stats-view.mjs',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.mjs',backupView],['backup-controller.mjs',backupController],['habit-detail-view.mjs',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['stats-controller-state.mjs',statsControllerState],['today-controller-state.mjs',todayControllerStateModule],['todo-controller-state.mjs',todoControllerStateModule],['todo-controller.mjs',todoController],['app.js',app],['today-view.mjs',todayViewModule],['habit-form-view.mjs',habitFormViewModule],['settings-view.mjs',settingsView],['todo-view.mjs',todoViewModule],['todo-form-view.mjs',todoFormViewModule],['calendar-view.mjs',calendarView],['stats-view.mjs',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.mjs',backupView],['backup-controller.mjs',backupController],['habit-detail-view.mjs',habitDetailView],['habit-detail-controller.mjs',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -497,14 +496,16 @@ test('Habit Detail View is a named ESM dependency and is included in PWA precach
   assert.ok(!generatedSw.includes('./habit-detail-view.js'));
 });
 
-test('Habit Detail Controller remains initialized before app composition',()=>{
-  const detailControllerScript=moduleOrderIndex('./habit-detail-controller.js');
-  const appScript=moduleOrderIndex('./app.js');
-  assert.ok(detailControllerScript>=0 && appScript>detailControllerScript,
-    'Habit Detail Controller side effects must run before app composition');
+test('Habit Detail Controller is a named ESM dependency and is transitively precached',()=>{
+  assert.match(app,/^import \{ createHabitDetailController \} from '\.\/habit-detail-controller\.mjs';/m);
+  assert.match(app,/const habitDetailController = createHabitDetailController\(\{/);
+  assert.doesNotMatch(app,/window\.HabitDetailController/);
+  assert.match(habitDetailController,/^export function createHabitDetailController\(/m);
+  assert.doesNotMatch(habitDetailController,/window\.HabitDetailController|global\.HabitDetailController|globalThis\.HabitDetailController/);
   assert.match(habitDetailController,/return calendarView\.open\(habitId,getCalendarContext\(\)\)/);
-  assert.match(habitDetailController,/global\.HabitDetailController\s*=\s*Object\.freeze/);
-  assert.match(generatedSw,/\.\/habit-detail-controller\.js/);
+  assert.doesNotMatch(appEntry,/habit-detail-controller\.js|habit-detail-controller\.mjs/);
+  assert.ok(generatedSw.includes('./habit-detail-controller.mjs'));
+  assert.doesNotMatch(generatedSw,/\.\/habit-detail-controller\.js/);
 });
 
 test('Stats View is a named ESM dependency and is included in PWA precache', () => {

@@ -20,6 +20,7 @@ import { renderTodoView, renderTodayReminderRow } from './todo-view.mjs';
 import { renderTodoFormView } from './todo-form-view.mjs';
 import { CalendarHistoryModel } from './calendar-history-model.mjs';
 import { openCalendarView } from './calendar-view.mjs';
+import { createHabitDetailController } from './habit-detail-controller.mjs';
 import {
   renderTrackingEntry as renderHabitTrackingEntry,
   renderQuickBackfill as renderHabitQuickBackfill
@@ -342,7 +343,7 @@ const daysInMonth = (y,m) => new Date(y,m+1,0).getDate();
 const getBit = (m,i) => (m>>>i)&1;
 const setBit = (m,i,v) => v ? ((m|(1<<i))>>>0) : ((m&~(1<<i))>>>0);
 
-const habitDetailController = window.HabitDetailController.create({
+const habitDetailController = createHabitDetailController({
   getHabits:()=>state.habits,
   getCalendarContext:()=>({
     state,
