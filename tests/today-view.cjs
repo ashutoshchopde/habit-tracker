@@ -688,7 +688,7 @@ test('Today archived section handles no results, collapsed CTA and expanded rows
 
 
 function createTodayState(){
-  return createTodayState();
+  return createTodayControllerState();
 }
 
 test('Today controller state owns isolated query, category, date and carousel defaults',()=>{
