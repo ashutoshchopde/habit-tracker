@@ -14,6 +14,7 @@ import { createViewScrollLifecycle } from './view-scroll-lifecycle.mjs';
 import { createPwaInstallController } from './pwa-install-controller.mjs';
 import { renderOnboardingView } from './onboarding-view.mjs';
 import { renderFloatingActionView } from './floating-action-view.mjs';
+import { createStatsControllerState } from './stats-controller-state.mjs';
 
 (() => {
 'use strict';
@@ -145,7 +146,7 @@ let _monthCache = new Map();
 let _lastDayKey = '';
 const todayControllerState = window.TodayControllerState.create();
 const todoControllerState = window.TodoControllerState.create(formatLocalDate(todayDate()));
-const statsControllerState = window.StatsControllerState.create();
+const statsControllerState = createStatsControllerState();
 const modalLifecycle = createModalLifecycle({ document, window });
 const viewScrollLifecycle = createViewScrollLifecycle({ window });
 const todoController = window.TodoController.create({

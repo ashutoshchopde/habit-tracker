@@ -15,7 +15,6 @@ import './todo-form-view.js';
 import './todo-controller.js';
 import './habit-detail-view.js';
 import './habit-detail-controller.js';
-import './stats-controller-state.js';
 import './settings-view.js';
 import './stats-view.js';
 import './release-version.js';

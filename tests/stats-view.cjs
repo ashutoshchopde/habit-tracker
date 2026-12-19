@@ -15,15 +15,18 @@ const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 let StatsModel;
 let SettingsModel;
 let CalendarHistoryModel;
+let createStatsControllerState;
 before(async()=>{
-  const [statsModule,settingsModule,calendarModule]=await Promise.all([
+  const [statsModule,settingsModule,calendarModule,stateModule]=await Promise.all([
     import(pathToFileURL(path.join(root,'stats-model.mjs')).href),
     import(pathToFileURL(path.join(root,'settings-model.mjs')).href),
-    import(pathToFileURL(path.join(root,'calendar-history-model.mjs')).href)
+    import(pathToFileURL(path.join(root,'calendar-history-model.mjs')).href),
+    import(pathToFileURL(path.join(root,'stats-controller-state.mjs')).href)
   ]);
   StatsModel=statsModule.StatsModel;
   SettingsModel=settingsModule.SettingsModel;
   CalendarHistoryModel=calendarModule.CalendarHistoryModel;
+  createStatsControllerState=stateModule.createStatsControllerState;
 });
 
 function createHarness(initialTab = 'habits') {
@@ -203,12 +206,6 @@ test('Overview renders first-habit guidance when there is no activity yet', () =
   assert.match(harness.view.textContent, /Your overview will appear here after you add a habit/);
 });
 
-function createStatsControllerState(){
-  const appWindow = {};
-  vm.runInNewContext(read('stats-controller-state.js'), { window:appWindow });
-  return appWindow.StatsControllerState.create();
-}
-
 test('Stats controller state owns isolated transient defaults',()=>{
   const first = createStatsControllerState();
   const second = createStatsControllerState();
@@ -258,20 +255,23 @@ test('Stats controller state normalizes invalid tabs, month values and future re
   assert.equal(state.yearHeatmapOffset,0);
 });
 
-test('Stats controller state loads before the view and app without absorbing persisted preferences',()=>{
-  const app=read('app.js');
-  const imports=readModuleOrder(root);
-  const stateScript=moduleOrderIndex(imports,'stats-controller-state.js');
-  const statsView=moduleOrderIndex(imports,'stats-view.js');
-  const appScript=moduleOrderIndex(imports,'app.js');
-  assert.ok(stateScript>=0 && statsView>stateScript && appScript>statsView);
-  assert.ok(app.includes("import { StatsModel } from './stats-model.mjs';"));
-  assert.match(app,/const statsControllerState = window\.StatsControllerState\.create\(\);/);
-  for(const name of ['statsTab','heatmapState','weekReviewOffset','yearHeatmapOffset']){
-    assert.doesNotMatch(app,new RegExp('^let\\s+'+name+'\\b','m'),
-      name+' must be owned by StatsControllerState');
+test('Stats controller state is imported by app.js without absorbing persisted preferences', () => {
+  const app = read('app.js');
+  const imports = readModuleOrder(root);
+  const settingsView = moduleOrderIndex(imports, 'settings-view.js');
+  const statsView = moduleOrderIndex(imports, 'stats-view.js');
+  const appScript = moduleOrderIndex(imports, 'app.js');
+  assert.ok(settingsView >= 0 && statsView > settingsView && appScript > statsView);
+  assert.match(app, /^import \{ createStatsControllerState \} from '\.\/stats-controller-state\.mjs';/m);
+  assert.doesNotMatch(app, /window\.StatsControllerState/);
+  assert.match(app, /const statsControllerState = createStatsControllerState\(\);/);
+  assert.match(app, /import \{ StatsModel \} from '\.\/stats-model\.mjs';/);
+  for (const name of ['statsTab','heatmapState','weekReviewOffset','yearHeatmapOffset']) {
+    assert.doesNotMatch(app, new RegExp('^let\\s+' + name + '\\b', 'm'),
+      name + ' must be owned by StatsControllerState');
   }
-  assert.match(app,/let statsPreferences =/);
-  assert.match(app,/const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1'/);
-  assert.match(app,/get statsPreferences\(\) \{ return statsPreferences; \}/);
+  assert.match(app, /let statsPreferences =/);
+  assert.match(app, /const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1'/);
+  assert.match(app, /get statsPreferences\(\) \{ return statsPreferences; \}/);
 });
+
