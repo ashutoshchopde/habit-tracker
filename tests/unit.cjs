@@ -888,7 +888,6 @@ test('JSON import sanitizes and preserves activity buckets and tracking configur
 });
 test('multi-year export and import preserve more than 1,000 history entries in every section', async () => {
   const result = await page.evaluate(async () => {
-    const {TodoModel} = await import('/todo-model.mjs');
     const api = window.__HT_TEST_API__;
     const savedState = JSON.parse(JSON.stringify(api.getState()));
     const savedStorage = Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]));
@@ -4149,6 +4148,7 @@ test('legacy metadata migrates to an empty To-Do list and persists the new schem
 
 test('To-Do metadata is saved, exported and automatically backed up without a separate storage record', async () => {
   const result = await page.evaluate(async () => {
+    const {TodoModel} = await import('/todo-model.mjs');
     const api = window.__HT_TEST_API__;
     const storage = window.HabitStorage;
     const constants = api.constants;
