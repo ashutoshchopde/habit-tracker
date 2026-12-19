@@ -675,20 +675,20 @@ test('Encrypted device-vault storage authenticates each record and never persist
 
 
 test('Deployed PWA acceptance verifies production install, module precache, update, persistence and offline behavior',()=>{
-  assert.match(packageJson.scripts['test:deployed-pwa'],/scripts\\/test-deployed-pwa\\.cjs/);
-  assert.match(deployedPwaAcceptance,/HABIT_TRACKER_URL/);
-  assert.match(deployedPwaAcceptance,/discoverAssets\\(ROOT\\)/);
-  assert.match(deployedPwaAcceptance,/Start with an empty tracker/);
-  assert.match(deployedPwaAcceptance,/navigator\\.serviceWorker\\.controller/);
-  assert.match(deployedPwaAcceptance,/registration\\.update\\(\\)/);
-  assert.match(deployedPwaAcceptance,/setOffline\\(true\\)/);
-  assert.match(deployedPwaAcceptance,/persistedHabitAcrossReload/);
-  assert.match(deployedPwaAcceptance,/FORBIDDEN_GLOBALS/);
-  assert.match(workflow,/npm run test:deployed-pwa/);
-  assert.match(workflow,/Verify fresh install, module precache, update and offline reload/);
-  assert.match(pagesWorkflow,/HABIT_TRACKER_URL:/);
-  assert.match(pagesWorkflow,/steps\\.deployment\\.outputs\\.page_url/);
-  assert.match(pagesWorkflow,/scripts\\/test-deployed-pwa\\.cjs/);
+  assert.ok(packageJson.scripts['test:deployed-pwa'].includes('scripts/test-deployed-pwa.cjs'));
+  assert.ok(deployedPwaAcceptance.includes('HABIT_TRACKER_URL'));
+  assert.ok(deployedPwaAcceptance.includes('discoverAssets(ROOT)'));
+  assert.ok(deployedPwaAcceptance.includes('Start with an empty tracker'));
+  assert.ok(deployedPwaAcceptance.includes('navigator.serviceWorker.controller'));
+  assert.ok(deployedPwaAcceptance.includes('registration.update()'));
+  assert.ok(deployedPwaAcceptance.includes('setOffline(true)'));
+  assert.ok(deployedPwaAcceptance.includes('persistedHabitAcrossReload'));
+  assert.ok(deployedPwaAcceptance.includes('FORBIDDEN_GLOBALS'));
+  assert.ok(workflow.includes('npm run test:deployed-pwa'));
+  assert.ok(workflow.includes('Verify fresh install, module precache, update and offline reload'));
+  assert.ok(pagesWorkflow.includes('HABIT_TRACKER_URL:'));
+  assert.ok(pagesWorkflow.includes('steps.deployment.outputs.page_url'));
+  assert.ok(pagesWorkflow.includes('scripts/test-deployed-pwa.cjs'));
 });
 
 test('Deployed security posture check is scheduled and reports HTTP response-header limitations', () => {
