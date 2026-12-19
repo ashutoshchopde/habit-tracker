@@ -214,6 +214,68 @@ async function findHabitInStats(page,title){
   });
 }
 
+async function ensureServiceWorkerControl(page,pageErrors){
+  const readState=()=>page.evaluate(async()=>{
+    const supported='serviceWorker' in navigator;
+    if(!supported) return {supported:false,registered:false,controlled:false};
+    const registration=await navigator.serviceWorker.getRegistration();
+    return {
+      supported:true,
+      registered:Boolean(registration),
+      scope:registration && registration.scope,
+      installingState:registration && registration.installing && registration.installing.state,
+      waitingState:registration && registration.waiting && registration.waiting.state,
+      activeState:registration && registration.active && registration.active.state,
+      controlled:Boolean(navigator.serviceWorker.controller)
+    };
+  });
+
+  const waitForActivatedWorker=async()=>{
+    try{
+      await page.waitForFunction(async()=>{
+        if(!('serviceWorker' in navigator)) return false;
+        const registration=await navigator.serviceWorker.getRegistration();
+        return Boolean(registration && registration.active &&
+          registration.active.state==='activated');
+      },null,{timeout:20000});
+    }catch(error){
+      const state=await readState();
+      throw new Error('Service Worker did not activate after the clean install: '+
+        JSON.stringify({state,pageErrors})+'; '+error.message);
+    }
+  };
+
+  await waitForActivatedWorker();
+  const initial=await readState();
+  let reloadedForControl=false;
+  if(!initial.controlled){
+    // A newly installed worker can be active before the first document is
+    // claimed. Reload once after activation so the acceptance check does not
+    // confuse first-navigation timing with a broken Service Worker.
+    await page.reload({waitUntil:'networkidle',timeout:30000});
+    await waitForReady(page);
+    reloadedForControl=true;
+  }
+
+  try{
+    await page.waitForFunction(
+      ()=>Boolean(navigator.serviceWorker && navigator.serviceWorker.controller),
+      null,{timeout:20000}
+    );
+  }catch(error){
+    const state=await readState();
+    throw new Error('The active Service Worker did not claim the app page: '+
+      JSON.stringify({initial,state,pageErrors,reloadedForControl})+'; '+error.message);
+  }
+
+  const finalState=await readState();
+  assert.equal(finalState.activeState,'activated',
+    'the page must be controlled by an activated Service Worker');
+  assert.equal(finalState.controlled,true,
+    'a fresh install must obtain Service Worker control before cache verification');
+  return {initial,final:finalState,reloadedForControl};
+}
+
 async function createHabitAndVerifyPersistence(page){
   const title = 'Deployed PWA acceptance habit';
   await page.getByRole('button',{name:'Add habit'}).click();
@@ -336,10 +398,8 @@ async function main(){
     await page.getByRole('button',{name:'Start with an empty tracker'}).click();
     await waitForReady(page);
 
-    await page.waitForFunction(
-      ()=>navigator.serviceWorker.controller !== null,
-      null,{timeout:20000}
-    );
+    const serviceWorkerControl=await ensureServiceWorkerControl(page,pageErrors);
+    console.log('[PWA Service Worker control]',JSON.stringify(serviceWorkerControl));
     const runtime = await inspectProductionRuntime(page);
     assert.equal(runtime.appTestApi,false,'test-only application API must not be exposed in production');
     assert.deepEqual(runtime.forbiddenGlobals,[],
