@@ -2,6 +2,7 @@ import { toLocalDateKey } from './date-key.mjs';
 import { StatsModel } from './stats-model.mjs';
 import { SettingsModel } from './settings-model.mjs';
 import { HabitFormModel } from './habit-form-model.mjs';
+import { TodoModel } from './todo-model.mjs';
 import { TodayModel } from './today-model.mjs';
 
 (() => {
@@ -70,7 +71,7 @@ function sanitizeStoredTodos(value){
   const clean=[];
   const seen=new Set();
   for(const item of value.slice(0,MAX_TODO_ENTRIES)){
-    const task=window.TodoModel.sanitizeTask(item);
+    const task=TodoModel.sanitizeTask(item);
     if(!task||seen.has(task.id)) continue;
     seen.add(task.id);
     clean.push(task);
@@ -86,7 +87,7 @@ function sanitizeImportedTodos(value){
   const clean=[];
   const seen=new Set();
   for(let index=0;index<value.length;index++){
-    const task=window.TodoModel.sanitizeTask(value[index]);
+    const task=TodoModel.sanitizeTask(value[index]);
     if(!task) throw new Error('Invalid To-Do task at index '+(index+1));
     if(seen.has(task.id)) throw new Error('Duplicate To-Do task ID');
     seen.add(task.id);
@@ -148,7 +149,7 @@ const todoController = window.TodoController.create({
       throw error;
     }
   },
-  model:window.TodoModel,
+  model:TodoModel,
   state:todoControllerState,
   view:window.TodoView,
   formView:window.TodoFormView,
