@@ -74,13 +74,13 @@ function createHarness(overrides={}){
     showAppConfirm:async(...args)=>{confirmations.push(args);return overrides.confirmation??true;},
     showAppAlert:async(...args)=>{alerts.push(args);},
     showToast:(...args)=>notices.push(args),recordDiagnostic:code=>calls.push(['diagnostic',code]),
-    rerender:()=>calls.push(['rerender']),eraseAllData:async()=>overrides.eraseResult??true,
+    rerender:()=>calls.push(['rerender']),eraseAllData:async()=>{eraseCalls++;return overrides.eraseResult??true;},
     schedule:(callback,delay)=>scheduled.push({callback,delay}),
     navigator:overrides.navigator||{},
     now:()=>overrides.now??100_000_000
   };
   const controller=sandbox.window.HabitBackupController.create(dependencies);
-  return {controller,calls,scheduled,notices,alerts,prompts,confirmations,applied,saved,writes,storageValues,view,dependencies,getFileInput:()=>fileInput,setTimestamp:value=>{timestamp=value;}};
+  return {controller,calls,scheduled,notices,alerts,prompts,confirmations,applied,saved,writes,storageValues,view,dependencies,getFileInput:()=>fileInput,setTimestamp:value=>{timestamp=value;},get eraseCalls(){return eraseCalls;}};
 }
 
 test('controller rejects missing explicit dependencies',()=>{
@@ -94,7 +94,7 @@ test('automatic backup runs only after the configured daily interval and delegat
   h.setTimestamp(100_000_000-86400001);
   assert.equal(await h.controller.checkAutoBackup(),true);
   assert.equal(h.writes.length,1);
-  assert.equal(h.writes[0] instanceof Function,false,'the store receives a snapshot supplier callback');
+  assert.equal(typeof h.writes[0],'function','the store receives a snapshot supplier callback');
   const h2=createHarness();
   h2.setTimestamp(100_000_000-86400000);
   assert.equal(await h2.controller.checkAutoBackup(),false);
@@ -189,7 +189,7 @@ test('erase confirmation delegates actual erasure and reports the outcome',async
   assert.ok(h.notices.some(item=>item[0]==='All Habit Tracker data on this device was erased'));
   const cancelled=createHarness({confirmation:false});
   assert.equal(await cancelled.controller.eraseAll(),false);
-  assert.equal(cancelled.calls.filter(call=>call[0]==='eraseAllData').length,0);
+  assert.equal(cancelled.eraseCalls,0);
 });
 
 test('backup failure marker is consumed once and shows an export recovery action',()=>{
