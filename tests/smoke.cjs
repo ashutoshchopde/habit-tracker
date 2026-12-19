@@ -851,6 +851,15 @@ async function main() {
     assert.ok(maximumLayout.title.right <= maximumLayout.viewportWidth + 1,
       'The primary page title must not be clipped at maximum text size: ' + JSON.stringify(maximumLayout));
     await higPage.locator('#tabs [data-view="today"]').click();
+    await higPage.locator('#view').evaluate(node => node.scrollTo(0,node.scrollHeight));
+    const inlineAddLayout=await higPage.locator('#inline-add-habit').evaluate(node=>{
+      const action=node.getBoundingClientRect();
+      const tabs=document.getElementById('tabs').getBoundingClientRect();
+      return {actionBottom:action.bottom,tabsTop:tabs.top,gap:tabs.top-action.bottom};
+    });
+    assert.ok(inlineAddLayout.gap>=8,
+      'The inline Add action must remain above the fixed tab bar when the list is scrolled to the end: '+
+      JSON.stringify(inlineAddLayout));
     await higPage.getByRole('button', { name:'Add habit' }).click();
     const longName = 'Long accessibility stress test habit';
     await higPage.locator('#modal-content').getByRole('textbox', { name:'Name', exact:true }).fill(longName);
