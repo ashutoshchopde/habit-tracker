@@ -9,6 +9,7 @@ const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const html = read('index.html');
 const appEntry = read('app-entry.js');
+const packs = read('packs.mjs');
 const appEntryImports = [...appEntry.matchAll(/^\s*import\s+['"]([^'"]+)['"]\s*;/gm)].map(match => match[1]);
 const moduleOrderIndex = source => appEntryImports.indexOf(source.startsWith('./') ? source : './' + source);
 const styles = read('styles.css');
@@ -120,8 +121,18 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     }
   }
 
+  assert.match(app,/^import \{ HABIT_PACKS \} from '\.\/packs\.mjs';/m,
+    'App orchestration must import the habit-pack catalogue as a named ESM dependency');
+  assert.doesNotMatch(app,/window\.HABIT_PACKS/,
+    'The app must not read the retired habit-pack global');
+  assert.match(packs,/export const HABIT_PACKS\s*=/,
+    'The catalogue must be a named module export');
+  assert.doesNotMatch(packs,/\bwindow\b|\bglobalThis\b/,
+    'The catalogue module must not publish a browser global');
+  assert.doesNotMatch(appEntry,/packs\.js|packs\.mjs/,
+    'Habit packs must be reached through app.js rather than entrypoint side effects');
+
   assert.deepEqual(appEntryImports,[
-    './packs.js',
     './local-diagnostics.js',
     './storage.js',
     './backup-store.js',
@@ -155,6 +166,8 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
 
   const assets=discoverAssets(root);
   assert.ok(assets.includes('./app-entry.js'),'PWA discovery must include the application module entry');
+  assert.ok(assets.includes('./packs.mjs'),'PWA discovery must include the transitive Habit Packs module');
+  assert.ok(!assets.includes('./packs.js'),'The removed classic Habit Packs script must not enter the app shell');
   for(const source of appEntryImports){
     assert.ok(assets.includes(source),'PWA discovery must precache module dependency ' + source);
   }
@@ -169,7 +182,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
