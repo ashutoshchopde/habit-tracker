@@ -63,7 +63,10 @@ function renderExportSheet(container,context){
   saveEncrypted.onclick=async()=>{
     saveEncrypted.disabled=true;
     try{
-      savedFile=await context.onSaveEncrypted(password.value,confirmation.value,{\n        password:()=>password.focus(),\n        confirmation:()=>confirmation.focus()\n      });
+      savedFile=await context.onSaveEncrypted(password.value,confirmation.value,{
+        password:()=>password.focus(),
+        confirmation:()=>confirmation.focus()
+      });
       share.disabled=!savedFile;
     }finally{
       saveEncrypted.disabled=false;
