@@ -52,7 +52,7 @@ The To-Do feature orchestration is extracted into `todo-controller.mjs`, exporti
 
 ### Backup controller — PR 6B
 
-The backup workflow orchestration is extracted into `backup-controller.mjs`, exporting `createBackupController` as a named ESM factory; `backup-view.mjs` owns export and restore-center markup. The controller is imported directly by `app.js`; no browser global or entrypoint side-effect import remains.
+The backup workflow orchestration is extracted into `backup-controller.mjs`, exporting `createBackupController` as a named ESM factory; `src/views/backup-view.mjs` owns export and restore-center markup. The controller is imported directly by `app.js`; no browser global or entrypoint side-effect import remains.
 
 **Ownership**
 - `BackupController` owns export/import sheet actions, encrypted password prompts, file reading and validation flow, safety-backup gating, restore confirmation, erase confirmation, automatic-backup scheduling and failure-status feedback.
@@ -74,7 +74,7 @@ The backup workflow orchestration is extracted into `backup-controller.mjs`, exp
 
 ### Habit detail controller — PR 6C
 
-The habit detail interaction boundary is extracted into `habit-detail-controller.mjs`, exporting `createHabitDetailController` as a named ESM factory imported directly by `app.js`; `habit-detail-view.mjs` owns measured-progress and quick-backfill sheet markup. No browser global or entrypoint side-effect import remains.
+The habit detail interaction boundary is extracted into `habit-detail-controller.mjs`, exporting `createHabitDetailController` as a named ESM factory imported directly by `app.js`; `src/views/habit-detail-view.mjs` owns measured-progress and quick-backfill sheet markup. No browser global or entrypoint side-effect import remains.
 
 **Ownership**
 - `HabitDetailController` owns measured-progress form orchestration, saved quick-log favourites, completion-toggle orchestration, quick-backfill interactions and calendar-view composition. Its `createHabitDetailController` factory is a named ESM export with no legacy global.

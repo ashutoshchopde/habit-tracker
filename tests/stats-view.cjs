@@ -20,7 +20,7 @@ before(async()=>{
     import(pathToFileURL(path.join(root,'src','models','settings-model.mjs')).href),
     import(pathToFileURL(path.join(root,'src','models','calendar-history-model.mjs')).href),
     import(pathToFileURL(path.join(root,'stats-controller-state.mjs')).href),
-    import(pathToFileURL(path.join(root,'stats-view.mjs')).href)
+    import(pathToFileURL(path.join(root,'src/views/stats-view.mjs')).href)
   ]);
   StatsModel=statsModule.StatsModel;
   SettingsModel=settingsModule.SettingsModel;
@@ -177,9 +177,9 @@ test('Stats tablist supports ArrowRight wraparound and Enter-equivalent activati
 test('app imports Stats View directly and preserves Settings View ESM composition', () => {
   const app = read('app.js');
   const entry = read('app-entry.js');
-  const statsView = read('stats-view.mjs');
-  assert.match(app, /^import \{ renderSettingsView \} from '\.\/settings-view\.mjs';/m);
-  assert.match(app, /^import \{ renderStatsView \} from '\.\/stats-view\.mjs';/m);
+  const statsView = read('src/views/stats-view.mjs');
+  assert.match(app, /^import \{ renderSettingsView \} from '\.\/src\/views\/settings-view\.mjs';/m);
+  assert.match(app, /^import \{ renderStatsView \} from '\.\/src\/views\/stats-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitSettingsView|window\.HabitStatsView/);
   assert.match(app, /return renderStatsView\(view,\s*\{/);
   assert.doesNotMatch(entry, /stats-view\.js|stats-view\.mjs/,
@@ -260,9 +260,9 @@ test('Stats controller state normalizes invalid tabs, month values and future re
 test('Stats controller state is imported by app.js without absorbing persisted preferences', () => {
   const app = read('app.js');
   const entry = read('app-entry.js');
-  assert.ok(app.includes("import { renderStatsView } from './stats-view.mjs';"));
+  assert.ok(app.includes("import { renderStatsView } from './src/views/stats-view.mjs';"));
   assert.doesNotMatch(app, /window\.HabitStatsView/);
-  assert.match(app, /^import \{ renderSettingsView \} from '\.\/settings-view\.mjs';/m);
+  assert.match(app, /^import \{ renderSettingsView \} from '\.\/src\/views\/settings-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitSettingsView/);
   assert.doesNotMatch(entry, /settings-view\.js|settings-view\.mjs/);
   assert.match(app, /^import \{ createStatsControllerState \} from '\.\/stats-controller-state\.mjs';/m);

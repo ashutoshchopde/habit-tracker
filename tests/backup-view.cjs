@@ -4,7 +4,7 @@ const {test,before}=require('node:test');
 const assert=require('node:assert/strict');
 let backupView;
 before(async()=>{
-  backupView=await import('../backup-view.mjs');
+  backupView=await import('../src/views/backup-view.mjs');
 });
 
 class FakeNode{

@@ -4,7 +4,7 @@ const {test:nodeTest}=require('node:test');
 const assert=require('node:assert/strict');
 
 let HabitDetailView;
-const viewReady=import('../habit-detail-view.mjs').then(module=>{
+const viewReady=import('../src/views/habit-detail-view.mjs').then(module=>{
   HabitDetailView=module;
 });
 const test=(name,callback)=>nodeTest(name,async()=>{

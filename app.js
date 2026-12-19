@@ -18,27 +18,27 @@ import {
   renderIconPanel as renderHabitFormIconPanel,
   renderColorPanel as renderHabitFormColorPanel,
   renderStartDatePanel as renderHabitFormStartDatePanel
-} from './habit-form-view.mjs';
+} from './src/views/habit-form-view.mjs';
 import { TodoModel } from './src/models/todo-model.mjs';
 import { createTodoStore, TODO_STORAGE_KEY } from './src/stores/todo-store.mjs';
 import { createTodoController } from './todo-controller.mjs';
 import { createTodoControllerState } from './todo-controller-state.mjs';
-import { renderTodoView, renderTodayReminderRow } from './todo-view.mjs';
-import { renderTodoFormView } from './todo-form-view.mjs';
+import { renderTodoView, renderTodayReminderRow } from './src/views/todo-view.mjs';
+import { renderTodoFormView } from './src/views/todo-form-view.mjs';
 import { CalendarHistoryModel } from './src/models/calendar-history-model.mjs';
-import { openCalendarView } from './calendar-view.mjs';
+import { openCalendarView } from './src/views/calendar-view.mjs';
 import { createHabitDetailController } from './habit-detail-controller.mjs';
 import {
   renderTrackingEntry as renderHabitTrackingEntry,
   renderQuickBackfill as renderHabitQuickBackfill
-} from './habit-detail-view.mjs';
+} from './src/views/habit-detail-view.mjs';
 import { HabitForgivingAnalytics } from './forgiving-analytics.mjs';
 import { HabitGoalStore } from './src/stores/goal-store.mjs';
 import { HabitActivityStore } from './src/stores/activity-store.mjs';
 import {
   renderExportSheet as renderBackupExportSheet,
   renderRestoreCenter as renderBackupRestoreCenter
-} from './backup-view.mjs';
+} from './src/views/backup-view.mjs';
 import { createBackupController } from './backup-controller.mjs';
 import { TodayModel } from './src/models/today-model.mjs';
 import { createTodayControllerState } from './today-controller-state.mjs';
@@ -50,15 +50,15 @@ import {
   renderBackupBanner as renderTodayViewBackupBanner,
   renderEmptyState as renderTodayViewEmptyState,
   renderArchivedSection as renderTodayViewArchivedSection
-} from './today-view.mjs';
+} from './src/views/today-view.mjs';
 import { HABIT_PACKS } from './packs.mjs';
 import { createModalLifecycle } from './modal-lifecycle.mjs';
 import { createViewScrollLifecycle } from './view-scroll-lifecycle.mjs';
 import { createPwaInstallController } from './pwa-install-controller.mjs';
-import { renderOnboardingView } from './onboarding-view.mjs';
-import { renderFloatingActionView } from './floating-action-view.mjs';
-import { renderSettingsView } from './settings-view.mjs';
-import { renderStatsView } from './stats-view.mjs';
+import { renderOnboardingView } from './src/views/onboarding-view.mjs';
+import { renderFloatingActionView } from './src/views/floating-action-view.mjs';
+import { renderSettingsView } from './src/views/settings-view.mjs';
+import { renderStatsView } from './src/views/stats-view.mjs';
 import { createStatsControllerState } from './stats-controller-state.mjs';
 
 const META_KEY = 'ht:meta:v1';

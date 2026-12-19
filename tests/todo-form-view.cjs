@@ -8,7 +8,7 @@ const path=require('node:path');
 const root=path.resolve(__dirname,'..');
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');
 let renderTodoFormView;
-const moduleReady=import('../todo-form-view.mjs').then(module=>{
+const moduleReady=import('../src/views/todo-form-view.mjs').then(module=>{
   renderTodoFormView=module.renderTodoFormView;
 });
 const test=(name,callback)=>nodeTest(name,async()=>{
@@ -127,8 +127,8 @@ test('form error summary can be populated and cleared accessibly',()=>{
 test('app imports the To-Do Form View renderer directly and passes it to TodoController',()=>{
   const app=read('app.js');
   const entry=read('app-entry.js');
-  const moduleSource=read('todo-form-view.mjs');
-  assert.match(app,/^import \{ renderTodoFormView \} from '\.\/todo-form-view\.mjs';/m);
+  const moduleSource=read('src/views/todo-form-view.mjs');
+  assert.match(app,/^import \{ renderTodoFormView \} from '\.\/src\/views\/todo-form-view\.mjs';/m);
   assert.doesNotMatch(app,/window\.TodoFormView/);
   assert.match(app,/formView:Object\.freeze\(\{render:renderTodoFormView\}\)/);
   assert.doesNotMatch(entry,/todo-form-view\.js|todo-form-view\.mjs/);

@@ -10,7 +10,7 @@ const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 let todayViewModule;
 let createTodayControllerState;
 const viewModuleReady=Promise.all([
-  import('../today-view.mjs'),
+  import('../src/views/today-view.mjs'),
   import('../today-controller-state.mjs')
 ]).then(([viewModule,stateModule])=>{
   todayViewModule=viewModule;
@@ -269,7 +269,7 @@ test('Today progress uses a neutral empty state and clamps untrusted percentage 
 test('Today View is imported as named ESM exports and app delegates overview rendering',()=>{
   const app = read('app.js');
   const entry = read('app-entry.js');
-  const source = read('today-view.mjs');
+  const source = read('src/views/today-view.mjs');
   assert.ok(app.includes("import { TodayModel } from './src/models/today-model.mjs';"),
     'TodayModel remains a direct native ESM dependency of app.js');
   assert.ok(app.includes("renderHeader as renderTodayViewHeader"));
@@ -711,10 +711,10 @@ test('Today controller state owns isolated query, category, date and carousel de
 test('app delegates Today To-Do reminders and completion to the extracted controller',()=>{
   const app=read('app.js');
   const controller=read('todo-controller.mjs');
-  const view=read('todo-view.mjs');
+  const view=read('src/views/todo-view.mjs');
   assert.match(app,/^import \{ createTodoController \} from '\.\/todo-controller\.mjs';/m);
   assert.match(app,/const todoController = createTodoController\(\{/);
-  assert.match(app,/import \{ renderTodoView, renderTodayReminderRow \} from '\.\/todo-view\.mjs';/);
+  assert.match(app,/import \{ renderTodoView, renderTodayReminderRow \} from '\.\/src\/views\/todo-view\.mjs';/);
   assert.doesNotMatch(app,/window\.TodoController|window\.TodoView/);
   assert.match(app,/todoController\.getTodayDueTasks\(\)/);
   assert.match(app,/renderTaskRow:task=>todoController\.renderTodayReminderRow\(task\)/);
@@ -793,7 +793,7 @@ test('Today Controller State is a named ESM dependency and owns its five binding
   assert.doesNotMatch(entry,/today-controller-state\.js|today-controller-state\.mjs/);
   assert.ok(app.includes("import { TodayModel } from './src/models/today-model.mjs';"),
     'TodayModel remains a direct ESM dependency of app.js');
-  assert.ok(app.includes("from './today-view.mjs';"),
+  assert.ok(app.includes("from './src/views/today-view.mjs';"),
     'Today View remains an explicit ESM dependency of app.js');
   for (const name of [
     'todaySearchQuery','todayCategoryFilter','todayDateOffset',

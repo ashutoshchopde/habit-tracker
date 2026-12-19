@@ -9,7 +9,7 @@ const root = path.resolve(__dirname,'..');
 const read = name => fs.readFileSync(path.join(root,name),'utf8');
 
 let renderFloatingActionView;
-const moduleReady = import('../floating-action-view.mjs').then(module => {
+const moduleReady = import('../src/views/floating-action-view.mjs').then(module => {
   ({ renderFloatingActionView } = module);
 });
 const test = (name, callback) => nodeTest(name, async () => {
@@ -102,10 +102,10 @@ test('app places accessible add actions after Today and To-Do lists instead of u
   const html = read('index.html');
   const app = read('app.js');
   const entry = read('app-entry.js');
-  const moduleSource = read('floating-action-view.mjs');
-  const todoView = read('todo-view.mjs');
+  const moduleSource = read('src/views/floating-action-view.mjs');
+  const todoView = read('src/views/todo-view.mjs');
   const css = read('styles.css');
-  assert.match(app, /^import \{ renderFloatingActionView \} from '\.\/floating-action-view\.mjs';/m);
+  assert.match(app, /^import \{ renderFloatingActionView \} from '\.\/src\/views\/floating-action-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitFloatingActionView/);
   assert.match(app, /function createInlineAddAction\(action\)/);
   assert.match(app, /renderAddAction:\(\)=>createInlineAddAction\('todo'\)/);

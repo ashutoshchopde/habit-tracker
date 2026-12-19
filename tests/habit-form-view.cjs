@@ -8,7 +8,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root,name),'utf8');
 let habitFormViewModule;
-const viewModuleReady=import('../habit-form-view.mjs').then(module=>{
+const viewModuleReady=import('../src/views/habit-form-view.mjs').then(module=>{
   habitFormViewModule=module;
 });
 const test=(name,callback)=>nodeTest(name,async()=>{
@@ -182,7 +182,7 @@ test('sheet detent drag threshold and click toggling remain coordinated',()=>{
 test('Habit Form View is imported through named ESM exports and app preserves its renderer contracts',()=>{
   const app = read('app.js');
   const entry = read('app-entry.js');
-  const source = read('habit-form-view.mjs');
+  const source = read('src/views/habit-form-view.mjs');
   const exports = [
     'renderSheetChrome','renderSummary','renderSchedulePanel','renderTimePanel',
     'renderCategoryPanel','renderTrackingPanel','renderIconPanel',
@@ -195,7 +195,7 @@ test('Habit Form View is imported through named ESM exports and app preserves it
   ];
   assert.ok(app.includes("import { HabitFormModel } from './src/models/habit-form-model.mjs';"),
     'HabitFormModel remains a direct ESM dependency of app.js');
-  assert.ok(app.includes("from './habit-form-view.mjs';"),
+  assert.ok(app.includes("from './src/views/habit-form-view.mjs';"),
     'Habit Form View must be imported directly by app.js');
   for(const name of exports) assert.equal(typeof habitFormViewModule[name],'function',name + ' must be a named module export');
   for(const alias of aliases) assert.ok(app.includes(alias),alias + ' must be imported by app.js');
