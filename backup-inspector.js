@@ -67,7 +67,7 @@
           sizeBytes:raw.length * 2,
           clean
         };
-      } catch (error) {
+      } catch {
         return {
           key,label,available:true,valid:false,
           habitCount:0,activeHabits:0,archivedHabits:0,
