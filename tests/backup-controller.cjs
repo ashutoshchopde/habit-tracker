@@ -65,7 +65,7 @@ function createHarness(overrides={}){
     saveExportFile:json=>{const file={json};saved.push(file);return file;},
     flushStorage:async()=>{calls.push(['flush']);if(overrides.flushError) throw new Error('flush failed');},
     encryptData:async(contents,password)=>({encrypted:true,contents,password}),
-    decryptData:async(payload,password)=>{
+    decryptData:async(_payload,password)=>{
       if(password!=='right password') throw new Error('unlock failed');
       return JSON.stringify({valid:true,fromEncrypted:true});
     },
