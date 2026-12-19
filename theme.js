@@ -1,29 +1,29 @@
 (function(){
   function validateCustomTheme(raw){
-    var hex = /^#[0-9A-Fa-f]{6}$/;
-    var alpha = /^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*(?:0?\.\d+|0|1)\s*)?\)$/;
-    var colorKeys = ['bg','card','text','muted','blue','green','orange','red'];
-    var alphaKeys = ['sep','fill','tabbar-bg'];
+    const hex = /^#[0-9A-Fa-f]{6}$/;
+    const alpha = /^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*(?:0?\.\d+|0|1)\s*)?\)$/;
+    const colorKeys = ['bg','card','text','muted','blue','green','orange','red'];
+    const alphaKeys = ['sep','fill','tabbar-bg'];
     if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
         typeof raw.name !== 'string' || !raw.name.trim() || raw.name.length > 40 ||
         !raw.light || !raw.dark || typeof raw.light !== 'object' || typeof raw.dark !== 'object' ||
         Array.isArray(raw.light) || Array.isArray(raw.dark)) return null;
-    var out = { name: raw.name.trim(), light: {}, dark: {} };
-    for (var modeIndex = 0; modeIndex < 2; modeIndex++){
-      var mode = modeIndex === 0 ? 'light' : 'dark';
-      for (var i = 0; i < colorKeys.length; i++){
-        var color = raw[mode][colorKeys[i]];
+    const out = { name: raw.name.trim(), light: {}, dark: {} };
+    for (let modeIndex = 0; modeIndex < 2; modeIndex++){
+      const mode = modeIndex === 0 ? 'light' : 'dark';
+      for (let i = 0; i < colorKeys.length; i++){
+        const color = raw[mode][colorKeys[i]];
         if (color === undefined) continue;
         if (typeof color !== 'string' || !hex.test(color)) return null;
         out[mode][colorKeys[i]] = color;
       }
-      for (var j = 0; j < alphaKeys.length; j++){
-        var alphaColor = raw[mode][alphaKeys[j]];
+      for (let j = 0; j < alphaKeys.length; j++){
+        const alphaColor = raw[mode][alphaKeys[j]];
         if (alphaColor === undefined) continue;
         if (typeof alphaColor !== 'string' || (!hex.test(alphaColor) && !alpha.test(alphaColor))) return null;
         out[mode][alphaKeys[j]] = alphaColor;
       }
-      var colors = raw[mode].gradColors;
+      const colors = raw[mode].gradColors;
       if (colors !== undefined){
         if (!Array.isArray(colors) || colors.length < 2 || colors.length > 4 ||
             !colors.every(function(color){ return typeof color === 'string' && hex.test(color); })) return null;
@@ -34,47 +34,47 @@
     return out;
   }
   function relativeLuminance(hex){
-    var match = /^#([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+    const match = /^#([0-9a-f]{6})$/i.exec(String(hex || '').trim());
     if (!match) return null;
-    var channels = [0,2,4].map(function(offset){ return parseInt(match[1].slice(offset,offset+2),16) / 255; });
-    var linear = function(channel){
+    const channels = [0,2,4].map(function(offset){ return parseInt(match[1].slice(offset,offset+2),16) / 255; });
+    const linear = function(channel){
       return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
     };
     return 0.2126*linear(channels[0]) + 0.7152*linear(channels[1]) + 0.0722*linear(channels[2]);
   }
   function colorContrastRatio(first,second){
-    var one = relativeLuminance(first), two = relativeLuminance(second);
+    const one = relativeLuminance(first), two = relativeLuminance(second);
     if (one === null || two === null) return 0;
-    var values = [one,two].sort(function(a,b){ return b-a; });
+    const values = [one,two].sort(function(a,b){ return b-a; });
     return (values[0] + 0.05) / (values[1] + 0.05);
   }
   function contrastTextColor(background){
-    var luminance = relativeLuminance(background);
+    const luminance = relativeLuminance(background);
     if (luminance === null) return '#FFFFFF';
     return luminance > 0.179 ? '#000000' : '#FFFFFF';
   }
   function contrastSafeColor(color,surfaces,minimum){
-    var match = /^#([0-9a-f]{6})$/i.exec(String(color || '').trim());
-    var validSurfaces = Array.isArray(surfaces)
+    const match = /^#([0-9a-f]{6})$/i.exec(String(color || '').trim());
+    const validSurfaces = Array.isArray(surfaces)
       ? surfaces.filter(function(surface){ return /^#[0-9a-f]{6}$/i.test(String(surface || '').trim()); })
       : [];
     if (!match || validSurfaces.length === 0) return color;
-    var original = '#' + match[1].toUpperCase();
-    var passes = function(candidate){
+    const original = '#' + match[1].toUpperCase();
+    const passes = function(candidate){
       return validSurfaces.every(function(surface){ return colorContrastRatio(candidate,surface) >= minimum; });
     };
     if (passes(original)) return original;
-    var source = [0,2,4].map(function(offset){ return parseInt(original.slice(offset+1,offset+3),16); });
-    var candidates = [];
+    const source = [0,2,4].map(function(offset){ return parseInt(original.slice(offset+1,offset+3),16); });
+    const candidates = [];
     [0,255].forEach(function(target){
-      for (var step = 1; step <= 1000; step++){
-        var amount = step / 1000;
-        var candidate = '#' + source.map(function(channel){
+      for (let step = 1; step <= 1000; step++){
+        const amount = step / 1000;
+        const candidate = '#' + source.map(function(channel){
           return Math.round(channel*(1-amount)+target*amount).toString(16).padStart(2,'0');
         }).join('').toUpperCase();
         if (!passes(candidate)) continue;
-        var next = [0,2,4].map(function(offset){ return parseInt(candidate.slice(offset+1,offset+3),16); });
-        var distance = Math.sqrt(source.reduce(function(sum,channel,index){
+        const next = [0,2,4].map(function(offset){ return parseInt(candidate.slice(offset+1,offset+3),16); });
+        const distance = Math.sqrt(source.reduce(function(sum,channel,index){
           return sum + Math.pow(channel-next[index],2);
         },0));
         candidates.push({color:candidate,distance:distance});
@@ -85,39 +85,39 @@
       candidates.sort(function(a,b){ return a.distance-b.distance; });
       return candidates[0].color;
     }
-    var worst = function(candidate){
+    const worst = function(candidate){
       return Math.min.apply(null,validSurfaces.map(function(surface){ return colorContrastRatio(candidate,surface); }));
     };
     return worst('#000000') >= worst('#FFFFFF') ? '#000000' : '#FFFFFF';
   }
   function buildThemeCSS(theme){
-    var css = [];
+    const css = [];
     ['light','dark'].forEach(function(mode){
-      var p = theme[mode]; if (!p) return;
-      var rules = [];
-      var defaultSurfaces = mode === 'dark' ? ['#000000','#1C1C1E'] : ['#F2F2F7','#FFFFFF'];
-      var surfaces = [
+      const p = theme[mode]; if (!p) return;
+      const rules = [];
+      const defaultSurfaces = mode === 'dark' ? ['#000000','#1C1C1E'] : ['#F2F2F7','#FFFFFF'];
+      const surfaces = [
         /^#[0-9a-f]{6}$/i.test(p.bg || '') ? p.bg : defaultSurfaces[0],
         /^#[0-9a-f]{6}$/i.test(p.card || '') ? p.card : defaultSurfaces[1]
       ];
-      var contrastMinimum = {text:4.5,muted:4.5,blue:4.6,green:4.6,orange:3.2,red:4.5};
+      const contrastMinimum = {text:4.5,muted:4.5,blue:4.6,green:4.6,orange:3.2,red:4.5};
       ['bg','card','text','muted','blue','green','orange','red',
        'sep','fill','tabbar-bg'].forEach(function(k){
         if (!p[k]) return;
-        var value = contrastMinimum[k]
+        const value = contrastMinimum[k]
           ? contrastSafeColor(p[k],surfaces,contrastMinimum[k])
           : p[k];
         rules.push('--' + k + ':' + value + ';');
       });
-      var visibleBlue = p.blue ? contrastSafeColor(p.blue,surfaces,contrastMinimum.blue) : null;
-      var visibleGreen = p.green ? contrastSafeColor(p.green,surfaces,contrastMinimum.green) : null;
+      const visibleBlue = p.blue ? contrastSafeColor(p.blue,surfaces,contrastMinimum.blue) : null;
+      const visibleGreen = p.green ? contrastSafeColor(p.green,surfaces,contrastMinimum.green) : null;
       if (visibleBlue) rules.push('--blue-foreground:' + contrastTextColor(visibleBlue) + ';');
       if (visibleGreen){
         rules.push('--green-foreground:' + contrastTextColor(visibleGreen) + ';');
         rules.push('--today-progress-count-color:' + visibleGreen + ';');
       }
       if (p.gradColors && p.gradColors.length >= 2) {
-        var stops = p.gradColors.map(function(c, i){
+        const stops = p.gradColors.map(function(c, i){
           return c + ' ' + Math.round(i * 100 / (p.gradColors.length - 1)) + '%';
         }).join(',');
         rules.push('--grad:linear-gradient(135deg,' + stops + ');');
@@ -129,14 +129,14 @@
     return css.join('\n');
   }
   try{
-    var m = JSON.parse(localStorage.getItem('ht:theme:v1') || '{}');
-    var pref = m.theme || 'system';
-    var resolved = pref === 'system'
+    const m = JSON.parse(localStorage.getItem('ht:theme:v1') || '{}');
+    const pref = m.theme || 'system';
+    const resolved = pref === 'system'
       ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
       : pref;
     document.documentElement.setAttribute('data-theme', resolved);
-    var preset = m.themePreset || 'default';
-    var theme = null;
+    let preset = m.themePreset || 'default';
+    let theme = null;
     if (preset === 'custom') theme = validateCustomTheme(m.customTheme);
     else if (preset !== 'default' && window.HABIT_THEMES &&
         Object.prototype.hasOwnProperty.call(window.HABIT_THEMES,preset)) {
@@ -161,13 +161,13 @@
       if (typeof m.accentColor === 'string'
           && /^#[0-9A-Fa-f]{6}$/.test(m.accentColor)
           && m.accentColor.toLowerCase() !== '#007aff') {
-        var defaultSurfaces = resolved === 'dark' ? ['#000000','#1C1C1E'] : ['#F2F2F7','#FFFFFF'];
-        var visibleAccent = contrastSafeColor(m.accentColor,defaultSurfaces,4.6);
+        const defaultSurfaces = resolved === 'dark' ? ['#000000','#1C1C1E'] : ['#F2F2F7','#FFFFFF'];
+        const visibleAccent = contrastSafeColor(m.accentColor,defaultSurfaces,4.6);
         document.documentElement.style.setProperty('--blue', visibleAccent);
         document.documentElement.style.setProperty('--blue-foreground', contrastTextColor(visibleAccent));
       }
     } else if (theme) {
-      var style = document.createElement('style');
+      const style = document.createElement('style');
       style.id = 'theme-override';
       style.textContent = buildThemeCSS(theme);
       document.head.appendChild(style);
