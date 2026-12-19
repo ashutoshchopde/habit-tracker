@@ -138,8 +138,8 @@ for(const state of ['installed','unsupported']){
 test('onboarding module loads before app.js and app delegates rendering without owning markup',()=>{
   const html=read('index.html');
   const app=read('app.js');
-  const moduleIndex=html.indexOf('<script src="./onboarding-view.js"></script>');
-  const appIndex=html.indexOf('<script src="./app.js"></script>');
+  const moduleIndex=html.search(/<script\b[^>]*\bsrc="\.\/onboarding-view\.js"[^>]*>/);
+  const appIndex=html.search(/<script\b[^>]*\bsrc="\.\/app\.js"[^>]*>/);
   assert.ok(moduleIndex>=0 && appIndex>moduleIndex);
   assert.match(app,/window\.HabitOnboardingView\.render\(view,/);
   assert.match(app,/onTrySampleData:createSampleData/);
