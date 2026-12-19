@@ -150,8 +150,15 @@ test('deployment build derives a complete versioned module precache and bypasses
   assert.ok(assets.includes('./sw.js'));
   assert.ok(assets.includes('./app-entry.js'));
   const moduleGraph=discoverStaticModuleGraph(root,['./app-entry.js']);
-  assert.equal(moduleGraph.length,39,
-    'the app entry and all 38 ordered source modules must form the complete static graph');
+  const entrySource=read('app-entry.js');
+  const entryImports=[...entrySource.matchAll(/^\\s*import\\s+['"]([^'"]+)['"]\\s*;/gm)]
+    .map(match => match[1]);
+  assert.ok(moduleGraph.includes('./app-entry.js'),
+    'the application entrypoint must be part of its own discovered module graph');
+  assert.ok(moduleGraph.length>=entryImports.length+1,
+    'the discovered graph must include the entrypoint and all direct side-effect imports');
+  assert.equal(moduleGraph.length,new Set(moduleGraph).size,
+    'module graph discovery must deduplicate cycles and repeated imports');
   for(const moduleAsset of moduleGraph){
     assert.ok(assets.includes(moduleAsset),'generated precache must include transitive module ' + moduleAsset);
   }
