@@ -11,7 +11,6 @@ import './backup-view.js';
 import './backup-controller.js';
 import './today-controller-state.js';
 import './today-view.js';
-import './habit-form-model.js';
 import './habit-form-view.js';
 import './calendar-history-model.js';
 import './calendar-view.js';
