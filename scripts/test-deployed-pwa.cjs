@@ -152,7 +152,7 @@ async function createHabitAndVerifyPersistence(page){
   await page.getByRole('button',{name:'Add habit'}).click();
   await page.getByPlaceholder('e.g. Read').fill(title);
   await page.locator('#modal-content').getByRole('button',{name:'Save'}).click();
-  await page.getByRole('button').filter({hasText:title}).first().waitFor();
+  await page.getByText(title,{exact:true}).first().waitFor();
   await page.reload({waitUntil:'networkidle'});
   await waitForReady(page);
   await page.getByRole('button').filter({hasText:title}).first().waitFor();
@@ -223,7 +223,7 @@ async function verifyOfflineReload(context,page,title){
   try{
     await page.reload({waitUntil:'domcontentloaded',timeout:20000});
     await waitForReady(page);
-    await page.getByRole('button').filter({hasText:title}).first().waitFor({timeout:10000});
+    await page.getByText(title,{exact:true}).first().waitFor({timeout:10000});
     const state = await page.evaluate(()=>({
       controlled:Boolean(navigator.serviceWorker.controller),
       ready:Boolean(window.HabitAppReady),
@@ -243,6 +243,7 @@ async function main(){
   const localUpdateServer = !DEPLOYED_URL;
   let serverHandle = null;
   let origin = DEPLOYED_URL;
+  if(origin && !origin.endsWith('/')) origin += '/';
   if(localUpdateServer){
     serverHandle = createStaticServer();
     const port = await reservePort();
