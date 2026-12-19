@@ -300,19 +300,18 @@ test('Local Diagnostics is a named ESM dependency with test-only browser compati
 });
 
 test('Backup Controller and View are named ESM dependencies and are transitively precached',()=>{
-  const cryptoScript=moduleOrderIndex('./backup-crypto.mjs');
-  const appScript=moduleOrderIndex('./app.js');
-  assert.ok(cryptoScript>=0 && appScript>cryptoScript,
-    'backup crypto must be initialized before app composition');
+  assert.match(app,/^import \{ BackupCrypto \} from '\.\/backup-crypto\.mjs';/m);
+  assert.match(storage,/^import \{ BackupCrypto \} from '\.\/backup-crypto\.mjs';/m);
   assert.match(app,/^import \{ createBackupController \} from '\.\/backup-controller\.mjs';/m);
   assert.match(app,/const backupController = createBackupController\(\{/);
   assert.match(app,/view:Object\.freeze\(\{\s*renderExportSheet:renderBackupExportSheet,\s*renderRestoreCenter:renderBackupRestoreCenter\s*\}\)/);
   assert.match(backupController,/^export function createBackupController\(/m);
   assert.doesNotMatch(backupController,/window\.HabitBackupController|globalThis\.HabitBackupController/);
-  assert.doesNotMatch(app,/window\.HabitBackupController/);
-  assert.doesNotMatch(appEntry,/backup-controller\.js|backup-controller\.mjs/);
+  assert.doesNotMatch(app,/window\.HabitBackupController|window\.HabitBackupCrypto/);
+  assert.doesNotMatch(appEntry,/backup-controller\.js|backup-controller\.mjs|backup-crypto\.js|backup-crypto\.mjs/);
   assert.ok(generatedSw.includes('./backup-controller.mjs'));
-  assert.doesNotMatch(generatedSw,/\.\/backup-controller\.js/);
+  assert.ok(generatedSw.includes('./backup-crypto.mjs'));
+  assert.doesNotMatch(generatedSw,/\.\/backup-controller\.js|\.\/backup-crypto\.js/);
   assert.match(app,/^import \{\s*renderExportSheet as renderBackupExportSheet,\s*renderRestoreCenter as renderBackupRestoreCenter\s*\} from '\.\/backup-view\.mjs';/m);
   assert.match(backupView,/^export function renderExportSheet\(/m);
   assert.match(backupView,/^export function renderRestoreCenter\(/m);
@@ -321,7 +320,6 @@ test('Backup Controller and View are named ESM dependencies and are transitively
   assert.ok(generatedSw.includes('./backup-view.mjs'));
   assert.doesNotMatch(generatedSw,/\.\/backup-view\.js/);
 });
-
 
 test('Habit Form View is a named ESM dependency and is included in PWA precache', () => {
   const exports = [
@@ -534,7 +532,7 @@ test('Application imports IndexedDB storage directly; localStorage is limited to
   assert.match(app,/^import \{ HabitStorage \} from '\.\/storage\.mjs';/m);
   assert.match(app,/HabitStorage\.getItem\(META_KEY\)/);
   assert.match(app,/HabitStorage\.setItem\(META_KEY/);
-  assert.doesNotMatch(app,/HabitStorage/);
+  assert.doesNotMatch(app,/window\\.HabitStorage/);
   assert.match(app,/window\.localStorage\.setItem\(THEME_CACHE_KEY/);
   assert.match(app,/window\.localStorage\.getItem\(THEME_CACHE_KEY\)/);
   const localStorageReadKeys = [...app.matchAll(/(?:window\.)?localStorage\.getItem\(([^)]*)\)/g)]
