@@ -71,7 +71,8 @@ function createHarness(){
     onEdit:id=>calls.push('edit:'+id),
     onComplete:(id,dueDate)=>calls.push('complete:'+id+':'+dueDate),
     onUndoComplete:(id,activeDueDate,completedDueDate)=>calls.push('undo:'+id+':'+activeDueDate+':'+completedDueDate),
-    onStop:(id,dueDate)=>calls.push('stop:'+id+':'+dueDate)
+    onStop:(id,dueDate)=>calls.push('stop:'+id+':'+dueDate),
+    renderAddAction:()=>node('div',{class:'inline-add-action-slot'})
   };
   return {view:Object.freeze({render:renderTodoView,renderTodayReminderRow}),container,context,calls};
 }
@@ -105,6 +106,8 @@ test('To-Do view renders month navigation, pending tasks and a completed section
   assert.match(h.container.textContent,/Overdue/);
   assert.match(h.container.textContent,/December 2026/);
   assert.match(h.container.textContent,/Completed/);
+  assert.equal(result.addAction,result.root.children[result.root.children.length-1]);
+  assert.equal(result.addAction.getAttribute('class'),'inline-add-action-slot');
 });
 
 test('month and task actions delegate identifiers and expected due dates without mutating supplied tasks',()=>{
@@ -191,6 +194,7 @@ test('empty To-Do view exposes a clear month-specific empty state',()=>{
   assert.equal(result.emptyState.getAttribute('role'),'status');
   assert.match(result.emptyState.textContent,/December 2026/);
   assert.match(result.emptyState.textContent,/Add task/);
+  assert.equal(result.addAction,result.root.children[result.root.children.length-1]);
 });
 
 test('app imports the To-Do renderer functions directly and passes them to TodoController', () => {
@@ -199,7 +203,7 @@ test('app imports the To-Do renderer functions directly and passes them to TodoC
   const moduleSource = read('todo-view.mjs');
   assert.match(app, /^import \{ renderTodoView, renderTodayReminderRow \} from '\.\/todo-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.TodoView/);
-  assert.match(app, /view:Object\.freeze\(\{render:renderTodoView,renderTodayReminderRow\}\)/);
+  assert.match(app,/renderAddAction:\(\)=>createInlineAddAction\('todo'\)/);
   assert.doesNotMatch(entry, /todo-view\.js|todo-view\.mjs/);
   assert.match(moduleSource, /^export function renderTodoView\(/m);
   assert.match(moduleSource, /^export function renderTodayReminderRow\(/m);
