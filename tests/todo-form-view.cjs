@@ -128,10 +128,10 @@ test('app imports the To-Do Form View renderer directly and passes it to TodoCon
   const app=read('app.js');
   const entry=read('app-entry.js');
   const moduleSource=read('todo-form-view.mjs');
-  assert.match(app,/^import \\{ renderTodoFormView \\} from '\\.\\/todo-form-view\\.mjs';/m);
-  assert.doesNotMatch(app,/window\\.TodoFormView/);
-  assert.match(app,/formView:Object\\.freeze\\(\\{render:renderTodoFormView\\}\\)/);
-  assert.doesNotMatch(entry,/todo-form-view\\.js|todo-form-view\\.mjs/);
-  assert.match(moduleSource,/^export function renderTodoFormView\\(/m);
-  assert.doesNotMatch(moduleSource,/window\\.TodoFormView|globalThis\\.TodoFormView/);
+  assert.match(app,/^import \{ renderTodoFormView \} from '\.\/todo-form-view\.mjs';/m);
+  assert.doesNotMatch(app,/window\.TodoFormView/);
+  assert.match(app,/formView:Object\.freeze\(\{render:renderTodoFormView\}\)/);
+  assert.doesNotMatch(entry,/todo-form-view\.js|todo-form-view\.mjs/);
+  assert.match(moduleSource,/^export function renderTodoFormView\(/m);
+  assert.doesNotMatch(moduleSource,/window\.TodoFormView|globalThis\.TodoFormView/);
 });
