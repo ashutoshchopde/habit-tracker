@@ -687,13 +687,9 @@ test('Today archived section handles no results, collapsed CTA and expanded rows
 });
 
 
-function createTodayState(){
-  return createTodayControllerState();
-}
-
 test('Today controller state owns isolated query, category, date and carousel defaults',()=>{
-  const first = createTodayState();
-  const second = createTodayState();
+  const first = createTodayControllerState();
+  const second = createTodayControllerState();
   assert.equal(first.searchQuery,'');
   assert.equal(first.categoryFilter,'all');
   assert.equal(first.dateOffset,0);
@@ -731,7 +727,7 @@ test('app delegates Today To-Do reminders and completion to the extracted contro
 });
 
 test('Today controller date navigation clamps at Today and resets carousel selection only when moving',()=>{
-  const state = createTodayState();
+  const state = createTodayControllerState();
   state.setCarouselSlotKey('evening');
   assert.equal(state.moveToPreviousDay(),-1);
   assert.equal(state.dateOffset,-1);
@@ -751,7 +747,7 @@ test('Today controller date navigation clamps at Today and resets carousel selec
 });
 
 test('Today controller filter transitions preserve toggle and clear semantics',()=>{
-  const state = createTodayState();
+  const state = createTodayControllerState();
   state.searchQuery = '  read ';
   state.categoryFilter = 'Learning';
   assert.equal(state.toggleFilters(),true);
@@ -767,7 +763,7 @@ test('Today controller filter transitions preserve toggle and clear semantics',(
 });
 
 test('Today controller state normalizes invalid external values at its boundary',()=>{
-  const state = createTodayState();
+  const state = createTodayControllerState();
   state.searchQuery = null;
   state.categoryFilter = '';
   assert.equal(state.searchQuery,'');
