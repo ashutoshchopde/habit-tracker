@@ -16,7 +16,7 @@ import './habit-form-model.js';
 import './habit-form-view.js';
 import './calendar-history-model.js';
 import './calendar-view.js';
-import './date-key.js';
+import './date-key.mjs';
 import './todo-model.js';
 import './todo-controller-state.js';
 import './todo-view.js';
