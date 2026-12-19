@@ -1,6 +1,3 @@
-(function attachHabitDetailView(global){
-'use strict';
-
 function validateContainer(container){
   if(!container || typeof container.appendChild!=='function'){
     throw new TypeError('Habit detail view requires a container');
@@ -15,7 +12,7 @@ function validateContext(context,required){
   }
 }
 
-function renderTrackingEntry(container,context){
+export function renderTrackingEntry(container,context){
   validateContainer(container);
   validateContext(context,['onCancel','onSubmit','onSaveFavorite','onRemoveFavorite','getFavorites']);
   const {el,habit,progress,isTimer}=context;
@@ -171,7 +168,7 @@ function renderTrackingEntry(container,context){
   return {container,input,addButton,saveFavoriteButton,favoriteSection,quickPresets,presetButtons};
 }
 
-function renderQuickBackfill(container,context){
+export function renderQuickBackfill(container,context){
   validateContainer(container);
   validateContext(context,['onCancel','onToggle','onOpenTracking','checkmarkSvg','makeAvatar','contrastTextColor']);
   if(!Array.isArray(context.rows)) throw new TypeError('Quick backfill requires rows');
@@ -232,6 +229,3 @@ function renderQuickBackfill(container,context){
   container.appendChild(group);
   return {container,group,controls};
 }
-
-global.HabitDetailView=Object.freeze({renderTrackingEntry,renderQuickBackfill});
-})(typeof window!=='undefined'?window:globalThis);
