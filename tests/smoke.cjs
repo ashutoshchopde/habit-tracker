@@ -1519,6 +1519,7 @@ async function main() {
       'Starter habit was not added/rendered after click: ' +
       JSON.stringify({starterAfterClick,pageErrors,browserMessages}));
     await page.reload({ waitUntil: 'networkidle' });
+    await page.evaluate(() => window.HabitAppReady);
     const starterAfterReload = await page.evaluate(() => ({
       meta: localStorage.getItem('ht:meta:v1'),
       habits: window.__HT_TEST_API__?.getState().habits.map(h => h.name) || [],
