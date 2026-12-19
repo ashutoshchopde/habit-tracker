@@ -8,6 +8,7 @@ import { HabitForgivingAnalytics } from './forgiving-analytics.mjs';
 import { HabitGoalStore } from './goal-store.mjs';
 import { HabitActivityStore } from './activity-store.mjs';
 import { TodayModel } from './today-model.mjs';
+import { HABIT_PACKS } from './packs.mjs';
 
 (() => {
 'use strict';
@@ -3925,7 +3926,7 @@ function openPackPicker(){
     el('div', { class: 'sheet-title' }, 'Habit packs'),
     el('button', { class: 'sheet-btn primary', type: 'button', onclick: hideModal }, 'Done')));
 
-  const packs = window.HABIT_PACKS || [];
+  const packs = HABIT_PACKS;
   if (!packs.length){
     c.appendChild(el('div', { class: 'empty' }, 'No packs available'));
     showModal(); return;
