@@ -4,7 +4,7 @@ const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
 
 let HabitGoalStore;
-const moduleReady = import('../goal-store.mjs').then(module => {
+const moduleReady = import('../src/stores/goal-store.mjs').then(module => {
   HabitGoalStore = module.HabitGoalStore;
 });
 const test = (name, callback) => nodeTest(name, async () => {

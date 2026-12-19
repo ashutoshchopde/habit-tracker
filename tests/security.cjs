@@ -44,15 +44,25 @@ for (const modelFile of [
     modelFile + ' must exist in src/models');
 }
 
+for (const storeFile of [
+  'activity-store.mjs','backup-store.mjs','goal-store.mjs','storage.mjs','todo-store.mjs'
+]){
+  assert.equal(fs.existsSync(path.join(root,storeFile)),false,
+    storeFile + ' must not remain at the repository root after the src/stores migration');
+  assert.equal(fs.existsSync(path.join(root,'src','stores',storeFile)),true,
+    storeFile + ' must exist in src/stores');
+}
+
 const calendarView = read('calendar-view.mjs');
 const statsView = read('stats-view.mjs');
 const settingsView = read('settings-view.mjs');
 const todoViewModule = read('todo-view.mjs');
 const todoFormViewModule = read('todo-form-view.mjs');
-const storage = read('storage.mjs');
-const activityStore = read('activity-store.mjs');
-const goalStore = read('goal-store.mjs');
-const backupStore = read('backup-store.mjs');
+const storage = read('src/stores/storage.mjs');
+const activityStore = read('src/stores/activity-store.mjs');
+const goalStore = read('src/stores/goal-store.mjs');
+const backupStore = read('src/stores/backup-store.mjs');
+const todoStore = read('src/stores/todo-store.mjs');
 const backupInspector = read('backup-inspector.mjs');
 const backupCrypto = read('backup-crypto.mjs');
 const backupView = read('backup-view.mjs');
@@ -163,9 +173,9 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'The single module entry point must delegate the complete dependency graph to app.js');
   for(const dependency of [
     "import { LocalDiagnostics } from './local-diagnostics.mjs';",
-    "import { HabitStorage, setStorageAdapterForTests, createIndexedDBStorage } from './storage.mjs';",
+    "import { HabitStorage, setStorageAdapterForTests, createIndexedDBStorage } from './src/stores/storage.mjs';",
     "import { BackupCrypto } from './backup-crypto.mjs';",
-    "import { createBackupStore } from './backup-store.mjs';",
+    "import { createBackupStore } from './src/stores/backup-store.mjs';",
     "import { createBackupInspector } from './backup-inspector.mjs';",
     "import { HabitTrackerBuild } from './release-version.mjs';"
   ]) assert.ok(app.includes(dependency),'app.js must import '+dependency);
@@ -313,7 +323,7 @@ test('Local Diagnostics is a named ESM dependency with no browser global facade'
 
 test('Backup Controller and View are named ESM dependencies and are transitively precached',()=>{
   assert.match(app,/^import \{ BackupCrypto \} from '\.\/backup-crypto\.mjs';/m);
-  assert.match(storage,/^import \{ BackupCrypto \} from '\.\/backup-crypto\.mjs';/m);
+  assert.match(storage,/^import \{ BackupCrypto \} from '\.\.\/\.\.\/backup-crypto\.mjs';/m);
   assert.match(app,/^import \{ createBackupController \} from '\.\/backup-controller\.mjs';/m);
   assert.match(app,/const backupController = createBackupController\(\{/);
   assert.match(app,/view:Object\.freeze\(\{\s*renderExportSheet:renderBackupExportSheet,\s*renderRestoreCenter:renderBackupRestoreCenter\s*\}\)/);
@@ -551,7 +561,7 @@ test('App test API exposes injected storage and support factories only in test m
 });
 
 test('Application imports IndexedDB storage directly; localStorage is limited to theme bootstrap', () => {
-  assert.match(app,/^import \{ HabitStorage, setStorageAdapterForTests, createIndexedDBStorage \} from '\.\/storage\.mjs';/m);
+  assert.match(app,/^import \{ HabitStorage, setStorageAdapterForTests, createIndexedDBStorage \} from '\.\/src\/stores\/storage\.mjs';/m);
   assert.match(app,/HabitStorage\.getItem\(META_KEY\)/);
   assert.match(app,/setStorageAdapterForTests,/);
   assert.match(app,/HabitStorage\.setItem\(META_KEY/);
@@ -565,21 +575,21 @@ test('Application imports IndexedDB storage directly; localStorage is limited to
 });
 
 test('IndexedDB storage and ActivityStore are named ESM dependencies and precached offline', () => {
-  assert.match(app,/^import \{ HabitStorage, setStorageAdapterForTests, createIndexedDBStorage \} from '\.\/storage\.mjs';/m);
-  assert.match(storage,/^import \{ BackupCrypto \} from '\.\/backup-crypto\.mjs';/m);
-  assert.match(storage,/^import \{ LocalDiagnostics \} from '\.\/local-diagnostics\.mjs';/m);
+  assert.match(app,/^import \{ HabitStorage, setStorageAdapterForTests, createIndexedDBStorage \} from '\.\/src\/stores\/storage\.mjs';/m);
+  assert.match(storage,/^import \{ BackupCrypto \} from '\.\.\/\.\.\/backup-crypto\.mjs';/m);
+  assert.match(storage,/^import \{ LocalDiagnostics \} from '\.\.\/\.\.\/local-diagnostics\.mjs';/m);
   assert.match(storage,/^export const \{createIndexedDBStorage,createLocalStorageTestAdapter\} = storageFactories;/m);
   assert.match(storage,/^export let HabitStorage = storageGlobal\.__HT_TEST__ === true/m);
   assert.match(storage,/^export function setStorageAdapterForTests\(adapter\)/m);
   assert.match(storage,/storageGlobal\.__HT_TEST__ !== true/);
   assert.match(storage,/Storage adapter overrides are disabled outside automated test mode/);
-  assert.ok(app.includes("import { HabitActivityStore } from './activity-store.mjs';"));
+  assert.ok(app.includes("import { HabitActivityStore } from './src/stores/activity-store.mjs';"));
   assert.doesNotMatch(app,/window\.HabitActivityStore/);
   assert.match(activityStore,/export const HabitActivityStore = Object\.freeze/);
   assert.doesNotMatch(activityStore,/global\.HabitActivityStore/);
-  assert.ok(generatedSw.includes('./storage.mjs'));
+  assert.ok(generatedSw.includes('./src/stores/storage.mjs'));
   assert.doesNotMatch(generatedSw,/\.\/storage\.js/);
-  assert.ok(generatedSw.includes('./activity-store.mjs'));
+  assert.ok(generatedSw.includes('./src/stores/activity-store.mjs'));
   assert.doesNotMatch(appEntry,/activity-store\.js|activity-store\.mjs/);
   assert.match(storage,/indexedDBApi\.open\(/);
   assert.match(storage,/database\.transaction\(RECORDS_STORE,'readwrite'\)/);
@@ -589,14 +599,14 @@ test('IndexedDB storage and ActivityStore are named ESM dependencies and precach
 });
 
 test('Backup Store and Inspector are named ESM dependencies and precached offline',()=>{
-  assert.match(app,/^import \{ createBackupStore \} from '\.\/backup-store\.mjs';/m);
+  assert.match(app,/^import \{ createBackupStore \} from '\.\/src\/stores\/backup-store\.mjs';/m);
   assert.match(app,/^import \{ createBackupInspector \} from '\.\/backup-inspector\.mjs';/m);
   assert.match(app,/const backupStore = createBackupStore\(HabitStorage,/);
   assert.match(app,/const backupInspector = createBackupInspector\(/);
   assert.match(backupStore,/^export function createBackupStore\(/m);
   assert.match(backupInspector,/^export function createBackupInspector\(/m);
   assert.doesNotMatch(app,/window\.HabitBackupStore|window\.HabitBackupInspector/);
-  assert.ok(generatedSw.includes('./backup-store.mjs'));
+  assert.ok(generatedSw.includes('./src/stores/backup-store.mjs'));
   assert.ok(generatedSw.includes('./backup-inspector.mjs'));
   assert.doesNotMatch(generatedSw,/\.\/backup-store\.js|\.\/backup-inspector\.js/);
   assert.match(backupStore,/async function writeSnapshot\(/);
@@ -610,7 +620,7 @@ test('Backup Store and Inspector are named ESM dependencies and precached offlin
 
 test('Backup crypto is a named ESM dependency and precached offline', () => {
   assert.match(app,/^import \{ BackupCrypto \} from '\.\/backup-crypto\.mjs';/m);
-  assert.match(storage,/^import \{ BackupCrypto \} from '\.\/backup-crypto\.mjs';/m);
+  assert.match(storage,/^import \{ BackupCrypto \} from '\.\.\/\.\.\/backup-crypto\.mjs';/m);
   assert.match(backupCrypto,/^export const BackupCrypto = Object\.freeze\(/m);
   assert.doesNotMatch(app,/window\.HabitBackupCrypto/);
   assert.ok(generatedSw.includes('./backup-crypto.mjs'));
@@ -624,11 +634,11 @@ test('Backup crypto is a named ESM dependency and precached offline', () => {
 });
 
 test('HabitGoalStore is a named ESM dependency and is included in PWA precache',()=>{
-  assert.ok(app.includes("import { HabitGoalStore } from './goal-store.mjs';"));
+  assert.ok(app.includes("import { HabitGoalStore } from './src/stores/goal-store.mjs';"));
   assert.doesNotMatch(app,/window\.HabitGoalStore/);
   assert.match(goalStore,/export const HabitGoalStore = Object\.freeze/);
   assert.doesNotMatch(goalStore,/global\.HabitGoalStore/);
-  assert.ok(generatedSw.includes('./goal-store.mjs'));
+  assert.ok(generatedSw.includes('./src/stores/goal-store.mjs'));
   assert.doesNotMatch(appEntry,/goal-store\.js|goal-store\.mjs/,
     'HabitGoalStore must be loaded through the app static import graph');
 });
@@ -939,14 +949,21 @@ test('Locked-vault recovery remains scrollable on short viewports', () => {
 });
 
 
+test('To-Do Store is a named ESM dependency and is included in PWA precache',()=>{
+  assert.ok(app.includes("import { createTodoStore, TODO_STORAGE_KEY } from './src/stores/todo-store.mjs';"));
+  assert.match(todoStore,/^export function createTodoStore\(/m);
+  assert.ok(generatedSw.includes('./src/stores/todo-store.mjs'));
+  assert.doesNotMatch(generatedSw,/\.\/todo-store\.mjs/);
+});
+
 test('To-Do data uses an isolated encrypted record and validated backup compatibility',()=>{
   assert.ok(app.includes("import { TodoModel } from './src/models/todo-model.mjs';"),
     'The task model must be a direct app ESM dependency');
-  assert.ok(app.includes("import { createTodoStore, TODO_STORAGE_KEY } from './todo-store.mjs';"),
+  assert.ok(app.includes("import { createTodoStore, TODO_STORAGE_KEY } from './src/stores/todo-store.mjs';"),
     'To-Do persistence must be isolated behind its own ESM store');
   assert.match(generatedSw,/\.\/src\/models\/todo-model\.mjs/,
     'The task model must be part of the generated offline precache');
-  assert.match(generatedSw,/\.\/todo-store\.mjs/,
+  assert.match(generatedSw,/\.\/src\/stores\/todo-store\.mjs/,
     'The dedicated persistence store must be part of the generated offline precache');
   assert.match(app,/APP_DATA_SCHEMA_VERSION = 34/);
   assert.match(app,/MAX_TODO_ENTRIES = 1000/);

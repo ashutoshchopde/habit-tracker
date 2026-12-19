@@ -668,7 +668,7 @@ test('legacy bitmasks migrate idempotently without overwriting newer activity re
 
 test('legacy migration can retry safely after a partial storage failure', async () => {
   const result = await page.evaluate(async () => {
-    const {HabitActivityStore} = await import('/activity-store.mjs');
+    const {HabitActivityStore} = await import('/src/stores/activity-store.mjs');
     const values = new Map([
       ['ht:d:retry-one:2025-01','1'],
       ['ht:d:retry-two:2025-02','1']
@@ -781,7 +781,7 @@ test('tracking configuration defaults legacy habits to binary and validates quan
 
 test('quantitative and timer progress accumulates safely and completes only at the configured target', async () => {
   const result = await page.evaluate(async () => {
-    const {HabitActivityStore} = await import('/activity-store.mjs');
+    const {HabitActivityStore} = await import('/src/stores/activity-store.mjs');
     const api = window.__HT_TEST_API__;
     const originalState = JSON.parse(JSON.stringify(api.getState()));
     const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]));
@@ -2786,7 +2786,7 @@ test('Today carousel builds only populated time-slot pages and filters completed
 
 test('activity records preserve a validated completion time slot', async () => {
   const result = await page.evaluate(async () => {
-    const {HabitActivityStore} = await import('/activity-store.mjs');
+    const {HabitActivityStore} = await import('/src/stores/activity-store.mjs');
     const store = window.__HT_TEST_API__.activityStore;
     const record = {
       habitId:'carousel-slot-test',
@@ -3317,7 +3317,7 @@ test('IndexedDB storage persists batches across instances and ignores legacy loc
 
 test('goal configuration defaults legacy habits to Build and separates direction from measurement', async () => {
   const result = await page.evaluate(async () => {
-    const {HabitGoalStore} = await import('/goal-store.mjs');
+    const {HabitGoalStore} = await import('/src/stores/goal-store.mjs');
     const store = HabitGoalStore;
     return {
       legacy:store.sanitizeGoalConfig({trackingType:'quantitative',targetValue:5,unit:'pages'}),
@@ -3337,7 +3337,7 @@ test('goal configuration defaults legacy habits to Build and separates direction
 
 test('goal event store validates, persists, orders and corrects multiple daily occurrences', async () => {
   const result = await page.evaluate(async () => {
-    const {HabitGoalStore} = await import('/goal-store.mjs');
+    const {HabitGoalStore} = await import('/src/stores/goal-store.mjs');
     const values = new Map();
     const storage = {
       get length(){ return values.size; },
@@ -3369,7 +3369,7 @@ test('goal event store validates, persists, orders and corrects multiple daily o
 
 test('goal event validation rejects malformed dates, duplicate IDs, and unsafe quantities', async () => {
   const result = await page.evaluate(async () => {
-    const {HabitGoalStore} = await import('/goal-store.mjs');
+    const {HabitGoalStore} = await import('/src/stores/goal-store.mjs');
     const values = new Map();
     const storage = {
       get length(){ return values.size; }, key(index){ return [...values.keys()][index] ?? null; },
