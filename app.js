@@ -23,7 +23,9 @@ const MAX_NOTE_LENGTH = 2000;
 
 function recordAppDiagnostic(code){
   const diagnostics=window.HabitDiagnostics;
-  if(diagnostics && typeof diagnostics.record==='function') diagnostics.record(code);
+  if(!diagnostics || typeof diagnostics.record!=='function') return;
+  try { diagnostics.record(code); }
+  catch (_error) { /* Diagnostic collection must not interrupt the user action. */ }
 }
 
 // Muted pastel accents make habit colours softer while retaining clear hue distinctions.
@@ -4966,14 +4968,14 @@ function init(){
         if (document.visibilityState !== 'visible' || updateCheckInProgress) return;
         updateCheckInProgress = true;
         reg.update()
-          .catch(err => console.warn('SW update check failed', err))
+          .catch(err => console.warn('Service worker update check failed.'))
           .finally(() => { updateCheckInProgress = false; });
       };
 
       checkForUpdates();
       document.addEventListener('visibilitychange', checkForUpdates);
       window.addEventListener('pageshow', checkForUpdates);
-    }).catch(err => console.warn('SW failed', err));
+    }).catch(err => console.warn('Service worker registration failed.'));
   }
   document.getElementById('btnRefresh').onclick = () => window.location.reload();
 }
@@ -5264,7 +5266,7 @@ function bootApplication(){
     setupVaultAutoLock();
   };
   window.HabitAppReady = start().catch(error => {
-    console.error('Habit Tracker could not initialize persistent storage.',error);
+    console.error('Habit Tracker could not initialize persistent storage.');
     const view = document.getElementById('view');
     if (view){
       view.textContent = error && error.message
