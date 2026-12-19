@@ -136,8 +136,8 @@ test('viewport tracking remains safe when visualViewport is unavailable',()=>{
 test('app loads the controller before app.js and delegates focus and viewport ownership',()=>{
   const html=read('index.html');
   const app=read('app.js');
-  const controller=html.indexOf('<script src="./modal-lifecycle.js"></script>');
-  const appScript=html.indexOf('<script src="./app.js"></script>');
+  const controller=html.search(/<script\b[^>]*\bsrc="\.\/modal-lifecycle\.js"[^>]*>/);
+  const appScript=html.search(/<script\b[^>]*\bsrc="\.\/app\.js"[^>]*>/);
   assert.ok(controller>=0 && appScript>controller);
   assert.match(app,/const modalLifecycle = window\.ModalLifecycle\.create\(\{ document, window \}\);/);
   assert.match(app,/modalLifecycle\.startViewportTracking\(\)/);
