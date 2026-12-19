@@ -1,15 +1,21 @@
 'use strict';
 
-const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
-
-const { test } = require('node:test');
+const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 
 const root = path.resolve(__dirname,'..');
 const read = name => fs.readFileSync(path.join(root,name),'utf8');
+
+let renderFloatingActionView;
+const moduleReady = import('../floating-action-view.mjs').then(module => {
+  ({ renderFloatingActionView } = module);
+});
+const test = (name, callback) => nodeTest(name, async () => {
+  await moduleReady;
+  return callback();
+});
 
 function createNode(tag,attributes = {},...children){
   const node = {
@@ -34,8 +40,6 @@ function createNode(tag,attributes = {},...children){
 }
 
 function createHarness(){
-  const appWindow={};
-  vm.runInNewContext(read('floating-action-view.js'),{window:appWindow},{filename:'floating-action-view.js'});
   const host=createNode('div');
   const calls=[];
   const plusIcon=createNode('svg');
@@ -50,23 +54,23 @@ function createHarness(){
     action:'habit',
     onClick:()=>calls.push('add-habit')
   };
-  return {view:appWindow.HabitFloatingActionView,host,calls,plusIcon,context};
+  return {render:renderFloatingActionView,host,calls,plusIcon,context};
 }
 
 test('floating action renderer validates its host and explicit dependencies',()=>{
   const h=createHarness();
   assert.equal(typeof h.view.render,'function');
-  assert.throws(()=>h.view.render(null,h.context),/host element/);
-  assert.throws(()=>h.view.render(h.host,null),/context/);
-  assert.throws(()=>h.view.render(h.host,{...h.context,el:null}),/element factory/);
-  assert.throws(()=>h.view.render(h.host,{...h.context,icon:null}),/icon factory/);
-  assert.throws(()=>h.view.render(h.host,{...h.context,onClick:null}),/click callback/);
+  assert.throws(()=>h.render(null,h.context),/host element/);
+  assert.throws(()=>h.render(h.host,null),/context/);
+  assert.throws(()=>h.render(h.host,{...h.context,el:null}),/element factory/);
+  assert.throws(()=>h.render(h.host,{...h.context,icon:null}),/icon factory/);
+  assert.throws(()=>h.render(h.host,{...h.context,onClick:null}),/click callback/);
   assert.equal(h.host.children.length,0);
 });
 
 test('floating action renders an accessible circular button and delegates one activation',()=>{
   const h=createHarness();
-  const button=h.view.render(h.host,h.context);
+  const button=h.render(h.host,h.context);
 
   assert.equal(h.host.children.length,1);
   assert.equal(button.tag,'button');
@@ -85,8 +89,8 @@ test('floating action renders an accessible circular button and delegates one ac
 
 test('renderer does not mutate the host or register duplicate actions on its own',()=>{
   const h=createHarness();
-  const first=h.view.render(h.host,h.context);
-  const second=h.view.render(h.host,{...h.context,id:'floating-add-task',label:'Add task',action:'todo'});
+  const first=h.render(h.host,h.context);
+  const second=h.render(h.host,{...h.context,id:'floating-add-task',label:'Add task',action:'todo'});
 
   assert.equal(h.host.children.length,2);
   assert.equal(first.getAttribute('aria-label'),'Add habit');
@@ -94,19 +98,21 @@ test('renderer does not mutate the host or register duplicate actions on its own
   assert.deepEqual(h.calls,[]);
 });
 
-test('app uses the shared page-specific FAB on Today and To-Do',()=>{
-  const html=read('index.html');
-  const app=read('app.js');
-  const imports=readModuleOrder(root);
-  const controllerIndex=moduleOrderIndex(imports,'floating-action-view.js');
-  const appIndex=moduleOrderIndex(imports,'app.js');
-
-  assert.ok(controllerIndex>=0 && appIndex>controllerIndex);
-  assert.match(html,/id="floating-action-slot"/);
-  assert.doesNotMatch(html,/id="btnAdd"/);
-  assert.match(app,/function syncFloatingAction\(\)/);
-  assert.match(app,/window\.HabitFloatingActionView\.render\(/);
-  assert.match(app,/if \(firstRunPending \|\| !\['today','todo'\]\.includes\(currentView\)\)/);
-  assert.match(app,/onClick:isTodo\?\(\)=>todoController\.openForm\(\):\(\)=>openHabitForm\(null\)/);
-  assert.doesNotMatch(app,/getElementById\('btnAdd'\)/);
+test('app imports the floating action renderer directly and shares the page-specific FAB', () => {
+  const html = read('index.html');
+  const app = read('app.js');
+  const entry = read('app-entry.js');
+  const moduleSource = read('floating-action-view.mjs');
+  assert.match(app, /^import \{ renderFloatingActionView \} from '\.\/floating-action-view\.mjs';/m);
+  assert.doesNotMatch(app, /window\.HabitFloatingActionView/);
+  assert.match(app, /function syncFloatingAction\(\)/);
+  assert.match(app, /renderFloatingActionView\(host,\{/);
+  assert.match(app, /if \(firstRunPending \|\| !\['today','todo'\]\.includes\(currentView\)\)/);
+  assert.match(app, /onClick:isTodo\?\(\)=>todoController\.openForm\(\):\(\)=>openHabitForm\(null\)/);
+  assert.match(html, /id="floating-action-slot"/);
+  assert.doesNotMatch(html, /id="btnAdd"/);
+  assert.doesNotMatch(app, /getElementById\('btnAdd'\)/);
+  assert.doesNotMatch(entry, /floating-action-view\.js|floating-action-view\.mjs/);
+  assert.match(moduleSource, /^export function renderFloatingActionView\(/m);
+  assert.doesNotMatch(moduleSource, /window\.HabitFloatingActionView|globalThis\.HabitFloatingActionView/);
 });
