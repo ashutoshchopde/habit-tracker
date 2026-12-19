@@ -12,6 +12,7 @@
     'indexeddb-open-failed',
     'indexeddb-read-failed',
     'indexeddb-write-failed',
+    'indexeddb-transaction-aborted',
     'indexeddb-initialization-fallback',
     'storage-read-failed',
     'storage-write-failed',
