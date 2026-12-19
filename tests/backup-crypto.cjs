@@ -67,6 +67,7 @@ test('v3 authenticated metadata prevents downgrade and header substitution',asyn
 
   await assert.rejects(
     ()=>cryptoApi.decryptData({...envelope,version:2},PASSWORD),
+    undefined,
     'a v3 ciphertext must not authenticate when its header is downgraded to v2'
   );
   await assert.rejects(
