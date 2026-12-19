@@ -1,15 +1,21 @@
 'use strict';
 
-const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
-
-const { test } = require('node:test');
+const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root,name),'utf8');
+
+let renderOnboardingView;
+const moduleReady = import('../onboarding-view.mjs').then(module => {
+  ({ renderOnboardingView } = module);
+});
+const test = (name, callback) => nodeTest(name, async () => {
+  await moduleReady;
+  return callback();
+});
 
 function createNode(tag,attributes = {},...children){
   const node = {
@@ -52,8 +58,6 @@ function walk(node,predicate,matches = []){
 }
 
 function createHarness(installState='unsupported'){
-  const appWindow = {};
-  vm.runInNewContext(read('onboarding-view.js'),{window:appWindow});
   const container = createNode('main');
   const calls = [];
   const shareIcon = createNode('svg');
@@ -66,22 +70,22 @@ function createHarness(installState='unsupported'){
     onShowIOSInstallGuide:() => calls.push('ios-guide'),
     onInstall:() => calls.push('install')
   };
-  return {view:appWindow.HabitOnboardingView,container,calls,shareIcon,context};
+  return {render:renderOnboardingView,container,calls,shareIcon,context};
 }
 
 test('onboarding renderer exposes a narrow API and validates its dependencies',()=>{
   const h=createHarness();
-  assert.equal(typeof h.view.render,'function');
-  assert.throws(()=>h.view.render(null,h.context),/root element/);
-  assert.throws(()=>h.view.render(h.container,null),/application context/);
-  assert.throws(()=>h.view.render(h.container,{...h.context,el:null}),/element factory/);
-  assert.throws(()=>h.view.render(h.container,{...h.context,onStartEmpty:null}),/empty-tracker callback/);
+  assert.equal(typeof h.render,'function');
+  assert.throws(()=>h.render(null,h.context),/root element/);
+  assert.throws(()=>h.render(h.container,null),/application context/);
+  assert.throws(()=>h.render(h.container,{...h.context,el:null}),/element factory/);
+  assert.throws(()=>h.render(h.container,{...h.context,onStartEmpty:null}),/empty-tracker callback/);
   assert.equal(h.container.children.length,0);
 });
 
 test('fresh onboarding renders the accessible product promise and delegates both primary actions',()=>{
   const h=createHarness();
-  const result=h.view.render(h.container,h.context);
+  const result=h.render(h.container,h.context);
 
   assert.equal(h.container.children.length,1);
   assert.equal(result.screen.tag,'section');
@@ -106,7 +110,7 @@ test('fresh onboarding renders the accessible product promise and delegates both
 
 test('iOS first-run UI keeps manual install guidance and delegates the guide action',()=>{
   const h=createHarness('ios-guide');
-  const result=h.view.render(h.container,h.context);
+  const result=h.render(h.container,h.context);
   assert.ok(result.installCard);
   assert.equal(result.installCard.getAttribute('aria-label'),'Install on iPhone');
   assert.equal(walk(result.installCard,node=>node.tag==='svg')[0],h.shareIcon);
@@ -119,7 +123,7 @@ test('iOS first-run UI keeps manual install guidance and delegates the guide act
 
 test('Chromium-ready first-run UI exposes the deferred install action only',()=>{
   const h=createHarness('chromium-ready');
-  const result=h.view.render(h.container,h.context);
+  const result=h.render(h.container,h.context);
   assert.equal(result.installCard,null);
   assert.equal(result.installButton.textContent,'Install Habit Tracker');
   result.installButton.listeners.click();
@@ -130,25 +134,28 @@ test('Chromium-ready first-run UI exposes the deferred install action only',()=>
 for(const state of ['installed','unsupported']){
   test('first-run onboarding omits install prompts when state is '+state,()=>{
     const h=createHarness(state);
-    const result=h.view.render(h.container,h.context);
+    const result=h.render(h.container,h.context);
     assert.equal(result.installCard,null);
     assert.equal(result.installGuideButton,null);
     assert.equal(result.installButton,null);
   });
 }
 
-test('onboarding module loads before app.js and app delegates rendering without owning markup',()=>{
-  const app=read('app.js');
-  const imports=readModuleOrder(root);
-  const moduleIndex=moduleOrderIndex(imports,'onboarding-view.js');
-  const appIndex=moduleOrderIndex(imports,'app.js');
-  assert.ok(moduleIndex>=0 && appIndex>moduleIndex);
-  assert.match(app,/window\.HabitOnboardingView\.render\(view,/);
-  assert.match(app,/onTrySampleData:createSampleData/);
-  assert.match(app,/onStartEmpty:\s*\(\)\s*=>\s*finishFirstRun\('empty'\)/);
-  assert.match(app,/onShowIOSInstallGuide:openIOSInstallGuide/);
-  assert.match(app,/onInstall:triggerInstall/);
-  const renderer=app.match(/function renderFirstRun\(view\)\{([\s\S]*?)\n\}/)?.[1] || '';
-  assert.doesNotMatch(renderer,/el\('section'/);
-  assert.doesNotMatch(renderer,/localStorage|HabitStorage/);
+test('app imports the onboarding renderer directly and delegates first-run actions', () => {
+  const app = read('app.js');
+  const entry = read('app-entry.js');
+  const moduleSource = read('onboarding-view.mjs');
+  assert.match(app, /^import \{ renderOnboardingView \} from '\.\/onboarding-view\.mjs';/m);
+  assert.doesNotMatch(app, /window\.HabitOnboardingView/);
+  assert.match(app, /renderOnboardingView\(view,/);
+  assert.doesNotMatch(entry, /onboarding-view\.js|onboarding-view\.mjs/);
+  assert.match(moduleSource, /^export function renderOnboardingView\(/m);
+  assert.doesNotMatch(moduleSource, /window\.HabitOnboardingView|globalThis\.HabitOnboardingView/);
+  assert.match(app, /onTrySampleData:createSampleData/);
+  assert.match(app, /onStartEmpty:\s*\(\)\s*=>\s*finishFirstRun\('empty'\)/);
+  assert.match(app, /onShowIOSInstallGuide:openIOSInstallGuide/);
+  assert.match(app, /onInstall:triggerInstall/);
+  const renderer = app.match(/function renderFirstRun\(view\)\{([\s\S]*?)\n\}/)?.[1] || '';
+  assert.doesNotMatch(renderer, /el\('section'/);
+  assert.doesNotMatch(renderer, /localStorage|HabitStorage/);
 });

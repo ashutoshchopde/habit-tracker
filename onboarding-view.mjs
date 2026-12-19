@@ -1,9 +1,6 @@
-(function attachHabitOnboarding(root){
-'use strict';
-
 const INSTALL_STATES = new Set(['installed','ios-guide','chromium-ready','unsupported']);
 
-function render(container,context){
+export function renderOnboardingView(container,context){
   if(!container || typeof container.appendChild !== 'function'){
     throw new TypeError('Onboarding view requires a root element');
   }
@@ -103,6 +100,3 @@ function render(container,context){
     installButton
   });
 }
-
-root.HabitOnboardingView = Object.freeze({render});
-})(typeof window === 'undefined' ? globalThis : window);
