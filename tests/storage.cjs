@@ -250,6 +250,9 @@ async function main(){
     await page.locator('#vault-unlock-passphrase').fill('another strong vault passphrase');
     await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await page.locator('#view[role="alert"]').filter({hasText:'integrity check'}).waitFor();
+    const integrityDiagnostics=await page.evaluate(()=>window.HabitDiagnostics.snapshot());
+    assert.ok(integrityDiagnostics.some(entry=>entry.code==='vault-integrity-failed'));
+    assert.ok(integrityDiagnostics.every(entry=>Object.keys(entry).length===2));
     assert.equal(await page.locator('#view').innerText().then(text=>text.includes('private habit data should not be visible')),false,
       'Corrupt encrypted data must not be partially exposed to the UI');
     await page.evaluate(async(record)=>{
