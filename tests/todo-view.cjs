@@ -161,10 +161,9 @@ test('Today reminder row renders due state and delegates completion without owni
   let propagationStopped=false;
   complete.onclick({stopPropagation(){propagationStopped=true;}});
   assert.equal(propagationStopped,true);
-  assert.deepEqual(calls.map(call=>call[0]==='complete'?call:['formatDate',call[0]]).slice(0,2),[
-    ['formatDate','formatDate'],
-    ['complete','reminder-water','2026-12-18']
-  ]);
+  assert.equal(calls[0][0],'formatDate');
+  assert.equal(calls[0][1].toISOString().slice(0,10),'2026-12-18');
+  assert.deepEqual(calls[1],['complete','reminder-water','2026-12-18']);
 });
 
 test('Today reminder row rejects incomplete view dependencies',()=>{
