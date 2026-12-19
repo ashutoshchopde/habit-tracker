@@ -283,6 +283,82 @@ const isSameDay = (a,b) => a.getFullYear()===b.getFullYear() && a.getMonth()===b
 const daysInMonth = (y,m) => new Date(y,m+1,0).getDate();
 const getBit = (m,i) => (m>>>i)&1;
 const setBit = (m,i,v) => v ? ((m|(1<<i))>>>0) : ((m&~(1<<i))>>>0);
+
+const habitDetailController = window.HabitDetailController.create({
+  getHabits:()=>state.habits,
+  getCalendarContext:()=>({
+    state,
+    document,
+    setFocusRestore:element=>{modalLifecycle.captureFocusRestore(element);},
+    todayDate,
+    computeStreaks,
+    el,
+    hideModal,
+    makeAvatar,
+    openHabitForm,
+    logReduceMeasurement,
+    logBreakOccurrence,
+    getReduceUsage,
+    goalStore,
+    formatLocalDate,
+    showAppConfirm,
+    showToast,
+    exportICS,
+    openStreakCardModal,
+    icon,
+    CalendarHistoryModel:window.CalendarHistoryModel,
+    getWeekdayLabels,
+    formatDate,
+    getActivityRecordForDate,
+    getTrackingProgress,
+    formatTrackingAmount,
+    isCompletedOnDate,
+    isSameDay,
+    isScheduledOn,
+    HabitStorage:window.HabitStorage,
+    maxNoteLength:MAX_NOTE_LENGTH,
+    noteKey,
+    toggleDay:(...args)=>habitDetailController.toggleDay(...args),
+    openTrackingEntry:(...args)=>habitDetailController.openTrackingEntry(...args),
+    activityStore,
+    activitySchemaVersion:window.HabitActivityStore.SCHEMA_VERSION,
+    haptic,
+    render,
+    showModal
+  }),
+  todayModel:window.TodayModel,
+  calendarView:window.HabitCalendarView,
+  view:window.HabitDetailView,
+  storage:window.HabitStorage,
+  quickLogFavoritesKey:QUICK_LOG_FAVORITES_KEY,
+  maxQuickLogFavorites:MAX_QUICK_LOG_FAVORITES,
+  el,
+  makeAvatar,
+  checkmarkSvg,
+  contrastTextColor,
+  getModalHost:()=>document.getElementById('modal-content'),
+  getTrackingProgress,
+  formatTrackingAmount,
+  formatLocalDate,
+  captureModalFocusRestore:()=>modalLifecycle.captureFocusRestore(),
+  showModal,
+  hideModal,
+  render,
+  showToast,
+  haptic,
+  recordTrackedProgress,
+  isScheduledOn,
+  isCompletedOnDate,
+  isRestDay,
+  loadMonth,
+  saveMonth,
+  syncActivityCompletion,
+  getBit,
+  setBit,
+  checkMilestone,
+  fireConfetti,
+  recordDiagnostic:recordAppDiagnostic
+});
 function getWeekStart(date){
   const d = new Date(date); d.setHours(0,0,0,0);
   const wd = d.getDay(), start = state.weekStart;
@@ -2761,94 +2837,15 @@ function syncBackfillBtn(active, today){
   }
 }
 
-function toggleDay(habitId, date, completionSlot){
-  const h = state.habits.find(x => x.id === habitId);
-  const plan = window.TodayModel.planCompletionToggle(h,date,{
-    isScheduledOn,
-    isCompletedOnDate,
-    readMonthMask:(habitValue,targetDate) =>
-      loadMonth(habitValue.id,targetDate.getFullYear(),targetDate.getMonth()),
-    setBit
-  });
-  if (!plan) return;
-  saveMonth(h.id,plan.year,plan.month,plan.nextMask);
-  syncActivityCompletion(h,date,plan.completed,completionSlot);
-  haptic(12);
-
-  if (plan.completed){
-    checkMilestone(h,date);
-    const scheduled = state.habits.filter(x =>
-      !x.archived && isScheduledOn(x,date) && !isRestDay(x,date)
-    );
-    const allDone = scheduled.length > 0 &&
-      scheduled.every(x => isCompletedOnDate(x,date));
-    if (allDone) fireConfetti();
-  }
-
-  /* Unconditional full render — the targeted-update path was removed because it
-     could leave empty section headers, stale "Done today" counts, and
-     mid-swipe click leaks. Perf cost is ~10–20 ms at 50 habits; acceptable. */
-  render();
+function toggleDay(habitId,date,completionSlot){
+  return habitDetailController.toggleDay(habitId,date,completionSlot);
 }
 
-function openQuickBackfill(active, yest){
-  modalLifecycle.captureFocusRestore();
-  const c = document.getElementById('modal-content'); c.innerHTML = '';
-  const y = yest.getFullYear(), m = yest.getMonth(), idx = yest.getDate() - 1;
-  c.appendChild(el('div', { class: 'sheet-header' },
-    el('button', { class: 'sheet-btn', type: 'button', onclick: () => { hideModal(); render(); } }, 'Cancel'),
-    el('div', { class: 'sheet-title' }, 'Log Yesterday'),
-    el('button', { class: 'sheet-btn primary', type: 'button', onclick: () => { hideModal(); render(); } }, 'Done')
-  ));
-  const g = el('div', { class: 'grouped', style: 'margin:0' });
-  active.filter(h => isScheduledOn(h, yest) && !isRestDay(h,yest)).forEach(h => {
-    const row = el('div', { class: 'grouped-row' }, makeAvatar(h, true));
-    const main = el('div',{class:'habit-main'},el('div',{class:'habit-name'},h.name));
-    if (['quantitative','timer'].includes(h.trackingType)){
-      const progress = getTrackingProgress(h,yest);
-      const detail = h.trackingType === 'timer'
-        ? formatTrackingAmount(progress.current,'timer') + ' / ' +
-          formatTrackingAmount(progress.target,'timer') + ' min'
-        : formatTrackingAmount(progress.current,'quantitative') + ' / ' +
-          formatTrackingAmount(progress.target,'quantitative') + ' ' + h.unit;
-      main.appendChild(el('div',{class:'habit-tracking-detail'},detail));
-      row.appendChild(main);
-      const log = el('button',{
-        class:'btn secondary',type:'button',
-        'aria-label':'Log ' + h.name + ' progress'
-      },'Log progress');
-      log.onclick = () => openTrackingEntry(h.id,yest);
-      row.appendChild(log);
-      g.appendChild(row);
-      return;
-    }
-    row.appendChild(main);
-    const done = isCompletedOnDate(h,yest);
-    const check = el('button', { class: 'check' + (done ? ' on' : ''), type: 'button',
-      style: done ? `background:${h.color};border-color:${h.color}` : `border-color:${h.color}`,
-      'aria-label':done ? 'Mark ' + h.name + ' not done' : 'Mark ' + h.name + ' done',
-      'aria-pressed':String(done) });
-    if (done) check.appendChild(checkmarkSvg(contrastTextColor(h.color)));
-    /* Inline toggle — flip the checkbox in place instead of re-opening the
-       modal, which previously re-attached listeners on every tap. */
-    check.onclick = () => {
-      const mask = loadMonth(h.id, y, m);
-      const isDone = getBit(mask, idx) === 1;
-      saveMonth(h.id, y, m, setBit(mask, idx, isDone ? 0 : 1));
-      syncActivityCompletion(h, yest, !isDone);
-      haptic(8);
-      check.classList.toggle('on', !isDone);
-      check.setAttribute('aria-pressed',String(!isDone));
-      check.style.background = !isDone ? h.color : '';
-      check.style.borderColor = h.color;
-      check.replaceChildren();
-      if (!isDone) check.appendChild(checkmarkSvg(contrastTextColor(h.color)));
-    };
-    row.appendChild(check); g.appendChild(row);
-  });
-  c.appendChild(g);
-  showModal();
+function openQuickBackfill(active,yest){
+  return habitDetailController.openQuickBackfill(active,yest);
 }
+
+
 
 /* ---------- insights ---------- */
 function computeBestDayOfWeek(active,today){
@@ -3091,300 +3088,21 @@ async function logBreakOccurrence(habit){
 }
 
 /* ---------- calendar ---------- */
-function openCalendar(habitId) {
-  return window.HabitCalendarView.open(habitId, {
-    state,
-    document,
-    setFocusRestore: element => { modalLifecycle.captureFocusRestore(element); },
-    todayDate,
-    computeStreaks,
-    el,
-    hideModal,
-    makeAvatar,
-    openHabitForm,
-    logReduceMeasurement,
-    logBreakOccurrence,
-    getReduceUsage,
-    goalStore,
-    formatLocalDate,
-    showAppConfirm,
-    showToast,
-    exportICS,
-    openStreakCardModal,
-    icon,
-    CalendarHistoryModel:window.CalendarHistoryModel,
-    getWeekdayLabels,
-    formatDate,
-    getActivityRecordForDate,
-    getTrackingProgress,
-    formatTrackingAmount,
-    isCompletedOnDate,
-    isSameDay,
-    isScheduledOn,
-    HabitStorage:window.HabitStorage,
-    maxNoteLength:MAX_NOTE_LENGTH,
-    noteKey,
-    toggleDay,
-    openTrackingEntry,
-    activityStore,
-    activitySchemaVersion:window.HabitActivityStore.SCHEMA_VERSION,
-    haptic,
-    render,
-    showModal
-  });
+function openCalendar(habitId){
+  return habitDetailController.openCalendar(habitId);
 }
 
 function readQuickLogFavorites(){
-  try{
-    const raw=window.HabitStorage.getItem(QUICK_LOG_FAVORITES_KEY);
-    const parsed=raw ? JSON.parse(raw) : {};
-    return sanitizeQuickLogFavorites(parsed,state.habits);
-  }catch{
-    recordAppDiagnostic('app-preferences-read-failed');
-    return {};
-  }
-}
-function quickLogFavoriteScopeKey(habitId,trackingType,unit){
-  const scope=trackingType==='timer' ? 'timer-seconds' : 'quantity-'+String(unit || 'units');
-  return String(habitId)+'::'+scope;
+  return habitDetailController.readQuickLogFavorites();
 }
 function sanitizeQuickLogFavorites(value,habits){
-  const source=value && typeof value==='object' && !Array.isArray(value) ? value : {};
-  const validHabits=Array.isArray(habits) ? habits : [];
-  const clean={};
-  for(const habit of validHabits){
-    if(!habit || !['quantitative','timer'].includes(habit.trackingType) ||
-        typeof habit.id!=='string') continue;
-    const key=quickLogFavoriteScopeKey(habit.id,habit.trackingType,habit.unit);
-    const values=source[key];
-    if(!Array.isArray(values)) continue;
-    const maximum=habit.trackingType==='timer' ? 86400 : 1000000000;
-    const selected=[];
-    for(const value of values){
-      if(!Number.isFinite(value) || value<=0 || value>maximum) continue;
-      if(selected.some(existing=>Math.abs(existing-value)<0.000001)) continue;
-      selected.push(value);
-      if(selected.length>=MAX_QUICK_LOG_FAVORITES) break;
-    }
-    if(selected.length) clean[key]=selected;
-  }
-  return clean;
+  return habitDetailController.sanitizeQuickLogFavorites(value,habits);
 }
-function getQuickLogFavorites(habitId,trackingType,unit){
-  const key=quickLogFavoriteScopeKey(habitId,trackingType,unit);
-  const values=readQuickLogFavorites()[key];
-  if(!Array.isArray(values)) return [];
-  const maximum=trackingType==='timer' ? 86400 : 1000000000;
-  return values.filter(value=>Number.isFinite(value) && value>0 && value<=maximum)
-    .slice(0,MAX_QUICK_LOG_FAVORITES);
-}
-async function persistQuickLogFavorites(map){
-  window.HabitStorage.setItem(QUICK_LOG_FAVORITES_KEY,JSON.stringify(map));
-  // IndexedDB writes are asynchronous; do not announce success until the
-  // preference has committed and the storage layer has not rolled it back.
-  await window.HabitStorage.flush();
-}
-async function addQuickLogFavorite(habitId,amount,trackingType,unit){
-  const maximum=trackingType==='timer' ? 86400 : 1000000000;
-  if(!Number.isFinite(amount) || amount<=0 || amount>maximum) return 'invalid';
-  const key=quickLogFavoriteScopeKey(habitId,trackingType,unit);
-  const map=readQuickLogFavorites();
-  const values=getQuickLogFavorites(habitId,trackingType,unit);
-  if(values.some(value=>Math.abs(value-amount)<0.000001)) return 'duplicate';
-  if(values.length>=MAX_QUICK_LOG_FAVORITES) return 'limit';
-  map[key]=[...values,amount];
-  try{
-    await persistQuickLogFavorites(map);
-    return 'saved';
-  }catch{
-    return 'storage-error';
-  }
-}
-async function removeQuickLogFavorite(habitId,amount,trackingType,unit){
-  const key=quickLogFavoriteScopeKey(habitId,trackingType,unit);
-  const map=readQuickLogFavorites();
-  const values=getQuickLogFavorites(habitId,trackingType,unit);
-  map[key]=values.filter(value=>Math.abs(value-amount)>=0.000001);
-  try{
-    await persistQuickLogFavorites(map);
-    return true;
-  }catch{
-    return false;
-  }
-}
+
+
 
 function openTrackingEntry(habitId,date){
-  const habit = state.habits.find(item => item.id === habitId);
-  if (!habit || !['quantitative','timer'].includes(habit.trackingType)) return;
-  const selectedDate = date instanceof Date ? new Date(date) : new Date(String(date) + 'T00:00:00');
-  if (!Number.isFinite(selectedDate.getTime())) return;
-  const dateString = formatLocalDate(selectedDate);
-  const isTimer = habit.trackingType === 'timer';
-  const progress = getTrackingProgress(habit,selectedDate);
-  modalLifecycle.captureFocusRestore();
-  const content = document.getElementById('modal-content');
-  content.innerHTML = '';
-  const addButton = el('button',{class:'sheet-btn primary',type:'button'},'Add progress');
-  content.appendChild(el('div',{class:'sheet-header'},
-    el('button',{class:'sheet-btn',type:'button',onclick:hideModal},'Cancel'),
-    el('div',{class:'sheet-title'},'Log progress'),
-    addButton
-  ));
-  const currentText = isTimer
-    ? formatTrackingAmount(progress.current,'timer') + ' / ' +
-      formatTrackingAmount(progress.target,'timer') + ' min'
-    : formatTrackingAmount(progress.current,'quantitative') + ' / ' +
-      formatTrackingAmount(progress.target,'quantitative') + ' ' + habit.unit;
-  content.appendChild(el('div',{class:'habit-tracking-entry-summary'},
-    el('strong',{},habit.name),
-    el('span',{},currentText + (progress.complete ? ' · Goal reached' : ''))
-  ));
-  const labelText = isTimer ? 'Minutes to add' : 'Amount to add (' + habit.unit + ')';
-  const input = el('input',{
-    id:'habit-progress-amount',
-    type:'number',
-    min:isTimer ? '0.1' : '0.01',
-    max:isTimer ? String(Math.max(0,(86400-progress.current)/60)) : '1000000000',
-    step:isTimer ? '0.1' : '0.01',
-    inputmode:'decimal',
-    placeholder:isTimer ? 'e.g. 15' : 'e.g. 500',
-    'aria-describedby':'habit-progress-help'
-  });
-  content.appendChild(el('label',{for:'habit-progress-amount'},labelText));
-  content.appendChild(input);
-  content.appendChild(el('p',{id:'habit-progress-help',class:'habit-meta'},
-    isTimer
-      ? 'Enter elapsed minutes. Time is added to this day, up to 24 hours.'
-      : 'This amount is added to the total recorded for this day.'));
-  const favoriteSection=el('div',{
-    class:'quick-log-favorites',
-    role:'group',
-    'aria-label':'Saved quick-log favourites',
-    hidden:true
-  });
-  function favoriteAmountLabel(amount){
-    return isTimer
-      ? formatTrackingAmount(amount,'timer')+' min'
-      : formatTrackingAmount(amount,'quantitative')+' '+habit.unit;
-  }
-  function renderFavoriteSection(){
-    favoriteSection.replaceChildren();
-    const favorites=getQuickLogFavorites(habitId,habit.trackingType,habit.unit);
-    favoriteSection.hidden=favorites.length===0;
-    if(!favorites.length) return;
-    favoriteSection.appendChild(el('span',{class:'quick-log-heading'},'Your favourites'));
-    for(const amount of favorites){
-      const entry=el('div',{class:'quick-log-favorite-entry'});
-      const displayAmount=favoriteAmountLabel(amount);
-      const button=el('button',{
-        class:'quick-log-preset',
-        type:'button',
-        'data-quick-log-favorite':String(amount),
-        'aria-label':'Add '+displayAmount+' from favourites'
-      },el('strong',{},'+'+displayAmount),el('span',{},'Favourite · tap to add'));
-      button.onclick=()=>saveIncrement(amount);
-      const remove=el('button',{
-        class:'quick-log-favorite-remove',
-        type:'button',
-        'data-remove-quick-log-favorite':String(amount),
-        'aria-label':'Remove favourite '+displayAmount
-      },'×');
-      remove.onclick=async()=>{
-        const removed=await removeQuickLogFavorite(habitId,amount,habit.trackingType,habit.unit);
-        if(!removed){
-          showToast('Favourite could not be removed. Check available storage.');
-          return;
-        }
-        renderFavoriteSection();
-      };
-      entry.appendChild(button);
-      entry.appendChild(remove);
-      favoriteSection.appendChild(entry);
-    }
-  }
-  renderFavoriteSection();
-  content.appendChild(favoriteSection);
-
-  const quickPresets=el('div',{class:'quick-log-presets',role:'group','aria-label':'Quick add progress'});
-  quickPresets.appendChild(el('span',{class:'quick-log-heading'},'Quick add'));
-  for(const preset of [
-    {fraction:0.25,label:'¼ target'},
-    {fraction:0.5,label:'½ target'},
-    {fraction:1,label:'Full target'}
-  ]){
-    const increment=Math.round(progress.target*preset.fraction*100)/100;
-    const displayAmount=isTimer
-      ? formatTrackingAmount(increment,'timer')+' min'
-      : formatTrackingAmount(increment,'quantitative')+' '+habit.unit;
-    const button=el('button',{
-      class:'quick-log-preset',type:'button',
-      'data-quick-log-preset':String(Math.round(preset.fraction*100))
-    },el('strong',{},preset.label),el('span',{},'+'+displayAmount));
-    button.onclick=()=>saveIncrement(increment);
-    quickPresets.appendChild(button);
-  }
-  content.appendChild(quickPresets);
-  const saveFavoriteButton=el('button',{
-    id:'habit-progress-save-favorite',
-    class:'btn secondary quick-log-save-favorite',
-    type:'button'
-  },'Save entered amount as favourite');
-  saveFavoriteButton.onclick=async()=>{
-    const amount=Number(input.value);
-    const increment=isTimer ? Math.round(amount*60) : amount;
-    if(!Number.isFinite(amount) || amount<=0 || !Number.isFinite(increment) || increment<=0){
-      showToast('Enter a valid amount before saving it as a favourite');
-      input.focus();
-      return;
-    }
-    saveFavoriteButton.disabled=true;
-    const result=await addQuickLogFavorite(habitId,increment,habit.trackingType,habit.unit);
-    saveFavoriteButton.disabled=false;
-    if(result==='saved'){
-      renderFavoriteSection();
-      showToast('Quick-log favourite saved');
-    }else if(result==='duplicate'){
-      showToast('That quick-log favourite is already saved');
-    }else if(result==='limit'){
-      showToast('You can save up to '+MAX_QUICK_LOG_FAVORITES+' favourites per habit');
-    }else if(result==='storage-error'){
-      showToast('Favourite could not be saved. Check available storage.');
-    }else{
-      showToast('Enter a valid amount before saving it as a favourite');
-      input.focus();
-    }
-  };
-  content.appendChild(saveFavoriteButton);
-
-  function saveIncrement(increment){
-    if(!Number.isFinite(increment)||increment<=0){
-      showToast('Enter a value greater than zero');
-      input.focus();
-      return;
-    }
-    const saved=recordTrackedProgress(habitId,dateString,increment);
-    if(!saved){
-      showToast(isTimer
-        ? 'Progress could not be saved. Check the daily 24-hour limit and available storage.'
-        : 'Progress could not be saved. Check the value and available storage.');
-      return;
-    }
-    haptic(8);
-    hideModal();
-    render();
-    showToast(saved.status==='completed'?'Daily target reached':'Progress recorded');
-  }
-  addButton.onclick=()=>{
-    const amount=Number(input.value);
-    const increment=isTimer?Math.round(amount*60):amount;
-    if(!Number.isFinite(amount)||amount<=0||(isTimer&&(!Number.isFinite(increment)||increment<1))){
-      showToast('Enter a value greater than zero');
-      input.focus();
-      return;
-    }
-    saveIncrement(increment);
-  };
-  showModal('#habit-progress-amount');
+  return habitDetailController.openTrackingEntry(habitId,date);
 }
 
 /* ---------- habit form ---------- */
@@ -4686,6 +4404,7 @@ if (window.__HT_TEST__ === true) {
     },
     u8ToB64, b64ToU8, deriveKey, encryptData, decryptData,
     backupController,
+    habitDetailController,
     sanitizeColor, contrastTextColor, contrastSafeColor, colorContrastRatio, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate, dayKey,
     applyTheme, applyThemePreset, syncThemeColor, applyAccent, applyTextSize, sanitizeTextSize, sanitizeTextSizeMode, supportsSystemTextSize, formatDate, formatDateTime, getWeekdayLabels, refreshAccessibleAccent,
     supportsHaptics, haptic, checkMilestone,

@@ -325,11 +325,15 @@ test('Measured and break-habit calendars do not render binary streak controls', 
 test('index loads Calendar view after its model and before app.js, and app delegates calendar rendering', () => {
   const html = read('index.html');
   const app = read('app.js');
+  const detailController = read('habit-detail-controller.js');
   const modelIndex = html.indexOf('<script defer src="./calendar-history-model.js"></script>');
   const viewIndex = html.indexOf('<script defer src="./calendar-view.js"></script>');
+  const detailControllerIndex = html.indexOf('<script defer src="./habit-detail-controller.js"></script>');
   const appIndex = html.indexOf('<script defer src="./app.js"></script>');
-  assert.ok(modelIndex >= 0 && viewIndex > modelIndex && appIndex > viewIndex);
-  assert.match(app, /function openCalendar\(habitId\)\s*\{\s*return window\.HabitCalendarView\.open\(habitId,/);
+  assert.ok(modelIndex >= 0 && viewIndex > modelIndex &&
+    detailControllerIndex > viewIndex && appIndex > detailControllerIndex);
+  assert.match(app, /function openCalendar\(habitId\)\s*\{\s*return habitDetailController\.openCalendar\(habitId\)/);
+  assert.match(detailController, /return calendarView\.open\(habitId,getCalendarContext\(\)\)/);
   assert.match(read('calendar-view.js'), /global\.HabitCalendarView\s*=\s*Object\.freeze/);
 });
 
