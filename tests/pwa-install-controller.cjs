@@ -1,15 +1,21 @@
 'use strict';
 
-const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
-
-const { test } = require('node:test');
+const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
+
+let createPwaInstallController;
+const moduleReady = import('../pwa-install-controller.mjs').then(module => {
+  ({ createPwaInstallController } = module);
+});
+const test = (name, callback) => nodeTest(name, async () => {
+  await moduleReady;
+  return callback();
+});
 
 class FakeWindow {
   constructor(){
@@ -40,10 +46,8 @@ function createHarness({userAgent='Chrome',maxTouchPoints=0,standalone=false}={}
   const windowRef = new FakeWindow();
   windowRef.standalone = standalone;
   const navigatorRef = {userAgent,maxTouchPoints,standalone:false};
-  const sandbox = {window:windowRef,globalThis:windowRef};
-  vm.runInNewContext(read('pwa-install-controller.js'),sandbox);
   const changes = [];
-  const controller = windowRef.HabitPWAInstall.create({
+  const controller = createPwaInstallController({
     window:windowRef,
     navigator:navigatorRef,
     onChange:state => changes.push(state)
@@ -151,15 +155,16 @@ test('stop removes both browser listeners, clears deferred state and is idempote
   assert.equal(h.changes.at(-1),'unsupported');
 });
 
-test('app loads PWAInstallController before app.js and delegates one-shot event ownership',()=>{
-  const app=read('app.js');
-  const imports=readModuleOrder(path.resolve(__dirname,'..'));
-  const controllerIndex=moduleOrderIndex(imports,'pwa-install-controller.js');
-  const appIndex=moduleOrderIndex(imports,'app.js');
-  assert.ok(controllerIndex>=0 && appIndex>controllerIndex);
-  assert.match(app,/window\.HabitPWAInstall\.create\(/);
-  assert.match(app,/pwaInstallController\.start\(\)/);
-  assert.match(app,/return pwaInstallController\.getState\(\)/);
-  assert.match(app,/return pwaInstallController\.isStandaloneMode\(\)/);
-  assert.doesNotMatch(app,/deferredInstallPrompt/);
+test('app imports PWA Install Controller directly and delegates install behavior', () => {
+  const app = read('app.js');
+  const moduleSource = read('pwa-install-controller.mjs');
+  assert.match(app, /^import \{ createPwaInstallController \} from '\.\/pwa-install-controller\.mjs';/m);
+  assert.doesNotMatch(app, /window\.HabitPWAInstall/);
+  assert.match(app, /const pwaInstallController = createPwaInstallController\(/);
+  assert.match(app, /pwaInstallController\.start\(\)/);
+  assert.match(app, /return pwaInstallController\.getState\(\)/);
+  assert.match(app, /return pwaInstallController\.isStandaloneMode\(\)/);
+  assert.match(moduleSource, /^export function createPwaInstallController\(/m);
+  assert.doesNotMatch(moduleSource, /window\.HabitPWAInstall|globalThis\.HabitPWAInstall/);
+  assert.doesNotMatch(app, /deferredInstallPrompt/);
 });

@@ -16,7 +16,6 @@ import './todo-controller.js';
 import './habit-detail-view.js';
 import './habit-detail-controller.js';
 import './stats-controller-state.js';
-import './pwa-install-controller.js';
 import './onboarding-view.js';
 import './settings-view.js';
 import './stats-view.js';

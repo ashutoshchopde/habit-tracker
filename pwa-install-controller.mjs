@@ -1,8 +1,5 @@
-(function attachHabitPwaInstall(root){
-'use strict';
-
-function create(options = {}){
-  const windowRef = options.window || root;
+export function createPwaInstallController(options = {}){
+  const windowRef = options.window || globalThis;
   const navigatorRef = options.navigator || (windowRef && windowRef.navigator);
   if (!windowRef || typeof windowRef.addEventListener !== 'function'){
     throw new TypeError('PWA install controller requires a window event target');
@@ -97,6 +94,3 @@ function create(options = {}){
 
   return Object.freeze({ start, stop, getState, isStandaloneMode, isIOS, prompt });
 }
-
-root.HabitPWAInstall = Object.freeze({ create });
-})(typeof window === 'undefined' ? globalThis : window);
