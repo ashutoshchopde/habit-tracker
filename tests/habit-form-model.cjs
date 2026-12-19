@@ -1,10 +1,13 @@
 'use strict';
 
-const { test } = require('node:test');
+const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
-global.window = {};
-require('../habit-form-model.js');
-const model = global.window.HabitFormModel;
+let model;
+const modelReady = import('../habit-form-model.mjs').then(module => { model = module.HabitFormModel; });
+const test = (name, callback) => nodeTest(name, async () => {
+  await modelReady;
+  return callback();
+});
 
 const defaults = {
   id: 'new-habit',

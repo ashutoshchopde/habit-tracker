@@ -176,14 +176,15 @@ test('sheet detent drag threshold and click toggling remain coordinated',()=>{
     'Pointer cancellation must reset the drag without trapping the toggle');
 });
 
-test('Habit Form view loads after its model and before the app bootstrap',()=>{
+test('Habit Form view loads before app composition and its model is imported directly',()=>{
   const app = read('app.js');
   const imports = readModuleOrder(root);
-  const modelScript = moduleOrderIndex(imports,'habit-form-model.js');
   const viewScript = moduleOrderIndex(imports,'habit-form-view.js');
   const appScript = moduleOrderIndex(imports,'app.js');
-  assert.ok(modelScript >= 0 && viewScript > modelScript && appScript > viewScript,
-    'Habit Form view must load after its model and before app.js');
+  assert.ok(viewScript >= 0 && appScript > viewScript,
+    'Habit Form view must load before app.js');
+  assert.ok(app.includes("import { HabitFormModel } from './habit-form-model.mjs';"),
+    'HabitFormModel must be loaded as a direct ESM dependency of app.js');
   assert.ok(app.includes('window.HabitFormView.renderSheetChrome(c,{'));
   assert.ok(app.includes('window.HabitFormView.renderSummary(c,{'));
   assert.ok(app.includes('el,isEdit'));
