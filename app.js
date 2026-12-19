@@ -11,6 +11,7 @@ import { TodayModel } from './today-model.mjs';
 import { HABIT_PACKS } from './packs.mjs';
 import { createModalLifecycle } from './modal-lifecycle.mjs';
 import { createViewScrollLifecycle } from './view-scroll-lifecycle.mjs';
+import { createPwaInstallController } from './pwa-install-controller.mjs';
 
 (() => {
 'use strict';
@@ -206,7 +207,7 @@ const backupController = window.HabitBackupController.create({
   schedule:(callback,delay)=>setTimeout(callback,delay),
   navigator
 });
-const pwaInstallController = window.HabitPWAInstall.create({
+const pwaInstallController = createPwaInstallController({
   window,
   navigator,
   onChange:() => {
