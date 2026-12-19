@@ -60,9 +60,6 @@ import { renderSettingsView } from './settings-view.mjs';
 import { renderStatsView } from './stats-view.mjs';
 import { createStatsControllerState } from './stats-controller-state.mjs';
 
-(() => {
-'use strict';
-
 const META_KEY = 'ht:meta:v1';
 const DATA_PREFIX = 'ht:d:';
 const NOTE_PREFIX = 'ht:n:';
