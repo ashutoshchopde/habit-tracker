@@ -1,7 +1,6 @@
-(function (global) {
-  'use strict';
+'use strict';
 
-  function createBackupStore(storage, keys, options){
+export function createBackupStore(storage, keys, options){
     if (!storage || typeof storage.flush !== 'function' ||
         typeof storage.getItem !== 'function' ||
         typeof storage.applyBatch !== 'function'){
@@ -18,7 +17,7 @@
       throw new TypeError('Backup store keys must be unique');
     }
     const settings = options || {};
-    const logger = settings.logger || global.console;
+    const logger = settings.logger || globalThis.console;
     const now = typeof settings.now === 'function' ? settings.now : Date.now;
 
     async function writeSnapshot(snapshotSource){
@@ -93,5 +92,6 @@
     return Object.freeze({writeSnapshot,lastSavedAt});
   }
 
-  global.HabitBackupStore = Object.freeze({createBackupStore});
-})(window);
+if (typeof window !== 'undefined' && window.__HT_TEST__ === true) {
+  window.HabitBackupStore = Object.freeze({createBackupStore});
+}

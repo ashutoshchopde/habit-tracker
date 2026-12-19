@@ -1,5 +1,4 @@
-(function (global) {
-  'use strict';
+'use strict';
 
   const LEGACY_PBKDF2_ITERATIONS = 100000;
   const CURRENT_PBKDF2_ITERATIONS = 600000;
@@ -27,7 +26,7 @@
       const end=Math.min(offset+BASE64_CHUNK_BYTES,bytes.length);
       chunks.push(String.fromCharCode.apply(null,bytes.subarray(offset,end)));
     }
-    return global.btoa(chunks.join(''));
+    return globalThis.btoa(chunks.join(''));
   }
 
   function b64ToU8(encoded){
@@ -35,7 +34,7 @@
       throw new TypeError('Invalid encrypted backup field');
     }
     if(encoded.length===0) return new Uint8Array(0);
-    const binary = global.atob(encoded);
+    const binary = globalThis.atob(encoded);
     const bytes = new Uint8Array(binary.length);
     for (let index=0;index<binary.length;index++) bytes[index] = binary.charCodeAt(index);
     return bytes;
@@ -51,10 +50,10 @@
       throw new TypeError('Encrypted backup salt is invalid');
     }
     const encoder = new TextEncoder();
-    const material = await global.crypto.subtle.importKey(
+    const material = await globalThis.crypto.subtle.importKey(
       'raw',encoder.encode(password),'PBKDF2',false,['deriveKey']
     );
-    return global.crypto.subtle.deriveKey(
+    return globalThis.crypto.subtle.deriveKey(
       {name:'PBKDF2',salt,iterations:workFactor,hash:'SHA-256'},
       material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']
     );
@@ -65,10 +64,10 @@
       throw new TypeError('Use an encrypted-backup password with at least 12 characters');
     }
     if(typeof plaintext!=='string') throw new TypeError('Backup contents must be text');
-    const salt = global.crypto.getRandomValues(new Uint8Array(SALT_BYTES));
-    const iv = global.crypto.getRandomValues(new Uint8Array(IV_BYTES));
+    const salt = globalThis.crypto.getRandomValues(new Uint8Array(SALT_BYTES));
+    const iv = globalThis.crypto.getRandomValues(new Uint8Array(IV_BYTES));
     const key = await deriveKey(password,salt,CURRENT_PBKDF2_ITERATIONS);
-    const ciphertext = await global.crypto.subtle.encrypt(
+    const ciphertext = await globalThis.crypto.subtle.encrypt(
       {
         name:'AES-GCM',
         iv,
@@ -130,14 +129,16 @@
     const key = await deriveKey(password,salt,iterations);
     const algorithm={name:'AES-GCM',iv};
     if(additionalData) algorithm.additionalData=additionalData;
-    const plaintext = await global.crypto.subtle.decrypt(algorithm,key,ciphertext);
+    const plaintext = await globalThis.crypto.subtle.decrypt(algorithm,key,ciphertext);
     return new TextDecoder().decode(plaintext);
   }
 
-  global.HabitBackupCrypto = Object.freeze({
-    u8ToB64,b64ToU8,deriveKey,encryptData,decryptData,
-    LEGACY_PBKDF2_ITERATIONS,CURRENT_PBKDF2_ITERATIONS,
-    LEGACY_VERSIONED_BACKUP_VERSION,ENCRYPTED_BACKUP_VERSION,
-    KDF_NAME,BASE64_CHUNK_BYTES
-  });
-})(window);
+export const BackupCrypto = Object.freeze({
+  u8ToB64,b64ToU8,deriveKey,encryptData,decryptData,
+  LEGACY_PBKDF2_ITERATIONS,CURRENT_PBKDF2_ITERATIONS,
+  LEGACY_VERSIONED_BACKUP_VERSION,ENCRYPTED_BACKUP_VERSION,
+  KDF_NAME,BASE64_CHUNK_BYTES
+});
+if (typeof window !== 'undefined' && window.__HT_TEST__ === true) {
+  window.HabitBackupCrypto = BackupCrypto;
+}

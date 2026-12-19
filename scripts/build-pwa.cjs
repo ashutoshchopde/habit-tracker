@@ -144,8 +144,8 @@ function buildPwa(options = {}){
     const target = path.join(output,relative);
     fs.mkdirSync(path.dirname(target),{recursive:true});
     if(relative === 'sw.js') fs.writeFileSync(target,worker);
-    else if(relative === 'release-version.js'){
-      fs.writeFileSync(target,'window.HabitTrackerBuild = Object.freeze({version:' + JSON.stringify(packageJson.version) + '});\n');
+    else if(relative === 'release-version.mjs'){
+      fs.writeFileSync(target,'export const HabitTrackerBuild = Object.freeze({version:' + JSON.stringify(packageJson.version) + '});\n');
     }
     else fs.copyFileSync(source,target);
   }

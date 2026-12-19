@@ -34,6 +34,9 @@ async function main(){
     }
     browser = await chromium.launch({headless:true});
     context = await browser.newContext();
+    await context.addInitScript(() => {
+      window.__HT_TEST_STORAGE_BRIDGE__ = true;
+    });
     const page = await context.newPage();
     await page.addInitScript(() => {
       localStorage.setItem('ht:meta:v1',JSON.stringify({
