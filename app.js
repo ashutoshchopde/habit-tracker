@@ -20,6 +20,10 @@ import { CalendarHistoryModel } from './calendar-history-model.mjs';
 import { HabitForgivingAnalytics } from './forgiving-analytics.mjs';
 import { HabitGoalStore } from './goal-store.mjs';
 import { HabitActivityStore } from './activity-store.mjs';
+import {
+  renderExportSheet as renderBackupExportSheet,
+  renderRestoreCenter as renderBackupRestoreCenter
+} from './backup-view.mjs';
 import { TodayModel } from './today-model.mjs';
 import { createTodayControllerState } from './today-controller-state.mjs';
 import {
@@ -209,7 +213,10 @@ const backupController = window.HabitBackupController.create({
   inspector:backupInspector,
   storage:window.HabitStorage,
   keys:{latestKey:AUTOBACKUP_1,previousKey:AUTOBACKUP_2,failedKey:BACKUP_FAILED_FLAG},
-  view:window.HabitBackupView,
+  view:Object.freeze({
+    renderExportSheet:renderBackupExportSheet,
+    renderRestoreCenter:renderBackupRestoreCenter
+  }),
   el,
   getHabits:()=>state.habits,
   createSnapshot:()=>collectExportSnapshot(),
