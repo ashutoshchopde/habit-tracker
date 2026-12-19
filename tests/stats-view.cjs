@@ -1,12 +1,9 @@
 'use strict';
 
-const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
-
 const { test,before } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { pathToFileURL } = require('node:url');
 
 const root = path.resolve(__dirname, '..');
@@ -16,17 +13,20 @@ let StatsModel;
 let SettingsModel;
 let CalendarHistoryModel;
 let createStatsControllerState;
+let renderStatsView;
 before(async()=>{
-  const [statsModule,settingsModule,calendarModule,stateModule]=await Promise.all([
+  const [statsModule,settingsModule,calendarModule,stateModule,viewModule]=await Promise.all([
     import(pathToFileURL(path.join(root,'stats-model.mjs')).href),
     import(pathToFileURL(path.join(root,'settings-model.mjs')).href),
     import(pathToFileURL(path.join(root,'calendar-history-model.mjs')).href),
-    import(pathToFileURL(path.join(root,'stats-controller-state.mjs')).href)
+    import(pathToFileURL(path.join(root,'stats-controller-state.mjs')).href),
+    import(pathToFileURL(path.join(root,'stats-view.mjs')).href)
   ]);
   StatsModel=statsModule.StatsModel;
   SettingsModel=settingsModule.SettingsModel;
   CalendarHistoryModel=calendarModule.CalendarHistoryModel;
   createStatsControllerState=stateModule.createStatsControllerState;
+  renderStatsView=viewModule.renderStatsView;
 });
 
 function createHarness(initialTab = 'habits') {
@@ -56,8 +56,6 @@ function createHarness(initialTab = 'habits') {
   };
   const document = { getElementById: id => nodes.get(id) || null };
   const view = createNode('main');
-  const appWindow = {CalendarHistoryModel};
-  vm.runInNewContext(read('stats-view.js'), { window: appWindow });
   const viewState = {
     statsTab: initialTab,
     statsPreferences: {
@@ -110,15 +108,15 @@ function createHarness(initialTab = 'habits') {
     statusFor: fn
   };
   return {
-    appWindow, context, viewState, calls, view, nodes,
-    render: () => appWindow.HabitStatsView.render(view, context)
+    context, viewState, calls, view, nodes,
+    render: () => renderStatsView(view, context)
   };
 }
 
 test('Stats view exposes a renderer and rejects missing application context', () => {
   const harness = createHarness();
-  assert.equal(typeof harness.appWindow.HabitStatsView.render, 'function');
-  assert.throws(() => harness.appWindow.HabitStatsView.render(harness.view, null),
+  assert.equal(typeof renderStatsView, 'function');
+  assert.throws(() => renderStatsView(harness.view, null),
     /application context/);
 });
 
@@ -176,27 +174,27 @@ test('Stats tablist supports ArrowRight wraparound and Enter-equivalent activati
   assert.equal(harness.nodes.get('stats-tab-overview').focused, true);
 });
 
-test('index loads Stats view before app and imports Settings View directly', () => {
+test('app imports Stats View directly and preserves Settings View ESM composition', () => {
   const app = read('app.js');
   const entry = read('app-entry.js');
-  const imports = readModuleOrder(root);
-  const statsView = moduleOrderIndex(imports, 'stats-view.js');
-  const appScript = moduleOrderIndex(imports, 'app.js');
-  assert.ok(statsView >= 0 && appScript > statsView,
-    'Stats View must load before app orchestration');
+  const statsView = read('stats-view.mjs');
   assert.match(app, /^import \{ renderSettingsView \} from '\.\/settings-view\.mjs';/m);
-  assert.doesNotMatch(app, /window\.HabitSettingsView/);
+  assert.match(app, /^import \{ renderStatsView \} from '\.\/stats-view\.mjs';/m);
+  assert.doesNotMatch(app, /window\.HabitSettingsView|window\.HabitStatsView/);
+  assert.match(app, /return renderStatsView\(view,\s*\{/);
+  assert.doesNotMatch(entry, /stats-view\.js|stats-view\.mjs/,
+    'Stats View must be reached through the app static import graph');
   assert.doesNotMatch(entry, /settings-view\.js|settings-view\.mjs/,
     'Settings View must be reached through app.js rather than entrypoint side effects');
+  assert.match(statsView, /^export function renderStatsView\(/m);
+  assert.doesNotMatch(statsView, /window\.HabitStatsView|global\.HabitStatsView|globalThis\.HabitStatsView/);
   assert.ok(app.includes("import { SettingsModel } from './settings-model.mjs';"));
   assert.ok(app.includes("import { StatsModel } from './stats-model.mjs';"));
-  assert.match(app,/function renderStats\(view\)\s*\{\s*return window\.HabitStatsView\.render\(view,/);
-  assert.match(read('stats-view.js'),/global\.HabitStatsView\s*=\s*Object\.freeze/);
 });
 
 test('Stats view rejects missing model dependencies instead of using hidden globals', () => {
   const harness = createHarness();
-  assert.throws(() => harness.appWindow.HabitStatsView.render(harness.view, {
+  assert.throws(() => renderStatsView(harness.view, {
     ...harness.context,
     StatsModel:null
   }), /application context/);
@@ -262,10 +260,8 @@ test('Stats controller state normalizes invalid tabs, month values and future re
 test('Stats controller state is imported by app.js without absorbing persisted preferences', () => {
   const app = read('app.js');
   const entry = read('app-entry.js');
-  const imports = readModuleOrder(root);
-  const statsView = moduleOrderIndex(imports, 'stats-view.js');
-  const appScript = moduleOrderIndex(imports, 'app.js');
-  assert.ok(statsView >= 0 && appScript > statsView);
+  assert.match(app, /^import \\{ renderStatsView \\} from '\\.\\/stats-view\\.mjs';/m);
+  assert.doesNotMatch(app, /window\\.HabitStatsView/);
   assert.match(app, /^import \{ renderSettingsView \} from '\.\/settings-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitSettingsView/);
   assert.doesNotMatch(entry, /settings-view\.js|settings-view\.mjs/);
