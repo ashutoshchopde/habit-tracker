@@ -419,3 +419,8 @@ For each follow-on extraction:
 - No wholesale rewrite of `app.js`.
 - No migration or schema changes as part of controller cleanup.
 - No promise of GDPR or Canadian legal certification from engineering tests; compliance mappings remain engineering controls, not legal advice or certification.
+## Native ESM composition and deployed acceptance
+
+- **Step 7E:** PR [#226](https://github.com/ashutoshchopde/habit-tracker/pull/226) merged at `8479b7c`. `app.js` owns explicit imports for storage, backup crypto/store/inspector, diagnostics and release metadata. The remaining support-module `window.Habit*` compatibility facades are removed.
+- **Test API:** automated tests opt in through `window.__HT_TEST__` and use the gated `window.__HT_TEST_API__`. Tests select the localStorage adapter by default and explicitly request IndexedDB when validating the production persistence path.
+- **Step 7F:** `scripts/test-deployed-pwa.cjs` runs against the generated `_site` artifact in PR CI and the deployed Pages URL after deployment. It verifies a fresh install, complete transitive ESM precache, persistence across reload, Service Worker update behavior, offline reload and absence of production test APIs or legacy support globals.
