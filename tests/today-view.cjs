@@ -710,16 +710,20 @@ test('Today controller state owns isolated query, category, date and carousel de
 
 test('app delegates Today To-Do reminders and completion to the extracted controller',()=>{
   const app=read('app.js');
-  const controller=read('todo-controller.js');
+  const controller=read('todo-controller.mjs');
   const view=read('todo-view.mjs');
+  assert.match(app,/^import \{ createTodoController \} from '\.\/todo-controller\.mjs';/m);
+  assert.match(app,/const todoController = createTodoController\(\{/);
   assert.match(app,/import \{ renderTodoView, renderTodayReminderRow \} from '\.\/todo-view\.mjs';/);
-  assert.doesNotMatch(app,/window\.TodoView/);
+  assert.doesNotMatch(app,/window\.TodoController|window\.TodoView/);
   assert.match(app,/todoController\.getTodayDueTasks\(\)/);
   assert.match(app,/renderTaskRow:task=>todoController\.renderTodayReminderRow\(task\)/);
+  assert.match(controller,/^export function createTodoController\(/m);
   assert.match(controller,/function getTodayDueTasks\(\)/);
   assert.match(controller,/model\.selectDueTasks\(tasks\(\),getTodayDate\(\)\)/);
   assert.match(controller,/function renderTodayReminderRow\(task\)/);
   assert.match(controller,/onComplete:\(id,expectedDueDate\)=>complete\(id,expectedDueDate\)/);
+  assert.doesNotMatch(controller,/window\.TodoController|globalThis\.TodoController/);
   assert.match(view,/export function renderTodayReminderRow\(task,context\)/);
   assert.match(view,/context\.onComplete\(task\.id,task\.dueDate\)/);
   assert.doesNotMatch(app,/renderTodayAnytimeTasks|renderAnytimeTasks/,
