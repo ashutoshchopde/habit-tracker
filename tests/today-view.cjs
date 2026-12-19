@@ -706,8 +706,8 @@ test('app delegates Today To-Do reminders and completion to the extracted contro
   const app=read('app.js');
   const controller=read('todo-controller.js');
   const view=read('todo-view.mjs');
-  assert.match(app,/import \\{ renderTodoView, renderTodayReminderRow \\} from '\\.\\/todo-view\\.mjs';/);
-  assert.doesNotMatch(app,/window\\.TodoView/);
+  assert.match(app,/import \{ renderTodoView, renderTodayReminderRow \} from '\.\/todo-view\.mjs';/);
+  assert.doesNotMatch(app,/window\.TodoView/);
   assert.match(app,/todoController\.getTodayDueTasks\(\)/);
   assert.match(app,/renderTaskRow:task=>todoController\.renderTodayReminderRow\(task\)/);
   assert.match(controller,/function getTodayDueTasks\(\)/);
