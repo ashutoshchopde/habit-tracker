@@ -3233,6 +3233,7 @@ test('blocked IndexedDB opens close a connection that succeeds after fallback', 
     return {
       backend:storage.backend,
       initializationError:storage.initializationError && storage.initializationError.message,
+      diagnosticCodes:window.HabitDiagnostics.snapshot().map(entry=>entry.code),
       closeCount
     };
   });
@@ -3242,6 +3243,8 @@ test('blocked IndexedDB opens close a connection that succeeds after fallback', 
   assert.match(result.initializationError,/blocked by another open tab/);
   assert.equal(result.closeCount,1,
     'the late database connection must be closed after fallback has already started');
+  assert.ok(result.diagnosticCodes.includes('indexeddb-open-failed'),
+    'a blocked IndexedDB open must be visible through a safe category');
 });
 
 test('IndexedDB storage persists batches across instances and ignores legacy localStorage data', async () => {
@@ -3795,7 +3798,8 @@ test('IndexedDB hydration rejects a read whose transaction aborts after request 
     await storage.initialize();
     const outcome = {
       backend:storage.backend,
-      initializationError:storage.initializationError && storage.initializationError.message
+      initializationError:storage.initializationError && storage.initializationError.message,
+      diagnosticCodes:window.HabitDiagnostics.snapshot().map(entry=>entry.code)
     };
     storage.close();
     return outcome;
@@ -3804,6 +3808,8 @@ test('IndexedDB hydration rejects a read whose transaction aborts after request 
     'a read request succeeding is not enough to accept hydration if its transaction aborts');
   assert.ok(result.initializationError,
     'an aborted hydration transaction must be surfaced as an initialization failure');
+  assert.ok(result.diagnosticCodes.includes('indexeddb-transaction-aborted'),
+    'an aborted hydration transaction must be classified without storing its error details');
 });
 
 
@@ -3912,6 +3918,7 @@ test('IndexedDB aborted quota-like writes roll back cache, avoid broadcasts, and
     second.close();
     return {
       backend:storage.backend,failureName,valueAfterFailure,
+      diagnosticCodes:window.HabitDiagnostics.snapshot().map(entry=>entry.code),
       broadcastsBeforeFailure,broadcastsAfterFailure,
       persistedAfterRetry,broadcastsAfterRetry
     };
@@ -3919,6 +3926,8 @@ test('IndexedDB aborted quota-like writes roll back cache, avoid broadcasts, and
 
   assert.equal(result.backend,'indexeddb');
   assert.ok(result.failureName,'the aborted write must be reported to the caller');
+  assert.ok(result.diagnosticCodes.includes('indexeddb-transaction-aborted'),
+    'an aborted write must create a safe transaction diagnostic');
   assert.equal(result.valueAfterFailure,'committed-value',
     'a failed optimistic write must restore the last committed cache value');
   assert.equal(result.broadcastsAfterFailure,result.broadcastsBeforeFailure,
