@@ -191,6 +191,7 @@ test('app loads ViewScrollLifecycle before rendering and delegates resource owne
   assert.ok(moduleIndex>=0&&appIndex>moduleIndex);
   assert.match(app,/const viewScrollLifecycle = window\.ViewScrollLifecycle\.create\(\{ window \}\);/);
   assert.match(app,/viewScrollLifecycle\.start\(/);
-  assert.match(app,/onScroll:updateTitleCollapse/);
+  assert.match(app,/onScroll:updateScrollNavigation/);
+  assert.doesNotMatch(app,/updateTitleCollapse|topbar\.classList/);
   assert.doesNotMatch(app,/_titleObserver|_scrollEdgeObserver|_titleScrollRoot|_titleScrollHandler|_titleScrollIntentCleanup/);
 });
