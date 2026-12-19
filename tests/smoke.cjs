@@ -3627,7 +3627,7 @@ async function main() {
     assert.ok(settingsSampleState.scheduledToday.length>0,
       'Settings sample data should include habits scheduled for the current local day');
     assert.deepEqual(settingsSampleState.completedToday,[],
-      'Settings sample data must leave today's occurrences pending for the Today carousel');
+      "Settings sample data must leave today's occurrences pending for the Today carousel");
     assert.ok(settingsSampleState.pastCompletions>=10,
       'Settings sample data should include repeatable historical completion examples');
     await settingsSampleContext.close();
