@@ -1727,6 +1727,7 @@ async function deleteHabitAndHistory(habitId){
     }
     return {deleted:true,backupSaved,legacyCleanupFailed:false};
   }catch{
+    recordAppDiagnostic('app-erasure-failed');
     return {deleted:false,backupSaved:false};
   }
 }
@@ -4462,8 +4463,9 @@ function importThemeJSON(){
         injectThemeStyle('custom');
         hideModal(); render();
         showToast(`Theme "${clean.name}" applied`);
-      } catch (e){
-        await showAppAlert('Theme import failed: ' + e.message,{title:'Theme import failed'});
+      } catch {
+        recordAppDiagnostic('app-preferences-read-failed');
+        await showAppAlert('The theme file could not be imported. Your current theme was not changed.',{title:'Theme import failed'});
       }
     };
     reader.readAsText(file);
