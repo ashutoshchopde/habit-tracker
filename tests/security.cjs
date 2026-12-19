@@ -33,7 +33,7 @@ const backupView = read('backup-view.js');
 const backupController = read('backup-controller.js');
 const habitDetailView = read('habit-detail-view.js');
 const habitDetailController = read('habit-detail-controller.js');
-const forgivingAnalytics = read('forgiving-analytics.js');
+const forgivingAnalytics = read('forgiving-analytics.mjs');
 const theme = read('theme.js');
 const themes = read('themes.js');
 const sw = read('sw.js');
@@ -125,7 +125,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './local-diagnostics.js',
     './storage.js',
     './activity-store.js',
-    './forgiving-analytics.js',
     './goal-store.js',
     './backup-store.js',
     './backup-inspector.js',
@@ -172,7 +171,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.js',activityStore],['goal-store.js',goalStore],['forgiving-analytics.js',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.js',activityStore],['goal-store.js',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -363,24 +362,22 @@ test('Backup crypto loads before app orchestration and is precached offline', ()
   assert.match(backupCrypto,/global\.crypto\.subtle\.decrypt/);
 });
 
-test('Goal event storage loads locally after analytics and is precached offline', () => {
-  const analyticsScript = moduleOrderIndex('./forgiving-analytics.js');
+test('Goal event storage remains in the module entrypoint and is precached offline', () => {
   const goalScript = moduleOrderIndex('./goal-store.js');
   const appScript = moduleOrderIndex('./app.js');
-  assert.ok(goalScript > analyticsScript && appScript > goalScript);
+  assert.ok(goalScript >= 0 && appScript > goalScript);
   assert.match(generatedSw, /"\.\/goal-store\.js"/);
   assert.match(goalStore, /HabitGoalStore/);
 });
 
-test('Forgiving analytics loads locally after activity storage and is precached offline', () => {
-  const activityScript = moduleOrderIndex('./activity-store.js');
-  const forgivingScript = moduleOrderIndex('./forgiving-analytics.js');
-  const appScript = moduleOrderIndex('./app.js');
-  assert.ok(activityScript >= 0);
-  assert.ok(forgivingScript > activityScript);
-  assert.ok(appScript > forgivingScript);
-  assert.match(generatedSw, /"\.\/forgiving-analytics\.js"/);
-  assert.match(forgivingAnalytics, /HabitForgivingAnalytics/);
+test('HabitForgivingAnalytics is a named ESM dependency and is included in PWA precache', () => {
+  assert.ok(app.includes("import { HabitForgivingAnalytics } from './forgiving-analytics.mjs';"));
+  assert.doesNotMatch(app,/window\.HabitForgivingAnalytics/);
+  assert.match(forgivingAnalytics,/export const HabitForgivingAnalytics = Object\.freeze/);
+  assert.doesNotMatch(forgivingAnalytics,/global\.HabitForgivingAnalytics/);
+  assert.ok(generatedSw.includes('./forgiving-analytics.mjs'));
+  assert.doesNotMatch(appEntry,/forgiving-analytics\.js|forgiving-analytics\.mjs/,
+    'HabitForgivingAnalytics must be loaded through the app static import graph');
 });
  
 test('Locked-vault recovery requires an explicit second action and erases only app-owned records', () => {
