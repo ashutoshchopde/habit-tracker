@@ -338,7 +338,7 @@
         };
         request.onerror=()=>fail(request.error);
         transaction.onerror=()=>fail(transaction.error);
-        transaction.onabort=()=>fail(transaction.error);
+        transaction.onabort=()=>fail(transaction.error || new DOMException('IndexedDB metadata read aborted','AbortError'));
       });
     }
 
@@ -927,12 +927,23 @@
         }
         await new Promise((resolve,reject)=>{
           let transaction;
+          let settled=false;
+          const fail=error=>{
+            if(settled) return;
+            settled=true;
+            recordLocalDiagnostic(diagnosticCodeForError(error,'indexeddb-write-failed'));
+            reject(error || new Error('Could not erase protected IndexedDB records'));
+          };
           try { transaction=database.transaction(RECORDS_STORE,'readwrite'); }
-          catch(error){ reject(error); return; }
+          catch(error){ fail(error); return; }
           transaction.objectStore(RECORDS_STORE).clear();
-          transaction.oncomplete=resolve;
-          transaction.onerror=()=>reject(transaction.error || new Error('Could not erase protected IndexedDB records'));
-          transaction.onabort=()=>reject(transaction.error || new Error('Protected data erasure was cancelled by the browser'));
+          transaction.oncomplete=()=>{
+            if(settled) return;
+            settled=true;
+            resolve();
+          };
+          transaction.onerror=()=>fail(transaction.error || new Error('Could not erase protected IndexedDB records'));
+          transaction.onabort=()=>fail(transaction.error || new DOMException('Protected data erasure aborted','AbortError'));
         });
       }
       if(fallback){
