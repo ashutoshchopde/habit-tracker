@@ -32,6 +32,7 @@ const calendarView = read('calendar-view.js');
 const statsView = read('stats-view.mjs');
 const settingsView = read('settings-view.mjs');
 const todoViewModule = read('todo-view.mjs');
+const todoFormViewModule = read('todo-form-view.mjs');
 const storage = read('storage.js');
 const activityStore = read('activity-store.mjs');
 const goalStore = read('goal-store.mjs');
@@ -153,7 +154,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './habit-form-view.js',
     './calendar-view.js',
     './todo-controller-state.js',
-    './todo-form-view.js',
     './todo-controller.js',
     './habit-detail-view.js',
     './habit-detail-controller.js',
@@ -169,6 +169,8 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
   assert.ok(!assets.includes('./stats-controller-state.js'),'The retired classic StatsControllerState script must not enter the app shell');
   assert.ok(assets.includes('./todo-view.mjs'),'PWA discovery must include the transitive To-Do View module');
   assert.ok(!assets.includes('./todo-view.js'),'The retired classic To-Do View script must not enter the app shell');
+  assert.ok(assets.includes('./todo-form-view.mjs'),'PWA discovery must include the transitive To-Do Form View module');
+  assert.ok(!assets.includes('./todo-form-view.js'),'The retired classic To-Do Form View script must not enter the app shell');
   assert.ok(assets.includes('./settings-view.mjs'),'PWA discovery must include the transitive Settings View module');
   assert.ok(!assets.includes('./settings-view.js'),'The retired classic Settings View script must not enter the app shell');
   assert.ok(assets.includes('./floating-action-view.mjs'),'PWA discovery must include the transitive Floating Action View module');
@@ -199,7 +201,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['stats-controller-state.mjs',statsControllerState],['app.js',app],['settings-view.mjs',settingsView],['todo-view.mjs',todoViewModule],['calendar-view.js',calendarView],['stats-view.mjs',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['stats-controller-state.mjs',statsControllerState],['app.js',app],['settings-view.mjs',settingsView],['todo-view.mjs',todoViewModule],['todo-form-view.mjs',todoFormViewModule],['calendar-view.js',calendarView],['stats-view.mjs',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -310,6 +312,17 @@ test('To-Do View is a named ESM dependency and is included in PWA precache', () 
   assert.ok(generatedSw.includes('./todo-view.mjs'));
   assert.ok(!generatedSw.includes('./todo-view.js'));
   assert.doesNotMatch(appEntry, /todo-view\.js|todo-view\.mjs/);
+});
+
+test('To-Do Form View is a named ESM dependency and is included in PWA precache', () => {
+  assert.match(app, /^import \{ renderTodoFormView \} from '\.\/todo-form-view\.mjs';/m);
+  assert.doesNotMatch(app, /window\.TodoFormView/);
+  assert.match(app, /formView:Object\.freeze\(\{render:renderTodoFormView\}\)/);
+  assert.match(todoFormViewModule, /^export function renderTodoFormView\(/m);
+  assert.doesNotMatch(todoFormViewModule, /window\.TodoFormView|globalThis\.TodoFormView/);
+  assert.ok(generatedSw.includes('./todo-form-view.mjs'));
+  assert.ok(!generatedSw.includes('./todo-form-view.js'));
+  assert.doesNotMatch(appEntry, /todo-form-view\.js|todo-form-view\.mjs/);
 });
 
 test('SettingsModel and Settings View are named ESM dependencies included in PWA precache', () => {
