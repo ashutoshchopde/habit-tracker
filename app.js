@@ -4964,7 +4964,7 @@ if (window.__HT_TEST__ === true) {
     noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, goalStore, backupStore, backupInspector, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
     showToast, showAppAlert, showAppConfirm, showAppPrompt,
     createSampleData, finishFirstRun,
-    isScheduledOn, expectedForMonth, expectedForWeek, completedInMonth,
+    isScheduledOn, isCompletedOnDate, expectedForMonth, expectedForWeek, completedInMonth,
     countDoneInRange, statusFor, pctFor, computeStreaks,
     sanitizeHabit, sanitizeImport, applyImport, collectExportSnapshot, csvCell, buildCSVContent, icsEscape,
     icsFold, rruleFor, validateTheme, buildThemeStyle,
