@@ -65,7 +65,7 @@ The catch counts above are a working inventory, not an instruction to eliminate 
 | Step 6A — To-Do controller | Complete | PR [#181](https://github.com/ashutoshchopde/habit-tracker/pull/181) merged; post-merge CI and Pages deployment passed. |
 | Step 6B — Backup controller | Complete | PR [#182](https://github.com/ashutoshchopde/habit-tracker/pull/182) merged; quality, CodeQL, Chromium/Firefox/WebKit, storage, axe and Pages checks passed. |
 | Step 6C — Habit detail controller | Complete | PR [#183](https://github.com/ashutoshchopde/habit-tracker/pull/183) merged at `7dab665`; post-merge CI and Pages deployment passed. |
-| Step 6D — Composition cleanup | In progress | Remove redundant controller wrappers and the empty compact title toolbar; preserve safe-area, scroll and tab-navigation behavior. |
+| Step 6D — Composition cleanup | Complete | PR [#184](https://github.com/ashutoshchopde/habit-tracker/pull/184) merged at `b364718`; post-merge CI, Chromium/Firefox/WebKit, axe, storage, demo-assets, deployed security posture and GitHub Pages deployment passed. |
 | Step 7 — ES-module/bundle ADR | Pending | Defer until controller seams stabilize. |
 
 ---
