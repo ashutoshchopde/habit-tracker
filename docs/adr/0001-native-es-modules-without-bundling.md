@@ -16,7 +16,7 @@ Two existing exceptions remain classic scripts:
 1. `themes.js` and `theme.js` remain synchronous in the document head. They apply the stored/system theme and validated theme preset before first paint. They are deliberately outside the deferred application module graph.
 2. `sw.js` remains a separately generated classic Service Worker. Converting the application to modules does not justify changing the worker execution model.
 
-Keep `window.HabitAppReady` as the browser-visible readiness signal if it remains useful to the running app and smoke harness. Keep `window.__HT_TEST_API__` only as a test-mode bridge, created only when `window.__HT_TEST__ === true`. Feature models, views, stores and controllers should ultimately expose their APIs through module exports rather than permanent `window.Habit*` globals.
+Keep `window.HabitAppReady` as the browser-visible readiness signal if it remains useful to the running app and smoke harness. Keep `window.__HT_TEST_API__` only as an opt-in automated-test bridge, created only when `window.__HT_TEST__ === true` (or when an isolated storage integration test explicitly requests the storage inspection surface). Do not publish module namespaces or feature APIs as `window.Habit*` globals.
 
 ## Context and evidence
 
@@ -104,5 +104,5 @@ Each phase is a focused PR with its own tests and rollback boundary. Do not comb
 - The PWA builder precaches the full transitive module graph and fingerprints every imported module.
 - No remote modules, unresolved imports, unbounded dynamic imports, unsafe CSP relaxations or test globals in production.
 - Source-level unit tests, deterministic PWA build tests, offline/update tests, Chromium/Firefox/WebKit smoke, storage and axe checks pass.
-- The built and deployed PWA—not only the source tree—works on a fresh install, after an update, and offline.
+- The built and deployed PWA—not only the source tree—passes a clean browser install, complete transitive module-precache verification, service-worker update activation, persisted-data reload and offline reload.
 - Performance results are measured and recorded; no unverified speedup claim is used to justify the decision.
