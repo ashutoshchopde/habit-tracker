@@ -105,7 +105,7 @@ test('app places accessible add actions after Today and To-Do lists instead of u
   const moduleSource = read('src/views/floating-action-view.mjs');
   const todoView = read('src/views/todo-view.mjs');
   const css = read('styles.css');
-  assert.match(app, /^import \{ renderFloatingActionView \} from '\.\/floating-action-view\.mjs';/m);
+  assert.match(app, /^import \{ renderFloatingActionView \} from '\.\/src\/views\/floating-action-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitFloatingActionView/);
   assert.match(app, /function createInlineAddAction\(action\)/);
   assert.match(app, /renderAddAction:\(\)=>createInlineAddAction\('todo'\)/);

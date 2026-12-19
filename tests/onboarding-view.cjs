@@ -145,7 +145,7 @@ test('app imports the onboarding renderer directly and delegates first-run actio
   const app = read('app.js');
   const entry = read('app-entry.js');
   const moduleSource = read('src/views/onboarding-view.mjs');
-  assert.match(app, /^import \{ renderOnboardingView \} from '\.\/onboarding-view\.mjs';/m);
+  assert.match(app, /^import \{ renderOnboardingView \} from '\.\/src\/views\/onboarding-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitOnboardingView/);
   assert.match(app, /renderOnboardingView\(view,/);
   assert.doesNotMatch(entry, /onboarding-view\.js|onboarding-view\.mjs/);

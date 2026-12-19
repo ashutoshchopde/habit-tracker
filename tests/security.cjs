@@ -272,7 +272,7 @@ test('StatsControllerState is a named ESM dependency and is included in PWA prec
 });
 
 test('Floating Action View is a named ESM dependency and is included in PWA precache', () => {
-  assert.match(app, /^import \{ renderFloatingActionView \} from '\.\/floating-action-view\.mjs';/m);
+  assert.match(app, /^import \{ renderFloatingActionView \} from '\.\/src\/views\/floating-action-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitFloatingActionView/);
   assert.match(app, /renderFloatingActionView\(host,\{/);
   assert.match(floatingActionView, /^export function renderFloatingActionView\(/m);
@@ -282,7 +282,7 @@ test('Floating Action View is a named ESM dependency and is included in PWA prec
 });
 
 test('Onboarding View is a named ESM dependency and is included in PWA precache', () => {
-  assert.match(app, /^import \{ renderOnboardingView \} from '\.\/onboarding-view\.mjs';/m);
+  assert.match(app, /^import \{ renderOnboardingView \} from '\.\/src\/views\/onboarding-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitOnboardingView/);
   assert.match(app, /renderOnboardingView\(view,/);
   assert.match(onboardingView, /^export function renderOnboardingView\(/m);
@@ -346,7 +346,7 @@ test('Backup Controller and View are named ESM dependencies and are transitively
   assert.ok(generatedSw.includes('./backup-controller.mjs'));
   assert.ok(generatedSw.includes('./backup-crypto.mjs'));
   assert.doesNotMatch(generatedSw,/\.\/backup-controller\.js|\.\/backup-crypto\.js/);
-  assert.match(app,/^import \{\s*renderExportSheet as renderBackupExportSheet,\s*renderRestoreCenter as renderBackupRestoreCenter\s*\} from '\.\/backup-view\.mjs';/m);
+  assert.match(app,/^import \{\s*renderExportSheet as renderBackupExportSheet,\s*renderRestoreCenter as renderBackupRestoreCenter\s*\} from '\.\/src\/views\/backup-view\.mjs';/m);
   assert.match(backupView,/^export function renderExportSheet\(/m);
   assert.match(backupView,/^export function renderRestoreCenter\(/m);
   assert.doesNotMatch(backupView,/window\.HabitBackupView|globalThis\.HabitBackupView/);
@@ -367,7 +367,7 @@ test('Habit Form View is a named ESM dependency and is included in PWA precache'
     assert.ok(app.includes(name.replace(/^render/,'renderHabitForm')),
       name + ' must be wired into app.js with an explicit import');
   }
-  assert.match(app,/from '\.\/habit-form-view\.mjs';/);
+  assert.match(app,/from '\.\/src\/views\/habit-form-view\.mjs';/);
   assert.doesNotMatch(app,/window\.HabitFormView/);
   assert.doesNotMatch(habitFormViewModule,/window\.HabitFormView|globalThis\.HabitFormView/);
   assert.ok(generatedSw.includes('./src/views/habit-form-view.mjs'));
@@ -406,7 +406,7 @@ test('TodayControllerState is a named ESM dependency and is included in PWA prec
 });
 
 test('To-Do View is a named ESM dependency and is included in PWA precache', () => {
-  assert.match(app, /^import \{ renderTodoView, renderTodayReminderRow \} from '\.\/todo-view\.mjs';/m);
+  assert.match(app, /^import \{ renderTodoView, renderTodayReminderRow \} from '\.\/src\/views\/todo-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.TodoView/);
   assert.match(app,/renderAddAction:\(\)=>createInlineAddAction\('todo'\)/);
   assert.match(todoViewModule, /^export function renderTodoView\(/m);
@@ -418,7 +418,7 @@ test('To-Do View is a named ESM dependency and is included in PWA precache', () 
 });
 
 test('To-Do Form View is a named ESM dependency and is included in PWA precache', () => {
-  assert.match(app, /^import \{ renderTodoFormView \} from '\.\/todo-form-view\.mjs';/m);
+  assert.match(app, /^import \{ renderTodoFormView \} from '\.\/src\/views\/todo-form-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.TodoFormView/);
   assert.match(app, /formView:Object\.freeze\(\{render:renderTodoFormView\}\)/);
   assert.match(todoFormViewModule, /^export function renderTodoFormView\(/m);
@@ -436,7 +436,7 @@ test('SettingsModel and Settings View are named ESM dependencies included in PWA
   assert.ok(generatedSw.includes('./src/models/settings-model.mjs'));
   assert.doesNotMatch(appEntry, /settings-model\.js|settings-model\.mjs/,
     'SettingsModel is a direct application dependency, not a legacy entrypoint side effect');
-  assert.match(app, /^import \{ renderSettingsView \} from '\.\/settings-view\.mjs';/m);
+  assert.match(app, /^import \{ renderSettingsView \} from '\.\/src\/views\/settings-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitSettingsView/);
   assert.match(settingsView, /^export function renderSettingsView\(/m);
   assert.doesNotMatch(settingsView, /window\.HabitSettingsView|globalThis\.HabitSettingsView/);
@@ -488,7 +488,7 @@ test('CalendarHistoryModel is a named ESM dependency and is included in PWA prec
 });
 
 test('Calendar View is a named ESM dependency and is included in PWA precache', () => {
-  assert.match(app,/^import \{ openCalendarView \} from '\.\/calendar-view\.mjs';/m);
+  assert.match(app,/^import \{ openCalendarView \} from '\.\/src\/views\/calendar-view\.mjs';/m);
   assert.match(app,/calendarView:Object\.freeze\(\{\s*open:openCalendarView\s*\}\)/);
   assert.doesNotMatch(app,/window\.HabitCalendarView/);
   assert.match(calendarView,/^export function openCalendarView\(/m);
@@ -522,7 +522,7 @@ test('TodoControllerState is a named ESM dependency and is included in PWA preca
 });
 
 test('Habit Detail View is a named ESM dependency and is included in PWA precache',()=>{
-  assert.match(app,/^import \{\s*renderTrackingEntry as renderHabitTrackingEntry,\s*renderQuickBackfill as renderHabitQuickBackfill\s*\} from '\.\/habit-detail-view\.mjs';/m);
+  assert.match(app,/^import \{\s*renderTrackingEntry as renderHabitTrackingEntry,\s*renderQuickBackfill as renderHabitQuickBackfill\s*\} from '\.\/src\/views\/habit-detail-view\.mjs';/m);
   assert.match(app,/view:Object\.freeze\(\{\s*renderTrackingEntry:renderHabitTrackingEntry,\s*renderQuickBackfill:renderHabitQuickBackfill\s*\}\)/);
   assert.doesNotMatch(app,/window\.HabitDetailView/);
   assert.match(habitDetailView,/^export function renderTrackingEntry\(/m);
@@ -546,7 +546,7 @@ test('Habit Detail Controller is a named ESM dependency and is transitively prec
 });
 
 test('Stats View is a named ESM dependency and is included in PWA precache', () => {
-  assert.match(app, /^import \{ renderStatsView \} from '\.\/stats-view\.mjs';/m);
+  assert.match(app, /^import \{ renderStatsView \} from '\.\/src\/views\/stats-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitStatsView/);
   assert.match(app, /return renderStatsView\(view,\s*\{/);
   assert.match(statsView, /^export function renderStatsView\(/m);

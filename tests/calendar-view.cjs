@@ -335,7 +335,7 @@ test('Calendar View is a named ESM dependency and removes the legacy global', ()
   const app = read('app.js');
   const detailController = read('habit-detail-controller.mjs');
   const source = read('src/views/calendar-view.mjs');
-  assert.match(app,/^import \{ openCalendarView \} from '\.\/calendar-view\.mjs';/m);
+  assert.match(app,/^import \{ openCalendarView \} from '\.\/src\/views\/calendar-view\.mjs';/m);
   assert.match(app,/calendarView:Object\.freeze\(\{\s*open:openCalendarView\s*\}\)/);
   assert.doesNotMatch(app,/window\.HabitCalendarView/);
   assert.match(source,/^export function openCalendarView\(/m);
