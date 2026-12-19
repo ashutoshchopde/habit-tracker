@@ -3,7 +3,7 @@
 const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
 let model;
-const modelReady = import('../habit-form-model.mjs').then(module => { model = module.HabitFormModel; });
+const modelReady = import('../src/models/habit-form-model.mjs').then(module => { model = module.HabitFormModel; });
 const test = (name, callback) => nodeTest(name, async () => {
   await modelReady;
   return callback();

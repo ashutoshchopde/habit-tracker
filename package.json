@@ -22,7 +22,7 @@
     "test:smoke": "node tests/smoke.cjs",
     "test:backup-crypto": "node --test tests/backup-crypto.cjs",
     "test:deployment-safety": "node --test tests/deployed-security-posture.cjs",
-    "test:models:coverage": "node --experimental-test-coverage --test --test-coverage-include='*-model.*js' --test-coverage-lines=70 --test-coverage-functions=70 --test-coverage-branches=60 tests/today-model.cjs tests/calendar-history-model.cjs tests/stats-model.cjs tests/settings-model.cjs tests/habit-form-model.cjs tests/todo-model.cjs",
+    "test:models:coverage": "node --experimental-test-coverage --test --test-coverage-include='src/models/*-model.mjs' --test-coverage-lines=70 --test-coverage-functions=70 --test-coverage-branches=60 tests/today-model.cjs tests/calendar-history-model.cjs tests/stats-model.cjs tests/settings-model.cjs tests/habit-form-model.cjs tests/todo-model.cjs",
     "test:deployed-pwa": "node scripts/test-deployed-pwa.cjs"
   },
   "devDependencies": {

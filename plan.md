@@ -443,7 +443,7 @@ The project will move from ordered classic-script globals to browser-native ES m
 ### Step 8 — Organize feature modules under src/
 
 **Priority:** P2 — maintainability, no runtime behavior change  
-**Status:** Planned after the legacy duplicate cleanup.
+**Status:** Model relocation is the first isolated category migration; shared utilities follow only after this category passes CI.
 
 The current tree has 63 tracked files at repository root, including feature models, views, controllers, stores and utilities. Group these source modules by responsibility while keeping the browser entrypoints and pre-paint bootstrap obvious.
 

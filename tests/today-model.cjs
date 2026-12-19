@@ -3,7 +3,7 @@
 const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
 let model;
-const modelReady = import('../today-model.mjs').then(module => { model = module.TodayModel; });
+const modelReady = import('../src/models/today-model.mjs').then(module => { model = module.TodayModel; });
 const test = (name, callback) => nodeTest(name, async () => {
   await modelReady;
   return callback();
