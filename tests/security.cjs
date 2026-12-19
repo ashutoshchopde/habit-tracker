@@ -55,6 +55,7 @@ const themes = read('themes.js');
 const sw = read('sw.js');
 const workflow = read('.github/workflows/ci.yaml');
 const pagesWorkflow = read('.github/workflows/pages.yml');
+const deployedPwaAcceptance = read('scripts/test-deployed-pwa.cjs');
 const eslintConfig = read('eslint.config.cjs');
 const lockfile = JSON.parse(read('package-lock.json'));
 const packageJson = JSON.parse(read('package.json'));
@@ -668,6 +669,22 @@ test('Encrypted device-vault storage authenticates each record and never persist
   assert.match(workflow,/run: npm run test:storage/);
 });
 
+
+test('Deployed PWA acceptance validates production install, update, offline and Pages deployment',()=>{
+  assert.match(packageJson.scripts['test:deployed-pwa'],/scripts\/test-deployed-pwa\.cjs/);
+  assert.match(deployedPwaAcceptance,/HABIT_TRACKER_URL/);
+  assert.match(deployedPwaAcceptance,/Start with an empty tracker/);
+  assert.match(deployedPwaAcceptance,/EXPECTED_MODULES/);
+  assert.match(deployedPwaAcceptance,/navigator\.serviceWorker\.controller/);
+  assert.match(deployedPwaAcceptance,/registration\.update\(\)/);
+  assert.match(deployedPwaAcceptance,/setOffline\(true\)/);
+  assert.match(deployedPwaAcceptance,/persistedHabitAcrossReload/);
+  assert.match(deployedPwaAcceptance,/FORBIDDEN_GLOBALS/);
+  assert.match(workflow,/npm run test:deployed-pwa/);
+  assert.match(pagesWorkflow,/HABIT_TRACKER_URL:/);
+  assert.match(pagesWorkflow,/steps\.deployment\.outputs\.page_url/);
+  assert.match(pagesWorkflow,/scripts\/test-deployed-pwa\.cjs/);
+});
 
 test('Deployed security posture check is scheduled and reports HTTP response-header limitations', () => {
   assert.match(postureWorkflow,/workflow_dispatch/);
