@@ -4,11 +4,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {
-  CAPACITY,
-  EVENT_CODES,
-  createLocalDiagnostics
-} = require('../local-diagnostics.js');
+const vm = require('node:vm');
+const context = { window:{} };
+vm.runInNewContext(source,context,{filename:'local-diagnostics.js'});
+const {CAPACITY,EVENT_CODES,createLocalDiagnostics} = context.window.HabitDiagnostics;
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'local-diagnostics.js'), 'utf8');
 
@@ -61,7 +60,7 @@ test('diagnostic snapshots are immutable copies and cannot mutate the live buffe
 
 test('invalid timestamps cannot break diagnostics or store non-finite values', () => {
   const diagnostics = createLocalDiagnostics(() => Number.NaN);
-  assert.equal(diagnostics.record('storage-open-failed'), true);
+  assert.equal(diagnostics.record('indexeddb-open-failed'), true);
   assert.deepEqual(diagnostics.snapshot(), [
     { code: 'storage-open-failed', timestamp: 0 }
   ]);
