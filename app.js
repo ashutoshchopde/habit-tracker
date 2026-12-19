@@ -1,5 +1,6 @@
 import { toLocalDateKey } from './date-key.mjs';
 import { StatsModel } from './stats-model.mjs';
+import { SettingsModel } from './settings-model.mjs';
 
 (() => {
 'use strict';
@@ -54,7 +55,7 @@ const TIME_OF_DAY_BY_VALUE = Object.freeze(Object.fromEntries(
 ));
 const SLOT_ORDER = TIME_OF_DAY_OPTIONS.map(option => option.value);
 const TRACKING_TYPES = ['binary','quantitative','timer'];
-const {TEXT_SIZE_OPTIONS} = window.SettingsModel;
+const {TEXT_SIZE_OPTIONS} = SettingsModel;
 const STARTER_TEMPLATES = [
   { name:'Drink water', icon:'💧', color:'#00C7BE', type:'daily' },
   { name:'Read 10 pages', icon:'📚', color:'#FF9500', type:'daily' },
@@ -218,16 +219,16 @@ const {
 /* ---------- helpers ---------- */
 function sanitizeColor(c) { return (typeof c === 'string' && /^#[0-9A-Fa-f]{6}$/.test(c)) ? c : COLORS[0]; }
 function migrateAccent(raw){
-  return window.SettingsModel.migrateAccent(raw);
+  return SettingsModel.migrateAccent(raw);
 }
 function sanitizeTextSize(value){
-  return window.SettingsModel.sanitizeTextSize(value);
+  return SettingsModel.sanitizeTextSize(value);
 }
 function textSizeOption(value){
-  return window.SettingsModel.textSizeOption(value);
+  return SettingsModel.textSizeOption(value);
 }
 function sanitizeTextSizeMode(value){
-  return window.SettingsModel.sanitizeTextSizeMode(value);
+  return SettingsModel.sanitizeTextSizeMode(value);
 }
 function supportsSystemTextSize(){
   return Boolean(window.CSS && typeof window.CSS.supports === 'function' &&
@@ -387,7 +388,7 @@ function loadMeta(){
     const themeSettings = sanitizeThemeSettings(parsed.themePreset,parsed.customTheme);
     const themeSettingsChanged = parsed.themePreset !== themeSettings.themePreset ||
       JSON.stringify(parsed.customTheme == null ? null : parsed.customTheme) !== JSON.stringify(themeSettings.customTheme);
-    const preferences = window.SettingsModel.sanitizeAppPreferences(
+    const preferences = SettingsModel.sanitizeAppPreferences(
       parsed,themeSettings,sanitizeName
     );
     const todos=sanitizeStoredTodos(parsed.todos);
@@ -408,7 +409,7 @@ function loadMeta(){
   }
 }
 function sanitizeGraceUsed(obj){
-  return window.SettingsModel.sanitizeGraceUsed(obj);
+  return SettingsModel.sanitizeGraceUsed(obj);
 }
 
 function sanitizeCategory(value){ return HABIT_CATEGORIES.includes(value) ? value : 'Personal'; }
@@ -463,7 +464,7 @@ function migrateHabit(h, i){
   return h;
 }
 function saveThemeBootstrapSettings(){
-  const settings = window.SettingsModel.themeBootstrapSnapshot(state);
+  const settings = SettingsModel.themeBootstrapSnapshot(state);
   try { window.localStorage.setItem(THEME_CACHE_KEY,JSON.stringify(settings)); }
   catch {
     recordAppDiagnostic('app-preferences-write-failed');
@@ -474,7 +475,7 @@ function loadThemeBootstrapSettings(){
   try {
     const raw = window.localStorage.getItem(THEME_CACHE_KEY);
     if (!raw) return false;
-    const preferences = window.SettingsModel.sanitizeThemeBootstrap(
+    const preferences = SettingsModel.sanitizeThemeBootstrap(
       JSON.parse(raw),window.HABIT_THEMES
     );
     if (!preferences) return false;
@@ -562,7 +563,7 @@ function syncActivityCompletion(habit, date, completed, completionSlot){
 function resolveTheme(pref){
   const prefersDark = Boolean(window.matchMedia &&
     window.matchMedia('(prefers-color-scheme: dark)').matches);
-  return window.SettingsModel.resolveTheme(pref,prefersDark);
+  return SettingsModel.resolveTheme(pref,prefersDark);
 }
 function applyTextSize(value, mode = state.textSizeMode){
   const selected = sanitizeTextSize(value);
@@ -1678,7 +1679,7 @@ function sanitizeImport(parsed){
   const sourcePreferences = parsed.preferences && typeof parsed.preferences === 'object' &&
     !Array.isArray(parsed.preferences) ? parsed.preferences : {};
   const preferences = {
-    stats:window.SettingsModel.sanitizeStatsPreferences(sourcePreferences.stats),
+    stats:SettingsModel.sanitizeStatsPreferences(sourcePreferences.stats),
     quickLogFavorites:habitDetailController.sanitizeQuickLogFavorites(sourcePreferences.quickLogFavorites,habits)
   };
   return {
@@ -1751,7 +1752,7 @@ async function applyImport(clean){
 /* ---------- export / import ---------- */
 function collectExportSnapshot(snapshotState = state, options = {}){
   const preferences = options.preferences || {
-    stats:window.SettingsModel.sanitizeStatsPreferences(statsPreferences),
+    stats:SettingsModel.sanitizeStatsPreferences(statsPreferences),
     quickLogFavorites:habitDetailController.sanitizeQuickLogFavorites(habitDetailController.readQuickLogFavorites(),snapshotState.habits)
   };
   const data = {
@@ -1763,7 +1764,7 @@ function collectExportSnapshot(snapshotState = state, options = {}){
       todos:sanitizeStoredTodos(snapshotState.todos)
     },
     preferences:{
-      stats:window.SettingsModel.sanitizeStatsPreferences(preferences.stats),
+      stats:SettingsModel.sanitizeStatsPreferences(preferences.stats),
       quickLogFavorites:habitDetailController.sanitizeQuickLogFavorites(preferences.quickLogFavorites,snapshotState.habits)
     },
     data:{},notes:{},activities:{},goalEvents:{}
@@ -1821,7 +1822,7 @@ async function deleteHabitAndHistory(habitId){
       habits:state.habits.filter(habit=>habit.id!==habitId),
       lastBackupAt:null
     };
-    const nextStatsPreferences=window.SettingsModel.sanitizeStatsPreferences(statsPreferences);
+    const nextStatsPreferences=SettingsModel.sanitizeStatsPreferences(statsPreferences);
     const nextFavorites=habitDetailController.sanitizeQuickLogFavorites(habitDetailController.readQuickLogFavorites(),nextState.habits);
     const keys=window.HabitStorage.keys();
     const matchesDeletedHabit = key =>
@@ -1880,7 +1881,7 @@ async function eraseAllAppData(){
     window.localStorage.removeItem(THEME_CACHE_KEY);
     await window.HabitStorage.flush();
     state=createEmptyAppState();
-    statsPreferences=window.SettingsModel.defaultStatsPreferences();
+    statsPreferences=SettingsModel.defaultStatsPreferences();
     _monthCache=new Map();
     currentView='today';
     statsControllerState.statsTab='overview';
@@ -2875,10 +2876,10 @@ function computeWeekReview(active,weekStart,today){
 function loadStatsPreferences(){
   try {
     const parsed = JSON.parse(window.HabitStorage.getItem(STATS_PREFERENCES_KEY) || '{}');
-    statsPreferences = window.SettingsModel.sanitizeStatsPreferences(parsed);
+    statsPreferences = SettingsModel.sanitizeStatsPreferences(parsed);
   } catch {
     recordAppDiagnostic('app-preferences-read-failed');
-    statsPreferences = window.SettingsModel.defaultStatsPreferences();
+    statsPreferences = SettingsModel.defaultStatsPreferences();
   }
 }
 
@@ -2893,7 +2894,7 @@ function renderStats(view) {
   return window.HabitStatsView.render(view, {
     CalendarHistoryModel:window.CalendarHistoryModel,
     StatsModel:StatsModel,
-    statsDisclosureKeys:window.SettingsModel.STATS_DISCLOSURE_KEYS,
+    statsDisclosureKeys:SettingsModel.STATS_DISCLOSURE_KEYS,
     state,
     document,
     el,
@@ -3764,15 +3765,15 @@ function openIOSInstallGuide(){
 
 /* ---------- theme preset picker + validation + import ---------- */
 function sanitizeThemeSettings(presetId,customTheme){
-  return window.SettingsModel.sanitizeThemeSettings(
+  return SettingsModel.sanitizeThemeSettings(
     presetId,customTheme,window.HABIT_THEMES
   );
 }
 function validateTheme(raw){
-  return window.SettingsModel.validateTheme(raw);
+  return SettingsModel.validateTheme(raw);
 }
 function buildThemeStyle(theme){
-  return window.SettingsModel.buildThemeStyle(theme,{
+  return SettingsModel.buildThemeStyle(theme,{
     contrastSafeColor,
     contrastTextColor
   });
