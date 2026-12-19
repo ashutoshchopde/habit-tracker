@@ -31,7 +31,7 @@ const todoModel = read('todo-model.mjs');
 const calendarHistoryModel = read('calendar-history-model.mjs');
 const statsModel = read('stats-model.mjs');
 const settingsModel = read('settings-model.mjs');
-const calendarView = read('calendar-view.js');
+const calendarView = read('calendar-view.mjs');
 const statsView = read('stats-view.mjs');
 const settingsView = read('settings-view.mjs');
 const todoViewModule = read('todo-view.mjs');
@@ -151,7 +151,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './backup-inspector.js',
     './backup-crypto.js',
     './backup-controller.js',
-    './calendar-view.js',
     './todo-controller-state.js',
     './todo-controller.js',
     './habit-detail-view.js',
@@ -208,7 +207,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['stats-controller-state.mjs',statsControllerState],['today-controller-state.mjs',todayControllerStateModule],['app.js',app],['today-view.mjs',todayViewModule],['habit-form-view.mjs',habitFormViewModule],['settings-view.mjs',settingsView],['todo-view.mjs',todoViewModule],['todo-form-view.mjs',todoFormViewModule],['calendar-view.js',calendarView],['stats-view.mjs',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.mjs',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['stats-controller-state.mjs',statsControllerState],['today-controller-state.mjs',todayControllerStateModule],['app.js',app],['today-view.mjs',todayViewModule],['habit-form-view.mjs',habitFormViewModule],['settings-view.mjs',settingsView],['todo-view.mjs',todoViewModule],['todo-form-view.mjs',todoFormViewModule],['calendar-view.mjs',calendarView],['stats-view.mjs',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.mjs',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -443,25 +442,31 @@ test('CalendarHistoryModel is a named ESM dependency and is included in PWA prec
   assert.ok(generatedSw.includes('./calendar-history-model.mjs'));
   assert.doesNotMatch(appEntry,/calendar-history-model\.js|calendar-history-model\.mjs/,
     'CalendarHistoryModel must be loaded through the app static import graph');
-  const calendarViewScript = moduleOrderIndex('./calendar-view.js');
-  const appScript = moduleOrderIndex('./app.js');
-  assert.ok(calendarViewScript >= 0 && appScript > calendarViewScript,
-    'calendar-view.js must load before app.js');
   assert.doesNotMatch(app,/function openCalendar\(habitId\)/);
   assert.match(app,/openCalendar:habitDetailController\.openCalendar/);
-  assert.match(generatedSw, /\.\/calendar-view\.js/);
-  assert.match(calendarView,/global\.HabitCalendarView\s*=\s*Object\.freeze/);
+});
+
+test('Calendar View is a named ESM dependency and is included in PWA precache', () => {
+  assert.match(app,/^import \{ openCalendarView \} from '\.\/calendar-view\.mjs';/m);
+  assert.match(app,/calendarView:Object\.freeze\(\{\s*open:openCalendarView\s*\}\)/);
+  assert.doesNotMatch(app,/window\.HabitCalendarView/);
+  assert.match(calendarView,/^export function openCalendarView\(/m);
+  assert.doesNotMatch(calendarView,/window\.HabitCalendarView|globalThis\.HabitCalendarView/);
+  assert.doesNotMatch(appEntry,/calendar-view\.js|calendar-view\.mjs/);
+  assert.ok(generatedSw.includes('./calendar-view.mjs'));
+  assert.ok(!generatedSw.includes('./calendar-view.js'));
+  assert.match(habitDetailController,/return calendarView\.open\(habitId,getCalendarContext\(\)\)/);
+});
 });
 
 test('Habit detail view and controller load after calendar and To-Do modules and are precached',()=>{
-  const calendarViewScript=moduleOrderIndex('./calendar-view.js');
   const todoControllerScript=moduleOrderIndex('./todo-controller.js');
   const detailViewScript=moduleOrderIndex('./habit-detail-view.js');
   const detailControllerScript=moduleOrderIndex('./habit-detail-controller.js');
   const appScript=moduleOrderIndex('./app.js');
-  assert.ok(calendarViewScript>=0 && detailViewScript>todoControllerScript &&
+  assert.ok(detailViewScript>todoControllerScript &&
     detailControllerScript>detailViewScript && appScript>detailControllerScript,
-    'Calendar view, Today and To-Do dependencies must load before the habit detail view/controller and app');
+    'Today and To-Do side-effect modules must load before the habit detail view/controller and app');
   assert.match(habitDetailController,/return calendarView\.open\(habitId,getCalendarContext\(\)\)/);
   assert.match(habitDetailView,/global\.HabitDetailView\s*=\s*Object\.freeze/);
   assert.match(habitDetailController,/global\.HabitDetailController\s*=\s*Object\.freeze/);
