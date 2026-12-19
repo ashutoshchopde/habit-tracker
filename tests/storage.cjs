@@ -114,7 +114,7 @@ async function main(){
     // one transaction, preserving the list if the migration commit fails.
     const migration=await page.evaluate(async()=>{
       const storage=window.__HT_TEST_API__.storage;
-      const {TodoModel}=await import('/todo-model.mjs');
+      const {TodoModel}=await import('/src/models/todo-model.mjs');
       const legacyTodo=TodoModel.createTask({
         id:'legacy-todo-migration',
         title:'Migrated electricity bill',
@@ -150,7 +150,7 @@ async function main(){
     // Encrypt current IndexedDB records with a user passphrase and verify raw persisted values are ciphertext.
     const encrypted=await page.evaluate(async()=>{
       const storage=window.__HT_TEST_API__.storage;
-      const {TodoModel}=await import('/todo-model.mjs');
+      const {TodoModel}=await import('/src/models/todo-model.mjs');
       const todo=TodoModel.createTask({
         id:'vault-todo-protected',
         title:'Pay electricity bill',
