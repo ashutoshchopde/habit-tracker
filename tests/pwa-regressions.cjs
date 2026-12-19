@@ -137,8 +137,9 @@ test('PWA manifest declares opaque 192/512 PNG icons and a maskable safe-area ic
   assert.equal(legacy.hasTransparencyChunk,false,'the iOS touch icon must not contain transparency');
 });
 
-test('deployment build derives a complete versioned precache and bypasses shared HTTP caches',()=>{
+test('deployment build derives a complete versioned module precache and bypasses shared HTTP caches',()=>{
   const {discoverAssets,renderServiceWorker}=require('../scripts/build-pwa.cjs');
+  const {discoverStaticModuleGraph}=require('../scripts/module-graph.cjs');
   const packageJson=JSON.parse(read('package.json'));
   const assets=discoverAssets(root);
   const required=[...referencedLocalAssets()];
@@ -147,6 +148,13 @@ test('deployment build derives a complete versioned precache and bypasses shared
   }
   assert.ok(assets.includes('./index.html'));
   assert.ok(assets.includes('./sw.js'));
+  assert.ok(assets.includes('./app-entry.js'));
+  const moduleGraph=discoverStaticModuleGraph(root,['./app-entry.js']);
+  assert.equal(moduleGraph.length,39,
+    'the app entry and all 38 ordered source modules must form the complete static graph');
+  for(const moduleAsset of moduleGraph){
+    assert.ok(assets.includes(moduleAsset),'generated precache must include transitive module ' + moduleAsset);
+  }
   const generated=renderServiceWorker(sw,{
     cacheName:'habit-tracker-v' + packageJson.version + '-testfingerprint',
     assets
