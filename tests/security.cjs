@@ -23,6 +23,7 @@ const backupInspector = read('backup-inspector.js');
 const backupCrypto = read('backup-crypto.js');
 const forgivingAnalytics = read('forgiving-analytics.js');
 const theme = read('theme.js');
+const themes = read('themes.js');
 const sw = read('sw.js');
 const workflow = read('.github/workflows/ci.yaml');
 const pagesWorkflow = read('.github/workflows/pages.yml');
@@ -82,6 +83,83 @@ test('HTML has no inline JavaScript, inline event handlers, or third-party scrip
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'Inline event-handler attributes are prohibited');
   const blockedScheme = ['java','script'].join('') + '\\s*:';
   assert.doesNotMatch(html, new RegExp(blockedScheme,'i'), 'unsafe script URL is prohibited');
+});
+
+test('ordered app scripts defer while the theme bootstrap remains synchronous before first paint', () => {
+  const expectedSources = [
+    './themes.js',
+    './theme.js',
+    './packs.js',
+    './local-diagnostics.js',
+    './storage.js',
+    './activity-store.js',
+    './forgiving-analytics.js',
+    './goal-store.js',
+    './backup-store.js',
+    './backup-inspector.js',
+    './backup-crypto.js',
+    './today-model.js',
+    './today-controller-state.js',
+    './today-view.js',
+    './habit-form-model.js',
+    './habit-form-view.js',
+    './calendar-history-model.js',
+    './calendar-view.js',
+    './date-key.js',
+    './todo-model.js',
+    './todo-controller-state.js',
+    './todo-view.js',
+    './todo-form-view.js',
+    './stats-model.js',
+    './stats-controller-state.js',
+    './modal-lifecycle.js',
+    './view-scroll-lifecycle.js',
+    './pwa-install-controller.js',
+    './onboarding-view.js',
+    './settings-model.js',
+    './settings-view.js',
+    './stats-view.js',
+    './release-version.js',
+    './floating-action-view.js',
+    './app.js'
+  ];
+  const tags = [...html.matchAll(/<script\\b([^>]*)src="([^"]+)"([^>]*)><\\/script>/gi)];
+  const sources = tags.map(match => match[2]);
+  const headEnd = html.indexOf('</head>');
+
+  assert.deepEqual(sources,expectedSources,
+    'The complete classic-script dependency order must remain deterministic');
+  assert.equal(headEnd > 0,true,'The document must have a closed head section');
+
+  for(const [index,tag] of tags.entries()){
+    const attributes = tag[1] + ' ' + tag[3];
+    if(index < 2){
+      assert.ok(tag.index < headEnd,
+        'Only the two theme bootstrap scripts may execute in the document head');
+      assert.doesNotMatch(attributes,/\\bdefer\\b|\\basync\\b/i,
+        'Theme bootstrap scripts must remain synchronous to apply theme before first paint');
+    }else{
+      assert.ok(tag.index > headEnd,
+        'Non-critical application scripts must remain in the body');
+      assert.match(attributes,/\\bdefer\\b/i,
+        sources[index] + ' must download without blocking parsing and execute in order');
+      assert.doesNotMatch(attributes,/\\basync\\b/i,
+        'Ordered global dependencies must never use async');
+      assert.doesNotMatch(attributes,/\\btype\\s*=\\s*["']module["']/i,
+        'Classic-script globals remain in use until the module migration is separately reviewed');
+    }
+    assert.ok(discoverAssets(root).includes(sources[index]),
+      'PWA asset discovery must continue to precache ' + sources[index]);
+  }
+
+  assert.match(themes,/window\\.HABIT_THEMES\\s*=/,
+    'The first synchronous bootstrap script must define the preset catalog');
+  assert.match(theme,/window\\.HABIT_THEMES/,
+    'The second synchronous bootstrap script consumes the preset catalog');
+  assert.match(theme,/document\\.documentElement\\.setAttribute\\('data-theme', resolved\\)/,
+    'The saved/system theme must be applied synchronously before the deferred app modules');
+  assert.match(theme,/document\\.head\\.appendChild\\(style\\)/,
+    'A saved preset must install its validated CSS during the synchronous theme bootstrap');
 });
 
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
