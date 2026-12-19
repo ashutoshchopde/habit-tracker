@@ -31,7 +31,6 @@ const statsModel = read('stats-model.mjs');
 const settingsModel = read('settings-model.mjs');
 const calendarView = read('calendar-view.js');
 const statsView = read('stats-view.js');
-const settingsView = read('settings-view.js');
 const storage = read('storage.js');
 const activityStore = read('activity-store.mjs');
 const goalStore = read('goal-store.mjs');
@@ -199,7 +198,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['settings-view.mjs',settingsView],['stats-controller-state.mjs',statsControllerState],['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['settings-view.mjs',settingsView],['stats-controller-state.mjs',statsControllerState],['app.js',app],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
