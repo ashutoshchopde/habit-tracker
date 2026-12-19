@@ -276,8 +276,8 @@ test('Pages release-version validation matches the generated JSON string literal
 test('Pages publishing is test-gated and deployed security checks reject the raw source version',()=>{
   const pagesWorkflow=read('.github/workflows/pages.yml');
   const securityAudit=read('tests/deployed-security-headers.cjs');
-  assert.match(pagesWorkflow,/Run the full test suite before publishing[\\s\\S]*?run: npm test/);
-  assert.match(securityAudit,/release-version\\.mjs/);
+  assert.match(pagesWorkflow,/Run the full test suite before publishing[\s\S]*?run: npm test/);
+  assert.match(securityAudit,/release-version\.mjs/);
   assert.match(securityAudit,/parseReleaseVersion/);
   assert.match(securityAudit,/development/);
 });
