@@ -237,13 +237,15 @@ async function main() {
     });
     await page.goto(origin, { waitUntil: 'networkidle' });
     const startupState = await page.evaluate(() => ({
-      settingsModel:typeof window.SettingsModel,
+      legacySettingsGlobal:typeof window.SettingsModel,
       appReady:window.HabitAppReady instanceof Promise,
-      scripts:Array.from(document.scripts).map(script=>script.src).filter(Boolean)
+      moduleEntry:Array.from(document.scripts).some(script=>
+        script.type==='module' && script.src.endsWith('/app-entry.js'))
     }));
-    assert.equal(startupState.settingsModel,'object',
-      'The settings preferences model must load before app.js. Page errors: ' +
+    assert.equal(startupState.legacySettingsGlobal,'undefined',
+      'The legacy SettingsModel global must stay absent while the module entrypoint initializes. Page errors: ' +
       pageErrors.join(' | ') + '. Failed requests: ' + failedRequests.join(' | '));
+    assert.equal(startupState.moduleEntry,true,'native ESM app entry is present');
     assert.equal(startupState.appReady,true,
       'The app bootstrap must start after the model scripts load. State: ' +
       JSON.stringify(startupState) + '. Page errors: ' + pageErrors.join(' | '));
@@ -2500,7 +2502,7 @@ async function main() {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
       const cache = await caches.open(cacheName);
-      for (const asset of ['./index.html', './styles.css', './today-model.js', './habit-form-model.js', './calendar-history-model.js', './date-key.mjs', './stats-model.mjs', './settings-model.js', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
+      for (const asset of ['./index.html', './styles.css', './today-model.js', './habit-form-model.js', './calendar-history-model.js', './date-key.mjs', './stats-model.mjs', './settings-model.mjs', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
       localStorage.setItem('offline-smoke-marker', 'persisted');

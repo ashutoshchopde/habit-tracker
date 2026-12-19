@@ -15,6 +15,7 @@ const styles = read('styles.css');
 const app = read('app.js');
 const dateKey = read('date-key.mjs');
 const statsModel = read('stats-model.mjs');
+const settingsModel = read('settings-model.mjs');
 const calendarView = read('calendar-view.js');
 const statsView = read('stats-view.js');
 const settingsView = read('settings-view.js');
@@ -146,7 +147,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './view-scroll-lifecycle.js',
     './pwa-install-controller.js',
     './onboarding-view.js',
-    './settings-model.js',
     './settings-view.js',
     './stats-view.js',
     './release-version.js',
@@ -201,12 +201,18 @@ test('Backup presentation and controller modules load after crypto and before th
   assert.match(generatedSw,/\.\/backup-controller\.js/);
 });
 
-test('Settings presentation module loads after its model, is scanned and is precached', () => {
-  const settingsModelScript = moduleOrderIndex('./settings-model.js');
-  const settingsViewScript = moduleOrderIndex('./settings-view.js');
-  const appScript = moduleOrderIndex('./app.js');
-  assert.ok(settingsModelScript >= 0 && settingsViewScript > settingsModelScript && appScript > settingsViewScript,
-    'settings-model.js must load before settings-view.js, which must load before app.js');
+test('SettingsModel is a named ESM dependency and is included in PWA precache',()=>{
+  const settingsViewScript=moduleOrderIndex('./settings-view.js');
+  const appScript=moduleOrderIndex('./app.js');
+  assert.ok(settingsViewScript>=0 && appScript>settingsViewScript,
+    'SettingsView must load before app composition');
+  assert.match(app,/import \{ SettingsModel \} from '\.\/settings-model\.mjs';/);
+  assert.doesNotMatch(app,/window\.SettingsModel/);
+  assert.match(settingsModel,/export const SettingsModel = Object\.freeze/);
+  assert.doesNotMatch(settingsModel,/global\.SettingsModel/);
+  assert.ok(generatedSw.includes('./settings-model.mjs'));
+  assert.doesNotMatch(appEntry,/settings-model\.js|settings-model\.mjs/,
+    'SettingsModel is a direct application dependency, not a legacy entrypoint side effect');
   assert.match(app,/window\.HabitSettingsView\.render\(view,/);
   assert.match(generatedSw,/\.\/settings-view\.js/);
   assert.match(settingsView,/global\.HabitSettingsView\s*=\s*Object\.freeze/);
@@ -243,14 +249,13 @@ test('Habit detail view and controller load after calendar and app models and ar
   assert.match(generatedSw,/\.\/habit-detail-controller\.js/);
 });
 
-test('Stats presentation imports the named ESM model and remains in the precache graph',()=>{
-  const settingsModelScript=moduleOrderIndex('./settings-model.js');
+test('Stats presentation follows SettingsView and imports named ESM domain models',()=>{
   const settingsViewScript=moduleOrderIndex('./settings-view.js');
   const statsViewScript=moduleOrderIndex('./stats-view.js');
   const appScript=moduleOrderIndex('./app.js');
-  assert.ok(settingsModelScript>=0 && settingsViewScript>settingsModelScript &&
-    statsViewScript>settingsViewScript && appScript>statsViewScript,
+  assert.ok(settingsViewScript>=0 && statsViewScript>settingsViewScript && appScript>statsViewScript,
     'Settings and Stats presentation modules must load before app.js');
+  assert.ok(app.includes("import { SettingsModel } from './settings-model.mjs';"));
   assert.ok(app.includes("import { StatsModel } from './stats-model.mjs';"));
   assert.ok(statsModel.includes("import { toLocalDateKey } from './date-key.mjs';"));
   assert.ok(statsModel.includes('export const StatsModel = Object.freeze({'));
