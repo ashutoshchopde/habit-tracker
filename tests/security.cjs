@@ -529,8 +529,9 @@ test('Stats View is a named ESM dependency and is included in PWA precache', () 
 });
 
 test('Application imports IndexedDB storage directly; localStorage is limited to theme bootstrap', () => {
-  assert.match(app,/^import \{ HabitStorage \} from '\.\/storage\.mjs';/m);
+  assert.match(app,/^import \{ HabitStorage, setStorageAdapterForTests \} from '\.\/storage\.mjs';/m);
   assert.match(app,/HabitStorage\.getItem\(META_KEY\)/);
+  assert.match(app,/setStorageAdapterForTests,/);
   assert.match(app,/HabitStorage\.setItem\(META_KEY/);
   assert.doesNotMatch(app,/window\.HabitStorage/);
   assert.match(app,/window\.localStorage\.setItem\(THEME_CACHE_KEY/);
@@ -546,7 +547,10 @@ test('IndexedDB storage and ActivityStore are named ESM dependencies and precach
   assert.match(storage,/^import \{ BackupCrypto \} from '\.\/backup-crypto\.mjs';/m);
   assert.match(storage,/^import \{ LocalDiagnostics \} from '\.\/local-diagnostics\.mjs';/m);
   assert.match(storage,/^export const \{createIndexedDBStorage,createLocalStorageTestAdapter\} = storageFactories;/m);
-  assert.match(storage,/^export const HabitStorage = storageGlobal\.__HT_TEST__ === true/m);
+  assert.match(storage,/^export let HabitStorage = storageGlobal\.__HT_TEST__ === true/m);
+  assert.match(storage,/^export function setStorageAdapterForTests\(adapter\)/m);
+  assert.match(storage,/storageGlobal\.__HT_TEST__ !== true/);
+  assert.match(storage,/Storage adapter overrides are disabled outside automated test mode/);
   assert.ok(app.includes("import { HabitActivityStore } from './activity-store.mjs';"));
   assert.doesNotMatch(app,/window\.HabitActivityStore/);
   assert.match(activityStore,/export const HabitActivityStore = Object\.freeze/);
