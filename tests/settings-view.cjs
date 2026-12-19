@@ -166,7 +166,7 @@ test('app imports Settings View directly and supplies explicit application comma
   assert.doesNotMatch(moduleSource, /window\.HabitSettingsView|globalThis\.HabitSettingsView/);
   assert.match(app, /habitThemes:window\.HABIT_THEMES/);
   assert.match(app, /vaultEnabled:HabitStorage\.isVaultEnabled/);
-  assert.match(app, /^import \{ HabitStorage, setStorageAdapterForTests, createIndexedDBStorage \} from '\.\/storage\.mjs';/m);
+  assert.match(app, /^import \{ HabitStorage, setStorageAdapterForTests, createIndexedDBStorage \} from '\.\/src\/stores\/storage\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitStorage/);
   assert.match(app, /appVersion:HabitTrackerBuild\.version/);
   assert.match(app, /^import \{ HabitTrackerBuild \} from '\.\/release-version\.mjs';/m);
