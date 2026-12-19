@@ -186,8 +186,8 @@ test('view lifecycle remains functional without observer APIs',()=>{
 test('app loads ViewScrollLifecycle before rendering and delegates resource ownership',()=>{
   const html=read('index.html');
   const app=read('app.js');
-  const moduleIndex=html.indexOf('<script src="./view-scroll-lifecycle.js"></script>');
-  const appIndex=html.indexOf('<script src="./app.js"></script>');
+  const moduleIndex=html.indexOf('<script defer src="./view-scroll-lifecycle.js"></script>');
+  const appIndex=html.indexOf('<script defer src="./app.js"></script>');
   assert.ok(moduleIndex>=0&&appIndex>moduleIndex);
   assert.match(app,/const viewScrollLifecycle = window\.ViewScrollLifecycle\.create\(\{ window \}\);/);
   assert.match(app,/viewScrollLifecycle\.start\(/);
