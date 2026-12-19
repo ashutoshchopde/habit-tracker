@@ -25,7 +25,7 @@ const statsView = read('stats-view.js');
 const settingsView = read('settings-view.js');
 const storage = read('storage.js');
 const activityStore = read('activity-store.js');
-const goalStore = read('goal-store.js');
+const goalStore = read('goal-store.mjs');
 const backupStore = read('backup-store.js');
 const backupInspector = read('backup-inspector.js');
 const backupCrypto = read('backup-crypto.js');
@@ -125,7 +125,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './local-diagnostics.js',
     './storage.js',
     './activity-store.js',
-    './goal-store.js',
     './backup-store.js',
     './backup-inspector.js',
     './backup-crypto.js',
@@ -171,7 +170,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.js',activityStore],['goal-store.js',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.js',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -362,12 +361,14 @@ test('Backup crypto loads before app orchestration and is precached offline', ()
   assert.match(backupCrypto,/global\.crypto\.subtle\.decrypt/);
 });
 
-test('Goal event storage remains in the module entrypoint and is precached offline', () => {
-  const goalScript = moduleOrderIndex('./goal-store.js');
-  const appScript = moduleOrderIndex('./app.js');
-  assert.ok(goalScript >= 0 && appScript > goalScript);
-  assert.match(generatedSw, /"\.\/goal-store\.js"/);
-  assert.match(goalStore, /HabitGoalStore/);
+test('HabitGoalStore is a named ESM dependency and is included in PWA precache',()=>{
+  assert.ok(app.includes("import { HabitGoalStore } from './goal-store.mjs';"));
+  assert.doesNotMatch(app,/window\.HabitGoalStore/);
+  assert.match(goalStore,/export const HabitGoalStore = Object\.freeze/);
+  assert.doesNotMatch(goalStore,/global\.HabitGoalStore/);
+  assert.ok(generatedSw.includes('./goal-store.mjs'));
+  assert.doesNotMatch(appEntry,/goal-store\.js|goal-store\.mjs/,
+    'HabitGoalStore must be loaded through the app static import graph');
 });
 
 test('HabitForgivingAnalytics is a named ESM dependency and is included in PWA precache', () => {
