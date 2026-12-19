@@ -3,6 +3,7 @@ import { StatsModel } from './stats-model.mjs';
 import { SettingsModel } from './settings-model.mjs';
 import { HabitFormModel } from './habit-form-model.mjs';
 import { TodoModel } from './todo-model.mjs';
+import { CalendarHistoryModel } from './calendar-history-model.mjs';
 import { TodayModel } from './today-model.mjs';
 
 (() => {
@@ -313,7 +314,7 @@ const habitDetailController = window.HabitDetailController.create({
     exportICS,
     openStreakCardModal,
     icon,
-    CalendarHistoryModel:window.CalendarHistoryModel,
+    CalendarHistoryModel:CalendarHistoryModel,
     getWeekdayLabels,
     formatDate,
     getActivityRecordForDate,
@@ -2853,7 +2854,7 @@ function computeMostConsistent(active,today){
 }
 
 function computeYearActivity(active, year, today){
-  const summary = window.CalendarHistoryModel.summarizeHistoryRange(
+  const summary = CalendarHistoryModel.summarizeHistoryRange(
     active,
     new Date(year,0,1),
     new Date(year,11,31),
@@ -2894,7 +2895,7 @@ function saveStatsPreferences(){
 
 function renderStats(view) {
   return window.HabitStatsView.render(view, {
-    CalendarHistoryModel:window.CalendarHistoryModel,
+    CalendarHistoryModel:CalendarHistoryModel,
     StatsModel:StatsModel,
     statsDisclosureKeys:SettingsModel.STATS_DISCLOSURE_KEYS,
     state,

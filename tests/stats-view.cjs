@@ -14,13 +14,16 @@ const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 
 let StatsModel;
 let SettingsModel;
+let CalendarHistoryModel;
 before(async()=>{
-  const [statsModule,settingsModule]=await Promise.all([
+  const [statsModule,settingsModule,calendarModule]=await Promise.all([
     import(pathToFileURL(path.join(root,'stats-model.mjs')).href),
-    import(pathToFileURL(path.join(root,'settings-model.mjs')).href)
+    import(pathToFileURL(path.join(root,'settings-model.mjs')).href),
+    import(pathToFileURL(path.join(root,'calendar-history-model.mjs')).href)
   ]);
   StatsModel=statsModule.StatsModel;
   SettingsModel=settingsModule.SettingsModel;
+  CalendarHistoryModel=calendarModule.CalendarHistoryModel;
 });
 
 function createHarness(initialTab = 'habits') {
@@ -50,8 +53,7 @@ function createHarness(initialTab = 'habits') {
   };
   const document = { getElementById: id => nodes.get(id) || null };
   const view = createNode('main');
-  const appWindow = {};
-  vm.runInNewContext(read('calendar-history-model.js'), { window: appWindow });
+  const appWindow = {CalendarHistoryModel};
   vm.runInNewContext(read('stats-view.js'), { window: appWindow });
   const viewState = {
     statsTab: initialTab,
