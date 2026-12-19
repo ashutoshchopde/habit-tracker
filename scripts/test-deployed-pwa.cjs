@@ -33,9 +33,9 @@ const REQUIRED_MODULES = [
   './backup-inspector.mjs',
   './local-diagnostics.mjs',
   './release-version.mjs',
-  './todo-controller.mjs',
-  './backup-controller.mjs',
-  './habit-detail-controller.mjs'
+  './src/controllers/todo-controller.mjs',
+  './src/controllers/backup-controller.mjs',
+  './src/controllers/habit-detail-controller.mjs'
 ];
 for(const modulePath of REQUIRED_MODULES){
   assert.ok(EXPECTED_MODULES.includes(modulePath),
