@@ -1832,10 +1832,6 @@ async function eraseAllAppData(){
     return false;
   }
 }
-async function eraseAllDataOnThisDevice(){
-  return backupController.eraseAll();
-}
-
 function exportFilename(){
   return `habit-backup-${formatLocalDate(new Date())}.json`;
 }
@@ -1850,12 +1846,6 @@ function saveExportFile(json){
   downloadBlob(blob, name);
   markBackupSaved();
   return new File([blob], name, { type: 'application/json' });
-}
-async function openExportSheet(){
-  return backupController.openExportSheet();
-}
-function importData(){
-  return backupController.importFromFile();
 }
 
 /* ---------- CSV ---------- */
@@ -4458,9 +4448,6 @@ function inspectAutoBackupSlot(key,label){
 }
 function getBackupHealth(){
   return backupController.getBackupHealth();
-}
-function formatBackupSize(bytes){
-  return backupController.formatBackupSize(bytes);
 }
 async function restoreAutoBackupSlot(key,label){
   return backupController.restoreSnapshot(key,label);
