@@ -260,8 +260,9 @@ function loadMeta(){
     // Persist invalid or obsolete theme/task values once so they are not repeatedly
     // normalized on every launch. Legacy profiles acquire an empty To-Do list.
     if (themeSettingsChanged || todosChanged || schemaChanged) saveMeta();
-  } catch(error) {
-    console.warn('meta load failed',error);
+  } catch {
+    recordAppDiagnostic('storage-read-failed');
+    console.warn('Stored app metadata could not be loaded.');
   }
 }
 function sanitizeGraceUsed(obj){
@@ -385,10 +386,11 @@ function migrateActivityHistory(){
     state.activityMigrationVersion = window.HabitActivityStore.SCHEMA_VERSION;
     saveMeta();
     return result;
-  } catch (error) {
+  } catch {
     state.activityMigrationVersion = 0;
-    console.warn('Activity history migration was deferred; legacy completion history remains available.', error);
-    return { migrated:0, preserved:0, buckets:0, error:error.message };
+    recordAppDiagnostic('storage-read-failed');
+    console.warn('Activity history migration was deferred; legacy completion history remains available.');
+    return { migrated:0, preserved:0, buckets:0, error:'migration-failed' };
   }
 }
 function syncActivityCompletion(habit, date, completed, completionSlot){
@@ -408,8 +410,9 @@ function syncActivityCompletion(habit, date, completed, completionSlot){
       if (slot) record.completedInSlot = slot;
     }
     activityStore.set(record);
-  } catch (error) {
-    console.warn('Activity record mirror failed; legacy completion history remains available.', error);
+  } catch {
+    recordAppDiagnostic('storage-write-failed');
+    console.warn('Activity record mirror failed; legacy completion history remains available.');
   }
 }
 
@@ -584,14 +587,19 @@ function pctFor(c, e){ if (e <= 0) return null; return Math.round(Math.min(100, 
 
 function getHabitActivityMap(h){
   try { return new Map(activityStore.listForHabit(h.id).map(record => [record.date,record])); }
-  catch (error) {
-    console.warn('Activity records could not be read for forgiving analytics.', error);
+  catch {
+    recordAppDiagnostic('storage-read-failed');
+    console.warn('Activity records could not be read for forgiving analytics.');
     return new Map();
   }
 }
 function getActivityRecordForDate(h,date){
   try { return activityStore.get(h.id,formatLocalDate(date)); }
-  catch (error) { console.warn('Activity record could not be read.', error); return null; }
+  catch {
+    recordAppDiagnostic('storage-read-failed');
+    console.warn('Activity record could not be read.');
+    return null;
+  }
 }
 function isRestDay(h,date){
   const record = getActivityRecordForDate(h,date);
@@ -704,8 +712,9 @@ function recordTrackedProgress(habitId,date,increment){
   let saved;
   try {
     saved = activityStore.set(record);
-  } catch (error) {
-    console.warn('Tracked progress could not be saved.',error);
+  } catch {
+    recordAppDiagnostic('storage-write-failed');
+    console.warn('Tracked progress could not be saved.');
     return null;
   }
   // Keep the legacy completion mask as a compatibility mirror. The activity
@@ -714,8 +723,9 @@ function recordTrackedProgress(habitId,date,increment){
     const mask = loadMonth(habit.id,selectedDate.getFullYear(),selectedDate.getMonth());
     saveMonth(habit.id,selectedDate.getFullYear(),selectedDate.getMonth(),
       setBit(mask,selectedDate.getDate()-1,completed ? 1 : 0));
-  } catch (error) {
-    console.warn('Tracked progress was saved, but the legacy completion mirror failed.',error);
+  } catch {
+    recordAppDiagnostic('storage-write-failed');
+    console.warn('Tracked progress was saved, but the legacy completion mirror failed.');
   }
   return saved;
 }
@@ -1935,8 +1945,9 @@ function buildCSVContent(){
     const dates = new Set();
     try {
       activityStore.listForHabit(h.id).forEach(record => dates.add(record.date));
-    } catch (error) {
-      console.warn('Activity records could not be read for CSV export.',error);
+    } catch {
+      recordAppDiagnostic('storage-read-failed');
+      console.warn('Activity records could not be read for CSV export.');
     }
     const legacyPrefix = DATA_PREFIX + h.id + ':';
     for (const key of window.HabitStorage.keys()){
@@ -3217,9 +3228,10 @@ async function logReduceMeasurement(habit){
     });
     showToast('Usage recorded');
     return true;
-  } catch (error) {
+  } catch {
+    recordAppDiagnostic('storage-write-failed');
     showToast('Could not save usage. Existing history is unchanged.');
-    console.warn('reduce measurement write failed',error);
+    console.warn('Reduce measurement write failed.');
     return false;
   }
 }
@@ -3316,9 +3328,10 @@ async function logBreakOccurrence(habit){
     });
     showToast('Occurrence recorded — use the insight to improve your system');
     return true;
-  } catch (error) {
+  } catch {
+    recordAppDiagnostic('storage-write-failed');
     showToast('Could not save occurrence. Your existing history is unchanged.');
-    console.warn('goal event write failed',error);
+    console.warn('Goal event write failed.');
     return false;
   }
 }
