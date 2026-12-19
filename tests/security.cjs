@@ -250,11 +250,11 @@ test('TodoModel is a named ESM dependency and is included in PWA precache',()=>{
 
 test('CalendarHistoryModel is a named ESM dependency and is included in PWA precache', () => {
   assert.ok(app.includes("import { CalendarHistoryModel } from './calendar-history-model.mjs';"));
-  assert.doesNotMatch(app,/window\\.CalendarHistoryModel/);
-  assert.match(calendarHistoryModel,/export const CalendarHistoryModel = Object\\.freeze/);
-  assert.doesNotMatch(calendarHistoryModel,/global\\.CalendarHistoryModel/);
+  assert.doesNotMatch(app,/window\.CalendarHistoryModel/);
+  assert.match(calendarHistoryModel,/export const CalendarHistoryModel = Object\.freeze/);
+  assert.doesNotMatch(calendarHistoryModel,/global\.CalendarHistoryModel/);
   assert.ok(generatedSw.includes('./calendar-history-model.mjs'));
-  assert.doesNotMatch(appEntry,/calendar-history-model\\.js|calendar-history-model\\.mjs/,
+  assert.doesNotMatch(appEntry,/calendar-history-model\.js|calendar-history-model\.mjs/,
     'CalendarHistoryModel must be loaded through the app static import graph');
   const calendarViewScript = moduleOrderIndex('./calendar-view.js');
   const appScript = moduleOrderIndex('./app.js');
