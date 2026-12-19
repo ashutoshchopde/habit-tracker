@@ -1,0 +1,341 @@
+(function attachBackupController(global){
+'use strict';
+
+const MAX_IMPORT_BYTES=2*1024*1024;
+const BACKUP_INTERVAL_MS=86400000;
+const MIN_PASSWORD_LENGTH=12;
+
+function validate(dependencies){
+  if(!dependencies||typeof dependencies!=='object'||Array.isArray(dependencies)){
+    throw new TypeError('Backup controller dependencies are required');
+  }
+  const functions=[
+    'getHabits','createSnapshot','validateImport','applyImport','saveExportFile',
+    'flushStorage','encryptData','decryptData','getModalHost','createFileInput',
+    'captureModalFocusRestore','showModal','hideModal','showAppPrompt',
+    'showAppConfirm','showAppAlert','showToast','recordDiagnostic','rerender',
+    'eraseAllData','schedule'
+  ];
+  for(const name of functions){
+    if(typeof dependencies[name]!=='function') throw new TypeError('Backup controller requires '+name);
+  }
+  if(!dependencies.store||typeof dependencies.store.writeSnapshot!=='function'||
+    typeof dependencies.store.lastSavedAt!=='function'){
+    throw new TypeError('Backup controller requires a backup store');
+  }
+  if(!dependencies.inspector||typeof dependencies.inspector.inspectSlot!=='function'||
+    typeof dependencies.inspector.getHealth!=='function'||
+    typeof dependencies.inspector.formatSize!=='function'){
+    throw new TypeError('Backup controller requires a backup inspector');
+  }
+  if(!dependencies.storage||typeof dependencies.storage.getItem!=='function'||
+    typeof dependencies.storage.removeItem!=='function'){
+    throw new TypeError('Backup controller requires storage status access');
+  }
+  if(!dependencies.view||typeof dependencies.view.renderExportSheet!=='function'||
+    typeof dependencies.view.renderRestoreCenter!=='function'){
+    throw new TypeError('Backup controller requires export and restore views');
+  }
+  if(typeof dependencies.el!=='function') throw new TypeError('Backup controller requires an element factory');
+  if(typeof dependencies.FileReaderCtor!=='function') throw new TypeError('Backup controller requires a FileReader constructor');
+  if(!dependencies.keys||typeof dependencies.keys.latestKey!=='string'||
+    typeof dependencies.keys.previousKey!=='string'||typeof dependencies.keys.failedKey!=='string'){
+    throw new TypeError('Backup controller requires backup storage keys');
+  }
+  if(!dependencies.navigator||typeof dependencies.navigator!=='object'){
+    throw new TypeError('Backup controller requires browser sharing capabilities');
+  }
+}
+
+function create(dependencies){
+  validate(dependencies);
+  const {
+    store,inspector,storage,keys,view,el,getHabits,createSnapshot,
+    validateImport,applyImport,saveExportFile,flushStorage,encryptData,
+    decryptData,getModalHost,createFileInput,FileReaderCtor,
+    captureModalFocusRestore,showModal,hideModal,showAppPrompt,
+    showAppConfirm,showAppAlert,showToast,recordDiagnostic,rerender,
+    eraseAllData,schedule,navigator,now=Date.now
+  }=dependencies;
+  let disposed=false;
+
+  function active(){return !disposed;}
+  function lastSavedAt(){
+    return active()?store.lastSavedAt():0;
+  }
+  function writeSnapshot(){
+    if(!active()) return Promise.resolve(false);
+    return store.writeSnapshot(()=>createSnapshot());
+  }
+  async function checkAutoBackup(){
+    if(!active()) return false;
+    if(now()-store.lastSavedAt()<=BACKUP_INTERVAL_MS) return false;
+    return writeSnapshot();
+  }
+  function inspectSlot(key,label){
+    if(!active()) return null;
+    return inspector.inspectSlot(key,label);
+  }
+  function getBackupHealth(){
+    if(!active()) return null;
+    return inspector.getHealth(getHabits());
+  }
+  function formatBackupSize(bytes){
+    return inspector.formatSize(bytes);
+  }
+
+  async function savePlain(){
+    if(!active()) return null;
+    try{
+      await flushStorage();
+      const file=saveExportFile(JSON.stringify(createSnapshot(),null,2));
+      showToast('Backup saved');
+      rerender();
+      return file;
+    }catch(_error){
+      showToast('Could not save all changes. Please try again.');
+      return null;
+    }
+  }
+
+  async function saveEncrypted(password,confirmation){
+    if(!active()) return null;
+    if(!password){
+      showToast('Enter a password');
+      return null;
+    }
+    if(password.length<MIN_PASSWORD_LENGTH){
+      showToast('Use at least 12 characters for an encrypted-backup password');
+      return null;
+    }
+    if(password!==confirmation){
+      showToast('Passwords do not match');
+      return null;
+    }
+    try{
+      await flushStorage();
+    }catch(_error){
+      showToast('Could not save all changes. Please try again.');
+      return null;
+    }
+    try{
+      const encrypted=await encryptData(JSON.stringify(createSnapshot()),password);
+      const file=saveExportFile(JSON.stringify(encrypted,null,2));
+      showToast('Encrypted backup saved');
+      rerender();
+      return file;
+    }catch(_error){
+      recordDiagnostic('app-backup-failed');
+      await showAppAlert('Encryption failed.',{title:'Encryption failed'});
+      return null;
+    }
+  }
+
+  async function shareFile(file){
+    if(!active()) return false;
+    if(!file){
+      showToast('Save the backup before sharing it');
+      return false;
+    }
+    if(!(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]}))){
+      showToast('Sharing is not available in this browser');
+      return false;
+    }
+    try{
+      await navigator.share({files:[file],title:'Habit Tracker Backup'});
+      return true;
+    }catch(error){
+      if(error&&error.name==='AbortError') showToast('Share cancelled');
+      else showToast('Could not open the share sheet');
+      return false;
+    }
+  }
+
+  async function openExportSheet(){
+    if(!active()) return false;
+    await writeSnapshot();
+    captureModalFocusRestore();
+    view.renderExportSheet(getModalHost(),{
+      el,
+      onCancel:hideModal,
+      onSavePlain:savePlain,
+      onSaveEncrypted:saveEncrypted,
+      onShare:shareFile
+    });
+    showModal();
+    return true;
+  }
+
+  function readFile(file){
+    return new Promise((resolve,reject)=>{
+      const reader=new FileReaderCtor();
+      reader.onload=()=>resolve(reader.result);
+      reader.onerror=()=>reject(new Error('Backup file could not be read'));
+      reader.readAsText(file);
+    });
+  }
+
+  async function importFile(file){
+    if(!active()||!file) return false;
+    if(file.size>MAX_IMPORT_BYTES){
+      await showAppAlert('File too large (max 2MB).',{title:'File too large'});
+      return false;
+    }
+    try{
+      let parsed=JSON.parse(await readFile(file));
+      if(parsed&&parsed.encrypted){
+        const password=await showAppPrompt('Enter the password used to encrypt this backup.',{
+          title:'Encrypted backup',inputType:'password',inputLabel:'Password',
+          confirmLabel:'Unlock',cancelLabel:'Cancel'
+        });
+        if(!password) return false;
+        try{
+          parsed=JSON.parse(await decryptData(parsed,password));
+        }catch(_error){
+          await showAppAlert('Incorrect password or corrupt file.',{title:'Unable to unlock backup'});
+          return false;
+        }
+      }
+      const clean=validateImport(parsed);
+      if(!clean) throw new TypeError('Invalid backup file format');
+      const replaceCurrent=await showAppConfirm(
+        'Replace all current data with the imported file?',
+        {title:'Replace data?',confirmLabel:'Replace',cancelLabel:'Keep current data',destructive:true}
+      );
+      if(!replaceCurrent) return false;
+      if(!await writeSnapshot()){
+        await showAppAlert(
+          'A safety backup could not be created. Import was cancelled to protect your current data.',
+          {title:'Import cancelled'}
+        );
+        return false;
+      }
+      return await applyImport(clean)===true;
+    }catch(_error){
+      recordDiagnostic('app-backup-failed');
+      await showAppAlert(
+        'This backup file could not be imported. Check that it is a valid Habit Tracker backup and try again.',
+        {title:'Import failed'}
+      );
+      return false;
+    }
+  }
+
+  function importFromFile(){
+    if(!active()) return false;
+    const input=createFileInput();
+    input.type='file';
+    input.accept='application/json';
+    input.addEventListener('change',()=>{
+      const file=input.files&&input.files[0];
+      if(file) void importFile(file);
+    });
+    input.click();
+    return true;
+  }
+
+  async function restoreSnapshot(key,label){
+    if(!active()) return false;
+    const snapshot=inspectSlot(key,label);
+    if(!snapshot||!snapshot.valid||!snapshot.clean){
+      showToast(snapshot&&snapshot.available
+        ? 'This snapshot is damaged and cannot be restored'
+        : 'No snapshot available');
+      return false;
+    }
+    const description=snapshot.habitCount+' habits, '+snapshot.todoCount+' To-Do items, '+
+      snapshot.completionMonths+' completion months and '+snapshot.noteCount+' notes';
+    const shouldRestore=await showAppConfirm(
+      'Overwrite current data with '+label.toLowerCase()+'? Snapshot contains '+description+
+      '. A safety snapshot of your current data will be created first.',
+      {title:'Restore snapshot?',confirmLabel:'Restore',cancelLabel:'Keep current data',destructive:true}
+    );
+    if(!shouldRestore) return false;
+    if(!await writeSnapshot()){
+      await showAppAlert(
+        'A safety backup could not be created. Restore was cancelled to protect your current data.',
+        {title:'Restore cancelled'}
+      );
+      return false;
+    }
+    hideModal();
+    return await applyImport(snapshot.clean)===true;
+  }
+
+  function openRestoreCenter(){
+    if(!active()) return false;
+    captureModalFocusRestore();
+    const slots=[
+      inspectSlot(keys.latestKey,'Latest snapshot'),
+      inspectSlot(keys.previousKey,'Previous snapshot')
+    ];
+    view.renderRestoreCenter(getModalHost(),{
+      el,
+      slots,
+      formatSize:bytes=>formatBackupSize(bytes),
+      onCancel:hideModal,
+      onRestore:(key,label)=>restoreSnapshot(key,label)
+    });
+    showModal();
+    return true;
+  }
+
+  async function eraseAll(){
+    if(!active()) return false;
+    const confirmed=await showAppConfirm(
+      'This permanently deletes all habits, To-Do items, notes, completion and activity history, saved quick-log favourites, preferences, and both automatic restore points from this browser. Downloaded or shared backup files outside the app are not deleted.',
+      {title:'Erase all data?',confirmLabel:'Erase all data',cancelLabel:'Keep my data',destructive:true}
+    );
+    if(!confirmed) return false;
+    const erased=await eraseAllData();
+    if(erased){
+      showToast('All Habit Tracker data on this device was erased');
+      return true;
+    }
+    await showAppAlert(
+      'The app could not confirm that all data was erased. Please retry or remove this site’s stored data in your browser settings.',
+      {title:'Erasure not completed'}
+    );
+    return false;
+  }
+
+  function showPendingFailureNotice(){
+    if(!active()||!storage.getItem(keys.failedKey)) return false;
+    storage.removeItem(keys.failedKey);
+    schedule(()=>{
+      if(active()) showToast(
+        'Auto-backup storage is full — export a file to protect your data',
+        'Export',
+        ()=>openExportSheet()
+      );
+    },600);
+    return true;
+  }
+
+  function dispose(){
+    if(disposed) return false;
+    disposed=true;
+    return true;
+  }
+
+  return Object.freeze({
+    createSnapshot:writeSnapshot,
+    lastSavedAt,
+    checkAutoBackup,
+    inspectSlot,
+    getBackupHealth,
+    formatBackupSize,
+    openExportSheet,
+    importFromFile,
+    importFile,
+    restoreSnapshot,
+    openRestoreCenter,
+    eraseAll,
+    showPendingFailureNotice,
+    dispose,
+    get isDisposed(){return disposed;}
+  });
+}
+
+global.HabitBackupController=Object.freeze({create});
+})(window);
