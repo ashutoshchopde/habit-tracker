@@ -115,7 +115,7 @@ function createHarness(overrides={}){
     el:(tag,attributes,...children)=>({tag,attributes,children}),
     getTodayDate:()=> '2026-12-19',
     isTodaySelected:()=>dateOffset===0,
-    formatDate:(date,options)=>date.toISOString().slice(0,10),
+    formatDate:date=>date.toISOString().slice(0,10),
     createId:()=> 'generated-task-id',
     getFormHost:()=>host,
     captureModalFocusRestore:()=>{counters.captureFocus++;},
@@ -186,7 +186,6 @@ test('Today due tasks use the current shared task list and are empty when Today 
 test('Today reminder markup delegates completion to the controller and stops row bubbling',()=>{
   const h=createHarness();
   const task=h.tasks[0];
-  let stopped=false;
   const result=h.controller.renderTodayReminderRow(task);
   assert.equal(result.task,task);
   assert.equal(typeof result.context.onComplete,'function');
