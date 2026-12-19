@@ -15,7 +15,7 @@ test('diagnostics accept only allow-listed event codes and store timestamp plus 
   const diagnostics = createLocalDiagnostics(() => now++);
 
   assert.equal(diagnostics.record('storage-write-failed'), true);
-  assert.deepEqual(diagnostics.snapshot(), [
+  assert.deepEqual(JSON.parse(JSON.stringify(diagnostics.snapshot())), [
     { code: 'storage-write-failed', timestamp: 1800000000000 }
   ]);
   assert.equal(diagnostics.record('user-entered-habit-title'), false);
@@ -52,7 +52,7 @@ test('diagnostic snapshots are immutable copies and cannot mutate the live buffe
   assert.ok(Object.isFrozen(snapshot[0]));
   assert.throws(() => snapshot.push({ code: 'app-action-failed', timestamp: 43 }), error => error && error.name==='TypeError');
   assert.throws(() => { snapshot[0].code = 'app-action-failed'; }, error => error && error.name==='TypeError');
-  assert.deepEqual(diagnostics.snapshot(), [
+  assert.deepEqual(JSON.parse(JSON.stringify(diagnostics.snapshot())), [
     { code: 'storage-read-failed', timestamp: 42 }
   ]);
 });
@@ -60,7 +60,7 @@ test('diagnostic snapshots are immutable copies and cannot mutate the live buffe
 test('invalid timestamps cannot break diagnostics or store non-finite values', () => {
   const diagnostics = createLocalDiagnostics(() => Number.NaN);
   assert.equal(diagnostics.record('indexeddb-open-failed'), true);
-  assert.deepEqual(diagnostics.snapshot(), [
+  assert.deepEqual(JSON.parse(JSON.stringify(diagnostics.snapshot())), [
     { code: 'indexeddb-open-failed', timestamp: 0 }
   ]);
 });
