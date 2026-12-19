@@ -13,7 +13,7 @@ The PWA is designed to keep habit content in the user's browser. That reduces th
 | Notes, completion history, activity amounts, goal events and quick-log favourites | Browser IndexedDB under app-owned ht: keys | Unencrypted by default; users may opt into the passphrase-protected device vault, which encrypts app records before persistence |
 | Automatic restore points | Same browser database, under app-owned keys | Must be included in erasure and reviewed when deleting a single habit |
 | JSON export | File downloaded or explicitly shared by the user | Plaintext unless encrypted; once outside the browser, the app cannot locate or erase copies |
-| Encrypted JSON export | User-selected file encrypted with Web Crypto AES-GCM; new format derives a key with PBKDF2-HMAC-SHA-256 at 600,000 iterations | Password is not stored; losing it makes the backup unrecoverable. Older 100,000-iteration backups remain accepted for compatibility |
+| Encrypted JSON export | User-selected file encrypted with AES-GCM-256; new version 3 exports authenticate the purpose, version, KDF and iteration count as AAD and derive keys with PBKDF2-HMAC-SHA-256 at 600,000 iterations | Password is not stored; losing it makes the backup unrecoverable. Version 2 (600,000 iterations, no AAD) and pre-versioned 100,000-iteration backups remain accepted |
 | Static app page / asset requests | GitHub Pages hosting and same-origin service-worker GET requests | Hosting infrastructure may process IP address, user-agent, request time, URL and other ordinary security/operational metadata under its terms |
 | Analytics / user tracking | No analytics SDK, third-party tracking script or app telemetry is included in the application | Reassess before adding any external script, API, font, crash reporter, analytics or sync provider |
 
@@ -55,7 +55,7 @@ The source review used the current main-branch architecture and the changes in t
 | Finding | Priority | Resolution / current status |
 |---|---|---|
 | Live IndexedDB records were plaintext at rest by default | High | **Mitigated:** optional encrypted device vault now encrypts app-owned records before persistence; it remains opt-in and does not protect an unlocked browser session |
-| New encrypted exports used PBKDF2-HMAC-SHA-256 at 100,000 iterations | High | **Fixed:** new format uses PBKDF2-HMAC-SHA-256 at 600,000 iterations, AES-GCM-256, fresh salt/IV, versioned fixed KDF parameters and legacy read compatibility |
+| New encrypted exports used PBKDF2-HMAC-SHA-256 at 100,000 iterations and did not authenticate header metadata | High | **Fixed:** version 3 uses PBKDF2-HMAC-SHA-256 at 600,000 iterations, AES-GCM-256, fresh salt/IV and AAD-bound purpose/version/KDF/iteration metadata; v2 and pre-versioned legacy reads remain supported |
 | Users could not reliably erase the complete app data set, including hidden records in restore points or legacy localStorage | High | **Fixed:** explicit confirmed erasure removes app-namespaced active and legacy records; single-habit deletion removes all record classes and old snapshots |
 | JSON export omitted user-created Trends preferences and quick-log favourites | Medium | **Fixed:** manual and automatic snapshots include these preferences; import sanitizes and restores them |
 | Import/deletion paths could leave old app-namespaced localStorage copies when IndexedDB was active | Medium | **Fixed:** cleanup is limited to the app namespace; unrelated same-origin application keys are preserved and tested |

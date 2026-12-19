@@ -22,6 +22,7 @@ const eslintConfig = read('eslint.config.cjs');
 const packageJson = JSON.parse(read('package.json'));
 const projectContext = read('docs/PROJECT_CONTEXT.md');
 const complianceGuide = read('docs/PRIVACY_SECURITY_COMPLIANCE.md');
+const encryptedBackupFormat = read('docs/encrypted-backup-format.md');
 
 test('GDPR data protection by design and Canadian safeguards keep habit content on-device', () => {
   const csp = html.match(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"/i);
@@ -121,9 +122,14 @@ test('new encrypted backups use versioned PBKDF2-HMAC-SHA-256 at 600,000 iterati
   const plaintext='{"app":"habit-tracker","version":29}';
   const encrypted=await api.encryptData(plaintext,password);
   assert.equal(encrypted.encrypted,true);
-  assert.equal(encrypted.version,2);
+  assert.equal(encrypted.version,3);
   assert.equal(encrypted.kdf,'PBKDF2-HMAC-SHA-256');
   assert.equal(encrypted.iterations,600000);
+  assert.match(securityPolicy,/additional authenticated data/i);
+  assert.match(complianceGuide,/AAD-bound/i);
+  assert.match(encryptedBackupFormat,/habit-tracker:encrypted-backup-export\\|version=3\\|kdf=PBKDF2-HMAC-SHA-256\\|iterations=600000/);
+  assert.match(encryptedBackupFormat,/Version 2/);
+  assert.match(encryptedBackupFormat,/Pre-versioned legacy/);
   assert.equal(new Uint8Array(Buffer.from(encrypted.salt,'base64')).length,16);
   assert.equal(new Uint8Array(Buffer.from(encrypted.iv,'base64')).length,12);
   assert.equal(await api.decryptData(encrypted,password),plaintext);
