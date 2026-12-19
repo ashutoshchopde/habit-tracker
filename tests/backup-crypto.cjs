@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { webcrypto } = require('node:crypto');
 
 let cryptoApi;
-const moduleReady=import('../backup-crypto.mjs').then(module=>{
+const moduleReady=import('../src/utils/backup-crypto.mjs').then(module=>{
   cryptoApi=module.BackupCrypto;
 });
 const test=(name,callback)=>nodeTest(name,async()=>{

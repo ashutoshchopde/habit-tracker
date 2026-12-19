@@ -165,7 +165,7 @@ The Content Security Policy restricts connections to the app's own origin. The a
 - CSS3
 - Vanilla JavaScript
 - Browser IndexedDB (with a localStorage fallback if IndexedDB is unavailable)
-- Versioned local activity records (`activity-store.js`)
+- Versioned local activity records (`src/stores/activity-store.mjs`)
 - Service Workers
 - Web App Manifest
 - Web Crypto API
@@ -239,45 +239,33 @@ Do not interpret successful automated CI or axe results as evidence that physica
 
 ## Project structure
 
-| File | Purpose |
+The repository keeps browser/build boundaries at the root and groups application modules by responsibility under `src/`.
+
+| Path | Purpose |
 |---|---|
-| `index.html` | Application shell and security policy |
-| `app.js` | Application orchestration and migration coordination |
-| `src/controllers/today-controller-state.mjs` | Isolated Today search, category, date-navigation, filter-panel, carousel-selection and archived-section visibility state |
-| `src/controllers/stats-controller-state.mjs` | Isolated Stats tab, heatmap month, weekly review and yearly heatmap navigation state |
-| `modal-lifecycle.js` | Modal focus restoration and visual-viewport/focus listener lifecycle |
-| `view-scroll-lifecycle.js` | Large-title/scroll-edge observers and scroll-intent listener lifecycle |
-| `src/controllers/pwa-install-controller.mjs` | One-shot browser install-prompt lifecycle and install-state detection |
-| `src/views/onboarding-view.mjs` | First-run onboarding presentation and install call-to-action rendering |
-| `src/views/floating-action-view.mjs` | Shared accessible floating Add Habit/Add Task action renderer |
-| `todo-model.js` | Pure To-Do validation, date scheduling, completion, recurrence and task selection |
-| `src/controllers/todo-controller-state.mjs` | Isolated To-Do month selection and navigation state |
-| `src/controllers/todo-controller.mjs` | To-Do planner, form, completion and Today reminder orchestration |
-| `src/controllers/backup-controller.mjs` | Backup export, import, restore and automatic-backup orchestration |
-| `src/controllers/habit-detail-controller.mjs` | Habit detail, tracking, completion and calendar orchestration |
-| `src/views/todo-view.mjs` | Month planner, overdue and completed task sections, strikethrough rows, circular completion/reopen controls and task actions |
-| `src/views/todo-form-view.mjs` | Accessible task create/edit sheet with date and recurrence validation |
-| `date-key.js` | Canonical local calendar-date key formatting (`YYYY-MM-DD`) |
-| `src/views/today-view.mjs` | Today overview, filters, mixed habit/To-Do time-slot carousel, backup/empty states, and archived-habit presentation |
-| `habit-form-model.js` | Habit Form draft creation and save validation |
-| `src/views/habit-form-view.mjs` | Habit Form sheet chrome, bottom Save/Cancel actions, setting-summary chips, Schedule, Time, Category, Tracking, Icon, Color and Start-date panel presentation |
-| `src/views/settings-view.mjs` | Settings presentation and control wiring |
-| `src/views/calendar-view.mjs` | Per-habit Calendar presentation and interactions |
-| `src/views/stats-view.mjs` | Habit analytics, reliability, trends, activity visualizations, and the count-only Tasks summary tab |
-| `src/views/backup-view.mjs` | Backup export and restore-center presentation |
-| `src/views/habit-detail-view.mjs` | Measured-progress and quick-backfill sheets |
-| `activity-store.js` | Versioned local activity records and legacy migration |
-| `forgiving-analytics.js` | Pure local progress and recovery calculations |
-| `styles.css` | UI styling and base themes |
-| `theme.js` | Early theme initialization |
-| `themes.js` | Built-in theme palettes |
-| `packs.js` | Starter habit packs |
-| `manifest.json` | PWA metadata |
-| `sw.js` | Offline caching and updates |
-| `tests/unit.cjs` | Browser-backed unit tests for core logic |
-| `tests/smoke.cjs` | Playwright end-to-end and PWA smoke tests |
-| `CONTRIBUTING.md` | Local setup, test commands, and contribution guidance |
-| `.github/workflows/ci.yaml` | Continuous integration checks |
+| `index.html` | Application shell, security policy, and synchronous pre-paint script order |
+| `app-entry.js` | Single native-ESM entrypoint |
+| `app.js` | Application composition, persistence coordination, and cross-feature orchestration |
+| `sw.js` | Offline caching, update lifecycle, and generated precache input |
+| `release-version.mjs` | Build-generated version metadata module; intentionally remains at the root build boundary |
+| `theme.js` / `themes.js` | Synchronous pre-paint theme bootstrap; intentionally remain classic scripts |
+| `src/models/` | Domain models for Calendar History, Habit Form, Settings, Stats, Today, and To-Do |
+| `src/stores/` | IndexedDB/localStorage adapter, Activity, Backup, Goal, and To-Do stores |
+| `src/views/` | Feature presentation modules for Today, Stats, Settings, Calendar, Habit Form, Habit Detail, Backup, onboarding, floating actions, and To-Do |
+| `src/controllers/` | Feature orchestration and isolated controller state for Backup, Habit Detail, PWA install, Stats, Today, and To-Do |
+| `src/utils/backup-crypto.mjs` / `src/utils/backup-inspector.mjs` | Backup encryption primitives and snapshot inspection |
+| `src/utils/date-key.mjs` | Canonical local calendar-date key formatting (`YYYY-MM-DD`) |
+| `src/utils/forgiving-analytics.mjs` | Pure local progress and recovery calculations |
+| `src/utils/local-diagnostics.mjs` | Bounded in-memory diagnostic events with no habit/task content |
+| `src/utils/modal-lifecycle.mjs` / `src/utils/view-scroll-lifecycle.mjs` | Shared modal focus/viewport and view scroll/observer lifecycles |
+| `src/data/packs.mjs` | Starter habit-pack catalogue |
+| `styles.css` | UI styling, layout, and theme surfaces |
+| `manifest.json` and `icon*` | PWA metadata and application icons |
+| `package.json` / `package-lock.json` | Pinned development tooling and validation scripts |
+| `tests/` | Unit, security, accessibility, browser, PWA, and documentation regression suites |
+| `scripts/` | PWA build, module-graph discovery, timezone matrix, and deployed acceptance harnesses |
+| `docs/` and `plan.md` | Architecture decisions, operational guidance, and active engineering plan |
+| `.github/workflows/` | Continuous integration, Pages deployment, and security-posture workflows |
 
 ## Back up your habits
 

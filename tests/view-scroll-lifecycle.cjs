@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 
 let createViewScrollLifecycle;
-const moduleReady = import('../view-scroll-lifecycle.mjs').then(module => {
+const moduleReady = import('../src/utils/view-scroll-lifecycle.mjs').then(module => {
   ({ createViewScrollLifecycle } = module);
 });
 const test = (name, callback) => nodeTest(name, async () => {
@@ -191,7 +191,7 @@ test('view lifecycle remains functional without observer APIs',()=>{
 
 test('app imports ViewScrollLifecycle directly and delegates resource ownership', () => {
   const app = read('app.js');
-  const moduleSource = read('view-scroll-lifecycle.mjs');
+  const moduleSource = read('src/utils/view-scroll-lifecycle.mjs');
   assert.match(app, /^import \{ createViewScrollLifecycle \} from '\.\/view-scroll-lifecycle\.mjs';/m);
   assert.doesNotMatch(app, /window\.ViewScrollLifecycle/);
   assert.match(app, /const viewScrollLifecycle = createViewScrollLifecycle\(\{ window \}\);/);

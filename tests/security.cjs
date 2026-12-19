@@ -9,10 +9,10 @@ const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const html = read('index.html');
 const appEntry = read('app-entry.js');
-const packs = read('packs.mjs');
-const localDiagnostics = read('local-diagnostics.mjs');
-const modalLifecycle = read('modal-lifecycle.mjs');
-const viewScrollLifecycle = read('view-scroll-lifecycle.mjs');
+const packs = read('src/data/packs.mjs');
+const localDiagnostics = read('src/utils/local-diagnostics.mjs');
+const modalLifecycle = read('src/utils/modal-lifecycle.mjs');
+const viewScrollLifecycle = read('src/utils/view-scroll-lifecycle.mjs');
 const pwaInstallController = read('src/controllers/pwa-install-controller.mjs');
 const onboardingView = read('src/views/onboarding-view.mjs');
 const floatingActionView = read('src/views/floating-action-view.mjs');
@@ -24,7 +24,7 @@ const appEntryImports = [...appEntry.matchAll(/^\s*import\s+['"]([^'"]+)['"]\s*;
 const moduleOrderIndex = source => appEntryImports.indexOf(source.startsWith('./') ? source : './' + source);
 const styles = read('styles.css');
 const app = read('app.js');
-const dateKey = read('date-key.mjs');
+const dateKey = read('src/utils/date-key.mjs');
 const todayModel = read('src/models/today-model.mjs');
 const todayViewModule = read('src/views/today-view.mjs');
 const habitFormViewModule = read('src/views/habit-form-view.mjs');
@@ -76,6 +76,21 @@ for (const controllerFile of [
     controllerFile + ' must exist in src/controllers');
 }
 
+for (const utilityFile of [
+  'backup-crypto.mjs','backup-inspector.mjs','date-key.mjs',
+  'forgiving-analytics.mjs','local-diagnostics.mjs',
+  'modal-lifecycle.mjs','view-scroll-lifecycle.mjs'
+]){
+  assert.equal(fs.existsSync(path.join(root,utilityFile)),false,
+    utilityFile + ' must not remain at the repository root after the src/utils migration');
+  assert.equal(fs.existsSync(path.join(root,'src','utils',utilityFile)),true,
+    utilityFile + ' must exist in src/utils');
+}
+assert.equal(fs.existsSync(path.join(root,'packs.mjs')),false,
+  'packs.mjs must not remain at the repository root after the src/data migration');
+assert.equal(fs.existsSync(path.join(root,'src','data','packs.mjs')),true,
+  'Habit packs must exist in src/data');
+
 const calendarView = read('src/views/calendar-view.mjs');
 const statsView = read('src/views/stats-view.mjs');
 const settingsView = read('src/views/settings-view.mjs');
@@ -86,14 +101,14 @@ const activityStore = read('src/stores/activity-store.mjs');
 const goalStore = read('src/stores/goal-store.mjs');
 const backupStore = read('src/stores/backup-store.mjs');
 const todoStore = read('src/stores/todo-store.mjs');
-const backupInspector = read('backup-inspector.mjs');
-const backupCrypto = read('backup-crypto.mjs');
+const backupInspector = read('src/utils/backup-inspector.mjs');
+const backupCrypto = read('src/utils/backup-crypto.mjs');
 const backupView = read('src/views/backup-view.mjs');
 const backupController = read('src/controllers/backup-controller.mjs');
 const habitDetailView = read('src/views/habit-detail-view.mjs');
 const habitDetailController = read('src/controllers/habit-detail-controller.mjs');
 const releaseVersion = read('release-version.mjs');
-const forgivingAnalytics = read('forgiving-analytics.mjs');
+const forgivingAnalytics = read('src/utils/forgiving-analytics.mjs');
 const theme = read('theme.js');
 const themes = read('themes.js');
 const sw = read('sw.js');
@@ -195,11 +210,11 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
   assert.deepEqual(appEntryImports,['./app.js'],
     'The single module entry point must delegate the complete dependency graph to app.js');
   for(const dependency of [
-    "import { LocalDiagnostics } from './local-diagnostics.mjs';",
+    "import { LocalDiagnostics } from './src/utils/local-diagnostics.mjs';",
     "import { HabitStorage, setStorageAdapterForTests, createIndexedDBStorage } from './src/stores/storage.mjs';",
-    "import { BackupCrypto } from './backup-crypto.mjs';",
+    "import { BackupCrypto } from './src/utils/backup-crypto.mjs';",
     "import { createBackupStore } from './src/stores/backup-store.mjs';",
-    "import { createBackupInspector } from './backup-inspector.mjs';",
+    "import { createBackupInspector } from './src/utils/backup-inspector.mjs';",
     "import { HabitTrackerBuild } from './release-version.mjs';"
   ]) assert.ok(app.includes(dependency),'app.js must import '+dependency);
   assert.equal(moduleOrderIndex('./app.js'),0);
@@ -234,13 +249,13 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
   assert.ok(!assets.includes('./onboarding-view.js'),'The retired classic Onboarding View script must not enter the app shell');
   assert.ok(assets.includes('./src/controllers/pwa-install-controller.mjs'),'PWA discovery must include the transitive PWA Install Controller module');
   assert.ok(!assets.includes('./pwa-install-controller.js'),'The retired classic PWA Install Controller script must not enter the app shell');
-  assert.ok(assets.includes('./view-scroll-lifecycle.mjs'),'PWA discovery must include the transitive ViewScrollLifecycle module');
+  assert.ok(assets.includes('./src/utils/view-scroll-lifecycle.mjs'),'PWA discovery must include the transitive ViewScrollLifecycle module');
   assert.ok(!assets.includes('./view-scroll-lifecycle.js'),'The retired classic ViewScrollLifecycle script must not enter the app shell');
-  assert.ok(assets.includes('./modal-lifecycle.mjs'),'PWA discovery must include the transitive ModalLifecycle module');
+  assert.ok(assets.includes('./src/utils/modal-lifecycle.mjs'),'PWA discovery must include the transitive ModalLifecycle module');
   assert.ok(!assets.includes('./modal-lifecycle.js'),'The retired classic ModalLifecycle script must not enter the app shell');
-  assert.ok(assets.includes('./local-diagnostics.mjs'),'PWA discovery must include the transitive Local Diagnostics module');
+  assert.ok(assets.includes('./src/utils/local-diagnostics.mjs'),'PWA discovery must include the transitive Local Diagnostics module');
   assert.ok(!assets.includes('./local-diagnostics.js'),'The retired classic Local Diagnostics script must not enter the app shell');
-  assert.ok(assets.includes('./packs.mjs'),'PWA discovery must include the transitive Habit Packs module');
+  assert.ok(assets.includes('./src/data/packs.mjs'),'PWA discovery must include the transitive Habit Packs module');
   assert.ok(!assets.includes('./packs.js'),'The removed classic Habit Packs script must not enter the app shell');
   for(const source of appEntryImports){
     assert.ok(assets.includes(source),'PWA discovery must precache module dependency ' + source);
@@ -318,7 +333,7 @@ test('ViewScrollLifecycle is a named ESM dependency and is included in PWA preca
   assert.match(app, /const viewScrollLifecycle = createViewScrollLifecycle\(\{ window \}\);/);
   assert.match(viewScrollLifecycle, /^export function createViewScrollLifecycle\(/m);
   assert.doesNotMatch(viewScrollLifecycle, /window\.ViewScrollLifecycle|globalThis\.ViewScrollLifecycle/);
-  assert.ok(generatedSw.includes('./view-scroll-lifecycle.mjs'));
+  assert.ok(generatedSw.includes('./src/utils/view-scroll-lifecycle.mjs'));
   assert.doesNotMatch(appEntry, /view-scroll-lifecycle\.js|view-scroll-lifecycle\.mjs/);
 });
 
@@ -328,7 +343,7 @@ test('ModalLifecycle is a named ESM dependency and is included in PWA precache',
   assert.match(app, /const modalLifecycle = createModalLifecycle\(\{ document, window \}\);/);
   assert.match(modalLifecycle, /^export function createModalLifecycle\(/m);
   assert.doesNotMatch(modalLifecycle, /window\.ModalLifecycle|globalThis\.ModalLifecycle/);
-  assert.ok(generatedSw.includes('./modal-lifecycle.mjs'));
+  assert.ok(generatedSw.includes('./src/utils/modal-lifecycle.mjs'));
   assert.doesNotMatch(appEntry, /modal-lifecycle\.js|modal-lifecycle\.mjs/);
 });
 
@@ -340,13 +355,13 @@ test('Local Diagnostics is a named ESM dependency with no browser global facade'
   assert.doesNotMatch(localDiagnostics,/window\.HabitDiagnostics|globalThis\.HabitDiagnostics|__HT_TEST_STORAGE_BRIDGE__/);
   assert.match(app,/^import \{ LocalDiagnostics \} from '\.\/local-diagnostics\.mjs';/m);
   assert.doesNotMatch(app,/window\.HabitDiagnostics/);
-  assert.ok(generatedSw.includes('./local-diagnostics.mjs'));
+  assert.ok(generatedSw.includes('./src/utils/local-diagnostics.mjs'));
   assert.doesNotMatch(appEntry,/local-diagnostics\.js|local-diagnostics\.mjs/);
 });
 
 test('Backup Controller and View are named ESM dependencies and are transitively precached',()=>{
   assert.match(app,/^import \{ BackupCrypto \} from '\.\/backup-crypto\.mjs';/m);
-  assert.match(storage,/^import \{ BackupCrypto \} from '\.\.\/\.\.\/backup-crypto\.mjs';/m);
+  assert.match(storage,/^import \{ BackupCrypto \} from '\.\.\/utils\/backup-crypto\.mjs';/m);
   assert.match(app,/^import \{ createBackupController \} from '\.\/src\/controllers\/backup-controller\.mjs';/m);
   assert.match(app,/const backupController = createBackupController\(\{/);
   assert.match(app,/view:Object\.freeze\(\{\s*renderExportSheet:renderBackupExportSheet,\s*renderRestoreCenter:renderBackupRestoreCenter\s*\}\)/);
@@ -355,7 +370,7 @@ test('Backup Controller and View are named ESM dependencies and are transitively
   assert.doesNotMatch(app,/window\.HabitBackupController|window\.HabitBackupCrypto/);
   assert.doesNotMatch(appEntry,/backup-controller\.js|backup-controller\.mjs|backup-crypto\.js|backup-crypto\.mjs/);
   assert.ok(generatedSw.includes('./src/controllers/backup-controller.mjs'));
-  assert.ok(generatedSw.includes('./backup-crypto.mjs'));
+  assert.ok(generatedSw.includes('./src/utils/backup-crypto.mjs'));
   assert.doesNotMatch(generatedSw,/\.\/backup-controller\.js|\.\/backup-crypto\.js/);
   assert.match(app,/^import \{\s*renderExportSheet as renderBackupExportSheet,\s*renderRestoreCenter as renderBackupRestoreCenter\s*\} from '\.\/src\/views\/backup-view\.mjs';/m);
   assert.match(backupView,/^export function renderExportSheet\(/m);
@@ -568,7 +583,7 @@ test('Stats View is a named ESM dependency and is included in PWA precache', () 
     'Stats View must be reached through app.js and precached transitively');
   assert.ok(app.includes("import { SettingsModel } from './src/models/settings-model.mjs';"));
   assert.ok(app.includes("import { StatsModel } from './src/models/stats-model.mjs';"));
-  assert.ok(statsModel.includes("import { toLocalDateKey } from '../../date-key.mjs';"));
+  assert.ok(statsModel.includes("import { toLocalDateKey } from '../utils/date-key.mjs';"));
   assert.ok(statsModel.includes('export const StatsModel = Object.freeze({'));
   assert.ok(generatedSw.includes('./src/models/stats-model.mjs'));
 });
@@ -599,8 +614,8 @@ test('Application imports IndexedDB storage directly; localStorage is limited to
 
 test('IndexedDB storage and ActivityStore are named ESM dependencies and precached offline', () => {
   assert.match(app,/^import \{ HabitStorage, setStorageAdapterForTests, createIndexedDBStorage \} from '\.\/src\/stores\/storage\.mjs';/m);
-  assert.match(storage,/^import \{ BackupCrypto \} from '\.\.\/\.\.\/backup-crypto\.mjs';/m);
-  assert.match(storage,/^import \{ LocalDiagnostics \} from '\.\.\/\.\.\/local-diagnostics\.mjs';/m);
+  assert.match(storage,/^import \{ BackupCrypto \} from '\.\.\/utils\/backup-crypto\.mjs';/m);
+  assert.match(storage,/^import \{ LocalDiagnostics \} from '\.\.\/utils\/local-diagnostics\.mjs';/m);
   assert.match(storage,/^export const \{createIndexedDBStorage,createLocalStorageTestAdapter\} = storageFactories;/m);
   assert.match(storage,/^export let HabitStorage = storageGlobal\.__HT_TEST__ === true/m);
   assert.match(storage,/^export function setStorageAdapterForTests\(adapter\)/m);
@@ -630,7 +645,7 @@ test('Backup Store and Inspector are named ESM dependencies and precached offlin
   assert.match(backupInspector,/^export function createBackupInspector\(/m);
   assert.doesNotMatch(app,/window\.HabitBackupStore|window\.HabitBackupInspector/);
   assert.ok(generatedSw.includes('./src/stores/backup-store.mjs'));
-  assert.ok(generatedSw.includes('./backup-inspector.mjs'));
+  assert.ok(generatedSw.includes('./src/utils/backup-inspector.mjs'));
   assert.doesNotMatch(generatedSw,/\.\/backup-store\.js|\.\/backup-inspector\.js/);
   assert.match(backupStore,/async function writeSnapshot\(/);
   assert.match(backupStore,/storage\.applyBatch\(/);
@@ -643,10 +658,10 @@ test('Backup Store and Inspector are named ESM dependencies and precached offlin
 
 test('Backup crypto is a named ESM dependency and precached offline', () => {
   assert.match(app,/^import \{ BackupCrypto \} from '\.\/backup-crypto\.mjs';/m);
-  assert.match(storage,/^import \{ BackupCrypto \} from '\.\.\/\.\.\/backup-crypto\.mjs';/m);
+  assert.match(storage,/^import \{ BackupCrypto \} from '\.\.\/utils\/backup-crypto\.mjs';/m);
   assert.match(backupCrypto,/^export const BackupCrypto = Object\.freeze\(/m);
   assert.doesNotMatch(app,/window\.HabitBackupCrypto/);
-  assert.ok(generatedSw.includes('./backup-crypto.mjs'));
+  assert.ok(generatedSw.includes('./src/utils/backup-crypto.mjs'));
   assert.doesNotMatch(generatedSw,/\.\/backup-crypto\.js/);
   assert.match(backupCrypto,/CURRENT_PBKDF2_ITERATIONS = 600000/);
   assert.match(backupCrypto,/LEGACY_PBKDF2_ITERATIONS = 100000/);
@@ -667,11 +682,11 @@ test('HabitGoalStore is a named ESM dependency and is included in PWA precache',
 });
 
 test('HabitForgivingAnalytics is a named ESM dependency and is included in PWA precache', () => {
-  assert.ok(app.includes("import { HabitForgivingAnalytics } from './forgiving-analytics.mjs';"));
+  assert.ok(app.includes("import { HabitForgivingAnalytics } from './src/utils/forgiving-analytics.mjs';"));
   assert.doesNotMatch(app,/window\.HabitForgivingAnalytics/);
   assert.match(forgivingAnalytics,/export const HabitForgivingAnalytics = Object\.freeze/);
   assert.doesNotMatch(forgivingAnalytics,/global\.HabitForgivingAnalytics/);
-  assert.ok(generatedSw.includes('./forgiving-analytics.mjs'));
+  assert.ok(generatedSw.includes('./src/utils/forgiving-analytics.mjs'));
   assert.doesNotMatch(appEntry,/forgiving-analytics\.js|forgiving-analytics\.mjs/,
     'HabitForgivingAnalytics must be loaded through the app static import graph');
 });
@@ -946,7 +961,7 @@ test('daily notes remain bounded across the extracted Calendar view and backup i
 });
 
 test('date-key and StatsModel are consumed through named ESM exports',()=>{
-  assert.ok(app.includes("import { toLocalDateKey } from './date-key.mjs';"));
+  assert.ok(app.includes("import { toLocalDateKey } from './src/utils/date-key.mjs';"));
   assert.ok(app.includes("import { StatsModel } from './src/models/stats-model.mjs';"));
   assert.ok(app.includes('return toLocalDateKey(d);'));
   assert.doesNotMatch(app,/window\.StatsModel|window\.HabitDateKey/);
@@ -960,7 +975,7 @@ test('date-key and StatsModel are consumed through named ESM exports',()=>{
   assert.ok(dateKey.includes("String(date.getDate()).padStart(2,'0')"));
   assert.doesNotMatch(app,/String\(d\.getMonth\(\)\+1\)\.padStart/);
   assert.doesNotMatch(statsModel,/String\(value\.getMonth\(\)\+1\)\.padStart/);
-  assert.ok(!appEntry.includes('./date-key.mjs'));
+  assert.ok(!appEntry.includes('./src/utils/date-key.mjs'));
   assert.ok(!appEntry.includes('./stats-model.js'));
   assert.ok(!appEntry.includes('./src/models/stats-model.mjs'));
 });

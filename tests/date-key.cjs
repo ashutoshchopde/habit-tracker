@@ -11,7 +11,7 @@ const root=path.resolve(__dirname,'..');
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');
 let toLocalDateKey;
 before(async()=>{
-  ({toLocalDateKey}=await import(pathToFileURL(path.join(root,'date-key.mjs')).href));
+  ({toLocalDateKey}=await import(pathToFileURL(path.join(root,'src/utils/date-key.mjs')).href));
 });
 
 function expectedLocalKey(date){

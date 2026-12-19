@@ -1,6 +1,6 @@
 # Runtime Reliability and Architecture Remediation Plan
 
-**Planning date:** 19 December 2026  
+**Planning date:** 20 December 2026  
 **Baseline branch:** \`main\`  
 **Baseline commit:** \`68578102e943d878faabb79a00f785b9bb6eae00\` (PR #172 merge)  
 **Execution model:** test-first, small sequential pull requests, full CI before each merge  
@@ -443,9 +443,9 @@ The project will move from ordered classic-script globals to browser-native ES m
 ### Step 8 — Organize feature modules under src/
 
 **Priority:** P2 — maintainability, no runtime behavior change  
-**Status:** 8A Models complete in PR #234 (`c61892a`); 8B Stores complete in PR #235 (`0478aff`); 8C Views complete in PR #237 (`a6707bb`). 8D Controllers is the current isolated migration; 8E Root audit remains.
+**Status:** 8A Models (PR #234), 8B Stores (PR #235), 8C Views (PR #237), and 8D Controllers (PR #240) are complete. 8E Root audit is implemented in this change.
 
-The remaining root-level source modules are being grouped by responsibility while keeping browser entrypoints and the pre-paint bootstrap obvious. Models, persistence stores and feature views are now under `src/models/`, `src/stores/` and `src/views/`; feature controllers and controller-state modules are the current category.
+All application modules are now grouped by responsibility under `src/`: models, stores, views, controllers, shared utilities/lifecycle modules, and static data. Step 8E completes the remaining shared-module placement and the final root/documentation audit.
 
 #### Target layout
 
@@ -455,17 +455,19 @@ The remaining root-level source modules are being grouped by responsibility whil
 | src/views/ | All feature *-view.mjs modules: backup, calendar, habit detail/form, onboarding, settings, stats, Today, and To-Do |
 | src/controllers/ | Feature controllers and controller-state modules: backup, habit detail, PWA install, stats, Today and To-Do |
 | src/stores/ | Activity, backup and goal stores, storage adapter, and To-Do store |
+| src/data/ | Static starter habit-pack catalogue |
+| src/utils/ | Backup crypto and inspection, local date keys, diagnostics, lifecycle helpers, and forgiving analytics |
 | src/utils/ | Shared date, diagnostics, lifecycle, crypto/backup helpers, analytics and other cross-feature utilities |
 
-Keep these files at the root as browser/build boundaries: index.html, app-entry.js, app.js, sw.js, styles.css, manifest.json, icons, and the pre-paint themes.js / theme.js pair. The classic theme bootstrap must remain synchronous and before first paint; do not convert it to a deferred/module script as part of file organization.
+Keep these files at the root as browser/build boundaries: index.html, app-entry.js, app.js, sw.js, styles.css, manifest.json, icons, generated release-version.mjs, and the pre-paint themes.js / theme.js pair. The classic theme bootstrap must remain synchronous and before first paint; do not convert it to a deferred/module script as part of file organization.
 
 #### Migration sequence
 
 1. **8A — Models:** complete in PR #234; the six domain models are under `src/models/`, with app imports, direct tests, security assertions, model-coverage globs and browser cache expectations updated.
 2. **8B — Stores:** complete in PR #235; Activity, Backup, Goal, Storage and To-Do stores are under `src/stores/`, with app imports, storage-relative dependencies, direct Node/browser tests, security assertions and offline-cache expectations updated.
 3. **8C — Views:** complete in PR #237 (`a6707bb`); all eleven view/form modules are under `src/views/`, with app imports, direct view-test imports, security assertions and PWA precache expectations updated.
-4. **8D — Controllers:** move the seven feature-controller and controller-state modules under `src/controllers/`; update app imports, direct controller-test imports, security assertions and offline-cache expectations after the view boundary is stable.
-5. **8E — Root audit:** remove any empty/duplicate source copies, document the directory contract, and verify every generated path.
+4. **8D — Controllers:** complete in PR #240; all seven feature-controller and controller-state modules are under `src/controllers/`, with app imports, direct tests, security assertions and offline-cache expectations updated.
+5. **8E — Root audit:** move the seven remaining shared utility/lifecycle/backup modules into `src/utils/` and the starter-pack catalogue into `src/data/`; update every static import, direct test, security/precache assertion, deployed-module requirement and documentation index. Keep `release-version.mjs` at the root because the PWA build generates it there; keep application entrypoints and pre-paint theme scripts at the root.
 
 Do not run these category migrations in parallel. Each PR must leave the repository fully buildable and mergeable before the next one starts.
 

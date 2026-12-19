@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 
 let createModalLifecycle;
-const moduleReady = import('../modal-lifecycle.mjs').then(module => {
+const moduleReady = import('../src/utils/modal-lifecycle.mjs').then(module => {
   ({ createModalLifecycle } = module);
 });
 const test = (name, callback) => nodeTest(name, async () => {
@@ -139,7 +139,7 @@ test('viewport tracking remains safe when visualViewport is unavailable', async 
 
 test('app imports the module directly and delegates focus and viewport ownership', () => {
   const app = read('app.js');
-  const moduleSource = read('modal-lifecycle.mjs');
+  const moduleSource = read('src/utils/modal-lifecycle.mjs');
   assert.match(app, /^import \{ createModalLifecycle \} from '\.\/modal-lifecycle\.mjs';/m);
   assert.doesNotMatch(app, /window\.ModalLifecycle/);
   assert.match(app, /const modalLifecycle = createModalLifecycle\(\{ document, window \}\);/);

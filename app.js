@@ -1,9 +1,9 @@
-import { toLocalDateKey } from './date-key.mjs';
+import { toLocalDateKey } from './src/utils/date-key.mjs';
 import { HabitStorage, setStorageAdapterForTests, createIndexedDBStorage } from './src/stores/storage.mjs';
-import { BackupCrypto } from './backup-crypto.mjs';
+import { BackupCrypto } from './src/utils/backup-crypto.mjs';
 import { createBackupStore } from './src/stores/backup-store.mjs';
-import { createBackupInspector } from './backup-inspector.mjs';
-import { LocalDiagnostics } from './local-diagnostics.mjs';
+import { createBackupInspector } from './src/utils/backup-inspector.mjs';
+import { LocalDiagnostics } from './src/utils/local-diagnostics.mjs';
 import { HabitTrackerBuild } from './release-version.mjs';
 import { StatsModel } from './src/models/stats-model.mjs';
 import { SettingsModel } from './src/models/settings-model.mjs';
@@ -32,7 +32,7 @@ import {
   renderTrackingEntry as renderHabitTrackingEntry,
   renderQuickBackfill as renderHabitQuickBackfill
 } from './src/views/habit-detail-view.mjs';
-import { HabitForgivingAnalytics } from './forgiving-analytics.mjs';
+import { HabitForgivingAnalytics } from './src/utils/forgiving-analytics.mjs';
 import { HabitGoalStore } from './src/stores/goal-store.mjs';
 import { HabitActivityStore } from './src/stores/activity-store.mjs';
 import {
@@ -51,9 +51,9 @@ import {
   renderEmptyState as renderTodayViewEmptyState,
   renderArchivedSection as renderTodayViewArchivedSection
 } from './src/views/today-view.mjs';
-import { HABIT_PACKS } from './packs.mjs';
-import { createModalLifecycle } from './modal-lifecycle.mjs';
-import { createViewScrollLifecycle } from './view-scroll-lifecycle.mjs';
+import { HABIT_PACKS } from './src/data/packs.mjs';
+import { createModalLifecycle } from './src/utils/modal-lifecycle.mjs';
+import { createViewScrollLifecycle } from './src/utils/view-scroll-lifecycle.mjs';
 import { createPwaInstallController } from './src/controllers/pwa-install-controller.mjs';
 import { renderOnboardingView } from './src/views/onboarding-view.mjs';
 import { renderFloatingActionView } from './src/views/floating-action-view.mjs';
