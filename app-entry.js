@@ -1,4 +1,3 @@
-import './packs.js';
 import './local-diagnostics.js';
 import './storage.js';
 import './backup-store.js';
