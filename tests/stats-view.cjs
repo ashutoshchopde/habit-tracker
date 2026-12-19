@@ -13,9 +13,14 @@ const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 
 let StatsModel;
+let SettingsModel;
 before(async()=>{
-  const statsModule=await import(pathToFileURL(path.join(root,'stats-model.mjs')).href);
+  const [statsModule,settingsModule]=await Promise.all([
+    import(pathToFileURL(path.join(root,'stats-model.mjs')).href),
+    import(pathToFileURL(path.join(root,'settings-model.mjs')).href)
+  ]);
   StatsModel=statsModule.StatsModel;
+  SettingsModel=settingsModule.SettingsModel;
 });
 
 function createHarness(initialTab = 'habits') {
@@ -46,9 +51,7 @@ function createHarness(initialTab = 'habits') {
   const document = { getElementById: id => nodes.get(id) || null };
   const view = createNode('main');
   const appWindow = {};
-  for (const moduleName of ['calendar-history-model.js','settings-model.js']) {
-    vm.runInNewContext(read(moduleName), { window: appWindow });
-  }
+  vm.runInNewContext(read('calendar-history-model.js'), { window: appWindow });
   vm.runInNewContext(read('stats-view.js'), { window: appWindow });
   const viewState = {
     statsTab: initialTab,
@@ -73,7 +76,7 @@ function createHarness(initialTab = 'habits') {
     viewState,
     CalendarHistoryModel: appWindow.CalendarHistoryModel,
     StatsModel,
-    statsDisclosureKeys: appWindow.SettingsModel.STATS_DISCLOSURE_KEYS,
+    statsDisclosureKeys: SettingsModel.STATS_DISCLOSURE_KEYS,
     computeBestDayOfWeek: fn,
     computeForgivingSummary: fn,
     computeMostConsistent: fn,
@@ -171,12 +174,11 @@ test('Stats tablist supports ArrowRight wraparound and Enter-equivalent activati
 test('index loads Stats view after its model and Settings module, and app delegates rendering', () => {
   const app = read('app.js');
   const imports=readModuleOrder(root);
-  const settingsModel = moduleOrderIndex(imports,'settings-model.js');
   const settingsView = moduleOrderIndex(imports,'settings-view.js');
   const statsView = moduleOrderIndex(imports,'stats-view.js');
   const appScript = moduleOrderIndex(imports,'app.js');
-  assert.ok(settingsModel >= 0 && settingsView > settingsModel &&
-    statsView > settingsView && appScript > statsView);
+  assert.ok(settingsView >= 0 && statsView > settingsView && appScript > statsView);
+  assert.ok(app.includes("import { SettingsModel } from './settings-model.mjs';"));
   assert.ok(app.includes("import { StatsModel } from './stats-model.mjs';"));
   assert.match(app,/function renderStats\(view\)\s*\{\s*return window\.HabitStatsView\.render\(view,/);
   assert.match(read('stats-view.js'),/global\.HabitStatsView\s*=\s*Object\.freeze/);
