@@ -329,7 +329,7 @@ test('Measured and break-habit calendars do not render binary streak controls', 
   assert.ok(breaking.modalContent.textContent.includes('Recent occurrence history'));
 });
 
-test('native module entry loads Calendar after its model and before app.js', () => {
+test('Calendar view loads before app.js and imports its domain model through ESM', () => {
   const appEntry = read('app-entry.js');
   const app = read('app.js');
   const detailController = read('habit-detail-controller.js');
