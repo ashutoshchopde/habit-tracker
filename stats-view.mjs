@@ -1,7 +1,4 @@
-(function(global) {
-  'use strict';
-
-  function render(view, context) {
+export function renderStatsView(view, context) {
     if (!context || typeof context !== 'object') {
       throw new TypeError('Stats view requires an application context');
     }
@@ -729,6 +726,3 @@ function renderStats(view){
     renderStats(view);
     return true;
   }
-
-  global.HabitStatsView = Object.freeze({ render });
-})(typeof window !== 'undefined' ? window : globalThis);

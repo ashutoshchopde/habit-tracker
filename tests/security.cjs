@@ -29,7 +29,7 @@ const calendarHistoryModel = read('calendar-history-model.mjs');
 const statsModel = read('stats-model.mjs');
 const settingsModel = read('settings-model.mjs');
 const calendarView = read('calendar-view.js');
-const statsView = read('stats-view.js');
+const statsView = read('stats-view.mjs');
 const settingsView = read('settings-view.mjs');
 const todoViewModule = read('todo-view.mjs');
 const storage = read('storage.js');
@@ -157,7 +157,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './todo-controller.js',
     './habit-detail-view.js',
     './habit-detail-controller.js',
-    './stats-view.js',
     './release-version.js',
     './app.js',
   ],'Module entrypoint must preserve the existing script execution order exactly');
@@ -200,7 +199,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['stats-controller-state.mjs',statsControllerState],['app.js',app],['settings-view.mjs',settingsView],['todo-view.mjs',todoViewModule],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['stats-controller-state.mjs',statsControllerState],['app.js',app],['settings-view.mjs',settingsView],['todo-view.mjs',todoViewModule],['calendar-view.js',calendarView],['stats-view.mjs',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -394,20 +393,21 @@ test('Habit detail view and controller load after calendar and To-Do modules and
   assert.match(generatedSw,/\.\/habit-detail-controller\.js/);
 });
 
-test('Stats presentation remains before app while Settings View is imported directly', () => {
-  const statsViewScript = moduleOrderIndex('./stats-view.js');
-  const appScript = moduleOrderIndex('./app.js');
-  assert.ok(statsViewScript >= 0 && appScript > statsViewScript,
-    'Stats View remains an entrypoint dependency before app orchestration');
-  assert.match(app, /^import \{ renderSettingsView \} from '\.\/settings-view\.mjs';/m);
-  assert.doesNotMatch(app, /window\.HabitSettingsView/);
+test('Stats View is a named ESM dependency and is included in PWA precache', () => {
+  assert.match(app, /^import \{ renderStatsView \} from '\.\/stats-view\.mjs';/m);
+  assert.doesNotMatch(app, /window\.HabitStatsView/);
+  assert.match(app, /return renderStatsView\(view,\s*\{/);
+  assert.match(statsView, /^export function renderStatsView\(/m);
+  assert.doesNotMatch(statsView, /window\.HabitStatsView|global\.HabitStatsView|globalThis\.HabitStatsView/);
+  assert.ok(generatedSw.includes('./stats-view.mjs'));
+  assert.doesNotMatch(generatedSw, /\.\/stats-view\.js/);
+  assert.doesNotMatch(appEntry, /stats-view\.js|stats-view\.mjs/,
+    'Stats View must be reached through app.js and precached transitively');
   assert.ok(app.includes("import { SettingsModel } from './settings-model.mjs';"));
   assert.ok(app.includes("import { StatsModel } from './stats-model.mjs';"));
   assert.ok(statsModel.includes("import { toLocalDateKey } from './date-key.mjs';"));
   assert.ok(statsModel.includes('export const StatsModel = Object.freeze({'));
   assert.ok(generatedSw.includes('./stats-model.mjs'));
-  assert.match(generatedSw,/\.\/stats-view\.js/);
-  assert.match(statsView,/global\.HabitStatsView\s*=\s*Object\.freeze/);
 });
 
 test('Application records use the IndexedDB adapter; localStorage is limited to theme bootstrap', () => {
