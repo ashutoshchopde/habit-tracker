@@ -149,8 +149,8 @@ test('Settings view reflects protected-vault and install capability state', () =
 test('Settings view is loaded before app.js and receives explicit app dependencies',()=>{
   const html=read('index.html');
   const app=read('app.js');
-  const settingsViewScript=html.indexOf('<script src="./settings-view.js"></script>');
-  const appScript=html.indexOf('<script src="./app.js"></script>');
+  const settingsViewScript=html.indexOf('<script defer src="./settings-view.js"></script>');
+  const appScript=html.indexOf('<script defer src="./app.js"></script>');
   assert.ok(settingsViewScript >= 0 && settingsViewScript < appScript,
     'settings-view.js must load before app.js invokes it');
   assert.match(app,/window\.HabitSettingsView\.render\(view,\s*\{/);
