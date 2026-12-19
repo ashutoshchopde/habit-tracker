@@ -202,15 +202,15 @@ test('Application scripts avoid dynamic code execution and HTML-string injection
 });
 
 test('Local Diagnostics is a named ESM module with a bounded compatibility facade', () => {
-  assert.match(localDiagnostics, /^export const CAPACITY\\s*=\\s*50;/m);
-  assert.match(localDiagnostics, /^export const EVENT_CODES\\s*=\\s*Object\\.freeze\\(/m);
-  assert.match(localDiagnostics, /^export function createLocalDiagnostics\\(/m);
-  assert.match(localDiagnostics, /window\\.HabitDiagnostics\\s*=\\s*Object\\.freeze\\(/);
-  assert.match(localDiagnostics, /record:\\s*instance\\.record/);
-  assert.match(localDiagnostics, /snapshot:\\s*instance\\.snapshot/);
+  assert.match(localDiagnostics, /^export const CAPACITY\s*=\s*50;/m);
+  assert.match(localDiagnostics, /^export const EVENT_CODES\s*=\s*Object\.freeze\(/m);
+  assert.match(localDiagnostics, /^export function createLocalDiagnostics\(/m);
+  assert.match(localDiagnostics, /window\.HabitDiagnostics\s*=\s*Object\.freeze\(/);
+  assert.match(localDiagnostics, /record:\s*instance\.record/);
+  assert.match(localDiagnostics, /snapshot:\s*instance\.snapshot/);
   assert.match(localDiagnostics, /Temporary compatibility bridge/);
   assert.ok(generatedSw.includes('./local-diagnostics.mjs'));
-  assert.doesNotMatch(appEntry, /local-diagnostics\\.js/);
+  assert.doesNotMatch(appEntry, /local-diagnostics\.js/);
 });
 
 test('Backup presentation and controller modules load after crypto and before the application',()=>{
