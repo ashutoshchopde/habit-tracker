@@ -60,16 +60,20 @@ The app is intentionally a static, client-side PWA. There is no application serv
 
 | Area | Implementation |
 |---|---|
-| UI and application logic | HTML, CSS, vanilla JavaScript |
-| Main application | `app.js` |
-| Activity persistence and legacy migration | `activity-store.js` (schema v1) |
-| Forgiving calculations | `forgiving-analytics.js` (pure local calculation engine) |
-| Themes | `theme.js`, `themes.js`, `styles.css` |
-| Starter habit collections | `packs.js` |
-| Persistent habit data | Browser IndexedDB via `storage.js` (with a localStorage compatibility fallback if IndexedDB is unavailable); app-owned keys use the `ht:` namespace |
-| Encrypted exports | Web Crypto API (PBKDF2 key derivation + AES-GCM) |
-| Offline capability | `sw.js` service worker and Cache Storage |
-| Install metadata | `manifest.json` |
+| App shell | Root `index.html` |
+| Browser module entry | Root `app-entry.js` shim loading `src/app.js` |
+| Application composition | `src/app.js` |
+| Domain models | `src/models/` |
+| Persistence and adapters | `src/stores/` |
+| Feature presentation | `src/views/` |
+| Feature orchestration | `src/controllers/` |
+| Shared helpers | `src/utils/` |
+| Starter habit catalogue | `src/data/packs.mjs` |
+| Pre-paint theme bootstrap | `src/bootstrap/themes.js` then `src/bootstrap/theme.js` (synchronous classic scripts) |
+| Stylesheets | `assets/css/` |
+| PWA icons | `assets/icons/` |
+| Offline capability | Root `sw.js` and Cache Storage |
+| Install metadata | Root `manifest.json` |
 | Hosting | GitHub Pages |
 | Automated tests | Node's test runner and Playwright |
 
@@ -109,17 +113,16 @@ Do not introduce an account, backend database, cloud sync, analytics, or third-p
 
 | Path | Responsibility |
 |---|---|
-| `index.html` | Application shell and security policy |
-| `app.js` | Habit, stats, settings, storage, backup, and export logic |
-| `forgiving-analytics.js` | Pure progress-window and recovery calculations |
-| `styles.css` | Layout, responsive UI, and styling |
-| `theme.js`, `themes.js` | Early theme setup and theme palettes |
-| `packs.js` | Starter habit packs |
-| `sw.js` | PWA caching and offline behavior |
-| `manifest.json` | Installable PWA metadata |
-| `tests/security.cjs` | Security policy and regression checks |
-| `tests/unit.cjs` | Unit and functional logic tests |
-| `tests/smoke.cjs` | Playwright browser and PWA smoke coverage |
+| `index.html`, `app-entry.js` | Root browser shell and module-entry shim |
+| `src/app.js` | Application composition and persistence coordination |
+| `src/models/`, `src/stores/` | Domain logic and browser persistence |
+| `src/views/`, `src/controllers/` | Presentation and feature orchestration |
+| `src/utils/`, `src/data/` | Shared utilities and static catalogue |
+| `src/bootstrap/` | Synchronous pre-paint classic theme scripts |
+| `assets/css/`, `assets/icons/` | Stylesheets and app icons |
+| `sw.js`, `manifest.json` | Offline caching and install metadata |
+| `docs/planning/plan.md` | Active engineering plan |
+| `tests/`, `scripts/` | Regression suites and build/acceptance tooling |
 | `tests/accessibility.cjs` | axe-core WCAG A/AA audit across light/dark UI states |
 | `tests/capture-demo.cjs` | Genuine app screenshot capture |
 | `tests/build-demo-gif.py` | Product-tour GIF generation |
@@ -239,7 +242,7 @@ At the start of a new development session:
 
 **Baseline validation:** main CI [50534415152](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50534415152), Pages deployment [50534415013](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50534415013), and deployed security posture [50534415096](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50534415096) all completed successfully.
 
-**Step 8 module migrations:** Models PR #234, Stores PR #235, Views PR #237 and Controllers PR #240 are merged. Step 8E (PR #241) completes the root audit by placing the shared utility/lifecycle/backup modules in `src/utils/` and the starter-pack catalogue in `src/data/`, updating app and nested-module imports, direct test paths, security/precache expectations, deployed-PWA required modules and documentation. `release-version.mjs` remains at the root because the PWA build generates it there. Browser entrypoints and the synchronous `theme.js` / `themes.js` bootstrap also remain at the root.
+**Step 8 module migrations:** Models PR #234, Stores PR #235, Views PR #237 and Controllers PR #240 are merged. Step 8E (PR #241) completes the root audit by placing the shared utility/lifecycle/backup modules in `src/utils/` and the starter-pack catalogue in `src/data/`, updating app and nested-module imports, direct test paths, security/precache expectations, deployed-PWA required modules and documentation. `release-version.mjs` remains at the root because the PWA build generates it there. The root retains only the browser/PWA/build boundaries, package/tooling configuration, and conventional repository documents; application code, bootstrap scripts, styles, icons, and the active plan are grouped under `src/`, `assets/`, and `docs/planning/`.
 
 **Behavioral scope:** organization only. No habit/To-Do data schema, backup format, runtime behavior, UI behavior, offline caching strategy, or theme bootstrap order is intentionally changed. The generated module graph and deployed-PWA checks remain required merge gates.
 
@@ -255,3 +258,8 @@ The repository layout cleanup groups the remaining application code and static r
 - `docs/planning/plan.md` contains the active engineering plan.
 
 The root is reserved for the HTML/PWA boundaries, generated version module, package/tool configuration, and conventional project documents. PR verification must continue to cover module-graph discovery, generated precache, clean-install/update/offline behavior, and the unchanged theme bootstrap ordering.
+
+
+## 13. Root layout cleanup — 20 December 2026
+
+The repository's remaining application code and static resources are grouped by responsibility. `src/app.js` is the composition module and root `app-entry.js` is a small browser-entry shim. The classic pre-paint scripts remain synchronous and ordered at `src/bootstrap/themes.js` then `src/bootstrap/theme.js`. Styles are under `assets/css/`, icons under `assets/icons/`, and the active plan under `docs/planning/plan.md`. Root files are intentionally limited to HTML/PWA build boundaries, generated version metadata, package/tooling files, and conventional project documents.
