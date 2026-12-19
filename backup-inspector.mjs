@@ -126,6 +126,4 @@ export function createBackupInspector(storage, sanitizeImport, keys){
     return Object.freeze({inspectSlot,getHealth,formatSize});
   }
 
-if (typeof window !== 'undefined' && window.__HT_TEST__ === true) {
-  window.HabitBackupInspector = Object.freeze({createBackupInspector});
-}
+
