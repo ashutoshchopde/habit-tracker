@@ -339,6 +339,13 @@ async function main(){
     assert.equal(failedFallbackWrite.fallbackRecord,'fallback private note');
     assert.equal(failedFallbackWrite.failedRecord,null,
       'A failed fallback write must roll back only its own key');
+    assert.ok(failedFallbackWrite.diagnostics.some(entry=>entry.code==='storage-quota-exceeded'),
+      'QuotaExceededError must remain visible to the caller and create a safe local diagnostic');
+    assert.ok(failedFallbackWrite.diagnostics.every(entry=>
+      Object.keys(entry).sort().join(',')==='code,timestamp'),
+      'diagnostics may contain only a safe category and timestamp');
+    assert.equal(JSON.stringify(failedFallbackWrite.diagnostics).includes('quota-fail'),false);
+    assert.equal(JSON.stringify(failedFallbackWrite.diagnostics).includes('Simulated quota error'),false);
     const fallbackEnable=await fallbackPage.evaluate(async()=>{
       await window.HabitStorage.enableEncryption('strong fallback device passphrase');
       await window.HabitStorage.flush();
