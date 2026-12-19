@@ -55,7 +55,7 @@ function open(habitId, context) {
           const confirmed = await showAppConfirm('Remove this occurrence? This is intended for accidental or incorrect entries.',{title:'Correct occurrence',confirmLabel:'Remove',cancelLabel:'Keep'});
           if (!confirmed) return;
           try { goalStore.remove(h.id,event.id,event.date); draw(); showToast('Occurrence corrected'); }
-          catch(error){ showToast('Could not correct occurrence'); }
+          catch { showToast('Could not correct occurrence'); }
         };
         row.appendChild(undo); eventList.appendChild(row);
       });
