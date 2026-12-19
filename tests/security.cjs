@@ -14,7 +14,7 @@ const moduleOrderIndex = source => appEntryImports.indexOf(source.startsWith('./
 const styles = read('styles.css');
 const app = read('app.js');
 const dateKey = read('date-key.mjs');
-const statsModel = read('stats-model.js');
+const statsModel = read('stats-model.mjs');
 const calendarView = read('calendar-view.js');
 const statsView = read('stats-view.js');
 const settingsView = read('settings-view.js');
@@ -134,7 +134,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './habit-form-view.js',
     './calendar-history-model.js',
     './calendar-view.js',
-    './date-key.mjs',
     './todo-model.js',
     './todo-controller-state.js',
     './todo-view.js',
@@ -142,7 +141,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './todo-controller.js',
     './habit-detail-view.js',
     './habit-detail-controller.js',
-    './stats-model.js',
     './stats-controller-state.js',
     './modal-lifecycle.js',
     './view-scroll-lifecycle.js',
@@ -245,21 +243,21 @@ test('Habit detail view and controller load after calendar and app models and ar
   assert.match(generatedSw,/\.\/habit-detail-controller\.js/);
 });
 
-test('Stats presentation module loads after its models, is scanned and is precached', () => {
-  const statsModelScript = moduleOrderIndex('./stats-model.js');
-  const settingsModelScript = moduleOrderIndex('./settings-model.js');
-  const settingsViewScript = moduleOrderIndex('./settings-view.js');
-  const statsViewScript = moduleOrderIndex('./stats-view.js');
-  const appScript = moduleOrderIndex('./app.js');
-  assert.ok(statsModelScript >= 0 && settingsModelScript > statsModelScript &&
-    settingsViewScript > settingsModelScript && statsViewScript > settingsViewScript &&
-    appScript > statsViewScript,
-    'Stats and Settings models/views must load before app.js');
-  assert.match(app,/function renderStats\(view\)\s*\{\s*return window\.HabitStatsView\.render\(view,/);
+test('Stats presentation imports the named ESM model and remains in the precache graph',()=>{
+  const settingsModelScript=moduleOrderIndex('./settings-model.js');
+  const settingsViewScript=moduleOrderIndex('./settings-view.js');
+  const statsViewScript=moduleOrderIndex('./stats-view.js');
+  const appScript=moduleOrderIndex('./app.js');
+  assert.ok(settingsModelScript>=0 && settingsViewScript>settingsModelScript &&
+    statsViewScript>settingsViewScript && appScript>statsViewScript,
+    'Settings and Stats presentation modules must load before app.js');
+  assert.ok(app.includes("import { StatsModel } from './stats-model.mjs';"));
+  assert.ok(statsModel.includes("import { toLocalDateKey } from './date-key.mjs';"));
+  assert.ok(statsModel.includes('export const StatsModel = Object.freeze({'));
+  assert.ok(generatedSw.includes('./stats-model.mjs'));
   assert.match(generatedSw,/\.\/stats-view\.js/);
   assert.match(statsView,/global\.HabitStatsView\s*=\s*Object\.freeze/);
 });
-
 test('Application records use the IndexedDB adapter; localStorage is limited to theme bootstrap', () => {
   assert.match(app,/window\.HabitStorage\.getItem\(META_KEY\)/);
   assert.match(app,/window\.HabitStorage\.setItem\(META_KEY/);
@@ -584,26 +582,25 @@ test('daily notes remain bounded across the extracted Calendar view and backup i
     'backup import must reject over-limit notes before applying imported data');
 });
 
-test('day-key helpers share one zero-padded local ISO representation', () => {
-  assert.ok(app.includes('function dayKey(d) { return formatLocalDate(d); }'));
-  assert.match(app,/import \{ toLocalDateKey \} from '\.\/date-key\.mjs';/);
+test('date-key and StatsModel are consumed through named ESM exports',()=>{
+  assert.ok(app.includes("import { toLocalDateKey } from './date-key.mjs';"));
+  assert.ok(app.includes("import { StatsModel } from './stats-model.mjs';"));
   assert.ok(app.includes('return toLocalDateKey(d);'));
+  assert.doesNotMatch(app,/window\.StatsModel|window\.HabitDateKey/);
   assert.match(dateKey,/export function toLocalDateKey\(value\)/);
-  assert.match(dateKey,/export const HabitDateKey = Object\.freeze/);
-  assert.match(dateKey,/compatibilityGlobal\.HabitDateKey = HabitDateKey/);
-  assert.ok(statsModel.includes('global.HabitDateKey.toLocalDateKey(cloneLocalDate(date))'));
+  assert.doesNotMatch(dateKey,/HabitDateKey|compatibilityGlobal/);
+  assert.ok(statsModel.includes("import { toLocalDateKey } from './date-key.mjs';"));
+  assert.ok(statsModel.includes('return toLocalDateKey(cloneLocalDate(date));'));
+  assert.ok(statsModel.includes('export const StatsModel = Object.freeze({'));
+  assert.doesNotMatch(statsModel,/global\.StatsModel|global\.HabitDateKey/);
   assert.ok(dateKey.includes("String(date.getMonth()+1).padStart(2,'0')"));
   assert.ok(dateKey.includes("String(date.getDate()).padStart(2,'0')"));
   assert.doesNotMatch(app,/String\(d\.getMonth\(\)\+1\)\.padStart/);
   assert.doesNotMatch(statsModel,/String\(value\.getMonth\(\)\+1\)\.padStart/);
-
-  const dateKeyScript=moduleOrderIndex('./date-key.mjs');
-  const statsModelScript=moduleOrderIndex('./stats-model.js');
-  const appScript=moduleOrderIndex('./app.js');
-  assert.ok(dateKeyScript>=0 && statsModelScript>dateKeyScript && appScript>statsModelScript,
-    'the shared date helper must load before both consumers');
+  assert.ok(!appEntry.includes('./date-key.mjs'));
+  assert.ok(!appEntry.includes('./stats-model.js'));
+  assert.ok(!appEntry.includes('./stats-model.mjs'));
 });
-
 test('Locked-vault recovery remains scrollable on short viewports', () => {
   assert.match(styles,/\.vault-unlock\s*\{[^}]*display:flex;[^}]*overflow-y:auto/s,
     'the locked-vault recovery panel must remain scrollable when its confirmation content exceeds the viewport');

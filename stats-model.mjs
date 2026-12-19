@@ -1,5 +1,4 @@
-(function(global){
-  'use strict';
+import { toLocalDateKey } from './date-key.mjs';
 
   const DAY_MS = 86400000;
 
@@ -14,7 +13,7 @@
   }
 
   function formatLocalDate(date){
-    return global.HabitDateKey.toLocalDateKey(cloneLocalDate(date));
+    return toLocalDateKey(cloneLocalDate(date));
   }
 
   function daysBetweenDateKeys(start,end){
@@ -364,14 +363,13 @@
     };
   }
 
-  global.StatsModel=Object.freeze({
-    computeWeekReview,
-    computeBestDayOfWeek,
-    computeMostConsistent,
-    rankHabits,
-    getReducePeriodStart,
-    summarizeReduceUsage,
-    computeReliabilityMetrics,
-    summarizeSloObjective
-  });
-})(typeof window!=='undefined' ? window : globalThis);
+export const StatsModel = Object.freeze({
+  computeWeekReview,
+  computeBestDayOfWeek,
+  computeMostConsistent,
+  rankHabits,
+  getReducePeriodStart,
+  summarizeReduceUsage,
+  computeReliabilityMetrics,
+  summarizeSloObjective
+});

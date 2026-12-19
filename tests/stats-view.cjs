@@ -2,14 +2,21 @@
 
 const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
 
-const { test } = require('node:test');
+const { test,before } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { pathToFileURL } = require('node:url');
 
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
+
+let StatsModel;
+before(async()=>{
+  const statsModule=await import(pathToFileURL(path.join(root,'stats-model.mjs')).href);
+  StatsModel=statsModule.StatsModel;
+});
 
 function createHarness(initialTab = 'habits') {
   const nodes = new Map();
@@ -39,7 +46,7 @@ function createHarness(initialTab = 'habits') {
   const document = { getElementById: id => nodes.get(id) || null };
   const view = createNode('main');
   const appWindow = {};
-  for (const moduleName of ['calendar-history-model.js','stats-model.js','settings-model.js']) {
+  for (const moduleName of ['calendar-history-model.js','settings-model.js']) {
     vm.runInNewContext(read(moduleName), { window: appWindow });
   }
   vm.runInNewContext(read('stats-view.js'), { window: appWindow });
@@ -65,7 +72,7 @@ function createHarness(initialTab = 'habits') {
     rerender: () => { calls.rerenders++; },
     viewState,
     CalendarHistoryModel: appWindow.CalendarHistoryModel,
-    StatsModel: appWindow.StatsModel,
+    StatsModel,
     statsDisclosureKeys: appWindow.SettingsModel.STATS_DISCLOSURE_KEYS,
     computeBestDayOfWeek: fn,
     computeForgivingSummary: fn,
@@ -164,13 +171,13 @@ test('Stats tablist supports ArrowRight wraparound and Enter-equivalent activati
 test('index loads Stats view after its model and Settings module, and app delegates rendering', () => {
   const app = read('app.js');
   const imports=readModuleOrder(root);
-  const statsModel = moduleOrderIndex(imports,'stats-model.js');
   const settingsModel = moduleOrderIndex(imports,'settings-model.js');
   const settingsView = moduleOrderIndex(imports,'settings-view.js');
   const statsView = moduleOrderIndex(imports,'stats-view.js');
   const appScript = moduleOrderIndex(imports,'app.js');
-  assert.ok(statsModel >= 0 && settingsModel > statsModel && settingsView > settingsModel &&
+  assert.ok(settingsModel >= 0 && settingsView > settingsModel &&
     statsView > settingsView && appScript > statsView);
+  assert.ok(app.includes("import { StatsModel } from './stats-model.mjs';"));
   assert.match(app,/function renderStats\(view\)\s*\{\s*return window\.HabitStatsView\.render\(view,/);
   assert.match(read('stats-view.js'),/global\.HabitStatsView\s*=\s*Object\.freeze/);
 });
@@ -250,11 +257,11 @@ test('Stats controller state normalizes invalid tabs, month values and future re
 test('Stats controller state loads before the view and app without absorbing persisted preferences',()=>{
   const app=read('app.js');
   const imports=readModuleOrder(root);
-  const statsModel=moduleOrderIndex(imports,'stats-model.js');
   const stateScript=moduleOrderIndex(imports,'stats-controller-state.js');
   const statsView=moduleOrderIndex(imports,'stats-view.js');
   const appScript=moduleOrderIndex(imports,'app.js');
-  assert.ok(statsModel>=0 && stateScript>statsModel && statsView>stateScript && appScript>statsView);
+  assert.ok(stateScript>=0 && statsView>stateScript && appScript>statsView);
+  assert.ok(app.includes("import { StatsModel } from './stats-model.mjs';"));
   assert.match(app,/const statsControllerState = window\.StatsControllerState\.create\(\);/);
   for(const name of ['statsTab','heatmapState','weekReviewOffset','yearHeatmapOffset']){
     assert.doesNotMatch(app,new RegExp('^let\\s+'+name+'\\b','m'),
