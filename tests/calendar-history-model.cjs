@@ -1,10 +1,13 @@
 'use strict';
 
-const { test } = require('node:test');
+const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
-global.window = {};
-require('../calendar-history-model.js');
-const model = global.window.CalendarHistoryModel;
+let model;
+const modelReady = import('../calendar-history-model.mjs').then(module => { model = module.CalendarHistoryModel; });
+const test = (name, callback) => nodeTest(name, async () => {
+  await modelReady;
+  return callback();
+});
 const plain = value => JSON.parse(JSON.stringify(value));
 
 test('month navigation normalizes both year boundaries without mutating inputs',()=>{
