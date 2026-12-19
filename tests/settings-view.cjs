@@ -1,15 +1,21 @@
 'use strict';
 
-const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
-
-const { test } = require('node:test');
+const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
+
+let renderSettingsView;
+const moduleReady = import('../settings-view.mjs').then(module => {
+  ({ renderSettingsView } = module);
+});
+const test = (name, callback) => nodeTest(name, async () => {
+  await moduleReady;
+  return callback();
+});
 
 function createNode(tag, attributes = {}, ...children) {
   const node = {
@@ -39,8 +45,6 @@ function walk(node, predicate, matches = []) {
 }
 
 function createHarness(overrides = {}) {
-  const window = {};
-  vm.runInNewContext(read('settings-view.js'), { window });
   const calls = [];
   const state = {
     userName: '',
@@ -95,7 +99,7 @@ function createHarness(overrides = {}) {
     appVersion: '7.0.0',
     ...overrides.context
   };
-  window.HabitSettingsView.render(view, context);
+  renderSettingsView(view, context);
   return { view, context, calls, state };
 }
 
@@ -148,18 +152,21 @@ test('Settings view reflects protected-vault and install capability state', () =
   assert.ok(view.textContent.includes('Encrypted local records'));
   assert.ok(!view.textContent.includes('Home Screen'));
 });
-test('Settings view is loaded before app.js and receives explicit app dependencies',()=>{
-  const app=read('app.js');
-  const imports=readModuleOrder(root);
-  const settingsViewScript=moduleOrderIndex(imports,'settings-view.js');
-  const appScript=moduleOrderIndex(imports,'app.js');
-  assert.ok(settingsViewScript >= 0 && settingsViewScript < appScript,
-    'settings-view.js must load before app.js invokes it');
-  assert.match(app,/window\.HabitSettingsView\.render\(view,\s*\{/);
-  assert.match(app,/habitThemes:window\.HABIT_THEMES/);
-  assert.match(app,/vaultEnabled:window\.HabitStorage\.isVaultEnabled/);
-  assert.match(app,/appVersion:window\.HabitTrackerBuild\?\.version/);
+test('app imports Settings View directly and supplies explicit application commands', () => {
+  const app = read('app.js');
+  const entry = read('app-entry.js');
+  const moduleSource = read('settings-view.mjs');
+  assert.match(app, /^import \{ renderSettingsView \} from '\.\/settings-view\.mjs';/m);
+  assert.doesNotMatch(app, /window\.HabitSettingsView/);
+  assert.match(app, /renderSettingsView\(view,\s*\{/);
+  assert.doesNotMatch(entry, /settings-view\.js|settings-view\.mjs/);
+  assert.match(moduleSource, /^export function renderSettingsView\(/m);
+  assert.doesNotMatch(moduleSource, /window\.HabitSettingsView|globalThis\.HabitSettingsView/);
+  assert.match(app, /habitThemes:window\.HABIT_THEMES/);
+  assert.match(app, /vaultEnabled:window\.HabitStorage\.isVaultEnabled/);
+  assert.match(app, /appVersion:window\.HabitTrackerBuild\?\.version/);
 });
+
 test('Text size Settings action is delegated to the application controller',()=>{
   const { view, calls } = createHarness();
   const textSizeRow = walk(view, node =>
@@ -202,11 +209,9 @@ test('Device protection, install guidance, and privacy disclosures delegate to t
   }
   assert.deepEqual(calls, actions.map(([, command]) => [command]));
 });
-test('Settings view fails fast when the application context is incomplete',()=>{
-  const window = {};
-  vm.runInNewContext(read('settings-view.js'), { window });
+test('Settings view fails fast when the application context is incomplete', () => {
   assert.throws(
-    () => window.HabitSettingsView.render(createNode('main'), { state: {} }),
+    () => renderSettingsView(createNode('main'), { state: {} }),
     /Settings view requires the el command/
   );
 });
