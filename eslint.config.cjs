@@ -46,6 +46,12 @@ module.exports = [
     rules: sharedRules
   },
   {
+    files: ['app-entry.js'],
+    languageOptions: {
+      sourceType: 'module'
+    }
+  },
+  {
     files: ['sw.js'],
     languageOptions: {
       globals: {
