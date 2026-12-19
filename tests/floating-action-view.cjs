@@ -59,7 +59,7 @@ function createHarness(){
 
 test('floating action renderer validates its host and explicit dependencies',()=>{
   const h=createHarness();
-  assert.equal(typeof h.view.render,'function');
+  assert.equal(typeof h.render,'function');
   assert.throws(()=>h.render(null,h.context),/host element/);
   assert.throws(()=>h.render(h.host,null),/context/);
   assert.throws(()=>h.render(h.host,{...h.context,el:null}),/element factory/);
