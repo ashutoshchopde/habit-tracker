@@ -13,6 +13,7 @@ import { createModalLifecycle } from './modal-lifecycle.mjs';
 import { createViewScrollLifecycle } from './view-scroll-lifecycle.mjs';
 import { createPwaInstallController } from './pwa-install-controller.mjs';
 import { renderOnboardingView } from './onboarding-view.mjs';
+import { renderFloatingActionView } from './floating-action-view.mjs';
 
 (() => {
 'use strict';
@@ -2377,7 +2378,7 @@ function syncFloatingAction(){
   const id=isTodo?'floating-add-task':'floating-add-habit';
   if(host.querySelector('#'+id)) return;
   host.replaceChildren();
-  window.HabitFloatingActionView.render(host,{
+  renderFloatingActionView(host,{
     el,
     icon,
     id,

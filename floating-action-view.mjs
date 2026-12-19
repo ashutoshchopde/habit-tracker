@@ -1,7 +1,4 @@
-(function attachHabitFloatingActionView(global){
-'use strict';
-
-function render(host,context){
+export function renderFloatingActionView(host,context){
   if (!host || typeof host.appendChild !== 'function'){
     throw new TypeError('Floating action view requires a host element');
   }
@@ -40,6 +37,3 @@ function render(host,context){
   host.appendChild(button);
   return button;
 }
-
-global.HabitFloatingActionView=Object.freeze({render});
-})(typeof window!=='undefined' ? window : globalThis);
