@@ -791,7 +791,7 @@ test('ESLint scopes Service Worker globals and enables the requested correctness
   assert.ok(browserConfig, 'ordinary browser JavaScript needs its own configuration');
   assert.ok(browserConfig.files.includes('**/*.js'),
     'the pre-paint classic theme.js bootstrap must remain in the browser JavaScript lint scope');
-  assert.doesNotMatch(theme,/^\\s*var\\s/m,'theme.js must remain free of var declarations');
+  assert.doesNotMatch(theme,/^\s*var\s/m,'theme.js must remain free of var declarations');
   assert.doesNotMatch(theme,/(^|[^=!])==(?!=)|!=(?!=)/m,
     'theme.js must use strict comparisons under the shared eqeqeq rule');
   assert.ok(workerConfig, 'sw.js needs a dedicated Service Worker override');
