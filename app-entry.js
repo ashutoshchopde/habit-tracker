@@ -28,7 +28,6 @@ import './modal-lifecycle.js';
 import './view-scroll-lifecycle.js';
 import './pwa-install-controller.js';
 import './onboarding-view.js';
-import './settings-model.js';
 import './settings-view.js';
 import './stats-view.js';
 import './release-version.js';
