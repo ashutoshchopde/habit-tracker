@@ -2,14 +2,20 @@
 
 const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
 
-const { test } = require('node:test');
+const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { pathToFileURL } = require('node:url');
 
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
+let statsModelApi;
+before(async()=>{
+  const module=await import(pathToFileURL(path.join(root,'stats-model.mjs')).href);
+  statsModelApi=module.StatsModel;
+});
 
 function createHarness(initialTab = 'habits') {
   const nodes = new Map();
@@ -38,8 +44,8 @@ function createHarness(initialTab = 'habits') {
   };
   const document = { getElementById: id => nodes.get(id) || null };
   const view = createNode('main');
-  const appWindow = {};
-  for (const moduleName of ['calendar-history-model.js','stats-model.js','settings-model.js']) {
+  const appWindow = {StatsModel:statsModelApi};
+  for (const moduleName of ['calendar-history-model.js','settings-model.js']) {
     vm.runInNewContext(read(moduleName), { window: appWindow });
   }
   vm.runInNewContext(read('stats-view.js'), { window: appWindow });
@@ -164,7 +170,7 @@ test('Stats tablist supports ArrowRight wraparound and Enter-equivalent activati
 test('index loads Stats view after its model and Settings module, and app delegates rendering', () => {
   const app = read('app.js');
   const imports=readModuleOrder(root);
-  const statsModel = moduleOrderIndex(imports,'stats-model.js');
+  const statsModel = moduleOrderIndex(imports,'stats-model.mjs');
   const settingsModel = moduleOrderIndex(imports,'settings-model.js');
   const settingsView = moduleOrderIndex(imports,'settings-view.js');
   const statsView = moduleOrderIndex(imports,'stats-view.js');
@@ -250,7 +256,7 @@ test('Stats controller state normalizes invalid tabs, month values and future re
 test('Stats controller state loads before the view and app without absorbing persisted preferences',()=>{
   const app=read('app.js');
   const imports=readModuleOrder(root);
-  const statsModel=moduleOrderIndex(imports,'stats-model.js');
+  const statsModel=moduleOrderIndex(imports,'stats-model.mjs');
   const stateScript=moduleOrderIndex(imports,'stats-controller-state.js');
   const statsView=moduleOrderIndex(imports,'stats-view.js');
   const appScript=moduleOrderIndex(imports,'app.js');
