@@ -1,4 +1,3 @@
-(function attachHabitDetailController(global){
 'use strict';
 
 const EPSILON=0.000001;
@@ -44,7 +43,7 @@ function validate(dependencies){
   }
 }
 
-function create(dependencies){
+export function createHabitDetailController(dependencies){
   validate(dependencies);
   const {
     getHabits,getCalendarContext,todayModel,calendarView,view,storage,
@@ -320,5 +319,3 @@ function create(dependencies){
   });
 }
 
-global.HabitDetailController=Object.freeze({create});
-})(typeof window!=='undefined'?window:globalThis);
