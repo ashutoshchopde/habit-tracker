@@ -139,6 +139,40 @@ test('one-time task rows do not render a recurrence stop action',()=>{
   assert.equal(result.overdueSection,null);
 });
 
+test('Today reminder row renders due state and delegates completion without owning recurrence rules',()=>{
+  const h=createHarness();
+  const task={id:'reminder-water',title:'Drink water',dueDate:'2026-12-18',recurrence:'daily'};
+  const calls=[];
+  const row=h.view.renderTodayReminderRow(task,{
+    el:node,
+    todayDate:'2026-12-19',
+    formatDate:(date,options)=>{
+      calls.push(['formatDate',date,options]);
+      return 'Dec 18';
+    },
+    onComplete:(id,dueDate)=>calls.push(['complete',id,dueDate])
+  });
+  assert.equal(row.getAttribute('data-task-id'),'reminder-water');
+  assert.ok(row.classList.contains('is-overdue'));
+  assert.match(row.textContent,/Drink water/);
+  assert.match(row.textContent,/Overdue · Dec 18 · Daily/);
+  const complete=walk(row,n=>n.classList?.contains('todo-reminder-complete'))[0];
+  assert.equal(complete.getAttribute('aria-label'),'Mark complete: Drink water');
+  let propagationStopped=false;
+  complete.onclick({stopPropagation(){propagationStopped=true;}});
+  assert.equal(propagationStopped,true);
+  assert.deepEqual(calls.map(call=>call[0]==='complete'?call:['formatDate',call[0]]).slice(0,2),[
+    ['formatDate','formatDate'],
+    ['complete','reminder-water','2026-12-18']
+  ]);
+});
+
+test('Today reminder row rejects incomplete view dependencies',()=>{
+  const h=createHarness();
+  assert.throws(()=>h.view.renderTodayReminderRow(null,{}),/task/);
+  assert.throws(()=>h.view.renderTodayReminderRow({id:'x'},{el:node}),/todayDate/);
+});
+
 test('empty To-Do view exposes a clear month-specific empty state',()=>{
   const h=createHarness();
   h.context.overdueTasks=[];
