@@ -1,10 +1,14 @@
 'use strict';
 
-const {test}=require('node:test');
+const {test,before}=require('node:test');
 const assert=require('node:assert/strict');
-global.window = {};
-require('../settings-model.js');
-const model = global.window.SettingsModel;
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+let model;
+before(async()=>{
+  const module=await import(pathToFileURL(path.join(__dirname,'..','settings-model.mjs')).href);
+  model=module.SettingsModel;
+});
 const plain=value=>JSON.parse(JSON.stringify(value));
 
 test('accent migration rejects invalid values and the retired system-blue default',()=>{
