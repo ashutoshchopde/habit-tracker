@@ -157,7 +157,7 @@ async function main(){
         dueDate:'2026-12-19',
         recurrence:'monthly'
       });
-      storage.saveTodos([todo]);
+      window.__HT_TEST_API__.saveTodos([todo]);
       storage.setItem('integration:protected','private habit data should not be visible in IndexedDB');
       storage.setItem('ht:test:protected-record','sensitive local note');
       await storage.flush();
@@ -188,7 +188,7 @@ async function main(){
 
       // A task edit must re-encrypt only the To-Do record, not the larger app metadata.
       const changedTodos=visibleTodos.map(item=>({...item,title:'Pay electricity bill updated'}));
-      storage.saveTodos(changedTodos);
+      window.__HT_TEST_API__.saveTodos(changedTodos);
       await storage.flush();
       const afterUpdate=await readRecords();
       return {
