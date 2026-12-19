@@ -166,7 +166,9 @@ test('app imports Settings View directly and supplies explicit application comma
   assert.match(app, /vaultEnabled:HabitStorage\.isVaultEnabled/);
   assert.match(app, /^import \{ HabitStorage \} from '\.\/storage\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitStorage/);
-  assert.match(app, /appVersion:window\.HabitTrackerBuild\?\.version/);
+  assert.match(app, /appVersion:HabitTrackerBuild\.version/);
+  assert.match(app, /^import \{ HabitTrackerBuild \} from '\.\/release-version\.mjs';/m);
+  assert.doesNotMatch(app, /window\.HabitTrackerBuild/);
 });
 
 test('Text size Settings action is delegated to the application controller',()=>{
