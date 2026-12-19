@@ -14,6 +14,7 @@ import { createViewScrollLifecycle } from './view-scroll-lifecycle.mjs';
 import { createPwaInstallController } from './pwa-install-controller.mjs';
 import { renderOnboardingView } from './onboarding-view.mjs';
 import { renderFloatingActionView } from './floating-action-view.mjs';
+import { renderSettingsView } from './settings-view.mjs';
 import { createStatsControllerState } from './stats-controller-state.mjs';
 
 (() => {
@@ -3703,7 +3704,7 @@ function openTextSizePicker(){
   showModal();
 }
 function renderSettings(view){
-  window.HabitSettingsView.render(view,{
+  renderSettingsView(view,{
     state,
     el,
     icon,
