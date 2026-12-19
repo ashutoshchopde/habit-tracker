@@ -110,6 +110,7 @@ test('ordered app scripts defer while the theme bootstrap remains synchronous be
     './todo-controller-state.js',
     './todo-view.js',
     './todo-form-view.js',
+    './todo-controller.js',
     './stats-model.js',
     './stats-controller-state.js',
     './modal-lifecycle.js',
