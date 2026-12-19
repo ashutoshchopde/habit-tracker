@@ -967,7 +967,7 @@ test('date-key and StatsModel are consumed through named ESM exports',()=>{
   assert.doesNotMatch(app,/window\.StatsModel|window\.HabitDateKey/);
   assert.match(dateKey,/export function toLocalDateKey\(value\)/);
   assert.doesNotMatch(dateKey,/HabitDateKey|compatibilityGlobal/);
-  assert.ok(statsModel.includes("import { toLocalDateKey } from '../../date-key.mjs';"));
+  assert.ok(statsModel.includes("import { toLocalDateKey } from '../utils/date-key.mjs';"));
   assert.ok(statsModel.includes('return toLocalDateKey(cloneLocalDate(date));'));
   assert.ok(statsModel.includes('export const StatsModel = Object.freeze({'));
   assert.doesNotMatch(statsModel,/global\.StatsModel|global\.HabitDateKey/);
