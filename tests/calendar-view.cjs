@@ -3,8 +3,13 @@
 const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
 let CalendarHistoryModel;
-const modelReady = import('../calendar-history-model.mjs').then(module => {
-  CalendarHistoryModel = module.CalendarHistoryModel;
+let openCalendarView;
+const modelReady = Promise.all([
+  import('../calendar-history-model.mjs'),
+  import('../calendar-view.mjs')
+]).then(([modelModule,viewModule]) => {
+  CalendarHistoryModel = modelModule.CalendarHistoryModel;
+  openCalendarView = viewModule.openCalendarView;
 });
 const test = (name, callback) => nodeTest(name, async () => {
   await modelReady;
@@ -12,7 +17,6 @@ const test = (name, callback) => nodeTest(name, async () => {
 });
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
@@ -91,8 +95,7 @@ function localDateKey(date) {
 }
 
 function createHarness(options = {}) {
-  const appWindow = {CalendarHistoryModel};
-  vm.runInNewContext(read('calendar-view.js'), { window: appWindow });
+
 
   const modalContent = createNode('div');
   const activeElement = createNode('button', { id: 'previous-focus' });
@@ -166,7 +169,7 @@ function createHarness(options = {}) {
     exportICS: () => calls.modal.push('exportICS'),
     openStreakCardModal: () => calls.modal.push('streak'),
     icon: name => createNode('span', { 'data-icon': name }),
-    CalendarHistoryModel: appWindow.CalendarHistoryModel,
+    CalendarHistoryModel,
     getWeekdayLabels: () => ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
     formatDate: (date, display = {}) => display.month === 'long'
       ? (date.getMonth() === 4 ? 'May 2026' :
@@ -205,21 +208,20 @@ function createHarness(options = {}) {
   };
 
   return {
-    appWindow,
     context,
     calls,
     document,
     modalContent,
     habit,
     storage,
-    open: (habitId = habit.id) => appWindow.HabitCalendarView.open(habitId, context)
+    open: (habitId = habit.id) => openCalendarView(habitId, context)
   };
 }
 
 test('Calendar view exports an explicit renderer and rejects a missing context', () => {
   const harness = createHarness();
-  assert.equal(typeof harness.appWindow.HabitCalendarView.open, 'function');
-  assert.throws(() => harness.appWindow.HabitCalendarView.open('habit-1', null),
+  assert.equal(typeof openCalendarView, 'function');
+  assert.throws(() => openCalendarView('habit-1', null),
     /application context/);
 });
 
@@ -329,27 +331,23 @@ test('Measured and break-habit calendars do not render binary streak controls', 
   assert.ok(breaking.modalContent.textContent.includes('Recent occurrence history'));
 });
 
-test('Calendar view loads before app.js and imports its domain model through ESM', () => {
+test('Calendar View is a named ESM dependency and removes the legacy global', () => {
   const appEntry = read('app-entry.js');
   const app = read('app.js');
   const detailController = read('habit-detail-controller.js');
-  const imports = [...appEntry.matchAll(/^\s*import\s+['"]([^'"]+)['"]\s*;/gm)]
-    .map(match => match[1]);
-  const moduleIndex = source => imports.indexOf(source.startsWith('./') ? source : './' + source);
-  const viewIndex = moduleIndex('./calendar-view.js');
-  const detailControllerIndex = moduleIndex('./habit-detail-controller.js');
-  const appIndex = moduleIndex('./app.js');
-  assert.ok(viewIndex >= 0 && detailControllerIndex > viewIndex &&
-    appIndex > detailControllerIndex);
+  const source = read('calendar-view.mjs');
+  assert.match(app,/^import \{ openCalendarView \} from '\.\/calendar-view\.mjs';/m);
+  assert.match(app,/calendarView:Object\.freeze\(\{\s*open:openCalendarView\s*\}\)/);
+  assert.doesNotMatch(app,/window\.HabitCalendarView/);
+  assert.match(source,/^export function openCalendarView\(/m);
+  assert.doesNotMatch(source,/window\.HabitCalendarView|globalThis\.HabitCalendarView/);
+  assert.doesNotMatch(appEntry,/calendar-view\.js|calendar-view\.mjs/);
   assert.ok(app.includes("import { CalendarHistoryModel } from './calendar-history-model.mjs';"),
-    'CalendarHistoryModel must be imported directly by app.js');
+    'CalendarHistoryModel must remain a direct ESM dependency of app.js');
   assert.doesNotMatch(app,/window\.CalendarHistoryModel/);
-  assert.equal(appIndex,imports.length-1,
-    'app.js must remain the last side-effect import in the compatibility entrypoint');
-  assert.doesNotMatch(app, /function openCalendar\(habitId\)/);
-  assert.match(app, /openCalendar:habitDetailController\.openCalendar/);
-  assert.match(detailController, /return calendarView\.open\(habitId,getCalendarContext\(\)\)/);
-  assert.match(read('calendar-view.js'), /global\.HabitCalendarView\s*=\s*Object\.freeze/);
+  assert.doesNotMatch(app,/function openCalendar\(habitId\)/);
+  assert.match(app,/openCalendar:habitDetailController\.openCalendar/);
+  assert.match(detailController,/return calendarView\.open\(habitId,getCalendarContext\(\)\)/);
 });
 
 test('Break-habit calendar delegates occurrence logging to the application controller', async () => {
