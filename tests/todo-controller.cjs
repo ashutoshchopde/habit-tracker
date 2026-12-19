@@ -1,21 +1,22 @@
 'use strict';
 
-const {test}=require('node:test');
+const {test:nodeTest}=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
-const vm=require('node:vm');
 
-const root=path.resolve(__dirname,'..');
-const read=name=>fs.readFileSync(path.join(root,name),'utf8');
+let createTodoController;
+const controllerReady=import('../todo-controller.mjs').then(module=>{
+  createTodoController=module.createTodoController;
+});
+const test=(name,callback)=>nodeTest(name,async()=>{
+  await controllerReady;
+  return callback();
+});
 
 function createTask(id,title,dueDate,recurrence='none',status='active'){
   return {id,title,dueDate,recurrence,status,completedCount:0,lastCompletedDate:null,lastCompletedDueDate:null};
 }
 
 function createHarness(overrides={}){
-  const sandbox={window:{}};
-  vm.runInNewContext(read('todo-controller.js'),sandbox,{filename:'todo-controller.js'});
   const tasks=[
     createTask('overdue','Pay phone bill','2026-12-14','weekly'),
     createTask('upcoming','Pay electricity bill','2026-12-24','monthly'),
@@ -101,7 +102,7 @@ function createHarness(overrides={}){
     calls.push(['document.querySelector',selector]);
     return {focus(options){calls.push(['focus',options]);}};
   }};
-  const controller=sandbox.window.TodoController.create({
+  const controller=createTodoController({
     getTasks:()=>tasksRef,
     commitTasks(next){
       counters.commits++;
@@ -137,9 +138,7 @@ function createHarness(overrides={}){
 }
 
 test('controller validates explicit feature dependencies and existing model/view contracts',()=>{
-  const sandbox={window:{}};
-  vm.runInNewContext(read('todo-controller.js'),sandbox,{filename:'todo-controller.js'});
-  assert.throws(()=>sandbox.window.TodoController.create(),/dependencies/);
+  assert.throws(()=>createTodoController(),/dependencies/);
   const h=createHarness();
   assert.equal(typeof h.controller.render,'function');
   assert.equal(typeof h.controller.openForm,'function');

@@ -1,4 +1,3 @@
-(function attachTodoController(global){
 'use strict';
 
 function validate(dependencies){
@@ -40,7 +39,7 @@ function validate(dependencies){
   }
 }
 
-function create(dependencies){
+export function createTodoController(dependencies){
   validate(dependencies);
   const {
     getTasks,commitTasks,model,state,view,formView,el,
@@ -283,5 +282,3 @@ function create(dependencies){
   });
 }
 
-global.TodoController=Object.freeze({create});
-})(typeof window!=='undefined'?window:globalThis);

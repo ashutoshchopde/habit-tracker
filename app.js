@@ -14,6 +14,7 @@ import {
   renderStartDatePanel as renderHabitFormStartDatePanel
 } from './habit-form-view.mjs';
 import { TodoModel } from './todo-model.mjs';
+import { createTodoController } from './todo-controller.mjs';
 import { createTodoControllerState } from './todo-controller-state.mjs';
 import { renderTodoView, renderTodayReminderRow } from './todo-view.mjs';
 import { renderTodoFormView } from './todo-form-view.mjs';
@@ -30,6 +31,7 @@ import {
   renderExportSheet as renderBackupExportSheet,
   renderRestoreCenter as renderBackupRestoreCenter
 } from './backup-view.mjs';
+import { createBackupController } from './backup-controller.mjs';
 import { TodayModel } from './today-model.mjs';
 import { createTodayControllerState } from './today-controller-state.mjs';
 import {
@@ -184,7 +186,7 @@ const todoControllerState = createTodoControllerState(formatLocalDate(todayDate(
 const statsControllerState = createStatsControllerState();
 const modalLifecycle = createModalLifecycle({ document, window });
 const viewScrollLifecycle = createViewScrollLifecycle({ window });
-const todoController = window.TodoController.create({
+const todoController = createTodoController({
   getTasks:()=>state.todos,
   commitTasks:nextTodos=>{
     const previousTodos=state.todos;
@@ -214,7 +216,7 @@ const todoController = window.TodoController.create({
   document,
   focusViewHeading
 });
-const backupController = window.HabitBackupController.create({
+const backupController = createBackupController({
   store:backupStore,
   inspector:backupInspector,
   storage:window.HabitStorage,

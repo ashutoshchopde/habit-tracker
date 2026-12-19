@@ -1,16 +1,18 @@
 'use strict';
 
-const {test}=require('node:test');
+const {test:nodeTest}=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
-const vm=require('node:vm');
 
-const source=fs.readFileSync(path.join(__dirname,'..','backup-controller.js'),'utf8');
+let createBackupController;
+const controllerReady=import('../backup-controller.mjs').then(module=>{
+  createBackupController=module.createBackupController;
+});
+const test=(name,callback)=>nodeTest(name,async()=>{
+  await controllerReady;
+  return callback();
+});
 
 function createHarness(overrides={}){
-  const sandbox={window:{}};
-  vm.runInNewContext(source,sandbox);
   const calls=[];
   const scheduled=[];
   const notices=[];
@@ -81,14 +83,12 @@ function createHarness(overrides={}){
     navigator:overrides.navigator||{},
     now:()=>overrides.now??100_000_000
   };
-  const controller=sandbox.window.HabitBackupController.create(dependencies);
+  const controller=createBackupController(dependencies);
   return {controller,calls,scheduled,notices,alerts,prompts,confirmations,applied,saved,writes,storageValues,view,dependencies,getFileInput:()=>fileInput,setTimestamp:value=>{timestamp=value;},get eraseCalls(){return eraseCalls;}};
 }
 
 test('controller rejects missing explicit dependencies',()=>{
-  const sandbox={window:{}};
-  vm.runInNewContext(source,sandbox);
-  assert.throws(()=>sandbox.window.HabitBackupController.create({}),/requires getHabits/);
+  assert.throws(()=>createBackupController({}),/requires getHabits/);
 });
 
 test('automatic backup runs only after the configured daily interval and delegates snapshot creation to the store',async()=>{

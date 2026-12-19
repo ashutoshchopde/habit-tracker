@@ -27,7 +27,7 @@ The detailed function/line inventory below records the original pre-extraction b
 
 ### To-Do controller — PR 6A
 
-The To-Do feature orchestration is extracted into `todo-controller.js` (this PR).
+The To-Do feature orchestration is extracted into `todo-controller.mjs`, exporting `createTodoController` as a named ESM factory. The controller is imported directly by `app.js`; no browser global or entrypoint side-effect import remains.
 
 **Ownership**
 - `TodoController` owns planner composition, month navigation callbacks, create/edit form orchestration, completion/reopen/stop transitions, Today due-task selection, Today reminder callbacks and action-focus restoration.
@@ -52,7 +52,7 @@ The To-Do feature orchestration is extracted into `todo-controller.js` (this PR)
 
 ### Backup controller — PR 6B
 
-The backup workflow orchestration is extracted into `backup-controller.js`, with `backup-view.js` owning export and restore-center markup.
+The backup workflow orchestration is extracted into `backup-controller.mjs`, exporting `createBackupController` as a named ESM factory; `backup-view.mjs` owns export and restore-center markup. The controller is imported directly by `app.js`; no browser global or entrypoint side-effect import remains.
 
 **Ownership**
 - `BackupController` owns export/import sheet actions, encrypted password prompts, file reading and validation flow, safety-backup gating, restore confirmation, erase confirmation, automatic-backup scheduling and failure-status feedback.
