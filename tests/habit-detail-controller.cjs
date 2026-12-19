@@ -92,7 +92,7 @@ function createHarness(overrides={}){
 }
 
 test('controller requires explicit collaborators and view contracts',()=>{
-  assert.throws(()=>createHabitDetailController(),/requires getHabits/);
+  assert.throws(()=>createHabitDetailController({}),/requires getHabits/);
 });
 
 test('quick-log favourite sanitization scopes values to tracking type and unit',()=>{
