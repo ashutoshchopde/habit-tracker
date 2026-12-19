@@ -3591,6 +3591,47 @@ async function main() {
     assert.equal(sampleState.onboardingComplete,'sample');
     await sampleContext.close();
 
+    // Settings sample data is used by the CI screenshot capture. It must be
+    // reproducible and leave today's scheduled habits pending in every browser.
+    const settingsSampleContext = await browser.newContext();
+    const settingsSamplePage = await settingsSampleContext.newPage();
+    await settingsSamplePage.addInitScript(() => { window.__HT_TEST__ = true; });
+    await settingsSamplePage.goto(origin,{waitUntil:'networkidle'});
+    await completeFirstRun(settingsSamplePage);
+    await settingsSamplePage.locator('#tabs [data-view="settings"]').click();
+    await settingsSamplePage.locator('#view .grouped-row')
+      .filter({hasText:'Load sample data'}).click();
+    await settingsSamplePage.waitForFunction(()=>
+      window.__HT_TEST_API__.getState().habits.length===3
+    );
+    const settingsSampleState=await settingsSamplePage.evaluate(()=>{
+      const api=window.__HT_TEST_API__;
+      const habits=api.getState().habits;
+      const today=new Date();
+      const scheduledToday=habits.filter(habit=>api.isScheduledOn(habit,today));
+      const completedToday=scheduledToday.filter(habit=>api.isCompletedOnDate(habit,today))
+        .map(habit=>habit.name);
+      let pastCompletions=0;
+      for(const habit of habits){
+        for(let offset=1;offset<14;offset++){
+          const date=new Date(today);
+          date.setDate(today.getDate()-offset);
+          if(api.isCompletedOnDate(habit,date)) pastCompletions++;
+        }
+      }
+      return {habitCount:habits.length,scheduledToday:scheduledToday.map(habit=>habit.name),
+        completedToday,pastCompletions};
+    });
+    assert.equal(settingsSampleState.habitCount,3,
+      'Settings sample data should create the three documented demo habits');
+    assert.ok(settingsSampleState.scheduledToday.length>0,
+      'Settings sample data should include habits scheduled for the current local day');
+    assert.deepEqual(settingsSampleState.completedToday,[],
+      "Settings sample data must leave today's occurrences pending for the Today carousel");
+    assert.ok(settingsSampleState.pastCompletions>=10,
+      'Settings sample data should include repeatable historical completion examples');
+    await settingsSampleContext.close();
+
     console.log(`Browser smoke tests passed (${browserName}): first launch, habit creation + persistence, Stats, Settings, built-in self-test, time-of-day selection, Specific Days and Custom (N/week) Add/Edit persistence, and accessible Add/Edit Habit controls.`);
   } finally {
     if (browser) await browser.close();

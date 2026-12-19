@@ -19,6 +19,18 @@ test('README first screen presents the product promise, tour, live QR and accura
     'Do not document IndexedDB-backed app data as localStorage');
 });
 
+test('README documents current To-Do UX and keeps real-device acceptance explicitly pending',()=>{
+  const readme=read('README.md');
+  assert.match(readme,/Due and overdue To-Do items appear alongside habit rows in the Today time-slot carousel/);
+  assert.match(readme,/Completed tasks remain visible with a strikethrough title/);
+  assert.match(readme,/reopened using the checked circular control/);
+  assert.match(readme,/count-only Tasks summary tab/);
+  assert.match(readme,/Physical-device acceptance is intentionally pending until the remaining planned development work is complete/);
+  assert.match(readme,/issues\/170/);
+  assert.match(readme,/issues\/58/);
+  assert.match(readme,/Do not interpret successful automated CI or axe results as evidence/);
+});
+
 test('active Markdown docs do not describe localStorage as primary habit-data persistence',()=>{
   function markdownFiles(directory){
     return fs.readdirSync(directory,{withFileTypes:true}).flatMap(entry=>{
