@@ -214,7 +214,7 @@ test('service-worker navigation races network against a bounded timeout', async 
 });
 
 test('bottom sheet sizing follows visualViewport and scrolls focused controls into view', () => {
-  const lifecycle = read('modal-lifecycle.js');
+  const lifecycle = read('modal-lifecycle.mjs');
   assert.match(lifecycle,/visualViewport/);
   assert.match(lifecycle,/scrollIntoView\(\{\s*block:\s*['"]nearest['"]/);
   assert.match(read('styles.css'),/--vv-height/);

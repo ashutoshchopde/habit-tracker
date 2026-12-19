@@ -11,6 +11,7 @@ const html = read('index.html');
 const appEntry = read('app-entry.js');
 const packs = read('packs.mjs');
 const localDiagnostics = read('local-diagnostics.mjs');
+const modalLifecycle = read('modal-lifecycle.mjs');
 const appEntryImports = [...appEntry.matchAll(/^\s*import\s+['"]([^'"]+)['"]\s*;/gm)].map(match => match[1]);
 const moduleOrderIndex = source => appEntryImports.indexOf(source.startsWith('./') ? source : './' + source);
 const styles = read('styles.css');
@@ -152,7 +153,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './habit-detail-view.js',
     './habit-detail-controller.js',
     './stats-controller-state.js',
-    './modal-lifecycle.js',
     './view-scroll-lifecycle.js',
     './pwa-install-controller.js',
     './onboarding-view.js',
@@ -167,6 +167,8 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
 
   const assets=discoverAssets(root);
   assert.ok(assets.includes('./app-entry.js'),'PWA discovery must include the application module entry');
+  assert.ok(assets.includes('./modal-lifecycle.mjs'),'PWA discovery must include the transitive ModalLifecycle module');
+  assert.ok(!assets.includes('./modal-lifecycle.js'),'The retired classic ModalLifecycle script must not enter the app shell');
   assert.ok(assets.includes('./local-diagnostics.mjs'),'PWA discovery must include the transitive Local Diagnostics module');
   assert.ok(!assets.includes('./local-diagnostics.js'),'The retired classic Local Diagnostics script must not enter the app shell');
   assert.ok(assets.includes('./packs.mjs'),'PWA discovery must include the transitive Habit Packs module');
@@ -185,7 +187,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -199,6 +201,16 @@ test('Application scripts avoid dynamic code execution and HTML-string injection
       'innerHTML may only be cleared; construct SVG/DOM nodes and use textContent for all content');
   }
   assert.doesNotMatch(app, /\.outerHTML\s*=/, 'outerHTML string replacement is prohibited');
+});
+
+test('ModalLifecycle is a named ESM dependency and is included in PWA precache', () => {
+  assert.match(app, /^import \{ createModalLifecycle \} from '\.\/modal-lifecycle\.mjs';/m);
+  assert.doesNotMatch(app, /window\.ModalLifecycle/);
+  assert.match(app, /const modalLifecycle = createModalLifecycle\(\{ document, window \}\);/);
+  assert.match(modalLifecycle, /^export function createModalLifecycle\(/m);
+  assert.doesNotMatch(modalLifecycle, /window\.ModalLifecycle|globalThis\.ModalLifecycle/);
+  assert.ok(generatedSw.includes('./modal-lifecycle.mjs'));
+  assert.doesNotMatch(appEntry, /modal-lifecycle\.js|modal-lifecycle\.mjs/);
 });
 
 test('Local Diagnostics is a named ESM module with a bounded compatibility facade', () => {

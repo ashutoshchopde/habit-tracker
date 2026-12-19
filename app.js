@@ -9,6 +9,7 @@ import { HabitGoalStore } from './goal-store.mjs';
 import { HabitActivityStore } from './activity-store.mjs';
 import { TodayModel } from './today-model.mjs';
 import { HABIT_PACKS } from './packs.mjs';
+import { createModalLifecycle } from './modal-lifecycle.mjs';
 
 (() => {
 'use strict';
@@ -141,7 +142,7 @@ let _lastDayKey = '';
 const todayControllerState = window.TodayControllerState.create();
 const todoControllerState = window.TodoControllerState.create(formatLocalDate(todayDate()));
 const statsControllerState = window.StatsControllerState.create();
-const modalLifecycle = window.ModalLifecycle.create({ document, window });
+const modalLifecycle = createModalLifecycle({ document, window });
 const viewScrollLifecycle = window.ViewScrollLifecycle.create({ window });
 const todoController = window.TodoController.create({
   getTasks:()=>state.todos,
