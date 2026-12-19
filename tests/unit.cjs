@@ -888,6 +888,7 @@ test('JSON import sanitizes and preserves activity buckets and tracking configur
 });
 test('multi-year export and import preserve more than 1,000 history entries in every section', async () => {
   const result = await page.evaluate(async () => {
+    const {TodoModel} = await import('/todo-model.mjs');
     const api = window.__HT_TEST_API__;
     const savedState = JSON.parse(JSON.stringify(api.getState()));
     const savedStorage = Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]));
@@ -4157,7 +4158,7 @@ test('To-Do metadata is saved, exported and automatically backed up without a se
     const originalPrevious = storage.getItem(constants.AUTOBACKUP_2);
     const originalBackupTime = storage.getItem(constants.AUTOBACKUP_TIME);
     const originalFailureFlag = storage.getItem(constants.BACKUP_FAILED_FLAG);
-    const task = window.TodoModel.createTask({
+    const task = TodoModel.createTask({
       id:'todo-phone-bill',
       title:'Pay phone bill',
       dueDate:'2026-12-19',
@@ -4205,16 +4206,17 @@ test('To-Do metadata is saved, exported and automatically backed up without a se
 });
 
 test('To-Do import sanitization defaults legacy backups and rejects malformed, duplicate or oversized lists', async () => {
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
+    const {TodoModel} = await import('/todo-model.mjs');
     const api = window.__HT_TEST_API__;
     const state = JSON.parse(JSON.stringify(api.getState()));
     const base = api.collectExportSnapshot({...state,todos:[]});
     delete base.meta.todos;
     const legacy = api.sanitizeImport(base);
-    const first = window.TodoModel.createTask({
+    const first = TodoModel.createTask({
       id:'todo-electricity',title:'Pay electricity bill',dueDate:'2026-12-20',recurrence:'monthly'
     });
-    const second = window.TodoModel.createTask({
+    const second = TodoModel.createTask({
       id:'todo-internet',title:'Pay internet bill',dueDate:'2026-12-21',recurrence:'none'
     });
     const valid = api.sanitizeImport({
@@ -4249,15 +4251,16 @@ test('To-Do import sanitization defaults legacy backups and rejects malformed, d
 
 test('failed To-Do restore leaves the active task list and habit metadata unchanged', async () => {
   const result = await page.evaluate(async () => {
+    const {TodoModel} = await import('/todo-model.mjs');
     const api = window.__HT_TEST_API__;
     const storage = window.HabitStorage;
     const constants = api.constants;
     const originalState = JSON.parse(JSON.stringify(api.getState()));
     const originalMeta = storage.getItem(constants.META_KEY);
-    const currentTask = window.TodoModel.createTask({
+    const currentTask = TodoModel.createTask({
       id:'todo-current',title:'Current task',dueDate:'2026-12-18',recurrence:'weekly'
     });
-    const importedTask = window.TodoModel.createTask({
+    const importedTask = TodoModel.createTask({
       id:'todo-imported',title:'Imported task',dueDate:'2026-12-19',recurrence:'daily'
     });
     try {
@@ -4310,6 +4313,7 @@ test('failed To-Do restore leaves the active task list and habit metadata unchan
 
 test('Erase all data clears persisted To-Do metadata and resets the in-memory task list', async () => {
   const result = await page.evaluate(async () => {
+    const {TodoModel} = await import('/todo-model.mjs');
     const api = window.__HT_TEST_API__;
     const storage = window.HabitStorage;
     if(storage.isVaultEnabled) return {skipped:true};
@@ -4321,7 +4325,7 @@ test('Erase all data clears persisted To-Do metadata and resets the in-memory ta
         return [key,localStorage.getItem(key)];
       })
     );
-    const task = window.TodoModel.createTask({
+    const task = TodoModel.createTask({
       id:'todo-erase-check',title:'Remove on erase',dueDate:'2026-12-19',recurrence:'none'
     });
     try {
