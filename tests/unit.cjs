@@ -4042,7 +4042,7 @@ test('To-Do import sanitization defaults legacy backups and rejects malformed, d
       try {
         api.sanitizeImport({...base,meta:{...base.meta,todos:candidate}});
         return false;
-      } catch(error) {
+      } catch {
         return true;
       }
     };
