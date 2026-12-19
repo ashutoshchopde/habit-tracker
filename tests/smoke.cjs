@@ -265,7 +265,7 @@ async function main() {
     // This browser suite deliberately enables the localStorage test adapter for
     // deterministic UI and quota-failure scenarios. tests/storage.cjs separately
     // verifies the production IndexedDB backend in a non-test browser context.
-    const testStorageBackend = await page.evaluate(() => window.HabitStorage.backend);
+    const testStorageBackend = await page.evaluate(() => window.__HT_TEST_API__.storage.backend);
     assert.equal(testStorageBackend,'localstorage-test',
       'the UI regression harness must use its deterministic test storage adapter');
     await page.locator('[data-first-run="true"]').waitFor();
@@ -1915,8 +1915,8 @@ async function main() {
     if (browserName === 'chromium'){
       const readAppSnapshot = () => page.evaluate(() => ({
         state:JSON.stringify(window.__HT_TEST_API__.getState()),
-        records:window.HabitStorage.keys().filter(key => key.startsWith('ht:')).sort()
-          .map(key => [key,window.HabitStorage.getItem(key)])
+        records:window.__HT_TEST_API__.storage.keys().filter(key => key.startsWith('ht:')).sort()
+          .map(key => [key,window.__HT_TEST_API__.storage.getItem(key)])
       }));
       const beforeSizeGuard = await readAppSnapshot();
       const maxImportBytes = 2 * 1024 * 1024;
@@ -2052,8 +2052,8 @@ async function main() {
     if (browserName === 'chromium'){
       const beforeWrongPassword = await page.evaluate(() => ({
         state:JSON.stringify(window.__HT_TEST_API__.getState()),
-        records:window.HabitStorage.keys().filter(key => key.startsWith('ht:')).sort()
-          .map(key => [key,window.HabitStorage.getItem(key)])
+        records:window.__HT_TEST_API__.storage.keys().filter(key => key.startsWith('ht:')).sort()
+          .map(key => [key,window.__HT_TEST_API__.storage.getItem(key)])
       }));
       const wrongPasswordChooserPromise = page.waitForEvent('filechooser');
       await page.getByText('Import',{exact:true}).click();
@@ -2070,8 +2070,8 @@ async function main() {
       await wrongPasswordAlert.getByRole('button',{name:'OK',exact:true}).click();
       const afterWrongPassword = await page.evaluate(() => ({
         state:JSON.stringify(window.__HT_TEST_API__.getState()),
-        records:window.HabitStorage.keys().filter(key => key.startsWith('ht:')).sort()
-          .map(key => [key,window.HabitStorage.getItem(key)])
+        records:window.__HT_TEST_API__.storage.keys().filter(key => key.startsWith('ht:')).sort()
+          .map(key => [key,window.__HT_TEST_API__.storage.getItem(key)])
       }));
       assert.deepEqual(afterWrongPassword,beforeWrongPassword,
         'wrong-password decryption must leave all existing habit and history records untouched');
@@ -2119,7 +2119,7 @@ async function main() {
     // Habit management: edit a habit, persist the change, then delete it with confirmation.
     const managementContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await managementContext.addInitScript(() => {
-      window.__HT_TEST_STORAGE_BRIDGE__ = true;
+      window.__HT_TEST__ = true;
     });
     const managementPage = await managementContext.newPage();
     const managementErrors = [];
@@ -2142,11 +2142,11 @@ async function main() {
           'rejected: ' + error.name + ': ' + error.message),
         new Promise(resolve => setTimeout(() => resolve('timed out after 8 seconds'),8000))
       ]);
-      const error = window.HabitStorage.initializationError;
+      const error = window.__HT_TEST_API__.storage.initializationError;
       return {
         result,
         readyType:typeof window.HabitAppReady,
-        backend:window.HabitStorage.backend,
+        backend:window.__HT_TEST_API__.storage.backend,
         initializationError:error ? {name:error.name,message:error.message} : null,
         viewText:document.getElementById('view')?.innerText || null,
         scripts:[...document.scripts].map(script => script.src),
@@ -2169,9 +2169,9 @@ async function main() {
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Edit' }).click();
     await managementPage.getByPlaceholder('e.g. Read').fill('Evening routine updated');
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
-    await managementPage.evaluate(() => window.HabitStorage.flush());
+    await managementPage.evaluate(() => window.__HT_TEST_API__.storage.flush());
     const editedHabitState = await managementPage.evaluate(() => ({
-      habits:JSON.parse(window.HabitStorage.getItem('ht:meta:v1') || '{}').habits?.map(habit => habit.name) || [],
+      habits:JSON.parse(window.__HT_TEST_API__.storage.getItem('ht:meta:v1') || '{}').habits?.map(habit => habit.name) || [],
       viewText:document.getElementById('view')?.innerText || null,
       modalText:document.getElementById('modal-content')?.innerText || null,
       toastText:document.getElementById('toast-stack')?.innerText || null
@@ -2227,8 +2227,8 @@ async function main() {
 
     const weekStartSelect = managementPage.getByLabel('Week starts on',{exact:true});
     await weekStartSelect.selectOption('1');
-    await managementPage.evaluate(() => window.HabitStorage.flush());
-    assert.equal(JSON.parse(await managementPage.evaluate(() => window.HabitStorage.getItem('ht:meta:v1'))).weekStart,1);
+    await managementPage.evaluate(() => window.__HT_TEST_API__.storage.flush());
+    assert.equal(JSON.parse(await managementPage.evaluate(() => window.__HT_TEST_API__.storage.getItem('ht:meta:v1'))).weekStart,1);
     await managementPage.reload({waitUntil:'networkidle'});
     await managementPage.locator('#tabs [data-view="settings"]').click();
     assert.equal(await managementPage.getByLabel('Week starts on',{exact:true}).inputValue(),'1',
@@ -2273,7 +2273,7 @@ async function main() {
     // Custom accent colors persist, and the reset action restores the built-in default.
     const customizationContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await customizationContext.addInitScript(() => {
-      window.__HT_TEST_STORAGE_BRIDGE__ = true;
+      window.__HT_TEST__ = true;
     });
     const customizationPage = await customizationContext.newPage();
     const customizationErrors = [];
@@ -2296,9 +2296,9 @@ async function main() {
     await greenAccentChoice.focus();
     await customizationPage.keyboard.press('Enter');
     const readAccentState = () => customizationPage.evaluate(async () => {
-      await window.HabitStorage.flush();
+      await window.__HT_TEST_API__.storage.flush();
       const root = document.documentElement;
-      const meta = JSON.parse(window.HabitStorage.getItem('ht:meta:v1') || '{}');
+      const meta = JSON.parse(window.__HT_TEST_API__.storage.getItem('ht:meta:v1') || '{}');
       const surfaces = ['--bg','--card'].map(name =>
         getComputedStyle(root).getPropertyValue(name).trim()
       );
@@ -2387,8 +2387,8 @@ async function main() {
       document.querySelector('#theme-override')?.textContent.includes('#101820')
     );
     const importedThemeMeta = await customizationPage.evaluate(async () => {
-      await window.HabitStorage.flush();
-      return JSON.parse(window.HabitStorage.getItem('ht:meta:v1') || '{}');
+      await window.__HT_TEST_API__.storage.flush();
+      return JSON.parse(window.__HT_TEST_API__.storage.getItem('ht:meta:v1') || '{}');
     });
     assert.equal(importedThemeMeta.themePreset, 'custom');
     assert.equal(importedThemeMeta.customTheme.name, 'E2E Custom Theme');
@@ -2455,7 +2455,7 @@ async function main() {
     // The app's built-in functional self-test should report no failures.
     const selfTestPage = await browser.newPage();
     await selfTestPage.addInitScript(() => {
-      window.__HT_TEST_STORAGE_BRIDGE__ = true;
+      window.__HT_TEST__ = true;
     });
     await selfTestPage.goto(`${origin}/?selftest=1`, { waitUntil: 'networkidle' });
     await selfTestPage.getByText(/Self-test results/).waitFor();
@@ -2476,7 +2476,7 @@ async function main() {
     // is shared by same-origin apps, so activation must preserve unrelated caches.
     const offlineContext = await browser.newContext();
     await offlineContext.addInitScript(() => {
-      window.__HT_TEST_STORAGE_BRIDGE__ = true;
+      window.__HT_TEST__ = true;
     });
     const seedPage = await offlineContext.newPage();
     const seedRoot = url => url.href === `${origin}/`;
@@ -2558,7 +2558,7 @@ async function main() {
       viewport: { width: 320, height: 740 }
     });
     await uxContext.addInitScript(() => {
-      window.__HT_TEST_STORAGE_BRIDGE__ = true;
+      window.__HT_TEST__ = true;
     });
     const uxPage = await uxContext.newPage();
     const uxErrors = [];
@@ -3475,7 +3475,7 @@ async function main() {
     // GDPR access/portability: the JSON snapshot must include app preferences and quick-log favourites.
     const portability = await formPage.evaluate(async habitId=>{
       const api=window.__HT_TEST_API__;
-      const storage=window.HabitStorage;
+      const storage=window.__HT_TEST_API__.storage;
       const stats={
         categoriesCollapsed:false,weeklyCollapsed:true,monthlyCollapsed:false,
         yearlyCollapsed:true,sort:'name'
@@ -3541,7 +3541,7 @@ async function main() {
     // A single-habit erasure removes all namespaced history and updates both automatic restore points.
     const deletion = await formPage.evaluate(async habitId=>{
       const api=window.__HT_TEST_API__;
-      const storage=window.HabitStorage;
+      const storage=window.__HT_TEST_API__.storage;
       const today=api.formatLocalDate(new Date());
       const month=today.slice(0,7);
       storage.setItem('ht:n:'+habitId+':'+today,'single-habit-private-note');
@@ -3605,7 +3605,7 @@ async function main() {
     await formPage.waitForFunction(()=>window.__HT_TEST_API__.getState().habits.length===0);
     const erasedState=await formPage.evaluate(()=>({
       habits:window.__HT_TEST_API__.getState().habits.length,
-      appKeys:window.HabitStorage.keys().filter(key=>key.startsWith('ht:')),
+      appKeys:window.__HT_TEST_API__.storage.keys().filter(key=>key.startsWith('ht:')),
       legacyAppKeys:Array.from({length:window.localStorage.length},(_,index)=>window.localStorage.key(index)).filter(key=>key && key.startsWith('ht:')),
       unrelatedOriginData:window.localStorage.getItem('other-app:keep'),
       themeBootstrap:window.localStorage.getItem('ht:theme:v1')
@@ -3658,8 +3658,8 @@ async function main() {
         habitCount:habits.length,
         names:habits.map(habit=>habit.name),
         completionDays,
-        noteKeys:window.HabitStorage.keys().filter(key=>key.startsWith('ht:n:')).length,
-        onboardingComplete:window.HabitStorage.getItem('ht:onboarding:completed:v1')
+        noteKeys:window.__HT_TEST_API__.storage.keys().filter(key=>key.startsWith('ht:n:')).length,
+        onboardingComplete:window.__HT_TEST_API__.storage.getItem('ht:onboarding:completed:v1')
       };
     });
     assert.equal(sampleState.habitCount,3,'Sample data should create three editable habits');

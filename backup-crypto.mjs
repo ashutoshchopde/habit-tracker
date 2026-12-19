@@ -139,6 +139,3 @@ export const BackupCrypto = Object.freeze({
   LEGACY_VERSIONED_BACKUP_VERSION,ENCRYPTED_BACKUP_VERSION,
   KDF_NAME,BASE64_CHUNK_BYTES
 });
-if (typeof window !== 'undefined' && window.__HT_TEST__ === true) {
-  window.HabitBackupCrypto = BackupCrypto;
-}

@@ -77,14 +77,10 @@ test('diagnostics helper has no persistence, telemetry, or browser data transpor
   assert.doesNotMatch(source, /\b(?:console\.|JSON\.stringify|Request\(|Response\()/);
 });
 
-test('local diagnostics exposes named exports and gates its browser facade to test contexts', () => {
+test('local diagnostics exposes named exports without publishing a browser global', () => {
   assert.match(source, /^export const CAPACITY\s*=\s*50;/m);
   assert.match(source, /^export const EVENT_CODES\s*=\s*Object\.freeze\(/m);
   assert.match(source, /^export function createLocalDiagnostics\(/m);
   assert.match(source, /export const LocalDiagnostics = createLocalDiagnostics\(\);/);
-  assert.match(source, /window\.__HT_TEST__ === true/);
-  assert.match(source, /window\.__HT_TEST_STORAGE_BRIDGE__ === true/);
-  assert.match(source, /window\.HabitDiagnostics\s*=\s*Object\.freeze\(/);
-  assert.match(source, /record:\s*LocalDiagnostics\.record/);
-  assert.match(source, /snapshot:\s*LocalDiagnostics\.snapshot/);
+  assert.doesNotMatch(source,/window\.HabitDiagnostics|globalThis\.HabitDiagnostics|__HT_TEST_STORAGE_BRIDGE__/);
 });

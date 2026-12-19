@@ -1,5 +1,5 @@
 import { toLocalDateKey } from './date-key.mjs';
-import { HabitStorage, setStorageAdapterForTests } from './storage.mjs';
+import { HabitStorage, setStorageAdapterForTests, createIndexedDBStorage } from './storage.mjs';
 import { BackupCrypto } from './backup-crypto.mjs';
 import { createBackupStore } from './backup-store.mjs';
 import { createBackupInspector } from './backup-inspector.mjs';
@@ -4410,8 +4410,12 @@ function init(){
 // Expose internal logic only when an automated test explicitly opts in.
 if (window.__HT_TEST__ === true) {
   window.__HT_TEST_API__ = {
-    storage:HabitStorage,
+    get storage(){ return HabitStorage; },
+    set storage(adapter){ setStorageAdapterForTests(adapter); },
     setStorageAdapterForTests,
+    storageFactory:Object.freeze({createIndexedDBStorage}),
+    createBackupStore,
+    createBackupInspector,
     diagnostics:LocalDiagnostics,
     getState: () => state,
     createEmptyAppState,
@@ -4716,4 +4720,3 @@ if (document.readyState === 'loading'){
 } else {
   bootApplication();
 }
-})();
