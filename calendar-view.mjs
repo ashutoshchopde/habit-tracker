@@ -1,7 +1,4 @@
-(function(global) {
-  'use strict';
-
-function open(habitId, context) {
+export function openCalendarView(habitId, context) {
   if (!context || typeof context !== 'object') throw new TypeError('Calendar view requires an application context');
   const { state, document, setFocusRestore, todayDate, computeStreaks, el, hideModal, makeAvatar, openHabitForm, logReduceMeasurement, logBreakOccurrence, getReduceUsage, goalStore, formatLocalDate, showAppConfirm, showToast, exportICS, openStreakCardModal, icon, CalendarHistoryModel, getWeekdayLabels, formatDate, getActivityRecordForDate, getTrackingProgress, formatTrackingAmount, isCompletedOnDate, isSameDay, isScheduledOn, HabitStorage, maxNoteLength, noteKey, toggleDay, openTrackingEntry, activityStore, activitySchemaVersion, haptic, render, showModal } = context;
   const requiredFunctions = [setFocusRestore,todayDate,computeStreaks,el,hideModal,makeAvatar,openHabitForm,logReduceMeasurement,logBreakOccurrence,getReduceUsage,formatLocalDate,showAppConfirm,showToast,exportICS,openStreakCardModal,icon,getWeekdayLabels,formatDate,getActivityRecordForDate,getTrackingProgress,formatTrackingAmount,isCompletedOnDate,isSameDay,isScheduledOn,noteKey,toggleDay,openTrackingEntry,haptic,render,showModal];
@@ -246,6 +243,3 @@ function open(habitId, context) {
   draw(); showModal();
   return true;
 }
-
-  global.HabitCalendarView = Object.freeze({ open });
-})(typeof window !== 'undefined' ? window : globalThis);

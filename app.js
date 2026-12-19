@@ -17,6 +17,7 @@ import { TodoModel } from './todo-model.mjs';
 import { renderTodoView, renderTodayReminderRow } from './todo-view.mjs';
 import { renderTodoFormView } from './todo-form-view.mjs';
 import { CalendarHistoryModel } from './calendar-history-model.mjs';
+import { openCalendarView } from './calendar-view.mjs';
 import { HabitForgivingAnalytics } from './forgiving-analytics.mjs';
 import { HabitGoalStore } from './goal-store.mjs';
 import { HabitActivityStore } from './activity-store.mjs';
@@ -377,7 +378,7 @@ const habitDetailController = window.HabitDetailController.create({
     showModal
   }),
   todayModel:TodayModel,
-  calendarView:window.HabitCalendarView,
+  calendarView:Object.freeze({open:openCalendarView}),
   view:window.HabitDetailView,
   storage:window.HabitStorage,
   quickLogFavoritesKey:QUICK_LOG_FAVORITES_KEY,
