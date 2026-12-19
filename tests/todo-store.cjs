@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 
 let createTodoStore;
 let TODO_STORAGE_KEY;
-const moduleReady=import('../todo-store.mjs').then(module=>{
+const moduleReady=import('../src/stores/todo-store.mjs').then(module=>{
   createTodoStore=module.createTodoStore;
   TODO_STORAGE_KEY=module.TODO_STORAGE_KEY;
 });

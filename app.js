@@ -1,7 +1,7 @@
 import { toLocalDateKey } from './date-key.mjs';
-import { HabitStorage, setStorageAdapterForTests, createIndexedDBStorage } from './storage.mjs';
+import { HabitStorage, setStorageAdapterForTests, createIndexedDBStorage } from './src/stores/storage.mjs';
 import { BackupCrypto } from './backup-crypto.mjs';
-import { createBackupStore } from './backup-store.mjs';
+import { createBackupStore } from './src/stores/backup-store.mjs';
 import { createBackupInspector } from './backup-inspector.mjs';
 import { LocalDiagnostics } from './local-diagnostics.mjs';
 import { HabitTrackerBuild } from './release-version.mjs';
@@ -20,7 +20,7 @@ import {
   renderStartDatePanel as renderHabitFormStartDatePanel
 } from './habit-form-view.mjs';
 import { TodoModel } from './src/models/todo-model.mjs';
-import { createTodoStore, TODO_STORAGE_KEY } from './todo-store.mjs';
+import { createTodoStore, TODO_STORAGE_KEY } from './src/stores/todo-store.mjs';
 import { createTodoController } from './todo-controller.mjs';
 import { createTodoControllerState } from './todo-controller-state.mjs';
 import { renderTodoView, renderTodayReminderRow } from './todo-view.mjs';
@@ -33,8 +33,8 @@ import {
   renderQuickBackfill as renderHabitQuickBackfill
 } from './habit-detail-view.mjs';
 import { HabitForgivingAnalytics } from './forgiving-analytics.mjs';
-import { HabitGoalStore } from './goal-store.mjs';
-import { HabitActivityStore } from './activity-store.mjs';
+import { HabitGoalStore } from './src/stores/goal-store.mjs';
+import { HabitActivityStore } from './src/stores/activity-store.mjs';
 import {
   renderExportSheet as renderBackupExportSheet,
   renderRestoreCenter as renderBackupRestoreCenter

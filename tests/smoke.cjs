@@ -1696,7 +1696,7 @@ async function main() {
     assert.equal(await page.locator('.toast').count(), 0,
       'Using the recovery action should clear its notification');
     const mirroredActivity = await page.evaluate(async habitId => {
-      const {HabitActivityStore} = await import('/activity-store.mjs');
+      const {HabitActivityStore} = await import('/src/stores/activity-store.mjs');
       const date = new Date();
       const dateKey = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
       return HabitActivityStore.createActivityStore(localStorage).get(habitId, dateKey)?.status || null;
@@ -1718,7 +1718,7 @@ async function main() {
     assert.equal(await page.locator('.toast').count(), 0,
       'Unmarking a habit must not open a persistent notification');
     const removedActivity = await page.evaluate(async habitId => {
-      const {HabitActivityStore} = await import('/activity-store.mjs');
+      const {HabitActivityStore} = await import('/src/stores/activity-store.mjs');
       const date = new Date();
       const dateKey = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
       return HabitActivityStore.createActivityStore(localStorage).get(habitId, dateKey);
@@ -1763,7 +1763,7 @@ async function main() {
     await page.locator('#today-progress-card .today-progress-count').getByText('0 / 1').waitFor();
     await completionCalendar.locator('button.day.rest-day').click();
     const restDayStatus = await page.evaluate(async habitId => {
-      const {HabitActivityStore} = await import('/activity-store.mjs');
+      const {HabitActivityStore} = await import('/src/stores/activity-store.mjs');
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
       return HabitActivityStore.createActivityStore(localStorage).get(habitId,key)?.status || null;
@@ -1775,7 +1775,7 @@ async function main() {
     await page.evaluate(() => window.__restoreTestVibrate());
     await page.locator('#today-progress-card .today-progress-count').getByText('0 / 2').waitFor();
     const restoredActivity = await page.evaluate(async habitId => {
-      const {HabitActivityStore} = await import('/activity-store.mjs');
+      const {HabitActivityStore} = await import('/src/stores/activity-store.mjs');
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
       return HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
@@ -2554,7 +2554,7 @@ async function main() {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
       const cache = await caches.open(cacheName);
-      for (const asset of ['./index.html', './styles.css', './src/models/today-model.mjs', './src/models/habit-form-model.mjs', './src/models/todo-model.mjs', './goal-store.mjs', './activity-store.mjs', './forgiving-analytics.mjs', './src/models/calendar-history-model.mjs', './date-key.mjs', './src/models/stats-model.mjs', './src/models/settings-model.mjs', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
+      for (const asset of ['./index.html', './styles.css', './src/models/today-model.mjs', './src/models/habit-form-model.mjs', './src/models/todo-model.mjs', './src/stores/goal-store.mjs', './src/stores/activity-store.mjs', './src/stores/storage.mjs', './src/stores/backup-store.mjs', './src/stores/todo-store.mjs', './forgiving-analytics.mjs', './src/models/calendar-history-model.mjs', './date-key.mjs', './src/models/stats-model.mjs', './src/models/settings-model.mjs', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
       localStorage.setItem('offline-smoke-marker', 'persisted');
@@ -3377,7 +3377,7 @@ async function main() {
     await formPage.locator('#habit-progress-amount').fill('500');
     await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
     let waterRecord = await formPage.evaluate(async habitId => {
-      const {HabitActivityStore} = await import('/activity-store.mjs');
+      const {HabitActivityStore} = await import('/src/stores/activity-store.mjs');
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
       return HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
@@ -3389,7 +3389,7 @@ async function main() {
     await formPage.locator('#habit-progress-amount').fill('1500');
     await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
     waterRecord = await formPage.evaluate(async habitId => {
-      const {HabitActivityStore} = await import('/activity-store.mjs');
+      const {HabitActivityStore} = await import('/src/stores/activity-store.mjs');
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
       return HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
@@ -3419,7 +3419,7 @@ async function main() {
     await formPage.evaluate(() => document.getElementById('toast-stack')?.remove());
     assert.equal(waterSaved.targetValue,2500,'Editing a measurable habit should persist its new target');
     waterRecord = await formPage.evaluate(async habitId => {
-      const {HabitActivityStore} = await import('/activity-store.mjs');
+      const {HabitActivityStore} = await import('/src/stores/activity-store.mjs');
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
       return HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
@@ -3475,7 +3475,7 @@ async function main() {
     await formPage.locator('#habit-progress-amount').fill('7.5');
     await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
     let timerRecord = await formPage.evaluate(async habitId => {
-      const {HabitActivityStore} = await import('/activity-store.mjs');
+      const {HabitActivityStore} = await import('/src/stores/activity-store.mjs');
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
       return HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
@@ -3487,7 +3487,7 @@ async function main() {
     await formPage.locator('#habit-progress-amount').fill('12.5');
     await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
     timerRecord = await formPage.evaluate(async habitId => {
-      const {HabitActivityStore} = await import('/activity-store.mjs');
+      const {HabitActivityStore} = await import('/src/stores/activity-store.mjs');
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
       return HabitActivityStore.createActivityStore(localStorage).get(habitId,key);

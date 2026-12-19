@@ -1,5 +1,5 @@
-import { BackupCrypto } from './backup-crypto.mjs';
-import { LocalDiagnostics } from './local-diagnostics.mjs';
+import { BackupCrypto } from '../../backup-crypto.mjs';
+import { LocalDiagnostics } from '../../local-diagnostics.mjs';
 
 const storageFactories = (() => {
   'use strict';

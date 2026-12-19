@@ -443,9 +443,9 @@ The project will move from ordered classic-script globals to browser-native ES m
 ### Step 8 — Organize feature modules under src/
 
 **Priority:** P2 — maintainability, no runtime behavior change  
-**Status:** Model relocation is the first isolated category migration; shared utilities follow only after this category passes CI.
+**Status:** 8A Models complete: PR #234 merged at `c61892a` with all CI checks green. 8B Stores is the current isolated migration; Views and Controllers remain sequential follow-ups.
 
-The current tree has 63 tracked files at repository root, including feature models, views, controllers, stores and utilities. Group these source modules by responsibility while keeping the browser entrypoints and pre-paint bootstrap obvious.
+The remaining root-level source modules are being grouped by responsibility while keeping browser entrypoints and the pre-paint bootstrap obvious. Models have moved under `src/models/`; persistence stores are the next category.
 
 #### Target layout
 
@@ -461,8 +461,8 @@ Keep these files at the root as browser/build boundaries: index.html, app-entry.
 
 #### Migration sequence
 
-1. **8A — Models and shared utilities:** move leaf modules first; update all static imports, direct test imports, security-test source paths, model-coverage globs and documentation.
-2. **8B — Stores:** move persistence modules and update controller/application/test imports.
+1. **8A — Models:** complete in PR #234; the six domain models are under `src/models/`, with app imports, direct tests, security assertions, model-coverage globs and browser cache expectations updated.
+2. **8B — Stores:** this PR moves Activity, Backup, Goal, Storage and To-Do stores under `src/stores/`; update app imports, storage-relative dependencies, direct Node/browser tests, security assertions and offline-cache expectations.
 3. **8C — Views:** move renderers and form views; update app composition and view unit harnesses.
 4. **8D — Controllers:** move controller and state modules after their dependencies have stable paths.
 5. **8E — Root audit:** remove any empty/duplicate source copies, document the directory contract, and verify every generated path.

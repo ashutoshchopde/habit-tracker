@@ -20,7 +20,7 @@ const root = path.resolve(__dirname,'..');
 const read = name => fs.readFileSync(path.join(root,name),'utf8');
 const app = read('app.js');
 const html = read('index.html');
-const storage = read('storage.mjs');
+const storage = read('src/stores/storage.mjs');
 const serviceWorker = read('sw.js');
 const securityPolicy = read('SECURITY.md');
 const readme = read('README.md');
