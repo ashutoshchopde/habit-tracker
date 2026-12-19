@@ -2530,7 +2530,8 @@ async function main() {
     await uxPage.getByRole('heading', { name: 'Today' }).waitFor();
 
     // Core page landmarks and persistent navigation controls have accessible names.
-    await uxPage.getByRole('banner').waitFor();
+    assert.equal(await uxPage.getByRole('banner').count(),0,
+      'The page must not expose the removed empty top toolbar as a banner landmark');
     await uxPage.getByRole('main').waitFor();
     await uxPage.getByRole('navigation').waitFor();
     assert.equal(await uxPage.locator('#floating-add-habit').getAttribute('aria-label'), 'Add habit');
