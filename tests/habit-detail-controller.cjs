@@ -256,3 +256,20 @@ test('controller disposal blocks subsequent user actions',async()=>{
   assert.equal(await h.controller.addQuickLogFavorite('quantity',15,'quantitative','pages'),'disposed');
   assert.equal(h.calls.length,0);
 });
+
+test('retained tracking-view callbacks become inert after controller disposal',async()=>{
+  const h=createHarness();
+  assert.equal(h.controller.openTrackingEntry('quantity',new Date(2026,11,18)),true);
+  const context=h.viewResults.tracking[0].context;
+  h.controller.dispose();
+  const noticeCount=h.notices.length;
+  assert.equal(context.onSubmit(10),false);
+  assert.equal(await context.onSaveFavorite(15),'disposed');
+  assert.equal(await context.onRemoveFavorite(15),false);
+  context.onInvalidFavoriteInput();
+  context.onInvalidAmount();
+  context.onCancel();
+  assert.equal(h.notices.length,noticeCount);
+  assert.equal(h.calls.some(call=>call[0]==='hideModal'),false);
+  assert.equal(h.calls.some(call=>call[0]==='render'),false);
+});
