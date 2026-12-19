@@ -13,7 +13,7 @@ const appEntryImports = [...appEntry.matchAll(/^\s*import\s+['"]([^'"]+)['"]\s*;
 const moduleOrderIndex = source => appEntryImports.indexOf(source.startsWith('./') ? source : './' + source);
 const styles = read('styles.css');
 const app = read('app.js');
-const dateKey = read('date-key.js');
+const dateKey = read('date-key.mjs');
 const statsModel = read('stats-model.js');
 const calendarView = read('calendar-view.js');
 const statsView = read('stats-view.js');
@@ -134,7 +134,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './habit-form-view.js',
     './calendar-history-model.js',
     './calendar-view.js',
-    './date-key.js',
+    './date-key.mjs',
     './todo-model.js',
     './todo-controller-state.js',
     './todo-view.js',
@@ -586,15 +586,18 @@ test('daily notes remain bounded across the extracted Calendar view and backup i
 
 test('day-key helpers share one zero-padded local ISO representation', () => {
   assert.ok(app.includes('function dayKey(d) { return formatLocalDate(d); }'));
-  assert.ok(app.includes('return window.HabitDateKey.toLocalDateKey(d);'));
+  assert.match(app,/import \{ toLocalDateKey \} from '\.\/date-key\.mjs';/);
+  assert.ok(app.includes('return toLocalDateKey(d);'));
+  assert.match(dateKey,/export function toLocalDateKey\(value\)/);
+  assert.match(dateKey,/export const HabitDateKey = Object\.freeze/);
+  assert.match(dateKey,/compatibilityGlobal\.HabitDateKey = HabitDateKey/);
   assert.ok(statsModel.includes('global.HabitDateKey.toLocalDateKey(cloneLocalDate(date))'));
-  assert.match(dateKey,/function toLocalDateKey\(value\)/);
   assert.ok(dateKey.includes("String(date.getMonth()+1).padStart(2,'0')"));
   assert.ok(dateKey.includes("String(date.getDate()).padStart(2,'0')"));
   assert.doesNotMatch(app,/String\(d\.getMonth\(\)\+1\)\.padStart/);
   assert.doesNotMatch(statsModel,/String\(value\.getMonth\(\)\+1\)\.padStart/);
 
-  const dateKeyScript=moduleOrderIndex('./date-key.js');
+  const dateKeyScript=moduleOrderIndex('./date-key.mjs');
   const statsModelScript=moduleOrderIndex('./stats-model.js');
   const appScript=moduleOrderIndex('./app.js');
   assert.ok(dateKeyScript>=0 && statsModelScript>dateKeyScript && appScript>statsModelScript,

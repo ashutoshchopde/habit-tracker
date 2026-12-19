@@ -1,3 +1,5 @@
+import { toLocalDateKey } from './date-key.mjs';
+
 (() => {
 'use strict';
 
@@ -241,7 +243,7 @@ function newId() {
     : 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
 function formatLocalDate(d) {
-  return window.HabitDateKey.toLocalDateKey(d);
+  return toLocalDateKey(d);
 }
 const DATE_FORMATTER_CACHE = new Map();
 function formatDate(value, options = {}, locale){

@@ -1,17 +1,21 @@
 'use strict';
 
-const {test}=require('node:test');
+const {test,before}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
+const {pathToFileURL}=require('node:url');
 
 const sandbox={window:{}};
-const dateKeySource=fs.readFileSync(path.join(__dirname,'..','date-key.js'),'utf8');
 const source=fs.readFileSync(path.join(__dirname,'..','stats-model.js'),'utf8');
-vm.runInNewContext(dateKeySource,sandbox,{filename:'date-key.js'});
-vm.runInNewContext(source,sandbox,{filename:'stats-model.js'});
-const model=sandbox.window.StatsModel;
+let model;
+before(async()=>{
+  const dateKeyModule=await import(pathToFileURL(path.join(__dirname,'..','date-key.mjs')).href);
+  sandbox.window.HabitDateKey=dateKeyModule.HabitDateKey;
+  vm.runInNewContext(source,sandbox,{filename:'stats-model.js'});
+  model=sandbox.window.StatsModel;
+});
 const plain=value=>JSON.parse(JSON.stringify(value));
 
 
