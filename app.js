@@ -10,6 +10,7 @@ import { HabitActivityStore } from './activity-store.mjs';
 import { TodayModel } from './today-model.mjs';
 import { HABIT_PACKS } from './packs.mjs';
 import { createModalLifecycle } from './modal-lifecycle.mjs';
+import { createViewScrollLifecycle } from './view-scroll-lifecycle.mjs';
 
 (() => {
 'use strict';
@@ -143,7 +144,7 @@ const todayControllerState = window.TodayControllerState.create();
 const todoControllerState = window.TodoControllerState.create(formatLocalDate(todayDate()));
 const statsControllerState = window.StatsControllerState.create();
 const modalLifecycle = createModalLifecycle({ document, window });
-const viewScrollLifecycle = window.ViewScrollLifecycle.create({ window });
+const viewScrollLifecycle = createViewScrollLifecycle({ window });
 const todoController = window.TodoController.create({
   getTasks:()=>state.todos,
   commitTasks:nextTodos=>{
