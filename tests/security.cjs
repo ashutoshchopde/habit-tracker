@@ -532,7 +532,7 @@ test('Application imports IndexedDB storage directly; localStorage is limited to
   assert.match(app,/^import \{ HabitStorage \} from '\.\/storage\.mjs';/m);
   assert.match(app,/HabitStorage\.getItem\(META_KEY\)/);
   assert.match(app,/HabitStorage\.setItem\(META_KEY/);
-  assert.doesNotMatch(app,/window\\.HabitStorage/);
+  assert.doesNotMatch(app,/window\.HabitStorage/);
   assert.match(app,/window\.localStorage\.setItem\(THEME_CACHE_KEY/);
   assert.match(app,/window\.localStorage\.getItem\(THEME_CACHE_KEY\)/);
   const localStorageReadKeys = [...app.matchAll(/(?:window\.)?localStorage\.getItem\(([^)]*)\)/g)]
