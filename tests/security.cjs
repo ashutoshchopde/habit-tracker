@@ -211,6 +211,8 @@ test('SettingsModel is a named ESM dependency and is included in PWA precache',(
   assert.match(settingsModel,/export const SettingsModel = Object\.freeze/);
   assert.doesNotMatch(settingsModel,/global\.SettingsModel/);
   assert.ok(generatedSw.includes('./settings-model.mjs'));
+  assert.doesNotMatch(appEntry,/settings-model\.js|settings-model\.mjs/,
+    'SettingsModel is a direct application dependency, not a legacy entrypoint side effect');
   assert.match(app,/window\.HabitSettingsView\.render\(view,/);
   assert.match(generatedSw,/\.\/settings-view\.js/);
   assert.match(settingsView,/global\.HabitSettingsView\s*=\s*Object\.freeze/);
