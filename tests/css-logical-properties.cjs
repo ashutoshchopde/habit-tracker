@@ -36,7 +36,8 @@ test('styles.css uses logical properties instead of physical directional declara
 test('core navigation and controls have explicit logical inline positioning', () => {
   assert.match(css,/#tabs\s*\{[^}]*inset-inline-start\s*:/s);
   assert.match(css,/#tabs\s*\{[^}]*inset-inline-end\s*:/s);
-  assert.match(css,/#topbar\s*\{[^}]*padding-inline\s*:/s);
+  assert.match(css,/#view\s*\{[^}]*padding-block\s*:\s*calc\(env\(safe-area-inset-top\)\s*\+\s*4px\)/s);
+  assert.doesNotMatch(css,/#topbar/);
   assert.match(css,/\.modal\s*\{[^}]*inset-inline-start\s*:/s);
   assert.match(css,/\.modal\s*\{[^}]*inset-inline-end\s*:/s);
   assert.match(css,/\.settings-section-header\s*\{[^}]*padding-inline\s*:/s);

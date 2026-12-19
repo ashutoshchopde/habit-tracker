@@ -318,8 +318,8 @@ const habitDetailController = window.HabitDetailController.create({
     HabitStorage:window.HabitStorage,
     maxNoteLength:MAX_NOTE_LENGTH,
     noteKey,
-    toggleDay:(...args)=>habitDetailController.toggleDay(...args),
-    openTrackingEntry:(...args)=>habitDetailController.openTrackingEntry(...args),
+    toggleDay:habitDetailController.toggleDay,
+    openTrackingEntry:habitDetailController.openTrackingEntry,
     activityStore,
     activitySchemaVersion:window.HabitActivityStore.SCHEMA_VERSION,
     haptic,
@@ -1563,12 +1563,7 @@ function checkMilestone(h, date){
 }
 
 /* ---------- backup ---------- */
-async function autoBackup(){
-  return backupController.createSnapshot();
-}
-async function checkAutoBackup(){
-  return backupController.checkAutoBackup();
-}
+
 
 /* ---------- import sanitization ---------- */
 function sanitizeHabit(h, i){
@@ -1681,7 +1676,7 @@ function sanitizeImport(parsed){
     !Array.isArray(parsed.preferences) ? parsed.preferences : {};
   const preferences = {
     stats:window.SettingsModel.sanitizeStatsPreferences(sourcePreferences.stats),
-    quickLogFavorites:sanitizeQuickLogFavorites(sourcePreferences.quickLogFavorites,habits)
+    quickLogFavorites:habitDetailController.sanitizeQuickLogFavorites(sourcePreferences.quickLogFavorites,habits)
   };
   return {
     meta: {
@@ -1754,7 +1749,7 @@ async function applyImport(clean){
 function collectExportSnapshot(snapshotState = state, options = {}){
   const preferences = options.preferences || {
     stats:window.SettingsModel.sanitizeStatsPreferences(statsPreferences),
-    quickLogFavorites:sanitizeQuickLogFavorites(readQuickLogFavorites(),snapshotState.habits)
+    quickLogFavorites:habitDetailController.sanitizeQuickLogFavorites(habitDetailController.readQuickLogFavorites(),snapshotState.habits)
   };
   const data = {
     app:'habit-tracker',
@@ -1766,7 +1761,7 @@ function collectExportSnapshot(snapshotState = state, options = {}){
     },
     preferences:{
       stats:window.SettingsModel.sanitizeStatsPreferences(preferences.stats),
-      quickLogFavorites:sanitizeQuickLogFavorites(preferences.quickLogFavorites,snapshotState.habits)
+      quickLogFavorites:habitDetailController.sanitizeQuickLogFavorites(preferences.quickLogFavorites,snapshotState.habits)
     },
     data:{},notes:{},activities:{},goalEvents:{}
   };
@@ -1824,7 +1819,7 @@ async function deleteHabitAndHistory(habitId){
       lastBackupAt:null
     };
     const nextStatsPreferences=window.SettingsModel.sanitizeStatsPreferences(statsPreferences);
-    const nextFavorites=sanitizeQuickLogFavorites(readQuickLogFavorites(),nextState.habits);
+    const nextFavorites=habitDetailController.sanitizeQuickLogFavorites(habitDetailController.readQuickLogFavorites(),nextState.habits);
     const keys=window.HabitStorage.keys();
     const matchesDeletedHabit = key =>
       key.startsWith(DATA_PREFIX + habitId + ':') ||
@@ -2235,30 +2230,23 @@ function updateScrollEdgeIndicators(scrollRoot){
 }
 
 function renderLargeTitle(view,title){
-  const topbar = document.getElementById('topbar');
-  const inlineTitle = document.getElementById('viewTitle');
   const tabbar = document.getElementById('tabs');
-  inlineTitle.textContent = title;
-  topbar.classList.remove('is-scrolled');
   tabbar.classList.remove('is-minimized');
   const heading = el('h1',{class:'large-title',tabindex:'-1'},title);
   const sentinel = el('div',{class:'large-title-sentinel','aria-hidden':'true'});
   view.appendChild(heading);
   view.appendChild(sentinel);
   const scrollRoot = document.getElementById('view');
-  const updateTitleCollapse = direction => {
-    const titleBottom = heading.getBoundingClientRect().bottom;
-    const viewTop = scrollRoot.getBoundingClientRect().top;
+  const updateScrollNavigation = direction => {
     const currentScrollTop = scrollRoot.scrollTop;
     updateScrollEdgeIndicators(scrollRoot);
-    topbar.classList.toggle('is-scrolled',titleBottom <= viewTop);
     if (currentScrollTop <= 8 || direction < 0) tabbar.classList.remove('is-minimized');
     else if (direction > 0 && currentScrollTop > 8) tabbar.classList.add('is-minimized');
   };
   viewScrollLifecycle.start({
     scrollRoot,
     sentinel,
-    onScroll:updateTitleCollapse,
+    onScroll:updateScrollNavigation,
     updateScrollEdgeIndicators
   });
 }
@@ -2731,7 +2719,7 @@ function renderHabitRow(h,today,y,m,options = {}){
       swiped = false;
       return;
     }
-    openCalendar(h.id);
+    habitDetailController.openCalendar(h.id);
   };
   if (h.paused) openButton.appendChild(el('span', { class: 'pill amber' }, 'paused'));
 
@@ -2770,7 +2758,7 @@ function renderHabitRow(h,today,y,m,options = {}){
     },'+');
     logButton.onclick = event => {
       event.stopPropagation();
-      openTrackingEntry(h.id,today);
+      habitDetailController.openTrackingEntry(h.id,today);
     };
     row.appendChild(logButton);
   } else {
@@ -2782,7 +2770,7 @@ function renderHabitRow(h,today,y,m,options = {}){
       'aria-pressed': done ? 'true' : 'false'
     });
     if (done) toggle.appendChild(checkmarkSvg(contrastTextColor(h.color)));
-    toggle.onclick = (ev) => { ev.stopPropagation(); toggleDay(h.id, today, options.completionSlot); };
+    toggle.onclick = (ev) => { ev.stopPropagation(); habitDetailController.toggleDay(h.id, today, options.completionSlot); };
     row.appendChild(toggle);
   }
 
@@ -2801,8 +2789,8 @@ function renderHabitRow(h,today,y,m,options = {}){
     row.addEventListener('touchend', (e) => {
       row.classList.remove('swiping');
       if (Math.abs(curX) > 10) e.preventDefault();
-      if (curX > 50 && !done) toggleDay(h.id, today);
-      else if (curX < -50 && done) toggleDay(h.id, today);
+      if (curX > 50 && !done) habitDetailController.toggleDay(h.id, today);
+      else if (curX < -50 && done) habitDetailController.toggleDay(h.id, today);
       row.style.transform = '';
       row.classList.remove('swipe-done', 'swipe-skip');
       curX = 0;
@@ -2814,7 +2802,7 @@ function renderHabitRow(h,today,y,m,options = {}){
 
 function makeBackfillBtn(active, yest){
   const btn = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:12px; padding:10px; font-size:0.875rem' }, '↺ Log yesterday');
-  btn.onclick = () => openQuickBackfill(active, yest);
+  btn.onclick = () => habitDetailController.openQuickBackfill(active, yest);
   return btn;
 }
 
@@ -2837,13 +2825,7 @@ function syncBackfillBtn(active, today){
   }
 }
 
-function toggleDay(habitId,date,completionSlot){
-  return habitDetailController.toggleDay(habitId,date,completionSlot);
-}
 
-function openQuickBackfill(active,yest){
-  return habitDetailController.openQuickBackfill(active,yest);
-}
 
 
 
@@ -2947,7 +2929,7 @@ function renderStats(view) {
     isSameDay,
     isScheduledOn,
     makeAvatar,
-    openCalendar,
+    openCalendar:habitDetailController.openCalendar,
     pctFor,
     renderSreReliabilityOverview,
     sanitizeCategory,
@@ -3088,22 +3070,6 @@ async function logBreakOccurrence(habit){
 }
 
 /* ---------- calendar ---------- */
-function openCalendar(habitId){
-  return habitDetailController.openCalendar(habitId);
-}
-
-function readQuickLogFavorites(){
-  return habitDetailController.readQuickLogFavorites();
-}
-function sanitizeQuickLogFavorites(value,habits){
-  return habitDetailController.sanitizeQuickLogFavorites(value,habits);
-}
-
-
-
-function openTrackingEntry(habitId,date){
-  return habitDetailController.openTrackingEntry(habitId,date);
-}
 
 /* ---------- habit form ---------- */
 function openHabitForm(habit){
@@ -4161,18 +4127,6 @@ function openPrivacy(){
 }
 
 /* ---------- backup restore & sample ---------- */
-function inspectAutoBackupSlot(key,label){
-  return backupController.inspectSlot(key,label);
-}
-function getBackupHealth(){
-  return backupController.getBackupHealth();
-}
-async function restoreAutoBackupSlot(key,label){
-  return backupController.restoreSnapshot(key,label);
-}
-function restoreAutoBackup(){
-  return backupController.openRestoreCenter();
-}
 
 async function loadSampleData(){
   if (state.habits.length > 0){
@@ -4220,7 +4174,7 @@ function runSelfTest(){
   const check = (name, cond) => results.push({ name, pass: !!cond });
   try {
     check('render defined', typeof render === 'function');
-    check('checkAutoBackup defined', typeof checkAutoBackup === 'function');
+    check('checkAutoBackup defined', typeof backupController.checkAutoBackup === 'function');
     check('openThemePicker defined', typeof openThemePicker === 'function');
     check('openWeekStartPicker defined', typeof openWeekStartPicker === 'function');
     check('moveHabit defined', typeof moveHabit === 'function');
@@ -4410,7 +4364,7 @@ if (window.__HT_TEST__ === true) {
     supportsHaptics, haptic, checkMilestone,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, loadThemeBootstrapSettings, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
-    loadStatsPreferences, readQuickLogFavorites, sanitizeQuickLogFavorites, deleteHabitAndHistory, eraseAllAppData,
+    loadStatsPreferences, readQuickLogFavorites:habitDetailController.readQuickLogFavorites, sanitizeQuickLogFavorites:habitDetailController.sanitizeQuickLogFavorites, deleteHabitAndHistory, eraseAllAppData,
     noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, goalStore, backupStore, backupInspector, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
     showToast, showAppAlert, showAppConfirm, showAppPrompt,
     createSampleData, finishFirstRun,
@@ -4418,11 +4372,11 @@ if (window.__HT_TEST__ === true) {
     countDoneInRange, statusFor, pctFor, computeStreaks,
     sanitizeHabit, sanitizeImport, applyImport, collectExportSnapshot, csvCell, buildCSVContent, icsEscape,
     icsFold, rruleFor, validateTheme, buildThemeStyle,
-    computeBestDayOfWeek, computeMostConsistent, computeYearActivity, computeWeekReview, filterTodayHabits, buildTodayCarouselSlides, autoBackup,
+    computeBestDayOfWeek, computeMostConsistent, computeYearActivity, computeWeekReview, filterTodayHabits, buildTodayCarouselSlides, autoBackup:backupController.createSnapshot,
     computeForgivingWindow, computeForgivingSummary, computeForgivingRecovery, activityCreditForRecord,
-    formatTrackingAmount,getTrackingProgress,recordTrackedProgress,openTrackingEntry,openHabitForm,
+    formatTrackingAmount,getTrackingProgress,recordTrackedProgress,openTrackingEntry:habitDetailController.openTrackingEntry,openHabitForm,
     getReduceUsage, getReducePeriodStart, getSreReliabilityMetrics, renderSreReliabilityOverview, logBreakOccurrence, logReduceMeasurement,
-    checkAutoBackup, inspectAutoBackupSlot, getBackupHealth, restoreAutoBackupSlot, restoreAutoBackup
+    checkAutoBackup:backupController.checkAutoBackup, inspectAutoBackupSlot:backupController.inspectSlot, getBackupHealth:backupController.getBackupHealth, restoreAutoBackupSlot:backupController.restoreSnapshot, restoreAutoBackup:backupController.openRestoreCenter
   };
 }
 

@@ -121,29 +121,6 @@ body{
 .backup-banner:active{background:rgba(255,149,0,.25)}
 .backup-banner:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 
-#topbar{
-  position:sticky;top:0;z-index:5;
-  display:grid;grid-template-columns:minmax(0,1fr);
-  align-items:center;
-  min-height:calc(56px + env(safe-area-inset-top));
-  padding-block:calc(env(safe-area-inset-top) + 6px) 6px;
-  padding-inline:calc(var(--content-inset) + var(--safe-area-inline-start)) calc(var(--content-inset) + var(--safe-area-inline-end));
-  background:var(--bg);border:0;
-}
-
-@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  #topbar{
-    background:var(--tabbar-bg);
-    backdrop-filter:saturate(180%) blur(20px);
-    -webkit-backdrop-filter:saturate(180%) blur(20px);
-  }
-}
-#topbar .topbar-title{
-  margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  color:var(--text);font-size:var(--type-headline);font-weight:600;line-height:1.2;
-  text-align:center;opacity:0;pointer-events:none;transition:opacity .18s ease;
-}
-#topbar.is-scrolled .topbar-title{opacity:1;}
 #floating-action-slot{display:contents}
 .floating-action{
   position:fixed;
@@ -173,7 +150,7 @@ body{
 }
 #view{
   flex:1;min-height:0;min-width:0;
-  padding-block:4px calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 16px);
+  padding-block:calc(env(safe-area-inset-top) + 4px) calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 16px);
   padding-inline:calc(var(--content-inset) + var(--safe-area-inline-start)) calc(var(--content-inset) + var(--safe-area-inline-end));
   overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;
   -webkit-overflow-scrolling:touch;
@@ -1567,7 +1544,6 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 /* Regular-width layouts receive Apple's standard 20pt iPad content inset. */
 @media(min-width:768px){
   :root,:root[data-theme="light"],:root[data-theme="dark"]{--content-inset:20px}
-  #topbar{padding-inline:calc(20px + var(--safe-area-inline-start)) calc(20px + var(--safe-area-inline-end))}
   #tabs{
     inset-inline-start:50%;inset-inline-end:auto;
     width:min(520px,calc(100vw - 40px));
@@ -1596,7 +1572,6 @@ button[aria-label],button[title],.carousel-dot,[role="button"][aria-label]{
   .slot-pill{font-size:var(--type-caption-2);padding:3px 6px}
 }
 @media (prefers-reduced-transparency:reduce){
-  #topbar{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}
   #tabs{background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none}
   .btn.secondary.stats-bulk-action{background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none}
 }

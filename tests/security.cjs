@@ -218,7 +218,8 @@ test('Calendar presentation module loads after its model, is scanned and is prec
   const appScript = html.indexOf('<script defer src="./app.js"></script>');
   assert.ok(calendarModelScript >= 0 && calendarViewScript > calendarModelScript && appScript > calendarViewScript,
     'calendar-history-model.js must load before calendar-view.js, which must load before app.js');
-  assert.match(app,/function openCalendar\(habitId\)\s*\{\s*return habitDetailController\.openCalendar\(habitId\)/);
+  assert.doesNotMatch(app,/function openCalendar\(habitId\)/);
+  assert.match(app,/openCalendar:habitDetailController\.openCalendar/);
   assert.match(generatedSw, /\.\/calendar-view\.js/);
   assert.match(calendarView,/global\.HabitCalendarView\s*=\s*Object\.freeze/);
 });
@@ -433,10 +434,23 @@ test('To-Do completion rollback is optional, bounded and validated by the domain
   assert.match(todoModel,/scheduleChanged\?\{lastCompletionUndo:null\}/);
 });
 
-test('The compact top bar no longer reserves the removed leading action or paints its separator',()=>{
-  assert.doesNotMatch(html,/topbar-leading/);
-  assert.doesNotMatch(read('styles.css'),/#topbar::after/);
-  assert.doesNotMatch(read('styles.css'),/border-bottom-color:\s*var\(--sep\)/);
+test('The empty compact toolbar is removed without losing the large in-page heading',()=>{
+  assert.doesNotMatch(html,/<header id="topbar"/);
+  assert.doesNotMatch(read('styles.css'),/#topbar/);
+  assert.doesNotMatch(app,/getElementById\('topbar'\)|viewTitle/);
+  assert.match(app,/const heading = el\('h1',\{class:'large-title',tabindex:'-1'\},title\)/);
+  assert.match(read('styles.css'),/padding-block:calc\(env\(safe-area-inset-top\) \+ 4px\)/);
+});
+
+test('App composition passes controller methods directly instead of retaining pass-through wrappers',()=>{
+  for (const name of ['autoBackup','checkAutoBackup','toggleDay','openQuickBackfill','openCalendar',
+    'readQuickLogFavorites','sanitizeQuickLogFavorites','openTrackingEntry','inspectAutoBackupSlot',
+    'getBackupHealth','restoreAutoBackupSlot','restoreAutoBackup']){
+    assert.doesNotMatch(app,new RegExp('function\\s+'+name+'\\s*\\('),name+' should delegate to its feature controller');
+  }
+  assert.match(app,/autoBackup:backupController\.createSnapshot/);
+  assert.match(app,/restoreAutoBackupSlot:backupController\.restoreSnapshot/);
+  assert.match(app,/openTrackingEntry:habitDetailController\.openTrackingEntry/);
 });
 
 test('Service worker only handles same-origin GET requests and reads its own cache', () => {

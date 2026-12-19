@@ -4,6 +4,22 @@
 **Baseline file:** `app.js` (5157 lines)  
 **Inventory method:** top-level function declarations anchored at column zero; top-level `let` bindings anchored at column zero. Line references below are for this baseline commit only.
 
+## Current post-6C / Step 6D composition snapshot
+
+**Starting commit for Step 6D:** `7dab665710ac8210e642448d41d5be03ec3bf869`  
+**Starting app.js size:** 4,698 lines; 175 top-level function declarations.  
+**Current module-level mutable state:** remains owned by app.js; this change does not relocate persisted state or create secondary copies.
+
+| Concern | Current owner after PR 6C | Step 6D adjustment |
+|---|---|---|
+| To-Do workflows | `TodoController` / `TodoModel` / To-Do views | Keep current ownership; no new task-state copy. |
+| Backup workflows | `BackupController` / backup store, inspector and crypto | Pass controller methods directly; retain test API names as direct aliases. |
+| Habit detail/calendar/tracking | `HabitDetailController` / model and views | Pass controller methods directly to app views/events and test API. |
+| Page heading | `renderLargeTitle()` and the in-view `.large-title` heading | Remove the empty compact `#topbar`; preserve the in-view heading and top safe-area spacing. |
+| Scroll and navigation lifecycle | `ViewScrollLifecycle`, scroll-edge indicator and tab-bar state | Preserve listener/observer disposal and tab-bar hide/reveal; remove duplicate compact-title collapse behavior. |
+| Application bootstrap/state | `app.js` | Retain state, persistence, dependency composition, first-run and app lifecycle. |
+
+The detailed function/line inventory below records the original pre-extraction baseline for historical traceability. The measured starting size and declaration count above are the current Step 6D source snapshot; line references in the historical inventory must not be used as current locations.
 ## Feature-controller extraction status
 
 ### To-Do controller — PR 6A
@@ -45,7 +61,7 @@ The backup workflow orchestration is extracted into `backup-controller.js`, with
 
 **Remaining composition in `app.js`**
 - Construct the controller with existing stores, crypto APIs, import/export callbacks, storage/file/dialog services and the current app render lifecycle.
-- Keep compatibility wrappers for established test and app integration entry points; wrappers delegate directly to the controller.
+- Pass controller methods directly to Settings, Today and test-only integration points; the redundant production pass-through wrappers have been removed in Step 6D.
 - Route settings, Today export, day-rollover backup and post-delete backup through the controller.
 
 **Validation**
@@ -62,7 +78,7 @@ The habit detail interaction boundary is extracted into `habit-detail-controller
 - `TodayModel.planCompletionToggle()` remains the sole planner for binary completion changes; the controller commits through the existing month/activity persistence callbacks and retains milestone, haptic, full-render and all-done celebration behavior.
 - `HabitDetailView` owns tracking-entry and quick-backfill DOM markup. Existing `CalendarView` remains the owner of the calendar/detail sheet presentation.
 - The controller receives the current habit collection through a read callback and does not own a second copy of habit state.
-- `app.js` remains responsible for dependency composition, persisted habit state, activity-store integration, tracked-progress recording and app-wide notifications/rendering. Compatibility wrappers delegate to the controller.
+- `app.js` remains responsible for dependency composition, persisted habit state, activity-store integration, tracked-progress recording and app-wide notifications/rendering. Step 6D removes the remaining pass-through wrappers and supplies controller methods directly to render/event callbacks.
 
 **Kept separate**
 - The canvas-based streak-share composition remains in `app.js` for now; it is a standalone share-card experience rather than part of calendar/tracking orchestration.
