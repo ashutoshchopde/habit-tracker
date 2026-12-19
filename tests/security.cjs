@@ -204,13 +204,13 @@ test('Application scripts avoid dynamic code execution and HTML-string injection
 });
 
 test('ModalLifecycle is a named ESM dependency and is included in PWA precache', () => {
-  assert.match(app, /^import \\{ createModalLifecycle \\} from '\\.\\/modal-lifecycle\\.mjs';/m);
-  assert.doesNotMatch(app, /window\\.ModalLifecycle/);
-  assert.match(app, /const modalLifecycle = createModalLifecycle\\(\\{ document, window \\}\\);/);
-  assert.match(modalLifecycle, /^export function createModalLifecycle\\(/m);
-  assert.doesNotMatch(modalLifecycle, /window\\.ModalLifecycle|globalThis\\.ModalLifecycle/);
+  assert.match(app, /^import \{ createModalLifecycle \} from '\.\/modal-lifecycle\.mjs';/m);
+  assert.doesNotMatch(app, /window\.ModalLifecycle/);
+  assert.match(app, /const modalLifecycle = createModalLifecycle\(\{ document, window \}\);/);
+  assert.match(modalLifecycle, /^export function createModalLifecycle\(/m);
+  assert.doesNotMatch(modalLifecycle, /window\.ModalLifecycle|globalThis\.ModalLifecycle/);
   assert.ok(generatedSw.includes('./modal-lifecycle.mjs'));
-  assert.doesNotMatch(appEntry, /modal-lifecycle\\.js|modal-lifecycle\\.mjs/);
+  assert.doesNotMatch(appEntry, /modal-lifecycle\.js|modal-lifecycle\.mjs/);
 });
 
 test('Local Diagnostics is a named ESM module with a bounded compatibility facade', () => {
