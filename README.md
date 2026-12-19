@@ -47,13 +47,14 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 ### Understand your progress
 - Date-aware Today screen with previous-day navigation and a circular daily progress indicator.
 - Swipeable Morning, Afternoon, and Evening panels with native scroll snapping; Anytime habits remain available in each time window.
-- Due and overdue To-Do items appear in Today under Anytime; completing an item advances its recurring schedule only after the current occurrence is finished.
+- Due and overdue To-Do items appear alongside habit rows in the Today time-slot carousel; future tasks remain in the planner until due.
 - Pending habits from earlier time windows carry forward with a clear time-of-day label.
 - Seven-day activity dots distinguish completed, partial, rest, missed, pending, and unscheduled days, with a recent-streak indicator where applicable.
 - Search and category filters stay collapsed until requested; the progress total remains independent of the active filter.
 - Interactive monthly and yearly activity heatmaps with selectable daily completion details.
 - Target-derived quick-add presets for measured habits, alongside manual quantity and duration entry.
 - Annual completion rate, active-day count, category breakdown, and weekly habit review.
+- A dedicated **Tasks** tab with total task records, pending tasks, completed occurrences, and stopped tasks; task summaries do not affect habit streaks or trends.
 - Best-day and most-consistent-habit insights.
 - Rolling 7-day and 30-day forgiving progress, partial-activity credit, rest-day exclusions, and recovery insights.
 - Rolling windows use completed days through yesterday, keeping today's unfinished activity out of missed-day calculations.
@@ -61,15 +62,18 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 - Shareable 1080 × 1080 streak cards.
 
 ### Manage your To-Do list
-- Add one-time or recurring tasks with a due date, then review pending and overdue items in the monthly planner.
-- Today surfaces tasks due on or before the current local date under Anytime; future tasks stay in the planner until due.
-- Overdue tasks keep their original due date until completion. A recurring task has one active occurrence at a time, and its next occurrence is scheduled only after completion.
+- Add one-time or recurring tasks with a due date, then review pending, overdue, and completed items in the monthly planner.
+- Today places due and overdue tasks alongside habits in the active time-slot carousel; future tasks stay in the planner until due.
+- Complete tasks with the same circular check control used for habits. Overdue tasks retain their original due date until completion.
+- Completed tasks remain visible with a strikethrough title. Newly completed occurrences can be reopened using the checked circular control, restoring the task to pending.
+- A recurring task has one active occurrence at a time, and its next occurrence is scheduled only after the current occurrence is completed.
+- The Completed section shows the latest completed occurrence per recurring task series; the app does not present an unlimited occurrence history.
 
 ### Make it yours
 - Light, dark, and system appearance.
 - Nord, Dracula, Catppuccin, Solarized, Gruvbox, and GitHub themes.
 - Import custom theme JSON.
-- Installable PWA with an Add Habit shortcut.
+- Installable PWA with contextual Add Habit and Add Task floating actions.
 - Scroll-responsive floating navigation, semantic category accents, and expandable Add/Edit habit sheets.
 
 ### Keep control of your data
@@ -108,7 +112,7 @@ For a quick product tour, open the app in a fresh browser profile and:
 
 1. Open **Settings → Load sample data** to add sample habits and recent history.
 2. Return to **Today** to mark a habit complete and see the daily progress update.
-3. Open **Stats** to explore the activity heatmap and per-habit progress.
+3. Open **Stats** to explore the activity heatmap and per-habit progress, then select **Tasks** for the task-count summary.
 4. In **Settings → Appearance**, switch between Light and Dark.
 5. In **Settings → Theme**, preview a built-in palette or import a custom theme.
 
@@ -225,6 +229,14 @@ node tests/accessibility.cjs
 
 On Linux CI runners, install Chromium's system dependencies with `npx playwright install --with-deps chromium`. The axe-core audit is test-only and runs locally against representative light/dark UI states; it does not emulate VoiceOver or TalkBack. CI also runs the browser smoke suite in Chromium and WebKit (Safari's browser engine). See [the browser compatibility plan](docs/browser-compatibility.md) and [accessibility test guide](docs/accessibility-testing.md) for details.
 
+## Accessibility and physical-device validation
+
+The automated quality gates include deterministic tests, Chromium/Firefox/WebKit browser smoke tests, IndexedDB/storage integration, and axe-core WCAG A/AA checks. These tests provide regression coverage, but they do **not** validate native VoiceOver or TalkBack speech, actual iOS/Android installation flows, physical-device safe areas, or real-device offline/update behavior.
+
+**Physical-device acceptance is intentionally pending until the remaining planned development work is complete.** The iPhone Safari/Home Screen PWA and Android Chrome/installed PWA validation matrix will then be completed on real devices, with device/OS/browser/build metadata and evidence recorded in [v7 physical-device acceptance issue #170](https://github.com/ashutoshchopde/habit-tracker/issues/170). The focused VoiceOver/TalkBack checklist is also tracked in [issue #58](https://github.com/ashutoshchopde/habit-tracker/issues/58).
+
+Do not interpret successful automated CI or axe results as evidence that physical-device screen-reader validation has passed.
+
 ## Project structure
 
 | File | Purpose |
@@ -240,15 +252,15 @@ On Linux CI runners, install Chromium's system dependencies with `npx playwright
 | `floating-action-view.js` | Shared accessible floating Add Habit/Add Task action renderer |
 | `todo-model.js` | Pure To-Do validation, date scheduling, completion, recurrence and task selection |
 | `todo-controller-state.js` | Isolated To-Do month selection and navigation state |
-| `todo-view.js` | Month planner, overdue carryovers, task rows and task actions |
+| `todo-view.js` | Month planner, overdue and completed task sections, strikethrough rows, circular completion/reopen controls and task actions |
 | `todo-form-view.js` | Accessible task create/edit sheet with date and recurrence validation |
 | `date-key.js` | Canonical local calendar-date key formatting (`YYYY-MM-DD`) |
-| `today-view.js` | Today overview, filters, time-slot carousel, due/overdue To-Do reminders, backup/empty states, and archived-habit presentation |
+| `today-view.js` | Today overview, filters, mixed habit/To-Do time-slot carousel, backup/empty states, and archived-habit presentation |
 | `habit-form-model.js` | Habit Form draft creation and save validation |
-| `habit-form-view.js` | Habit Form sheet chrome, setting-summary chips, Schedule, Time, Category, Tracking, Icon, Color and Start-date panel presentation |
+| `habit-form-view.js` | Habit Form sheet chrome, bottom Save/Cancel actions, setting-summary chips, Schedule, Time, Category, Tracking, Icon, Color and Start-date panel presentation |
 | `settings-view.js` | Settings presentation and control wiring |
 | `calendar-view.js` | Per-habit Calendar presentation and interactions |
-| `stats-view.js` | Stats, reliability, trends, and activity visualizations |
+| `stats-view.js` | Habit analytics, reliability, trends, activity visualizations, and the count-only Tasks summary tab |
 | `activity-store.js` | Versioned local activity records and legacy migration |
 | `forgiving-analytics.js` | Pure local progress and recovery calculations |
 | `styles.css` | UI styling and base themes |
