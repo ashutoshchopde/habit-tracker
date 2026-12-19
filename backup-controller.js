@@ -88,6 +88,7 @@ function create(dependencies){
     if(!active()) return null;
     try{
       await flushStorage();
+      if(!active()) return null;
       const file=saveExportFile(JSON.stringify(createSnapshot(),null,2));
       showToast('Backup saved');
       rerender();
@@ -117,12 +118,14 @@ function create(dependencies){
     }
     try{
       await flushStorage();
+      if(!active()) return null;
     }catch(_error){
       showToast('Could not save all changes. Please try again.');
       return null;
     }
     try{
       const encrypted=await encryptData(JSON.stringify(createSnapshot()),password);
+      if(!active()) return null;
       const file=saveExportFile(JSON.stringify(encrypted,null,2));
       showToast('Encrypted backup saved');
       rerender();
@@ -157,10 +160,11 @@ function create(dependencies){
   async function openExportSheet(){
     if(!active()) return false;
     await writeSnapshot();
+    if(!active()) return false;
     captureModalFocusRestore();
     view.renderExportSheet(getModalHost(),{
       el,
-      onCancel:hideModal,
+      onCancel:()=>{if(active()) hideModal();},
       onSavePlain:savePlain,
       onSaveEncrypted:saveEncrypted,
       onShare:shareFile
@@ -186,15 +190,19 @@ function create(dependencies){
     }
     try{
       let parsed=JSON.parse(await readFile(file));
+      if(!active()) return false;
       if(parsed&&parsed.encrypted){
         const password=await showAppPrompt('Enter the password used to encrypt this backup.',{
           title:'Encrypted backup',inputType:'password',inputLabel:'Password',
           confirmLabel:'Unlock',cancelLabel:'Cancel'
         });
-        if(!password) return false;
+        if(!active()||!password) return false;
         try{
-          parsed=JSON.parse(await decryptData(parsed,password));
+          const plaintext=await decryptData(parsed,password);
+          if(!active()) return false;
+          parsed=JSON.parse(plaintext);
         }catch(_error){
+          if(!active()) return false;
           await showAppAlert('Incorrect password or corrupt file.',{title:'Unable to unlock backup'});
           return false;
         }
@@ -205,7 +213,7 @@ function create(dependencies){
         'Replace all current data with the imported file?',
         {title:'Replace data?',confirmLabel:'Replace',cancelLabel:'Keep current data',destructive:true}
       );
-      if(!replaceCurrent) return false;
+      if(!active()||!replaceCurrent) return false;
       if(!await writeSnapshot()){
         await showAppAlert(
           'A safety backup could not be created. Import was cancelled to protect your current data.',
@@ -213,8 +221,10 @@ function create(dependencies){
         );
         return false;
       }
+      if(!active()) return false;
       return await applyImport(clean)===true;
     }catch(_error){
+      if(!active()) return false;
       recordDiagnostic('app-backup-failed');
       await showAppAlert(
         'This backup file could not be imported. Check that it is a valid Habit Tracker backup and try again.',
@@ -230,6 +240,7 @@ function create(dependencies){
     input.type='file';
     input.accept='application/json';
     input.addEventListener('change',()=>{
+      if(!active()) return;
       const file=input.files&&input.files[0];
       if(file) void importFile(file);
     });
@@ -253,7 +264,7 @@ function create(dependencies){
       '. A safety snapshot of your current data will be created first.',
       {title:'Restore snapshot?',confirmLabel:'Restore',cancelLabel:'Keep current data',destructive:true}
     );
-    if(!shouldRestore) return false;
+    if(!active()||!shouldRestore) return false;
     if(!await writeSnapshot()){
       await showAppAlert(
         'A safety backup could not be created. Restore was cancelled to protect your current data.',
@@ -261,6 +272,7 @@ function create(dependencies){
       );
       return false;
     }
+    if(!active()) return false;
     hideModal();
     return await applyImport(snapshot.clean)===true;
   }
@@ -276,7 +288,7 @@ function create(dependencies){
       el,
       slots,
       formatSize:bytes=>formatBackupSize(bytes),
-      onCancel:hideModal,
+      onCancel:()=>{if(active()) hideModal();},
       onRestore:(key,label)=>restoreSnapshot(key,label)
     });
     showModal();
@@ -289,8 +301,9 @@ function create(dependencies){
       'This permanently deletes all habits, To-Do items, notes, completion and activity history, saved quick-log favourites, preferences, and both automatic restore points from this browser. Downloaded or shared backup files outside the app are not deleted.',
       {title:'Erase all data?',confirmLabel:'Erase all data',cancelLabel:'Keep my data',destructive:true}
     );
-    if(!confirmed) return false;
+    if(!active()||!confirmed) return false;
     const erased=await eraseAllData();
+    if(!active()) return false;
     if(erased){
       showToast('All Habit Tracker data on this device was erased');
       return true;
