@@ -102,14 +102,17 @@ function create(dependencies){
     if(!active()) return null;
     if(!password){
       showToast('Enter a password');
+      if(focus&&typeof focus.password==='function') focus.password();
       return null;
     }
     if(password.length<MIN_PASSWORD_LENGTH){
       showToast('Use at least 12 characters for an encrypted-backup password');
+      if(focus&&typeof focus.password==='function') focus.password();
       return null;
     }
     if(password!==confirmation){
       showToast('Passwords do not match');
+      if(focus&&typeof focus.confirmation==='function') focus.confirmation();
       return null;
     }
     try{
