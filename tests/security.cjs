@@ -171,6 +171,8 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
   assert.ok(!assets.includes('./today-controller-state.js'),'The retired classic TodayControllerState script must not enter the app shell');
   assert.ok(assets.includes('./todo-controller-state.mjs'),'PWA discovery must include the transitive TodoControllerState module');
   assert.ok(!assets.includes('./todo-controller-state.js'),'The retired classic TodoControllerState script must not enter the app shell');
+  assert.equal(fs.existsSync(path.join(root,'todo-controller-state.js')),false,
+    'the obsolete classic TodoControllerState file must be removed after the ESM migration');
   assert.ok(!assets.includes('./stats-controller-state.js'),'The retired classic StatsControllerState script must not enter the app shell');
   assert.ok(assets.includes('./todo-view.mjs'),'PWA discovery must include the transitive To-Do View module');
   assert.ok(!assets.includes('./todo-view.js'),'The retired classic To-Do View script must not enter the app shell');
@@ -787,6 +789,11 @@ test('ESLint scopes Service Worker globals and enables the requested correctness
     config.files && config.files.includes('**/*.cjs')
   );
   assert.ok(browserConfig, 'ordinary browser JavaScript needs its own configuration');
+  assert.ok(browserConfig.files.includes('**/*.js'),
+    'the pre-paint classic theme.js bootstrap must remain in the browser JavaScript lint scope');
+  assert.doesNotMatch(theme,/^\\s*var\\s/m,'theme.js must remain free of var declarations');
+  assert.doesNotMatch(theme,/(^|[^=!])==(?!=)|!=(?!=)/m,
+    'theme.js must use strict comparisons under the shared eqeqeq rule');
   assert.ok(workerConfig, 'sw.js needs a dedicated Service Worker override');
   assert.ok(commonJsConfig, 'CommonJS files retain their scoped Node globals');
 
