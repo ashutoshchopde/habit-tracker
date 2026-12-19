@@ -1660,10 +1660,11 @@ async function main() {
       'The retained recovery action must still execute');
     assert.equal(await page.locator('.toast').count(), 0,
       'Using the recovery action should clear its notification');
-    const mirroredActivity = await page.evaluate(habitId => {
+    const mirroredActivity = await page.evaluate(async habitId => {
+      const {HabitActivityStore} = await import('/activity-store.mjs');
       const date = new Date();
       const dateKey = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
-      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId, dateKey)?.status || null;
+      return HabitActivityStore.createActivityStore(localStorage).get(habitId, dateKey)?.status || null;
     }, customHabitId);
     assert.equal(mirroredActivity, 'completed', 'One-tap completion should also write an activity record');
     await page.reload({ waitUntil: 'networkidle' });
@@ -1681,10 +1682,11 @@ async function main() {
     await completedToggle.click();
     assert.equal(await page.locator('.toast').count(), 0,
       'Unmarking a habit must not open a persistent notification');
-    const removedActivity = await page.evaluate(habitId => {
+    const removedActivity = await page.evaluate(async habitId => {
+      const {HabitActivityStore} = await import('/activity-store.mjs');
       const date = new Date();
       const dateKey = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
-      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId, dateKey);
+      return HabitActivityStore.createActivityStore(localStorage).get(habitId, dateKey);
     }, customHabitId);
     assert.equal(removedActivity, null, 'Unmarking should remove the mirrored activity record');
     await page.reload({ waitUntil: 'networkidle' });
@@ -1725,10 +1727,11 @@ async function main() {
       'Marking a planned rest day must produce one subtle haptic pulse when supported and enabled');
     await page.locator('#today-progress-card .today-progress-count').getByText('0 / 1').waitFor();
     await completionCalendar.locator('button.day.rest-day').click();
-    const restDayStatus = await page.evaluate(habitId => {
+    const restDayStatus = await page.evaluate(async habitId => {
+      const {HabitActivityStore} = await import('/activity-store.mjs');
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
-      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key)?.status || null;
+      return HabitActivityStore.createActivityStore(localStorage).get(habitId,key)?.status || null;
     }, customHabitId);
     assert.equal(restDayStatus,'skipped');
     await page.getByRole('button', { name:'Undo rest day' }).click();
@@ -1736,10 +1739,11 @@ async function main() {
       'Undoing a planned rest day must produce the same subtle haptic pulse');
     await page.evaluate(() => window.__restoreTestVibrate());
     await page.locator('#today-progress-card .today-progress-count').getByText('0 / 2').waitFor();
-    const restoredActivity = await page.evaluate(habitId => {
+    const restoredActivity = await page.evaluate(async habitId => {
+      const {HabitActivityStore} = await import('/activity-store.mjs');
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
-      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
+      return HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
     }, customHabitId);
     assert.equal(restoredActivity,null,'Undo should remove only the rest-day record');
     await page.keyboard.press('Escape');
@@ -3319,10 +3323,11 @@ async function main() {
     await waterRow.getByRole('button',{name:'Log Water progress'}).click();
     await formPage.locator('#habit-progress-amount').fill('500');
     await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
-    let waterRecord = await formPage.evaluate(habitId => {
+    let waterRecord = await formPage.evaluate(async habitId => {
+      const {HabitActivityStore} = await import('/activity-store.mjs');
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
-      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
+      return HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
     },waterSaved.id);
     assert.equal(waterRecord.status,'partial');
     assert.equal(waterRecord.value,500);
@@ -3330,10 +3335,11 @@ async function main() {
     await habitRow('Water').getByRole('button',{name:'Log Water progress'}).click();
     await formPage.locator('#habit-progress-amount').fill('1500');
     await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
-    waterRecord = await formPage.evaluate(habitId => {
+    waterRecord = await formPage.evaluate(async habitId => {
+      const {HabitActivityStore} = await import('/activity-store.mjs');
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
-      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
+      return HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
     },waterSaved.id);
     assert.equal(waterRecord.status,'completed');
     assert.equal(waterRecord.value,2000);
@@ -3359,10 +3365,11 @@ async function main() {
     waterSaved = await savedHabit('Water');
     await formPage.evaluate(() => document.getElementById('toast-stack')?.remove());
     assert.equal(waterSaved.targetValue,2500,'Editing a measurable habit should persist its new target');
-    waterRecord = await formPage.evaluate(habitId => {
+    waterRecord = await formPage.evaluate(async habitId => {
+      const {HabitActivityStore} = await import('/activity-store.mjs');
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
-      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
+      return HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
     },waterSaved.id);
     assert.equal(waterRecord.value,2000,'Changing a target must preserve the recorded daily amount');
     const targetEditState = await formPage.evaluate(habitId => {
@@ -3414,10 +3421,11 @@ async function main() {
     await habitRow('Meditation').getByRole('button',{name:'Log Meditation progress'}).click();
     await formPage.locator('#habit-progress-amount').fill('7.5');
     await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
-    let timerRecord = await formPage.evaluate(habitId => {
+    let timerRecord = await formPage.evaluate(async habitId => {
+      const {HabitActivityStore} = await import('/activity-store.mjs');
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
-      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
+      return HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
     },timerSaved.id);
     assert.equal(timerRecord.status,'partial');
     assert.equal(timerRecord.durationSeconds,450,'Duration input is converted from minutes to seconds');
@@ -3425,10 +3433,11 @@ async function main() {
     await habitRow('Meditation').getByRole('button',{name:'Log Meditation progress'}).click();
     await formPage.locator('#habit-progress-amount').fill('12.5');
     await formPage.getByRole('button',{name:'Add progress',exact:true}).click();
-    timerRecord = await formPage.evaluate(habitId => {
+    timerRecord = await formPage.evaluate(async habitId => {
+      const {HabitActivityStore} = await import('/activity-store.mjs');
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
-      return window.HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
+      return HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
     },timerSaved.id);
     assert.equal(timerRecord.status,'completed');
     assert.equal(timerRecord.durationSeconds,1200);
