@@ -190,8 +190,8 @@ function create(dependencies){
         else showToast('Enter a valid amount before saving it as a favourite');
         return result;
       },
-      onInvalidFavoriteInput:()=>showToast('Enter a valid amount before saving it as a favourite'),
-      onInvalidAmount:()=>showToast('Enter a value greater than zero'),
+      onInvalidFavoriteInput:()=>{if(active()) showToast('Enter a valid amount before saving it as a favourite');},
+      onInvalidAmount:()=>{if(active()) showToast('Enter a value greater than zero');},
       onSubmit:increment=>saveIncrement(habitId,dateString,isTimer,increment)
     });
     showModal('#habit-progress-amount');
