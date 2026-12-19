@@ -12,9 +12,10 @@ const {pathToFileURL}=require('node:url');
 const root=path.resolve(__dirname,'..');
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');
 let api;
+let dateKeyModule;
 before(async()=>{
-  const module=await import(pathToFileURL(path.join(root,'date-key.mjs')).href);
-  api=module.HabitDateKey;
+  dateKeyModule=await import(pathToFileURL(path.join(root,'date-key.mjs')).href);
+  api=dateKeyModule.HabitDateKey;
 });
 
 function expectedLocalKey(date){
@@ -22,8 +23,10 @@ function expectedLocalKey(date){
     String(date.getDate()).padStart(2,'0');
 }
 
-test('date-key module exposes one immutable local-date formatter',()=>{
-  assert.equal(typeof api?.toLocalDateKey,'function');
+test('date-key module exposes a named formatter and a temporary global compatibility API',()=>{
+  assert.equal(typeof dateKeyModule.toLocalDateKey,'function');
+  assert.equal(dateKeyModule.HabitDateKey.toLocalDateKey,dateKeyModule.toLocalDateKey);
+  assert.equal(globalThis.HabitDateKey,dateKeyModule.HabitDateKey);
   assert.equal(Object.isFrozen(api),true);
 });
 
