@@ -20,7 +20,6 @@ const INCOMPLETE_CONTRAST_ALLOWLIST = new Set([
   '.system-dialog-primary',
   '.system-dialog-secondary',
   '.today-progress-ring-value',
-  '#viewTitle',
   'button[data-stats-toggle="categories"] > .stats-collapsible-chevron[aria-hidden="true"]',
   'button[data-stats-toggle="monthly"] > .stats-collapsible-chevron[aria-hidden="true"]',
   'button[data-stats-toggle="weekly"] > .stats-collapsible-chevron[aria-hidden="true"]',
@@ -82,14 +81,6 @@ async function audit(page, label) {
     });
     await Promise.all(animations.map(animation => animation.finished.catch(() => {})));
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  });
-  // The compact title fades between opacity 0 and 1 as the large title scrolls
-  // out. Axe must inspect an endpoint, never a low-contrast interpolated frame.
-  await page.waitForFunction(() => {
-    const title=document.getElementById('viewTitle');
-    if(!title) return true;
-    const opacity=Number(getComputedStyle(title).opacity);
-    return opacity<=0.01||opacity>=0.99;
   });
   const result = await page.evaluate(async tags => {
     if (!window.axe || typeof window.axe.run !== 'function') {

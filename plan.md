@@ -64,8 +64,8 @@ The catch counts above are a working inventory, not an instruction to eliminate 
 |---|---|---|
 | Step 6A — To-Do controller | Complete | PR [#181](https://github.com/ashutoshchopde/habit-tracker/pull/181) merged; post-merge CI and Pages deployment passed. |
 | Step 6B — Backup controller | Complete | PR [#182](https://github.com/ashutoshchopde/habit-tracker/pull/182) merged; quality, CodeQL, Chromium/Firefox/WebKit, storage, axe and Pages checks passed. |
-| Step 6C — Habit detail controller | In progress | `habit-detail-controller.js` and `habit-detail-view.js` extract tracking, quick favourites, completion transitions, quick backfill and calendar composition; PR validation pending. |
-| Step 6D — Composition cleanup | Pending | Reassess remaining app-level wrappers after Step 6C merges. |
+| Step 6C — Habit detail controller | Complete | PR [#183](https://github.com/ashutoshchopde/habit-tracker/pull/183) merged at `7dab665`; post-merge CI and Pages deployment passed. |
+| Step 6D — Composition cleanup | In progress | Remove redundant controller wrappers and the empty compact title toolbar; preserve safe-area, scroll and tab-navigation behavior. |
 | Step 7 — ES-module/bundle ADR | Pending | Defer until controller seams stabilize. |
 
 ---
@@ -362,11 +362,13 @@ After the dependency inventory, extract the remaining habit-detail/calendar inte
 
 **PR 6D — Composition cleanup**
 
-- Remove obsolete wrappers and duplicate event wiring found during the extractions.
-- Keep \`app.js\` as bootstrap, dependency composition, cross-feature navigation and application-level lifecycle.
+- Remove obsolete controller pass-through wrappers and duplicate event wiring found during the extractions; pass stable controller methods directly to views and event handlers.
+- Preserve the existing automated-test API names as aliases to controller methods, without retaining production wrappers.
+- Remove the empty compact top toolbar that previously held the obsolete top-level add action and now reserves blank vertical space on every page.
+- Keep the large in-page heading, safe-area inset, scroll-edge indicators and tab-bar hide/reveal behavior; do not replace the removed toolbar with another sticky header.
+- Keep app.js as bootstrap, dependency composition, cross-feature navigation and application-level lifecycle.
 - Keep each module's public contract small and document its ownership.
-- Update \`docs/app-controller-inventory.md\` after each completed extraction.
-
+- Update docs/app-controller-inventory.md after each completed extraction.
 #### Required tests for each controller PR
 
 - Unit tests cover initial state, transitions, error paths, repeated actions and instance isolation.

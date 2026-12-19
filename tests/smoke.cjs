@@ -485,18 +485,14 @@ async function main() {
     await emptyState.waitFor();
     assert.match(await emptyState.innerText(), /Start your first habit/,
       'Fresh profiles should continue to receive the first-habit guidance');
-    assert.equal(await page.locator('#topbar').isVisible(), true,
-      'The compact navigation bar must remain visible');
+    assert.equal(await page.locator('#topbar').count(), 0,
+      'The empty compact toolbar must not reserve vertical space');
     assert.equal(await page.locator('#floating-add-habit').isVisible(), true,
       'Today must expose its floating Add Habit action');
-    assert.equal(await page.locator('#topbar #floating-add-habit').count(), 0,
-      'The Add Habit action must be removed from the top toolbar');
     assert.equal(await page.locator('#floating-action-slot #floating-add-habit').count(), 1,
       'The shared floating-action host must contain exactly one Today action');
     assert.equal(await page.locator('#floating-add-habit svg').count(),1,
       'The floating Add action must contain one accessible SVG icon');
-    assert.equal(await page.locator('#topbar .brand-icon').count(),0,
-      'The legacy brand tile must be removed from the compact navigation bar');
 
     assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), 'page');
     assert.equal(await page.locator('#tabs [data-view="stats"]').getAttribute('aria-current'), null);
@@ -641,10 +637,9 @@ async function main() {
       const tabGlass = style('#tabs');
       const contentSurface = style('#view');
       return {
-        topbarZ:Number(style('#topbar').zIndex),
+        topbarPresent:document.querySelector('#topbar') !== null,
         tabsZ:Number(tabGlass.zIndex),
         modalZ:Number(style('.modal').zIndex),
-        addInTopbar:document.querySelector('#topbar #floating-add-habit') !== null,
         floatingAddPresent:document.querySelector('#floating-action-slot #floating-add-habit') !== null,
         tabsBackdrop:tabGlass.backdropFilter || tabGlass.webkitBackdropFilter,
         tabsOverflow:tabGlass.overflow,
@@ -655,12 +650,11 @@ async function main() {
         contentBackdrop:contentSurface.backdropFilter || contentSurface.webkitBackdropFilter
       };
     });
-    assert.ok(controlLayers.topbarZ < controlLayers.tabsZ &&
-      controlLayers.tabsZ < controlLayers.modalZ,
-      'Top bar, glass navigation and modal must have a predictable control-layer order: ' +
+    assert.equal(controlLayers.topbarPresent,false,
+      'The removed empty top toolbar must not remain in the layout');
+    assert.ok(controlLayers.tabsZ < controlLayers.modalZ,
+      'Glass navigation and modal must have a predictable control-layer order: ' +
       JSON.stringify(controlLayers));
-    assert.equal(controlLayers.addInTopbar,false,
-      'The Add Habit action must not occupy the top toolbar');
     assert.equal(controlLayers.floatingAddPresent,true,
       'The Today view must own a floating Add Habit action above the tab bar');
     assert.equal(await higPage.locator('#tabs .tab[aria-current="page"] svg circle[fill="currentColor"]').count(),1,
@@ -774,44 +768,31 @@ async function main() {
     assert.equal(await higPage.getByRole('button',{name:'Theme Default',exact:true}).count(),1,
       'The Theme disclosure accessible name must include its visible value');
 
-    const largeTitleCollapse = await higPage.evaluate(async () => {
+    const largeTitleScroll = await higPage.evaluate(async () => {
       const spacer = document.createElement('div');
       spacer.style.height = '1200px';
       const view = document.querySelector('#view');
       view.scrollTop = 0;
       await new Promise(resolve => setTimeout(resolve, 150));
       view.appendChild(spacer);
-      const scrollHeight = view.scrollHeight;
-      const clientHeight = view.clientHeight;
       let scrollEventSeen = false;
       view.addEventListener('scroll',() => { scrollEventSeen = true; },{once:true});
-      const title = document.querySelector('#view .large-title');
-      const initialTitleBottom = title.getBoundingClientRect().bottom;
-      const initialViewTop = view.getBoundingClientRect().top;
-      const requiredScroll = Math.ceil(initialTitleBottom - initialViewTop + 12);
-      view.scrollTop = requiredScroll;
+      view.scrollTop = 120;
       await new Promise(resolve => setTimeout(resolve, 150));
       const scrollTop = view.scrollTop;
-      const titleRect = title.getBoundingClientRect();
-      const viewRect = view.getBoundingClientRect();
-      const collapsed = document.querySelector('#topbar').classList.contains('is-scrolled');
-      view.scrollTop = 0;
-      await new Promise(resolve => setTimeout(resolve, 150));
-      const expanded = !document.querySelector('#topbar').classList.contains('is-scrolled');
+      const titlePresent = !!document.querySelector('#view .large-title');
+      const topbarPresent = document.querySelector('#topbar') !== null;
+      const scrollHeight = view.scrollHeight;
+      const clientHeight = view.clientHeight;
       spacer.remove();
-      return {
-        collapsed,expanded,scrollTop,scrollHeight,clientHeight,scrollEventSeen,
-        titleBottom:titleRect.bottom,viewTop:viewRect.top,requiredScroll,
-        overflowY:getComputedStyle(view).overflowY
-      };
+      view.scrollTop = 0;
+      return { scrollTop,scrollHeight,clientHeight,scrollEventSeen,titlePresent,topbarPresent,overflowY:getComputedStyle(view).overflowY };
     });
-    assert.ok(largeTitleCollapse.scrollHeight > largeTitleCollapse.clientHeight &&
-      largeTitleCollapse.scrollTop > 0,
-      'The tab content must be a bounded vertical scroll container: ' + JSON.stringify(largeTitleCollapse));
-    assert.equal(largeTitleCollapse.collapsed,true,
-      'Inline navigation title must appear after the large title scrolls out of view: ' + JSON.stringify(largeTitleCollapse));
-    assert.equal(largeTitleCollapse.expanded,true,
-      'Inline navigation title must hide when the large title returns: ' + JSON.stringify(largeTitleCollapse));
+    assert.ok(largeTitleScroll.scrollHeight > largeTitleScroll.clientHeight && largeTitleScroll.scrollTop > 0,
+      'The tab content must remain a bounded vertical scroll container: ' + JSON.stringify(largeTitleScroll));
+    assert.equal(largeTitleScroll.titlePresent,true,'The page title must remain in the scrollable content');
+    assert.equal(largeTitleScroll.topbarPresent,false,'Scrolling must not bring back the removed compact title toolbar');
+    assert.equal(largeTitleScroll.overflowY,'auto','Page content must remain vertically scrollable');
 
     const maximumLayout = await higPage.evaluate(() => {
       const rect = selector => {
@@ -824,7 +805,7 @@ async function main() {
       return {
         viewportWidth:window.innerWidth,
         documentWidth:document.documentElement.scrollWidth,
-        title:rect('#topbar h1'),
+        title:rect('#view .large-title'),
         tabs:rect('#tabs'),
         add:rect('#floating-add-habit')
       };
@@ -2549,7 +2530,8 @@ async function main() {
     await uxPage.getByRole('heading', { name: 'Today' }).waitFor();
 
     // Core page landmarks and persistent navigation controls have accessible names.
-    await uxPage.getByRole('banner').waitFor();
+    assert.equal(await uxPage.getByRole('banner').count(),0,
+      'The page must not expose the removed empty top toolbar as a banner landmark');
     await uxPage.getByRole('main').waitFor();
     await uxPage.getByRole('navigation').waitFor();
     assert.equal(await uxPage.locator('#floating-add-habit').getAttribute('aria-label'), 'Add habit');

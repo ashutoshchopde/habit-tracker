@@ -332,7 +332,8 @@ test('index loads Calendar view after its model and before app.js, and app deleg
   const appIndex = html.indexOf('<script defer src="./app.js"></script>');
   assert.ok(modelIndex >= 0 && viewIndex > modelIndex &&
     detailControllerIndex > viewIndex && appIndex > detailControllerIndex);
-  assert.match(app, /function openCalendar\(habitId\)\s*\{\s*return habitDetailController\.openCalendar\(habitId\)/);
+  assert.doesNotMatch(app, /function openCalendar\(habitId\)/);
+  assert.match(app, /openCalendar:habitDetailController\.openCalendar/);
   assert.match(detailController, /return calendarView\.open\(habitId,getCalendarContext\(\)\)/);
   assert.match(read('calendar-view.js'), /global\.HabitCalendarView\s*=\s*Object\.freeze/);
 });
