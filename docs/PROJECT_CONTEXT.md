@@ -184,7 +184,7 @@ The CI workflow also performs JavaScript syntax checks, ESLint security linting,
 **Verified main:** `fbc71c0fd2e80d906cf530e468545b9b60d0df52` (PR #167 merge).  
 **Last merged PR:** #167 — demo screenshot capture fixture and PR validation gate.  
 **Release target:** v7.0.0. **Current package version:** `6.0.0`; release cutover has not happened.  
-**Main `app.js`:** 5,182 lines and 6 top-level mutable `let` bindings, down from 6,244 lines and 26 bindings at the original baseline. Remaining bindings: `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`.  
+**Main `src/app.js`:** 5,182 lines and 6 top-level mutable `let` bindings, down from 6,244 lines and 26 bindings at the original baseline. Remaining bindings: `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`.  
 **Open pull requests:** 0.
 
 ### Merged progress since the original plan
