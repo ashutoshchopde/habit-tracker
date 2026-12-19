@@ -196,7 +196,7 @@ const statsControllerState = createStatsControllerState();
 const modalLifecycle = createModalLifecycle({ document, window });
 const viewScrollLifecycle = createViewScrollLifecycle({ window });
 const todoController = createTodoController({
-  getTasks:()=>state.todos,
+  getTasks:()=>Array.isArray(state.todos) ? state.todos : [],
   commitTasks:nextTodos=>{ saveTodos(nextTodos); },
   model:TodoModel,
   state:todoControllerState,
