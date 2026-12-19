@@ -163,7 +163,7 @@ test('tracking entry injects quick-log actions and records progress through the 
   assert.ok(h.calls.some(call=>call[0]==='showModal'&&call[1]==='#habit-progress-amount'));
 
   assert.equal(context.onSubmit(50),true);
-  assert.ok(h.calls.some(call=>call[0]==='recordTrackedProgress'&&call[1]==='quantity'&&call[3]==='2026-12-18'&&call[4]===50));
+  assert.ok(h.calls.some(call=>call[0]==='recordTrackedProgress'&&call[1]==='quantity'&&call[2]==='2026-12-18'&&call[3]===50));
   assert.ok(h.calls.some(call=>call[0]==='haptic'&&call[1]===8));
   assert.ok(h.calls.some(call=>call[0]==='hideModal'));
   assert.ok(h.calls.some(call=>call[0]==='render'));
@@ -182,7 +182,7 @@ test('timer entry converts manual minutes to seconds and preserves timer-scoped 
   assert.equal(await context.onSaveFavorite(900),'saved');
   assert.deepEqual(JSON.parse(JSON.stringify(context.getFavorites())),[900]);
   assert.equal(context.onSubmit(300),true);
-  assert.ok(h.calls.some(call=>call[0]==='recordTrackedProgress'&&call[1]==='timer'&&call[4]===300));
+  assert.ok(h.calls.some(call=>call[0]==='recordTrackedProgress'&&call[1]==='timer'&&call[3]===300));
 });
 
 test('failed tracked-progress persistence leaves the entry open and reports a safe message',()=>{
