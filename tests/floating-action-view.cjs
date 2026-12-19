@@ -110,7 +110,7 @@ test('app places accessible add actions after Today and To-Do lists instead of u
   assert.match(app, /function createInlineAddAction\(action\)/);
   assert.match(app, /renderAddAction:\(\)=>createInlineAddAction\('todo'\)/);
   assert.equal((app.match(/view\.appendChild\(createInlineAddAction\('habit'\)\)/g) || []).length, 2);
-  assert.match(todoView, /root\.appendChild\(context\.renderAddAction\(\)\)/);
+  assert.match(todoView, /const addAction=context\.renderAddAction\(\);\s*root\.appendChild\(addAction\);/);
   assert.doesNotMatch(app, /syncFloatingAction/);
   assert.doesNotMatch(html, /id="floating-action-slot"/);
   assert.doesNotMatch(html, /id="btnAdd"/);
