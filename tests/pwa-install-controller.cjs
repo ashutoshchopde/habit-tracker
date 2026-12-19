@@ -152,8 +152,8 @@ test('stop removes both browser listeners, clears deferred state and is idempote
 test('app loads PWAInstallController before app.js and delegates one-shot event ownership',()=>{
   const html=read('index.html');
   const app=read('app.js');
-  const controllerIndex=html.indexOf('<script src="./pwa-install-controller.js"></script>');
-  const appIndex=html.indexOf('<script src="./app.js"></script>');
+  const controllerIndex=html.search(/<script\b[^>]*\bsrc="\.\/pwa-install-controller\.js"[^>]*>/);
+  const appIndex=html.search(/<script\b[^>]*\bsrc="\.\/app\.js"[^>]*>/);
   assert.ok(controllerIndex>=0 && appIndex>controllerIndex);
   assert.match(app,/window\.HabitPWAInstall\.create\(/);
   assert.match(app,/pwaInstallController\.start\(\)/);
