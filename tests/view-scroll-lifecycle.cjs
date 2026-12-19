@@ -1,15 +1,21 @@
 'use strict';
 
-const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
-
-const { test } = require('node:test');
+const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
+
+let createViewScrollLifecycle;
+const moduleReady = import('../view-scroll-lifecycle.mjs').then(module => {
+  ({ createViewScrollLifecycle } = module);
+});
+const test = (name, callback) => nodeTest(name, async () => {
+  await moduleReady;
+  return callback();
+});
 
 class FakeEventTarget {
   constructor(){
@@ -63,9 +69,7 @@ function createHarness({observers=true}={}){
     window.IntersectionObserver=class extends FakeObserver{};
     window.MutationObserver=class extends FakeObserver{};
   }
-  const appWindow={};
-  vm.runInNewContext(read('view-scroll-lifecycle.js'),{window:appWindow});
-  const lifecycle=appWindow.ViewScrollLifecycle.create({window});
+  const lifecycle=createViewScrollLifecycle({window});
   const scrollRoot=new FakeEventTarget();
   Object.assign(scrollRoot,{id:'view',scrollTop:0,scrollHeight:1000,clientHeight:500,
     getBoundingClientRect:()=>({top:10})});
@@ -185,15 +189,16 @@ test('view lifecycle remains functional without observer APIs',()=>{
   assert.equal(h.scrollRoot.activeCount('wheel'),0);
 });
 
-test('app loads ViewScrollLifecycle before rendering and delegates resource ownership',()=>{
-  const app=read('app.js');
-  const imports=readModuleOrder(root);
-  const moduleIndex=moduleOrderIndex(imports,'view-scroll-lifecycle.js');
-  const appIndex=moduleOrderIndex(imports,'app.js');
-  assert.ok(moduleIndex>=0&&appIndex>moduleIndex);
-  assert.match(app,/const viewScrollLifecycle = window\.ViewScrollLifecycle\.create\(\{ window \}\);/);
-  assert.match(app,/viewScrollLifecycle\.start\(/);
-  assert.match(app,/onScroll:updateScrollNavigation/);
-  assert.doesNotMatch(app,/updateTitleCollapse|topbar\.classList/);
-  assert.doesNotMatch(app,/_titleObserver|_scrollEdgeObserver|_titleScrollRoot|_titleScrollHandler|_titleScrollIntentCleanup/);
+test('app imports ViewScrollLifecycle directly and delegates resource ownership', () => {
+  const app = read('app.js');
+  const moduleSource = read('view-scroll-lifecycle.mjs');
+  assert.match(app, /^import \{ createViewScrollLifecycle \} from '\.\/view-scroll-lifecycle\.mjs';/m);
+  assert.doesNotMatch(app, /window\.ViewScrollLifecycle/);
+  assert.match(app, /const viewScrollLifecycle = createViewScrollLifecycle\(\{ window \}\);/);
+  assert.match(app, /viewScrollLifecycle\.start\(/);
+  assert.match(app, /onScroll:updateScrollNavigation/);
+  assert.match(moduleSource, /^export function createViewScrollLifecycle\(/m);
+  assert.doesNotMatch(moduleSource, /window\.ViewScrollLifecycle|globalThis\.ViewScrollLifecycle/);
+  assert.doesNotMatch(app, /updateTitleCollapse|topbar\.classList/);
+  assert.doesNotMatch(app, /_titleObserver|_scrollEdgeObserver|_titleScrollRoot|_titleScrollHandler|_titleScrollIntentCleanup/);
 });
