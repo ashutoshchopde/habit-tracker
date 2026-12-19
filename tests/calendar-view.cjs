@@ -326,7 +326,7 @@ test('native module entry loads Calendar after its model and before app.js', () 
   const appEntry = read('app-entry.js');
   const app = read('app.js');
   const detailController = read('habit-detail-controller.js');
-  const imports = [...appEntry.matchAll(/^\\s*import\\s+['"]([^'"]+)['"]\\s*;/gm)]
+  const imports = [...appEntry.matchAll(/^\s*import\s+['"]([^'"]+)['"]\s*;/gm)]
     .map(match => match[1]);
   const moduleIndex = source => imports.indexOf(source.startsWith('./') ? source : './' + source);
   const modelIndex = moduleIndex('./calendar-history-model.js');
@@ -337,10 +337,10 @@ test('native module entry loads Calendar after its model and before app.js', () 
     detailControllerIndex > viewIndex && appIndex > detailControllerIndex);
   assert.equal(appIndex,imports.length-1,
     'app.js must remain the last side-effect import in the compatibility entrypoint');
-  assert.doesNotMatch(app, /function openCalendar\\(habitId\\)/);
-  assert.match(app, /openCalendar:habitDetailController\\.openCalendar/);
-  assert.match(detailController, /return calendarView\\.open\\(habitId,getCalendarContext\\(\\)\\)/);
-  assert.match(read('calendar-view.js'), /global\\.HabitCalendarView\\s*=\\s*Object\\.freeze/);
+  assert.doesNotMatch(app, /function openCalendar\(habitId\)/);
+  assert.match(app, /openCalendar:habitDetailController\.openCalendar/);
+  assert.match(detailController, /return calendarView\.open\(habitId,getCalendarContext\(\)\)/);
+  assert.match(read('calendar-view.js'), /global\.HabitCalendarView\s*=\s*Object\.freeze/);
 });
 
 test('Break-habit calendar delegates occurrence logging to the application controller', async () => {
