@@ -1,18 +1,19 @@
 'use strict';
 
-const { test } = require('node:test');
+const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
 
-const root = path.resolve(__dirname,'..');
-const read = name => fs.readFileSync(path.join(root,name),'utf8');
+let createTodoControllerState;
+const stateReady = import('../todo-controller-state.mjs').then(module => {
+  createTodoControllerState = module.createTodoControllerState;
+});
+const test = (name, callback) => nodeTest(name, async () => {
+  await stateReady;
+  return callback();
+});
 
 function createState(initialDate){
-  const sandbox = { window:{} };
-  vm.runInNewContext(read('todo-controller-state.js'),sandbox,{filename:'todo-controller-state.js'});
-  return sandbox.window.TodoControllerState.create(initialDate);
+  return createTodoControllerState(initialDate);
 }
 
 test('To-Do controller requires an explicit valid initial local date and starts in that month',()=>{
@@ -52,3 +53,4 @@ test('reset month follows the explicitly supplied reference date rather than an 
   assert.equal(state.selectedMonth,'2026-02');
   assert.throws(()=>state.resetMonth('invalid'),/valid reference date/);
 });
+
