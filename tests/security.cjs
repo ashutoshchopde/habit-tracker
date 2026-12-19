@@ -24,7 +24,7 @@ const calendarView = read('calendar-view.js');
 const statsView = read('stats-view.js');
 const settingsView = read('settings-view.js');
 const storage = read('storage.js');
-const activityStore = read('activity-store.js');
+const activityStore = read('activity-store.mjs');
 const goalStore = read('goal-store.mjs');
 const backupStore = read('backup-store.js');
 const backupInspector = read('backup-inspector.js');
@@ -124,7 +124,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './packs.js',
     './local-diagnostics.js',
     './storage.js',
-    './activity-store.js',
     './backup-store.js',
     './backup-inspector.js',
     './backup-crypto.js',
@@ -170,7 +169,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.js',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -306,14 +305,17 @@ test('Application records use the IndexedDB adapter; localStorage is limited to 
   assert.match(app,/window\.addEventListener\('habitstorageerror'/);
 });
 
-test('IndexedDB storage loads before domain stores, is same-origin and is precached offline', () => {
+test('IndexedDB storage and ActivityStore remain inside the native app module graph and are precached offline', () => {
   const storageScript = moduleOrderIndex('./storage.js');
-  const activityScript = moduleOrderIndex('./activity-store.js');
-  const appScript = moduleOrderIndex('./app.js');
-  assert.ok(storageScript >= 0, 'The IndexedDB storage adapter must be part of the app shell');
-  assert.ok(activityScript > storageScript, 'The storage adapter must load before domain stores');
-  assert.ok(appScript > activityScript, 'Domain stores must load before app.js');
-  assert.match(generatedSw, /"\.\/storage\.js"/, 'The service worker must precache IndexedDB storage');
+  assert.ok(storageScript >= 0, 'The IndexedDB storage adapter must remain in the app entrypoint');
+  assert.ok(app.includes("import { HabitActivityStore } from './activity-store.mjs';"));
+  assert.doesNotMatch(app,/window\.HabitActivityStore/);
+  assert.match(activityStore,/export const HabitActivityStore = Object\.freeze/);
+  assert.doesNotMatch(activityStore,/global\.HabitActivityStore/);
+  assert.ok(generatedSw.includes('./storage.js'));
+  assert.ok(generatedSw.includes('./activity-store.mjs'));
+  assert.doesNotMatch(appEntry,/activity-store\.js|activity-store\.mjs/,
+    'ActivityStore must be loaded through app.js static imports');
   assert.match(storage,/indexedDBApi\.open\(/,'Production persistence must open an IndexedDB database');
   assert.match(storage,/database\.transaction\(RECORDS_STORE,'readwrite'\)/,'Changes must commit through IndexedDB transactions');
   assert.match(storage,/async function applyBatch\(/,'Backup/import operations must have an atomic batch boundary');

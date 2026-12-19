@@ -6,6 +6,7 @@ import { TodoModel } from './todo-model.mjs';
 import { CalendarHistoryModel } from './calendar-history-model.mjs';
 import { HabitForgivingAnalytics } from './forgiving-analytics.mjs';
 import { HabitGoalStore } from './goal-store.mjs';
+import { HabitActivityStore } from './activity-store.mjs';
 import { TodayModel } from './today-model.mjs';
 
 (() => {
@@ -109,7 +110,7 @@ function createEmptyAppState(){
   };
 }
 let state = createEmptyAppState();
-const activityStore = window.HabitActivityStore.createActivityStore(window.HabitStorage);
+const activityStore = HabitActivityStore.createActivityStore(window.HabitStorage);
 const goalStore = HabitGoalStore.createGoalStore(window.HabitStorage);
 const backupStore = window.HabitBackupStore.createBackupStore(window.HabitStorage,{
   latestKey:AUTOBACKUP_1,
@@ -331,7 +332,7 @@ const habitDetailController = window.HabitDetailController.create({
     toggleDay:habitDetailController.toggleDay,
     openTrackingEntry:habitDetailController.openTrackingEntry,
     activityStore,
-    activitySchemaVersion:window.HabitActivityStore.SCHEMA_VERSION,
+    activitySchemaVersion:HabitActivityStore.SCHEMA_VERSION,
     haptic,
     render,
     showModal
@@ -527,12 +528,12 @@ function saveMonth(id,y,m,mask){
   _monthCache.delete(k);
 }
 function migrateActivityHistory(){
-  if (state.activityMigrationVersion >= window.HabitActivityStore.SCHEMA_VERSION) {
+  if (state.activityMigrationVersion >= HabitActivityStore.SCHEMA_VERSION) {
     return { migrated:0, preserved:0, buckets:0, alreadyMigrated:true };
   }
   try {
     const result = activityStore.migrateLegacyCompletions(state.habits, false);
-    state.activityMigrationVersion = window.HabitActivityStore.SCHEMA_VERSION;
+    state.activityMigrationVersion = HabitActivityStore.SCHEMA_VERSION;
     saveMeta();
     return result;
   } catch {
@@ -548,7 +549,7 @@ function syncActivityCompletion(habit, date, completed, completionSlot){
     if (!completed) { activityStore.remove(habit.id, dateString); return; }
     const timestamp = new Date().toISOString();
     const record = {
-      habitId:habit.id, date:dateString, schemaVersion:window.HabitActivityStore.SCHEMA_VERSION,
+      habitId:habit.id, date:dateString, schemaVersion:HabitActivityStore.SCHEMA_VERSION,
       status:'completed', source:'app', value:null, durationSeconds:null,
       completedAt:timestamp, createdAt:timestamp, updatedAt:timestamp, reason:null
     };
@@ -845,7 +846,7 @@ function recordTrackedProgress(habitId,date,increment){
   const record = {
     habitId:habit.id,
     date:dateString,
-    schemaVersion:window.HabitActivityStore.SCHEMA_VERSION,
+    schemaVersion:HabitActivityStore.SCHEMA_VERSION,
     status:completed ? 'completed' : 'partial',
     source:'app',
     value:value,
