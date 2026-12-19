@@ -261,11 +261,14 @@ test('Stats controller state normalizes invalid tabs, month values and future re
 
 test('Stats controller state is imported by app.js without absorbing persisted preferences', () => {
   const app = read('app.js');
+  const entry = read('app-entry.js');
   const imports = readModuleOrder(root);
-  const settingsView = moduleOrderIndex(imports, 'settings-view.js');
   const statsView = moduleOrderIndex(imports, 'stats-view.js');
   const appScript = moduleOrderIndex(imports, 'app.js');
-  assert.ok(settingsView >= 0 && statsView > settingsView && appScript > statsView);
+  assert.ok(statsView >= 0 && appScript > statsView);
+  assert.match(app, /^import \{ renderSettingsView \} from '\.\/settings-view\.mjs';/m);
+  assert.doesNotMatch(app, /window\.HabitSettingsView/);
+  assert.doesNotMatch(entry, /settings-view\.js|settings-view\.mjs/);
   assert.match(app, /^import \{ createStatsControllerState \} from '\.\/stats-controller-state\.mjs';/m);
   assert.doesNotMatch(app, /window\.StatsControllerState/);
   assert.match(app, /const statsControllerState = createStatsControllerState\(\);/);
@@ -278,4 +281,3 @@ test('Stats controller state is imported by app.js without absorbing persisted p
   assert.match(app, /const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1'/);
   assert.match(app, /get statsPreferences\(\) \{ return statsPreferences; \}/);
 });
-
