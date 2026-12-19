@@ -5050,7 +5050,7 @@ function setupVaultUnlockRecovery(screen){
       document.getElementById('modal')?.removeAttribute('inert');
       document.getElementById('system-dialog')?.removeAttribute('inert');
       window.location.reload();
-    }catch(cause){
+    }catch(_cause){
       recordAppDiagnostic('app-erasure-failed');
       error.textContent='Protected data could not be erased. Retry or use your browser site-data controls. The app has not opened an unprotected copy.';
       confirm.disabled=false;
@@ -5214,7 +5214,7 @@ function openDeviceDataProtection(){
       status.textContent='Device data protection saved. Reloading into the protected session…';
       await window.HabitStorage.flush();
       window.location.reload();
-    }catch(error){
+    }catch(_error){
       recordAppDiagnostic('vault-storage-unavailable');
       status.textContent='Device protection could not be enabled. Your saved data was not changed.';
       action.disabled=false;
@@ -5246,7 +5246,7 @@ function openDeviceDataProtection(){
         showToast('Device encryption turned off');
         render();
         hideModal();
-      }catch(error){
+      }catch(_error){
         recordAppDiagnostic('vault-storage-unavailable');
         status.textContent='Device protection could not be turned off. Your saved data remains protected.';
         disableButton.disabled=false;
