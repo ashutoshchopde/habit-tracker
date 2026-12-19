@@ -12,6 +12,7 @@ const appEntry = read('app-entry.js');
 const packs = read('packs.mjs');
 const localDiagnostics = read('local-diagnostics.mjs');
 const modalLifecycle = read('modal-lifecycle.mjs');
+const viewScrollLifecycle = read('view-scroll-lifecycle.mjs');
 const appEntryImports = [...appEntry.matchAll(/^\s*import\s+['"]([^'"]+)['"]\s*;/gm)].map(match => match[1]);
 const moduleOrderIndex = source => appEntryImports.indexOf(source.startsWith('./') ? source : './' + source);
 const styles = read('styles.css');
@@ -153,7 +154,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './habit-detail-view.js',
     './habit-detail-controller.js',
     './stats-controller-state.js',
-    './view-scroll-lifecycle.js',
     './pwa-install-controller.js',
     './onboarding-view.js',
     './settings-view.js',
@@ -167,6 +167,8 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
 
   const assets=discoverAssets(root);
   assert.ok(assets.includes('./app-entry.js'),'PWA discovery must include the application module entry');
+  assert.ok(assets.includes('./view-scroll-lifecycle.mjs'),'PWA discovery must include the transitive ViewScrollLifecycle module');
+  assert.ok(!assets.includes('./view-scroll-lifecycle.js'),'The retired classic ViewScrollLifecycle script must not enter the app shell');
   assert.ok(assets.includes('./modal-lifecycle.mjs'),'PWA discovery must include the transitive ModalLifecycle module');
   assert.ok(!assets.includes('./modal-lifecycle.js'),'The retired classic ModalLifecycle script must not enter the app shell');
   assert.ok(assets.includes('./local-diagnostics.mjs'),'PWA discovery must include the transitive Local Diagnostics module');
@@ -187,7 +189,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -201,6 +203,16 @@ test('Application scripts avoid dynamic code execution and HTML-string injection
       'innerHTML may only be cleared; construct SVG/DOM nodes and use textContent for all content');
   }
   assert.doesNotMatch(app, /\.outerHTML\s*=/, 'outerHTML string replacement is prohibited');
+});
+
+test('ViewScrollLifecycle is a named ESM dependency and is included in PWA precache', () => {
+  assert.match(app, /^import \{ createViewScrollLifecycle \} from '\.\/view-scroll-lifecycle\.mjs';/m);
+  assert.doesNotMatch(app, /window\.ViewScrollLifecycle/);
+  assert.match(app, /const viewScrollLifecycle = createViewScrollLifecycle\(\{ window \}\);/);
+  assert.match(viewScrollLifecycle, /^export function createViewScrollLifecycle\(/m);
+  assert.doesNotMatch(viewScrollLifecycle, /window\.ViewScrollLifecycle|globalThis\.ViewScrollLifecycle/);
+  assert.ok(generatedSw.includes('./view-scroll-lifecycle.mjs'));
+  assert.doesNotMatch(appEntry, /view-scroll-lifecycle\.js|view-scroll-lifecycle\.mjs/);
 });
 
 test('ModalLifecycle is a named ESM dependency and is included in PWA precache', () => {
