@@ -1,0 +1,484 @@
+# Runtime Reliability and Architecture Remediation Plan
+
+**Planning date:** 19 December 2026  
+**Baseline branch:** \`main\`  
+**Baseline commit:** \`68578102e943d878faabb79a00f785b9bb6eae00\` (PR #172 merge)  
+**Execution model:** test-first, small sequential pull requests, full CI before each merge  
+**Scope:** service-worker correctness, error visibility, cryptographic hardening, lint coverage, script loading and application-controller decomposition.
+
+---
+
+## 1. Executive summary
+
+Deliver these changes incrementally. Do not combine the Service Worker fix, storage diagnostics, crypto format change, and controller extraction into one large refactor.
+
+**Recommended order**
+
+1. Fix Service Worker fetch-event lifetime handling and invalid offline responses.
+2. Tighten ESLint's global scope and catch-variable checks; enable the requested correctness rules.
+3. Make storage and application failures diagnosable without persisting or transmitting user data.
+4. Add authenticated metadata to a new encrypted-backup format version and make Base64 conversion linear/chunked.
+5. Remove avoidable render-blocking script execution while preserving the existing dependency order and early theme initialization.
+6. Extract feature controllers from \`app.js\`, one feature boundary per PR.
+7. Reassess ES modules/bundling after the controller boundaries are stable. Keep the current no-build runtime as the default until an ADR demonstrates a concrete benefit from a bundle.
+
+**Do not** change persisted habit/task schemas, remove old backup compatibility, rewrite the application, or introduce remote telemetry as part of this work.
+
+---
+
+## 2. Verified baseline
+
+The following inventory was measured against \`main\` at \`68578102e943d878faabb79a00f785b9bb6eae00\`, not copied from an older planning snapshot.
+
+| Area | Current baseline |
+|---|---|
+| \`sw.js\` | Non-navigation fetch handler registers \`waitUntil()\` from inside a later Promise callback and can resolve \`respondWith()\` to \`null\` on an offline cache miss. |
+| Navigation fetch path | \`handleNavigation()\` also calls \`event.waitUntil()\` after awaiting a network/timeout race. Audit this sibling lifetime issue in the same Service Worker workstream. |
+| \`app.js\` | 5,247 lines, approximately 215 KB of UTF-8 source, 44 catch blocks; 7 empty/comment-only catches in the current source. |
+| \`storage.js\` | 1,100 lines, 42 catch blocks; 20 empty/comment-only catches in the current source. |
+| \`index.html\` | 34 external classic scripts: 2 in \`<head>\`, 32 in \`<body>\`; none currently has \`defer\`, \`async\`, or \`type="module"\`. |
+| \`eslint.config.cjs\` | Service Worker globals are included for every \`**/*.js\` file; \`caughtErrors\` is set to \`none\`. |
+| \`backup-crypto.js\` | New encrypted backups use format version 2, AES-GCM-256 and PBKDF2-HMAC-SHA-256 at 600,000 iterations. Pre-versioned backups retain a fixed 100,000-iteration legacy path. AES-GCM currently has no backup-header AAD. |
+| \`scripts/build-pwa.cjs\` | Copies discovered static assets, fingerprints source assets and generates the Service Worker cache/asset list. It does not currently bundle application scripts. |
+| Existing tests | Service Worker navigation behavior is covered in \`tests/pwa-regressions.cjs\`; encrypted backup coverage is in \`tests/backup-crypto.cjs\`; browser/storage behavior is covered by the existing smoke and storage suites. |
+
+The catch counts above are a working inventory, not an instruction to eliminate every empty catch. Some cleanup and shutdown paths are intentionally best-effort. Each catch must be classified by behavior before it is changed.
+
+---
+
+## 3. Engineering principles
+
+1. **Tests first:** add a regression that fails for the reported defect before changing production code.
+2. **Preserve semantics:** retain cache strategy, existing data formats, error propagation and user-visible behavior unless a deliberate change is documented.
+3. **One owner per responsibility:** models own domain rules, stores own persistence, views own presentation, controllers own feature orchestration, and \`app.js\` composes them.
+4. **No silent data loss:** storage, migration, import, restore and vault failures must either be surfaced safely or explicitly classified as benign.
+5. **Privacy by design:** diagnostics stay in memory on the device; never record habit names, task titles, record keys, backup contents, passwords, raw cryptographic material or full exception messages.
+6. **No risky parallel edits:** changes that touch \`sw.js\`, \`storage.js\`, \`app.js\`, \`index.html\` or the build pipeline should be sequenced unless the file sets are demonstrably disjoint.
+7. **Merge discipline:** one focused PR at a time; full PR CI must pass; inspect the exact head SHA and verify the GitHub-generated merge commit after merging to protected \`main\`.
+
+---
+
+## 4. Step-by-step implementation plan
+
+### Step 0 — Establish regression baselines and the extraction map
+
+**Priority:** P0 preparation  
+**Files:** tests and this plan; no runtime behavior change.
+
+Tasks:
+
+- Capture the current Service Worker behavior for cache hit, online cache miss, offline cache hit, and offline cache miss.
+- Add a Service Worker test harness that captures registered \`fetch\` listeners and records whether \`waitUntil()\` is called before the listener returns.
+- Record the current \`index.html\` script order, script attributes and which head scripts are needed to apply the saved theme before first paint.
+- Inventory all catch blocks in \`storage.js\` and \`app.js\`, recording the function, failure type, current fallback and whether the catch is intentionally best-effort.
+- Inventory \`app.js\` functions and mutable state by feature: To-Do, backup/import/export, habit detail/calendar, settings, modal/lifecycle, and bootstrap/navigation.
+- Map each candidate function's callers and dependencies before extraction. Identify state reads/writes, persistence calls, DOM access, event registration and teardown responsibilities.
+
+**Acceptance criteria**
+
+- Regression tests demonstrate the current Service Worker defects.
+- The script-order test reflects the current 34-script baseline and records intentional pre-paint exceptions.
+- The catch inventory has a disposition for every catch: rethrow, user-safe handling, diagnostic event, or documented intentional ignore.
+- The controller map identifies one authoritative owner for each state slice and event listener.
+
+---
+
+### Step 1 — Fix Service Worker event lifetime and response correctness
+
+**Priority:** P0 — fix first  
+**Files:** \`sw.js\`, \`tests/pwa-regressions.cjs\` or a focused \`tests/service-worker-fetch.cjs\`, and \`package.json\` only if a new test file is registered.
+
+#### 1.1 Register lifetime work synchronously
+
+- Create the non-navigation \`networkPromise\` inside the fetch listener, before returning from the event handler.
+- Register it with \`e.waitUntil(networkPromise)\` directly in the synchronous fetch-listener body.
+- Keep cache refresh work in the Promise chain whose lifetime has already been registered. Do not call \`waitUntil()\` from a later \`.then()\` callback.
+- Keep the fetched network response usable if the cache write fails. A best-effort cache update failure must not discard a valid network response.
+- Keep the existing same-origin, GET-only scope and the current response/cache policy.
+
+#### 1.2 Always resolve \`respondWith()\` to a Response
+
+- Keep cache lookup and network fetch failure paths explicit.
+- When there is no cached response and the network request fails, return \`Response.error()\` (or a deliberately chosen 503 response) rather than \`null\`.
+- Never cache failed/non-successful network responses.
+- Handle cache-open/cache-put failures without returning an invalid value from \`respondWith()\`.
+
+#### 1.3 Audit navigation lifetime handling
+
+- Review the navigation handler's post-\`await\` \`event.waitUntil()\` call. It has the same late-registration shape as the non-navigation issue.
+- Ensure navigation cache writes are covered by a lifetime promise registered synchronously by the fetch listener, or are awaited as part of the Promise supplied to \`respondWith()\`.
+- Preserve the bounded navigation timeout, cached app-shell fallback and 503 behavior when no app shell is available.
+
+#### Required tests
+
+- Cache hit returns the cached response even when the network is unavailable.
+- Online cache miss returns the network response and refreshes the cache.
+- Offline cache miss resolves to a valid error Response, never \`null\` or \`undefined\`.
+- Non-successful network responses are not written to Cache Storage.
+- Cache-write failure does not hide a successful network response.
+- The fetch listener calls \`waitUntil()\` synchronously, before the listener returns.
+- Navigation timeout, cached-shell fallback and no-shell 503 behavior remain correct.
+- No cross-origin or non-GET request is intercepted by this handler.
+
+**Acceptance criteria**
+
+- The test suite proves there is no late \`waitUntil()\` registration in either fetch path.
+- \`respondWith()\` always receives a Promise that resolves to a Response.
+- \`npm run test:pwa\`, \`npm run lint\` and the full CI/browser matrix pass.
+- The generated PWA build includes the corrected worker and its precache fingerprint changes as expected.
+
+---
+
+### Step 2 — Tighten ESLint globals and correctness rules
+
+**Priority:** P1 — quick guardrail improvement  
+**Files:** \`eslint.config.cjs\`, and only the source files identified by the new rules.
+
+#### 2.1 Scope Service Worker globals
+
+- Keep browser globals in the general browser JavaScript configuration.
+- Remove \`globals.serviceworker\` from the shared \`**/*.js\` configuration.
+- Add a dedicated \`files: ['sw.js']\` override that supplies Service Worker globals.
+- Keep Node globals scoped to CommonJS test/config files as they are today.
+- Keep \`sourceType: 'script'\` until a separately reviewed ES-module migration is approved.
+
+#### 2.2 Make catch-variable checks useful
+
+- Change \`caughtErrors\` from \`none\` to \`all\`.
+- Use a narrow ignored-name convention such as \`caughtErrorsIgnorePattern: '^_'\` only for catch variables intentionally unused.
+- Require an explanatory code comment for a deliberately ignored error; the underscore convention alone is not sufficient documentation.
+
+#### 2.3 Enable the additional rules incrementally
+
+Introduce and fix findings in small groups:
+
+- \`eqeqeq: ['error', 'smart']\`
+- \`no-var: 'error'\`
+- \`prefer-const: 'warn'\`
+
+Because CI runs ESLint with \`--max-warnings=0\`, a \`prefer-const\` warning still fails the lint job. Resolve the findings before merging; do not weaken the warning threshold to make the check green. In particular, migrate the legacy \`var\` declarations in \`theme.js\` to \`const\`/\`let\` with no behavior change.
+
+**Required tests**
+
+- \`npm run lint\` passes with zero warnings.
+- A lint/config regression proves Service Worker globals are accepted in \`sw.js\` but rejected in ordinary browser scripts.
+- Existing browser, Node and test-harness globals remain correctly scoped.
+- No new \`eslint-disable\` directives are added merely to silence findings.
+
+**Acceptance criteria**
+
+- The shared browser config no longer exposes Service Worker-only APIs.
+- Catch bindings are checked.
+- All three requested rules are active with no outstanding warnings/errors.
+- Full CI passes.
+
+---
+
+### Step 3 — Replace silent operational failure swallowing with local diagnostics
+
+**Priority:** P1 — reliability and debuggability  
+**Files:** \`storage.js\`, \`app.js\`, a small diagnostics helper only if needed, and focused storage/application tests.
+
+#### 3.1 Classify before changing catches
+
+Classify every empty catch into one of these groups:
+
+| Classification | Required behavior |
+|---|---|
+| Expected cleanup/shutdown | May remain ignored; add a comment explaining why failure is benign. |
+| Unsupported optional capability | Keep the graceful fallback; record only a safe category when useful. |
+| Storage open/read/write/transaction failure | Preserve fallback or rejection semantics and record a diagnostic event. |
+| Quota exhaustion | Preserve the explicit quota failure path and make it observable to the caller/diagnostics. |
+| Migration/parse/corrupt record failure | Do not silently continue if that could lose or misinterpret user data; report a safe failure and preserve the original data. |
+| Vault encrypt/decrypt/unlock failure | Fail closed; never downgrade to plaintext or suppress an integrity failure. |
+| App orchestration failure | Keep the UI usable where safe, show a non-sensitive user message for an interrupted action, and record a safe diagnostic category. |
+
+#### 3.2 Add a strictly local diagnostic buffer
+
+- Prefer a small bounded in-memory ring buffer/counter over persistent telemetry.
+- Record only an allow-listed event category, a safe error code/name, and a bounded timestamp/sequence value if needed.
+- Do not record raw \`error.message\`, stack traces, storage keys, habit/task data, user-entered text, file contents, URLs, passwords, salts, IVs or ciphertext.
+- Keep the buffer bounded (for example, the latest 50 events) and expose a read-only snapshot for tests/support diagnostics if a public API is required.
+- Keep diagnostics in memory only: no localStorage, IndexedDB, backup inclusion, analytics service or network request.
+- Avoid duplicate events when an error is already propagated to a higher-level handler.
+
+#### 3.3 Preserve behavior and error contracts
+
+- Re-throw operational errors when the caller must stop or roll back.
+- Keep quota, IndexedDB abort and vault integrity failures distinguishable through safe codes.
+- Preserve transactional rollback and the existing fallback backend behavior.
+- Add comments to intentionally ignored cleanup catches, stating what is being cleaned up and why an error is harmless.
+- Replace generic swallowed errors around user actions with a controlled UI error path; do not expose technical stack details to users.
+
+#### Required tests
+
+- Simulated \`QuotaExceededError\` increments the appropriate diagnostic and remains visible to the caller.
+- IndexedDB open/read/write/abort failures do not disappear silently.
+- Migration/corrupt-record failures preserve original records and report a safe category.
+- Vault authentication/integrity failures remain fail-closed.
+- Diagnostic ring buffer stays within its configured bound.
+- Diagnostic snapshots contain no user values, record keys, raw error messages, stack traces or cryptographic fields.
+- No diagnostic is written to persistent storage or sent over the network.
+- Benign cleanup failures do not create noisy operational alerts.
+
+**Acceptance criteria**
+
+- Every remaining empty catch has an explicit benign rationale.
+- All operational storage failures are observable without weakening data-integrity guarantees.
+- Existing storage, backup/restore, vault, privacy and cross-tab tests pass.
+- No personal data enters diagnostics.
+
+---
+
+### Step 4 — Harden encrypted backup metadata and Base64 conversion
+
+**Priority:** P2 — bounded crypto change  
+**Files:** \`backup-crypto.js\`, \`tests/backup-crypto.cjs\`, and backup-format documentation if required.
+
+#### 4.1 Introduce a new encrypted-backup format version
+
+- Do not retrofit AAD into version 2: existing v2 ciphertext was produced without AAD and must remain decryptable.
+- Make new exports use a new version (proposed version 3).
+- Define a deterministic UTF-8 AAD value that binds the backup domain/purpose plus the format \`version\`, \`kdf\` and \`iterations\`.
+- Pass the same canonical AAD to AES-GCM during encryption and decryption.
+- Validate version/KDF/iteration metadata before deriving the key or decrypting.
+- Preserve exact read compatibility for version 2 and the pre-versioned legacy format at its fixed 100,000 PBKDF2 iterations.
+- Do not allow an imported backup to select arbitrary PBKDF2 work factors.
+
+#### 4.2 Make binary-to-Base64 conversion chunked
+
+- Replace per-byte string concatenation in \`u8ToB64()\` with bounded chunks using \`String.fromCharCode.apply\` (or an equivalent bounded conversion).
+- Choose a chunk size that is comfortably below engine argument/stack limits.
+- Preserve exact byte ordering and Base64 output.
+- Keep the existing encoded-field size bounds; do not increase the accepted maximum as part of this optimization.
+
+#### Required tests
+
+- New v3 encrypted backup round-trips with AAD.
+- Altering authenticated metadata or ciphertext causes decryption failure.
+- A version-3 envelope cannot be downgraded to v2 by editing its header.
+- Existing v2 encrypted fixtures still decrypt.
+- Existing pre-versioned 100,000-iteration fixtures still decrypt.
+- Unsupported versions/KDFs/iteration counts remain rejected.
+- Base64 conversion round-trips empty, single-byte, chunk-boundary, multi-chunk and near-limit byte arrays.
+- Large export conversion has no stack overflow and does not use timing-sensitive pass/fail thresholds.
+- Wrong passwords continue to fail without exposing plaintext.
+
+**Acceptance criteria**
+
+- New exports use the AAD-bound version.
+- v2 and legacy read paths remain unchanged and covered by fixtures.
+- No change to plaintext export/import format.
+- Crypto and backup/restore suites pass.
+
+---
+
+### Step 5 — Reduce render-blocking classic script loads
+
+**Priority:** P2 — low-risk loading improvement  
+**Files:** \`index.html\`, script-order/build regression tests.
+
+The current HTML has 34 external classic scripts (2 head, 32 body), all parser-blocking. Avoid a bulk conversion to modules before the global dependencies have been mapped.
+
+#### 5.1 Preserve critical theme initialization
+
+- Inspect \`themes.js\` and \`theme.js\` to confirm which code must run before first paint to avoid a theme flash.
+- Keep only truly critical pre-paint initialization synchronous.
+- Document any script deliberately left synchronous and add a regression test for its ordering.
+- Do not defer the theme bootstrap until its visual impact has been validated in light, dark and system appearance.
+
+#### 5.2 Defer non-critical classic scripts
+
+- Add \`defer\` to ordered external classic scripts that do not need to run during parsing.
+- Preserve the exact relative order of all dependent scripts.
+- Do not add \`async\` to scripts that depend on the global namespace or on earlier scripts.
+- Keep script tags classic for this step; do not mix in \`type="module"\` while the code still depends on ordered \`window.*\` globals.
+- Verify that the application bootstrap, first-run flow, theme setup and service-worker registration still occur correctly after parsing.
+
+#### Required tests
+
+- A regression parses \`index.html\` and asserts the intended \`defer\` policy and explicit pre-paint allowlist.
+- Script order remains deterministic and unchanged.
+- The app reaches \`HabitAppReady\` and the initial view renders in Chromium, Firefox and WebKit.
+- Light, dark and system themes do not flash or apply late.
+- PWA build asset discovery still includes all referenced scripts and produces a valid precache manifest.
+
+**Acceptance criteria**
+
+- Only documented critical scripts remain parser-blocking.
+- No ordered dependency script is changed to \`async\`.
+- Browser smoke, visual/theme checks and the generated PWA build pass.
+
+---
+
+### Step 6 — Extract feature controllers from \`app.js\`
+
+**Priority:** P2/P3 — architectural work; multiple small PRs  
+**Files:** \`app.js\`, one new controller module per PR, controller tests and script wiring.
+
+Do not try to make \`app.js\` small in one operation. First map dependencies; then move one feature's orchestration at a time.
+
+#### 6.1 Define the controller contract
+
+Each controller should:
+
+- Be created with explicit dependencies rather than reading unrelated module globals.
+- Own feature-specific event wiring and state transitions only.
+- Delegate domain rules to the existing model and persistence to the existing store.
+- Delegate markup to the existing view module.
+- Accept narrow callbacks/services for app navigation, notifications, focus restoration and rerendering.
+- Expose a small public API and a deterministic teardown/dispose method where it registers listeners.
+- Avoid owning a duplicate copy of habit/task state.
+
+#### 6.2 Extract in this order
+
+**PR 6A — To-Do controller**
+
+Reuse \`todo-model.js\`, \`todo-controller-state.js\`, \`todo-view.js\` and \`todo-form-view.js\`.
+
+Move To-Do orchestration out of \`app.js\`: create/edit flows, completion/reopen transitions, recurrence advancement, planner navigation, form submission, focus restoration and task-specific event wiring. Keep scheduling/recurrence rules in the model, rendering in the views and persistence in the existing metadata/storage path.
+
+**PR 6B — Backup controller**
+
+Reuse \`backup-store.js\`, \`backup-inspector.js\` and \`backup-crypto.js\`.
+
+Move backup UI orchestration out of \`app.js\`: export/import sheet actions, encrypted export password flow, validation/preview, restore/erase confirmation, auto-backup triggers and status feedback. Do not move cryptographic primitives or persistence responsibilities into the controller.
+
+**PR 6C — Habit detail/controller boundary**
+
+After the dependency inventory, extract the remaining habit-detail/calendar interaction orchestration that is still embedded in \`app.js\`. Reuse \`calendar-history-model.js\`, \`calendar-view.js\`, \`today-model.js\` and existing form modules. Avoid creating a second source of truth for habit completion or history.
+
+**PR 6D — Composition cleanup**
+
+- Remove obsolete wrappers and duplicate event wiring found during the extractions.
+- Keep \`app.js\` as bootstrap, dependency composition, cross-feature navigation and application-level lifecycle.
+- Keep each module's public contract small and document its ownership.
+- Update \`docs/app-controller-inventory.md\` after each completed extraction.
+
+#### Required tests for each controller PR
+
+- Unit tests cover initial state, transitions, error paths, repeated actions and instance isolation.
+- Tests prove the controller delegates model rules rather than copying them.
+- Tests prove view callbacks are wired once and disposed listeners do not fire.
+- Existing focus, keyboard, modal, scroll, accessibility and navigation regressions remain green.
+- Browser smoke covers the feature end-to-end.
+- Storage/backup suites cover any flow that touches persistence or restore.
+
+**Acceptance criteria**
+
+- Each extraction removes a coherent group of responsibilities from \`app.js\`.
+- State ownership and dependencies are explicit.
+- No duplicate model or persistence logic is introduced.
+- Existing product behavior and data formats remain unchanged.
+- \`app.js\` trends toward a composition root; line count alone is not the success metric.
+
+---
+
+### Step 7 — Decide whether to introduce ES modules or a single bundle
+
+**Priority:** P3 — architecture decision after Steps 5 and 6  
+**Files if approved:** \`index.html\`, \`scripts/build-pwa.cjs\`, \`package.json\`/lockfile, module entry points, build tests and CI workflow.
+
+**Recommended default:** keep the zero-build source workflow during the immediate reliability work. The existing modules communicate through ordered classic scripts and \`window.*\` namespaces; changing that mechanism at the same time as controller extraction increases risk.
+
+After the controller boundaries stabilize, write a short ADR comparing:
+
+- **Option A — zero-build ES modules:** explicit \`import\`/\`export\` dependencies and browser-native module loading; no bundler dependency.
+- **Option B — thin bundle:** an ES-module entry point bundled by a pinned build tool from \`scripts/build-pwa.cjs\`; one application bundle copied into \`_site\`.
+- **Option C — retain classic scripts with \`defer\`:** keep the current runtime and explicit load order if measured performance and maintainability are acceptable.
+
+Evaluate request count, startup/DOMContentLoaded behavior, cache size, build complexity, debugging, source-level testability, browser support and contributor workflow. Do not choose a bundle only to reduce a script-count metric.
+
+If Option B is selected:
+
+1. Add the bundler as a locked development dependency and pin its version.
+2. Create a deterministic application entry point with explicit imports.
+3. Emit the bundle only into the generated site directory; do not commit generated output.
+4. Update \`discoverAssets()\` and the fingerprint process so the generated bundle and all runtime assets are included in the Service Worker precache.
+5. Ensure a source change changes the build fingerprint and cache name.
+6. Test repeated builds for identical output and test the deployed output—not only the source tree.
+7. Keep \`sw.js\` as a separately generated classic worker unless a module Service Worker is explicitly justified and browser-tested.
+8. Update tests to import source modules directly where practical; do not make unit tests depend exclusively on minified bundle internals.
+
+**Acceptance criteria**
+
+- An ADR records the chosen option and evidence.
+- Runtime dependencies are explicit; no hidden global ordering remains if ES modules are adopted.
+- Build output is deterministic and the PWA works offline after install/update.
+- Chromium, Firefox, WebKit, accessibility, storage and deployed smoke checks pass.
+
+---
+
+## 5. Pull-request sequence and ownership
+
+Keep these PRs sequential. Do not open competing branches that edit the same high-risk files.
+
+| PR sequence | Scope | Primary files | Dependency |
+|---|---|---|---|
+| 1 | Service Worker runtime correctness + lifecycle tests | \`sw.js\`, PWA tests | Step 0 |
+| 2 | ESLint globals and rule tightening | \`eslint.config.cjs\`, targeted legacy files | PR 1 |
+| 3 | Storage/app error classification and local diagnostics | \`storage.js\`, \`app.js\`, diagnostics tests | PR 2 |
+| 4 | Backup format v3 AAD + chunked Base64 | \`backup-crypto.js\`, crypto tests | Independent after PR 3 |
+| 5 | Deferred script loading and ordering tests | \`index.html\`, build/smoke tests | PR 4 |
+| 6A | To-Do controller extraction | \`app.js\`, new controller and tests | PR 5 |
+| 6B | Backup controller extraction | \`app.js\`, new controller and tests | PR 6A |
+| 6C | Habit detail/calendar orchestration extraction | \`app.js\`, new controller and tests | PR 6B |
+| 6D | Composition cleanup and controller inventory | \`app.js\`, docs/tests | PR 6C |
+| 7 | ES-module/bundle ADR; implementation only if approved | build pipeline and module entry points | PR 6D |
+
+Each PR must have one coherent purpose, a bounded file set and tests that fail before the fix. After merging, verify the protected \`main\` head and post-merge CI before beginning the next branch.
+
+---
+
+## 6. Cross-cutting validation gates
+
+Run the relevant focused tests during development, then the full repository gates before merge.
+
+| Gate | Required evidence |
+|---|---|
+| Lint | \`npm run lint\`, zero errors and zero warnings |
+| Unit/model | Existing model/unit suites plus new controller/diagnostic tests |
+| PWA | \`npm run test:pwa\`, Service Worker fetch/lifecycle regressions and deterministic build |
+| Storage | \`npm run test:storage\`, quota, transaction, migration, vault and rollback tests |
+| Crypto | \`npm run test:backup-crypto\`, v3 AAD plus v2 and legacy compatibility fixtures |
+| Browser | Chromium, Firefox and WebKit smoke tests |
+| Accessibility | Existing axe audit and keyboard/focus regression suite |
+| Build | \`npm run build:pwa\`; validate generated \`_site\`, worker cache name and asset inventory |
+| Security/privacy | Existing dependency, secret, privacy and security checks; verify diagnostics remain local-only |
+| Post-merge | Main CI and applicable Pages/deployed smoke checks pass after each merge |
+
+For any failure: inspect the failing job and exact commit, reproduce locally or in the smallest focused test, fix the root cause, push to the same PR branch, and rerun the full required checks. Do not use blind retries to mask deterministic failures.
+
+---
+
+## 7. Risks and mitigations
+
+| Risk | Mitigation |
+|---|---|
+| Service Worker event closes before cache write | Register lifetime work synchronously; regression-test call timing and offline/cache cases. |
+| Cache update error hides a valid network response | Separate response success from best-effort cache persistence; test cache failure explicitly. |
+| Diagnostics leak sensitive user data | Allow-listed categories only; no raw messages, keys, values, stacks, backup fields or network transport. |
+| Diagnostic changes mask failures | Preserve rethrow/rollback/fail-closed contracts and test quota, transaction abort and vault failures. |
+| Backup format upgrade breaks existing exports | Write v3 only; keep explicit v2 and pre-versioned legacy readers with fixtures. |
+| Deferred scripts change initialization order or theme appearance | Preserve source order; keep and test the pre-paint theme bootstrap. |
+| Controller extraction duplicates state or event listeners | Dependency-injected controller contracts, lifecycle teardown and one authoritative state owner. |
+| Bundling breaks precache or offline update behavior | Do not bundle before the ADR; fingerprint generated output and test the built site. |
+
+---
+
+## 8. Definition of done
+
+This remediation is complete when:
+
+- The non-navigation and navigation Service Worker fetch paths have no late \`waitUntil()\` registration and never resolve \`respondWith()\` to a non-Response.
+- Service Worker offline, cache-refresh and timeout behavior is covered by deterministic tests.
+- ESLint scopes Service Worker globals correctly, checks caught errors and enforces the selected equality/variable rules with zero warnings.
+- Every storage/app catch is classified; operational failures are observable through privacy-safe local diagnostics; intentional ignores are documented.
+- New encrypted backups authenticate their metadata with AES-GCM AAD, while v2 and legacy backups remain decryptable.
+- Base64 conversion is chunked and covered at chunk and size boundaries.
+- Non-critical scripts no longer block HTML parsing, with early theme behavior and script order preserved.
+- To-Do, backup and habit-detail orchestration are extracted behind tested controller contracts; \`app.js\` acts primarily as the composition root.
+- The module/bundle decision is evidence-based and documented; no bundler is introduced by default.
+- All required PR checks, post-merge main CI and applicable deployed-PWA checks pass.
+
+**Release discipline:** keep this work separate from the physical-device acceptance tracked in issues #170 and #58. Passing automated browser/axe tests does not mark VoiceOver, TalkBack or real-device PWA acceptance complete.
