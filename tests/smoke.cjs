@@ -1134,24 +1134,24 @@ async function main() {
       spacer.style.height='1200px';
       node.appendChild(spacer);
       await frame(); // MutationObserver must reveal the bottom fade without a scroll event.
-      const top={before:node.classList.contains('has-scroll-before'),after:node.classList.contains('has-scroll-after')};
+      const top={beforeContent:getComputedStyle(node,'::before').content,after:node.classList.contains('has-scroll-after')};
       node.scrollTop=100;
       node.dispatchEvent(new Event('scroll'));
       await frame();
-      const middle={before:node.classList.contains('has-scroll-before'),after:node.classList.contains('has-scroll-after')};
+      const middle={beforeContent:getComputedStyle(node,'::before').content,after:node.classList.contains('has-scroll-after')};
       node.scrollTop=node.scrollHeight;
       node.dispatchEvent(new Event('scroll'));
       await frame();
-      const bottom={before:node.classList.contains('has-scroll-before'),after:node.classList.contains('has-scroll-after')};
+      const bottom={beforeContent:getComputedStyle(node,'::before').content,after:node.classList.contains('has-scroll-after')};
       spacer.remove();node.scrollTop=0;
       node.dispatchEvent(new Event('scroll'));
       await frame();
       return {top,middle,bottom};
     });
     assert.deepEqual(scrollEdgeStates,{
-      top:{before:false,after:true},
-      middle:{before:true,after:true},
-      bottom:{before:true,after:false}
+      top:{beforeContent:'none',after:true},
+      middle:{beforeContent:'none',after:true},
+      bottom:{beforeContent:'none',after:false}
     },'Scroll-edge fade states must follow the actual scroll position');
 
     await phasePage.emulateMedia({reducedMotion:'reduce'});

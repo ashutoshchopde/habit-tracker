@@ -439,7 +439,14 @@ test('The empty compact toolbar is removed without losing the large in-page head
   assert.doesNotMatch(read('styles.css'),/#topbar/);
   assert.doesNotMatch(app,/getElementById\('topbar'\)|viewTitle/);
   assert.match(app,/const heading = el\('h1',\{class:'large-title',tabindex:'-1'\},title\)/);
-  assert.match(read('styles.css'),/padding-block:calc\(env\(safe-area-inset-top\) \+ 4px\)/);
+  const styles=read('styles.css');
+  assert.match(styles,/padding-block:calc\(env\(safe-area-inset-top\) \+ 4px\)/,
+    'The iPhone safe-area inset must remain even though the old top toolbar is gone');
+  assert.doesNotMatch(styles,/#view::before|has-scroll-before/,
+    'The sticky top edge must not leave a line at the top of scrolled views');
+  assert.doesNotMatch(app,/has-scroll-before/);
+  assert.match(styles,/#view::after/,
+    'Keep the bottom scroll-edge indicator');
 });
 
 test('App composition passes controller methods directly instead of retaining pass-through wrappers',()=>{

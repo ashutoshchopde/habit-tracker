@@ -2228,7 +2228,6 @@ function updateScrollEdgeIndicators(scrollRoot){
   if(!scrollRoot) return;
   const maxScroll=Math.max(0,scrollRoot.scrollHeight-scrollRoot.clientHeight);
   const position=Math.max(0,scrollRoot.scrollTop);
-  scrollRoot.classList.toggle('has-scroll-before',position>8);
   scrollRoot.classList.toggle('has-scroll-after',maxScroll-position>8);
 }
 
