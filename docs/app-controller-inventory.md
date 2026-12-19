@@ -31,6 +31,28 @@ The To-Do feature orchestration is extracted into `todo-controller.js` (this PR)
 - `tests/todo-view.cjs` covers the Today reminder row contract.
 - Existing To-Do model/view/form and browser smoke suites remain in the required merge gate.
 
+### Backup controller — PR 6B
+
+The backup workflow orchestration is extracted into `backup-controller.js`, with `backup-view.js` owning export and restore-center markup.
+
+**Ownership**
+- `BackupController` owns export/import sheet actions, encrypted password prompts, file reading and validation flow, safety-backup gating, restore confirmation, erase confirmation, automatic-backup scheduling and failure-status feedback.
+- `BackupStore` remains the transactional owner of snapshot writes, rotation and last-saved timestamps.
+- `BackupInspector` remains the owner of snapshot validation/health inspection and safe restore summaries.
+- `BackupCrypto` remains the owner of encryption, decryption, KDF metadata and Base64 conversion.
+- `app.js` retains snapshot construction, import sanitization/application, storage transactions, metadata state and actual data erasure. The controller receives narrow callbacks for those operations.
+- `BackupView` owns export-sheet and restore-center markup; controller callbacks provide behavior without duplicating view markup.
+
+**Remaining composition in `app.js`**
+- Construct the controller with existing stores, crypto APIs, import/export callbacks, storage/file/dialog services and the current app render lifecycle.
+- Keep compatibility wrappers for established test and app integration entry points; wrappers delegate directly to the controller.
+- Route settings, Today export, day-rollover backup and post-delete backup through the controller.
+
+**Validation**
+- `tests/backup-controller.cjs` covers dependency contracts, auto-backup scheduling, export/import/restore safety gates, erasure confirmation, failure notices, instance isolation and disposal.
+- `tests/backup-view.cjs` covers export/restore markup and callback wiring.
+- Existing browser backup/import/restore quota, crypto, inspector, store, privacy and storage tests remain in the required merge gate.
+
 ## Executive inventory
 
 - **193 top-level function declarations** are present in `app.js`. This count excludes arrow functions, function expressions, class methods and nested functions.

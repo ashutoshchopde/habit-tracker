@@ -21,6 +21,8 @@ const goalStore = read('goal-store.js');
 const backupStore = read('backup-store.js');
 const backupInspector = read('backup-inspector.js');
 const backupCrypto = read('backup-crypto.js');
+const backupView = read('backup-view.js');
+const backupController = read('backup-controller.js');
 const forgivingAnalytics = read('forgiving-analytics.js');
 const theme = read('theme.js');
 const themes = read('themes.js');
@@ -98,6 +100,8 @@ test('ordered app scripts defer while the theme bootstrap remains synchronous be
     './backup-store.js',
     './backup-inspector.js',
     './backup-crypto.js',
+    './backup-view.js',
+    './backup-controller.js',
     './today-model.js',
     './today-controller-state.js',
     './today-view.js',
@@ -164,7 +168,7 @@ test('ordered app scripts defer while the theme bootstrap remains synchronous be
 });
 
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['storage.js',storage],['activity-store.js',activityStore],['goal-store.js',goalStore],['forgiving-analytics.js',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['storage.js',storage],['activity-store.js',activityStore],['goal-store.js',goalStore],['forgiving-analytics.js',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -178,6 +182,19 @@ test('Application scripts avoid dynamic code execution and HTML-string injection
       'innerHTML may only be cleared; construct SVG/DOM nodes and use textContent for all content');
   }
   assert.doesNotMatch(app, /\.outerHTML\s*=/, 'outerHTML string replacement is prohibited');
+});
+
+test('Backup presentation and controller modules load after crypto and before the application',()=>{
+  const cryptoScript=html.indexOf('<script defer src="./backup-crypto.js"></script>');
+  const viewScript=html.indexOf('<script defer src="./backup-view.js"></script>');
+  const controllerScript=html.indexOf('<script defer src="./backup-controller.js"></script>');
+  const appScript=html.indexOf('<script defer src="./app.js"></script>');
+  assert.ok(cryptoScript>=0 && viewScript>cryptoScript && controllerScript>viewScript && appScript>controllerScript,
+    'backup crypto must load before its view and controller, and all dependencies before app.js');
+  assert.match(backupView,/global\.HabitBackupView\s*=\s*Object\.freeze/);
+  assert.match(backupController,/global\.HabitBackupController\s*=\s*Object\.freeze/);
+  assert.match(generatedSw,/\.\/backup-view\.js/);
+  assert.match(generatedSw,/\.\/backup-controller\.js/);
 });
 
 test('Settings presentation module loads after its model, is scanned and is precached', () => {

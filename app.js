@@ -161,6 +161,37 @@ const todoController = window.TodoController.create({
   document,
   focusViewHeading
 });
+const backupController = window.HabitBackupController.create({
+  store:backupStore,
+  inspector:backupInspector,
+  storage:window.HabitStorage,
+  keys:{latestKey:AUTOBACKUP_1,previousKey:AUTOBACKUP_2,failedKey:BACKUP_FAILED_FLAG},
+  view:window.HabitBackupView,
+  el,
+  getHabits:()=>state.habits,
+  createSnapshot:()=>collectExportSnapshot(),
+  validateImport:parsed=>sanitizeImport(parsed),
+  applyImport:clean=>applyImport(clean),
+  saveExportFile:json=>saveExportFile(json),
+  flushStorage:()=>window.HabitStorage.flush(),
+  encryptData:(contents,password)=>encryptData(contents,password),
+  decryptData:(payload,password)=>decryptData(payload,password),
+  getModalHost:()=>document.getElementById('modal-content'),
+  createFileInput:()=>document.createElement('input'),
+  FileReaderCtor:FileReader,
+  captureModalFocusRestore:()=>modalLifecycle.captureFocusRestore(),
+  showModal,
+  hideModal,
+  showAppPrompt,
+  showAppConfirm,
+  showAppAlert,
+  showToast,
+  recordDiagnostic:recordAppDiagnostic,
+  rerender:render,
+  eraseAllData:()=>eraseAllAppData(),
+  schedule:(callback,delay)=>setTimeout(callback,delay),
+  navigator
+});
 const pwaInstallController = window.HabitPWAInstall.create({
   window,
   navigator,
@@ -1457,10 +1488,10 @@ function checkMilestone(h, date){
 
 /* ---------- backup ---------- */
 async function autoBackup(){
-  return backupStore.writeSnapshot(() => collectExportSnapshot());
+  return backupController.createSnapshot();
 }
 async function checkAutoBackup(){
-  if (Date.now() - backupStore.lastSavedAt() > 86400000) await autoBackup();
+  return backupController.checkAutoBackup();
 }
 
 /* ---------- import sanitization ---------- */
@@ -1747,9 +1778,9 @@ async function deleteHabitAndHistory(habitId){
     }
     // A fresh snapshot is best-effort and contains only the remaining habits.
     // Failure to allocate backup space must never undo a completed erasure.
-    const backupSaved=await backupStore.writeSnapshot(()=>collectExportSnapshot());
+    const backupSaved=await backupController.createSnapshot();
     if(backupSaved){
-      state.lastBackupAt=backupStore.lastSavedAt();
+      state.lastBackupAt=backupController.lastSavedAt();
       try{
         saveMeta();
         await window.HabitStorage.flush();
@@ -1801,23 +1832,6 @@ async function eraseAllAppData(){
     return false;
   }
 }
-async function eraseAllDataOnThisDevice(){
-  const confirmed=await showAppConfirm(
-    'This permanently deletes all habits, To-Do items, notes, completion and activity history, saved quick-log favourites, preferences, and both automatic restore points from this browser. Downloaded or shared backup files outside the app are not deleted.',
-    {title:'Erase all data?',confirmLabel:'Erase all data',cancelLabel:'Keep my data',destructive:true}
-  );
-  if(!confirmed) return false;
-  const erased=await eraseAllAppData();
-  if(erased){
-    showToast('All Habit Tracker data on this device was erased');
-    return true;
-  }
-  await showAppAlert('The app could not confirm that all data was erased. Please retry or remove this site’s stored data in your browser settings.',{
-    title:'Erasure not completed'
-  });
-  return false;
-}
-
 function exportFilename(){
   return `habit-backup-${formatLocalDate(new Date())}.json`;
 }
@@ -1832,138 +1846,6 @@ function saveExportFile(json){
   downloadBlob(blob, name);
   markBackupSaved();
   return new File([blob], name, { type: 'application/json' });
-}
-async function shareExportFile(file){
-  if (!file){
-    showToast('Save the backup before sharing it');
-    return;
-  }
-  if (!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] }))){
-    showToast('Sharing is not available in this browser');
-    return;
-  }
-  try {
-    await navigator.share({ files: [file], title: 'Habit Tracker Backup' });
-  } catch (e) {
-    if (e && e.name === 'AbortError') showToast('Share cancelled');
-    else showToast('Could not open the share sheet');
-  }
-}
-async function openExportSheet(){
-  await autoBackup();
-  modalLifecycle.captureFocusRestore();
-  const c = document.getElementById('modal-content');
-  c.innerHTML = '';
-  let savedFile = null;
-
-  c.appendChild(el('div', { class: 'sheet-header' },
-    el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Cancel'),
-    el('div', { class: 'sheet-title' }, 'Export JSON'),
-    el('button', { class: 'sheet-btn primary', type: 'button', onclick: hideModal }, 'Done')));
-  c.appendChild(el('div', { class: 'backup-center-intro' },
-    'Saves a JSON file on this device. Nothing is shared unless you tap Share after the file is saved.'));
-
-  const savePlain = el('button', { class: 'btn', type: 'button' }, 'Save JSON');
-  savePlain.onclick = async () => {
-    try { await window.HabitStorage.flush(); } catch { showToast('Could not save all changes. Please try again.'); return; }
-    savedFile = saveExportFile(JSON.stringify(collectExportSnapshot(), null, 2));
-    shareBtn.disabled = false;
-    showToast('Backup saved');
-    render();
-  };
-  c.appendChild(savePlain);
-
-  c.appendChild(el('label', { for: 'export-password', style: 'margin-top:16px' }, 'Password'));
-  const passInput = el('input', {
-    id: 'export-password', type: 'password', autocomplete: 'new-password',
-    placeholder: 'Password for an encrypted backup'
-  });
-  c.appendChild(passInput);
-  c.appendChild(el('label', { for: 'export-password-confirm' }, 'Confirm password'));
-  const passConfirm = el('input', {
-    id: 'export-password-confirm', type: 'password', autocomplete: 'new-password',
-    placeholder: 'Repeat the password'
-  });
-  c.appendChild(passConfirm);
-  c.appendChild(el('p',{class:'habit-meta'},
-    'New encrypted backups require a password of at least 12 characters. Older encrypted backups can still be opened.'));
-
-  const saveEncrypted = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:10px' }, 'Save encrypted JSON');
-  saveEncrypted.onclick = async () => {
-    const pass = passInput.value;
-    if (!pass){ showToast('Enter a password'); passInput.focus(); return; }
-    if (pass.length<12){ showToast('Use at least 12 characters for an encrypted-backup password'); passInput.focus(); return; }
-    if (pass !== passConfirm.value){ showToast('Passwords do not match'); passConfirm.focus(); return; }
-    saveEncrypted.disabled = true;
-    try {
-      await window.HabitStorage.flush();
-    } catch {
-      saveEncrypted.disabled = false;
-      showToast('Could not save all changes. Please try again.');
-      return;
-    }
-    try {
-      const json = JSON.stringify(await encryptData(JSON.stringify(collectExportSnapshot()), pass), null, 2);
-      savedFile = saveExportFile(json);
-      shareBtn.disabled = false;
-      showToast('Encrypted backup saved');
-      render();
-    } catch {
-      recordAppDiagnostic('app-backup-failed');
-      saveEncrypted.disabled = false;
-      await showAppAlert('Encryption failed.',{title:'Encryption failed'});
-    }
-  };
-  c.appendChild(saveEncrypted);
-
-  const shareBtn = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:10px', disabled: 'disabled' }, 'Share saved file');
-  shareBtn.onclick = () => shareExportFile(savedFile);
-  c.appendChild(shareBtn);
-  showModal();
-}
-function importData(){
-  const input = document.createElement('input');
-  input.type = 'file'; input.accept = 'application/json';
-  input.addEventListener('change', async () => {
-    const file = input.files[0]; if (!file) return;
-    if (file.size > 2 * 1024 * 1024){
-      await showAppAlert('File too large (max 2MB).',{title:'File too large'});
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = async () => {
-      try {
-        let parsed = JSON.parse(reader.result);
-        if (parsed.encrypted){
-          const pass = await showAppPrompt('Enter the password used to encrypt this backup.',{
-            title:'Encrypted backup',inputType:'password',inputLabel:'Password',confirmLabel:'Unlock',cancelLabel:'Cancel'
-          });
-          if (!pass) return;
-          try { parsed = JSON.parse(await decryptData(parsed, pass)); }
-          catch{
-            await showAppAlert('Incorrect password or corrupt file.',{title:'Unable to unlock backup'});
-            return;
-          }
-        }
-        const clean = sanitizeImport(parsed);
-        if (!clean) throw new Error('Invalid file format');
-        const replaceCurrent = await showAppConfirm('Replace all current data with the imported file?',{
-          title:'Replace data?',confirmLabel:'Replace',cancelLabel:'Keep current data',destructive:true
-        });
-        if (!replaceCurrent) return;
-        if (!await autoBackup()) {
-          await showAppAlert('A safety backup could not be created. Import was cancelled to protect your current data.',{title:'Import cancelled'});
-          return;
-        }
-        await applyImport(clean);
-      } catch {
-        recordAppDiagnostic('app-backup-failed');
-        await showAppAlert('This backup file could not be imported. Check that it is a valid Habit Tracker backup and try again.',{title:'Import failed'});
-      }
-    };
-    reader.readAsText(file);
-  });
-  input.click();
 }
 
 /* ---------- CSV ---------- */
@@ -2456,10 +2338,7 @@ function render(){
     if (symbol && existingIcon) existingIcon.replaceWith(icon(symbol,{filled:active}));
   });
   syncFloatingAction();
-  if (window.HabitStorage.getItem(BACKUP_FAILED_FLAG)){
-    window.HabitStorage.removeItem(BACKUP_FAILED_FLAG);
-    setTimeout(() => showToast('Auto-backup storage is full — export a file to protect your data', 'Export', openExportSheet), 600);
-  }
+  backupController.showPendingFailureNotice();
 }
 
 function filterTodayHabits(habits,query = '',category = 'all'){
@@ -2630,7 +2509,7 @@ function renderToday(view){
     icon,
     show:active.length > 0 && (!state.lastBackupAt ||
       (Date.now()-state.lastBackupAt > 7*86400000)),
-    onExport:openExportSheet
+    onExport:backupController.openExportSheet
   });
 
   if (!active.length && !archived.length){
@@ -4136,15 +4015,15 @@ function renderSettings(view){
     supportsHaptics,
     saveMeta,
     openAccentPicker,
-    getBackupHealth,
+    getBackupHealth:backupController.getBackupHealth,
     formatDateTime,
-    formatBackupSize,
-    openExportSheet,
-    importData,
+    formatBackupSize:backupController.formatBackupSize,
+    openExportSheet:backupController.openExportSheet,
+    importData:backupController.importFromFile,
     exportCSV,
-    restoreAutoBackup,
+    restoreAutoBackup:backupController.openRestoreCenter,
     openDeviceDataProtection,
-    eraseAllDataOnThisDevice,
+    eraseAllDataOnThisDevice:backupController.eraseAll,
     loadSampleData,
     openPackPicker,
     installState,
@@ -4565,78 +4444,16 @@ function openPrivacy(){
 
 /* ---------- backup restore & sample ---------- */
 function inspectAutoBackupSlot(key,label){
-  return backupInspector.inspectSlot(key,label);
+  return backupController.inspectSlot(key,label);
 }
 function getBackupHealth(){
-  return backupInspector.getHealth(state.habits);
+  return backupController.getBackupHealth();
 }
-function formatBackupSize(bytes){
-  return backupInspector.formatSize(bytes);
-}
-async function restoreAutoBackupSlot(key, label){
-  const snapshot = inspectAutoBackupSlot(key, label);
-  if (!snapshot.valid || !snapshot.clean){
-    showToast(snapshot.available ? 'This snapshot is damaged and cannot be restored' : 'No snapshot available');
-    return false;
-  }
-  const description = snapshot.habitCount + ' habits, ' + snapshot.todoCount + ' To-Do items, ' +
-    snapshot.completionMonths + ' completion months and ' + snapshot.noteCount + ' notes';
-  const shouldRestore = await showAppConfirm(
-    'Overwrite current data with ' + label.toLowerCase() + '? Snapshot contains ' + description + '. A safety snapshot of your current data will be created first.',
-    {title:'Restore snapshot?',confirmLabel:'Restore',cancelLabel:'Keep current data',destructive:true}
-  );
-  if (!shouldRestore) return false;
-  if (!await autoBackup()){
-    await showAppAlert('A safety backup could not be created. Restore was cancelled to protect your current data.',{title:'Restore cancelled'});
-    return false;
-  }
-  hideModal();
-  return await applyImport(snapshot.clean) === true;
+async function restoreAutoBackupSlot(key,label){
+  return backupController.restoreSnapshot(key,label);
 }
 function restoreAutoBackup(){
-  modalLifecycle.captureFocusRestore();
-  const c = document.getElementById('modal-content'); c.innerHTML = '';
-  c.appendChild(el('div', { class:'sheet-header' },
-    el('button', { class:'sheet-btn', type:'button', onclick:hideModal }, 'Cancel'),
-    el('div', { class:'sheet-title' }, 'Backup Center'),
-    el('button', { class:'sheet-btn primary', type:'button', onclick:hideModal }, 'Done')));
-  c.appendChild(el('div', { class:'backup-center-intro' },
-    'Review your two on-device restore points before replacing current data. A fresh safety snapshot is created before any restore.'));
-  const slots = [
-    inspectAutoBackupSlot(AUTOBACKUP_1, 'Latest snapshot'),
-    inspectAutoBackupSlot(AUTOBACKUP_2, 'Previous snapshot')
-  ];
-  if (!slots[0].valid && slots[1].valid){
-    const latestProblem = slots[0].available
-      ? 'The latest snapshot could not be verified.'
-      : 'The latest snapshot is not available.';
-    c.appendChild(el('div', {
-      class:'backup-center-intro backup-recovery-notice',
-      role:'status'
-    }, latestProblem + ' Your previous snapshot is verified and available below. You can restore it after confirming; your current data will be saved in a fresh safety snapshot first.'));
-  }
-  for (const slot of slots){
-    const card = el('div', { class:'backup-snapshot-card' });
-    const head = el('div', { class:'backup-snapshot-head' },
-      el('div', { class:'backup-snapshot-title' }, slot.label),
-      el('span', { class:'backup-snapshot-state ' + (slot.valid ? 'valid' : slot.available ? 'invalid' : 'empty') },
-        slot.valid ? 'Verified' : slot.available ? 'Needs attention' : 'Not available'));
-    card.appendChild(head);
-    if (slot.valid){
-      card.appendChild(el('div', { class:'backup-snapshot-detail' },
-        slot.activeHabits + ' active · ' + slot.archivedHabits + ' archived habits'));
-      card.appendChild(el('div', { class:'backup-snapshot-detail' },
-        slot.completionMonths + ' completion months · ' + slot.noteCount + ' daily notes · ' + formatBackupSize(slot.sizeBytes)));
-      const restore = el('button', { class:'btn secondary backup-restore-btn', type:'button' }, 'Restore ' + slot.label.toLowerCase());
-      restore.onclick = async () => { await restoreAutoBackupSlot(slot.key, slot.label); };
-      card.appendChild(restore);
-    } else {
-      card.appendChild(el('div', { class:'backup-snapshot-detail' },
-        slot.available ? 'This snapshot could not be validated. Your data has not been changed.' : 'There is no saved restore point in this slot.'));
-    }
-    c.appendChild(card);
-  }
-  showModal();
+  return backupController.openRestoreCenter();
 }
 
 async function loadSampleData(){
@@ -4757,7 +4574,7 @@ function checkDayRollover(){
   if (document.visibilityState !== 'visible') return;
   if (dayKey(todayDate()) !== _lastDayKey){
     _lastDayKey = dayKey(todayDate());
-    void autoBackup();
+    void backupController.createSnapshot();
     render();
   }
 }
@@ -4775,7 +4592,7 @@ function init(){
   applyAccent(state.accentColor);
   injectThemeStyle(state.themePreset || 'default');
   syncThemeColor();
-  void checkAutoBackup();
+  void backupController.checkAutoBackup();
 
   const params = new URLSearchParams(window.location.search);
   if (params.get('action') === 'add') setTimeout(() => openHabitForm(null), 300);
@@ -4868,6 +4685,7 @@ if (window.__HT_TEST__ === true) {
       COLORS, COLOR_NAMES, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
     },
     u8ToB64, b64ToU8, deriveKey, encryptData, decryptData,
+    backupController,
     sanitizeColor, contrastTextColor, contrastSafeColor, colorContrastRatio, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate, dayKey,
     applyTheme, applyThemePreset, syncThemeColor, applyAccent, applyTextSize, sanitizeTextSize, sanitizeTextSizeMode, supportsSystemTextSize, formatDate, formatDateTime, getWeekdayLabels, refreshAccessibleAccent,
     supportsHaptics, haptic, checkMilestone,

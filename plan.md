@@ -58,6 +58,20 @@ The catch counts above are a working inventory, not an instruction to eliminate 
 
 ---
 
+## Current execution status — 19 December 2026
+
+| Work item | Status | Evidence |
+|---|---|---|
+| Step 6A — To-Do controller | Complete | PR [#181](https://github.com/ashutoshchopde/habit-tracker/pull/181) merged to `main`; PR CI and post-merge Pages deployment passed. |
+| Step 6B — Backup controller | In progress | `backup-controller.js` and `backup-view.js` extracted on `refactor/extract-backup-controller`; focused controller/view suites added; PR validation pending. |
+| Step 6C — Habit detail/calendar controller | Pending | Start only after Step 6B merges and its post-merge validation passes. |
+| Step 6D — Composition cleanup | Pending | Reassess remaining app-level wrappers after 6B and 6C. |
+| Step 7 — ES-module/bundle ADR | Pending | Defer until the controller seams stabilize. |
+
+**Step 6B boundaries:** the controller sequences export/import/restore/erase workflows, encrypted-password prompts, file handling, automatic-backup timing and failure notifications. The existing backup store, inspector, crypto module, import sanitizer/application transaction and snapshot construction remain in their current owners. `app.js` supplies them through explicit dependencies.
+
+---
+
 ## 4. Step-by-step implementation plan
 
 ### Step 0 — Establish regression baselines and the extraction map
