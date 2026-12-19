@@ -12,7 +12,9 @@
 
   function recordLocalDiagnostic(code){
     const diagnostics=global.HabitDiagnostics;
-    if(diagnostics && typeof diagnostics.record==='function') diagnostics.record(code);
+    if(!diagnostics || typeof diagnostics.record!=='function') return;
+    try { diagnostics.record(code); }
+    catch (_error) { /* Diagnostics must never alter storage success or failure semantics. */ }
   }
 
   function diagnosticCodeForError(error,fallback){
@@ -452,10 +454,19 @@
 
     function persistOperations(operations){
       if (!operations.length) return Promise.resolve();
-      checkTestQuota(operations);
+      try { checkTestQuota(operations); }
+      catch(error){
+        recordLocalDiagnostic(diagnosticCodeForError(error,'storage-quota-exceeded'));
+        throw error;
+      }
 
       if (backend === 'localstorage'){
-        const stored=parseVaultMetadata(fallback.getItem(VAULT_META_KEY));
+        let stored;
+        try { stored=parseVaultMetadata(fallback.getItem(VAULT_META_KEY)); }
+        catch(error){
+          recordLocalDiagnostic('storage-read-failed');
+          throw error;
+        }
         if(vaultEnabled && !isCurrentVaultMetadata(stored)){
           throw vaultError('VAULT_SESSION_STALE','This vault session is no longer current. Reload and unlock the device vault again before saving changes.');
         }
@@ -499,7 +510,10 @@
         }
       }
 
-      if (!database) return Promise.reject(new Error('IndexedDB is not available'));
+      if (!database){
+        recordLocalDiagnostic('indexeddb-write-failed');
+        return Promise.reject(new Error('IndexedDB is not available'));
+      }
       return new Promise((resolve,reject) => {
         let transaction;
         let settled = false;
