@@ -35,7 +35,7 @@ async function main(){
     browser = await chromium.launch({headless:true});
     context = await browser.newContext();
     await context.addInitScript(() => {
-      window.__HT_TEST_STORAGE_BRIDGE__ = true;
+      window.__HT_TEST_API__ = { exposeStorage: true };
     });
     const page = await context.newPage();
     await page.addInitScript(() => {
@@ -47,8 +47,8 @@ async function main(){
     await page.evaluate(() => window.HabitAppReady);
 
     const initial = await page.evaluate(() => ({
-      backend:window.HabitStorage.backend,
-      meta:window.HabitStorage.getItem('ht:meta:v1'),
+      backend:window.__HT_TEST_API__.storage.backend,
+      meta:window.__HT_TEST_API__.storage.getItem('ht:meta:v1'),
       legacyMetaStillLocal:localStorage.getItem('ht:meta:v1')
     }));
     assert.equal(initial.backend,'indexeddb','production pages must use IndexedDB as the primary backend');
@@ -61,14 +61,14 @@ async function main(){
       'the fixture must still contain the legacy habit name after startup');
 
     const write = await page.evaluate(async () => {
-      await window.HabitStorage.applyBatch({
+      await window.__HT_TEST_API__.storage.applyBatch({
         setEntries:[['integration:durable','persisted across reload'],['integration:second','batch']],
         removeKeys:[]
       });
-      await window.HabitStorage.flush();
+      await window.__HT_TEST_API__.storage.flush();
       return {
-        primary:window.HabitStorage.getItem('integration:durable'),
-        second:window.HabitStorage.getItem('integration:second'),
+        primary:window.__HT_TEST_API__.storage.getItem('integration:durable'),
+        second:window.__HT_TEST_API__.storage.getItem('integration:second'),
         localStorageCopy:localStorage.getItem('integration:durable')
       };
     });
@@ -80,15 +80,15 @@ async function main(){
     await page.evaluate(() => window.HabitAppReady);
     const reopened = await page.evaluate(async () => {
       const result = {
-        backend:window.HabitStorage.backend,
-        primary:window.HabitStorage.getItem('integration:durable'),
-        second:window.HabitStorage.getItem('integration:second')
+        backend:window.__HT_TEST_API__.storage.backend,
+        primary:window.__HT_TEST_API__.storage.getItem('integration:durable'),
+        second:window.__HT_TEST_API__.storage.getItem('integration:second')
       };
-      await window.HabitStorage.applyBatch({
+      await window.__HT_TEST_API__.storage.applyBatch({
         setEntries:[],
         removeKeys:['integration:durable','integration:second']
       });
-      await window.HabitStorage.flush();
+      await window.__HT_TEST_API__.storage.flush();
       return result;
     });
     assert.equal(reopened.backend,'indexeddb');
@@ -98,7 +98,7 @@ async function main(){
     // Vault activation must fail closed while old plaintext app records remain in localStorage.
     const legacyGuard=await page.evaluate(async()=>{
       try{
-        await window.HabitStorage.enableEncryption('long secure device vault passphrase');
+        await window.__HT_TEST_API__.storage.enableEncryption('long secure device vault passphrase');
         return null;
       }catch(error){
         return {code:error.code,message:error.message};
@@ -117,14 +117,14 @@ async function main(){
         dueDate:'2026-12-19',
         recurrence:'monthly'
       });
-      const existingMeta=JSON.parse(window.HabitStorage.getItem('ht:meta:v1') || '{}');
+      const existingMeta=JSON.parse(window.__HT_TEST_API__.storage.getItem('ht:meta:v1') || '{}');
       existingMeta.todos=[todo];
-      window.HabitStorage.setItem('ht:meta:v1',JSON.stringify(existingMeta));
-      window.HabitStorage.setItem('integration:protected','private habit data should not be visible in IndexedDB');
-      window.HabitStorage.setItem('ht:test:protected-record','sensitive local note');
-      await window.HabitStorage.flush();
-      await window.HabitStorage.enableEncryption('long secure device vault passphrase');
-      await window.HabitStorage.flush();
+      window.__HT_TEST_API__.storage.setItem('ht:meta:v1',JSON.stringify(existingMeta));
+      window.__HT_TEST_API__.storage.setItem('integration:protected','private habit data should not be visible in IndexedDB');
+      window.__HT_TEST_API__.storage.setItem('ht:test:protected-record','sensitive local note');
+      await window.__HT_TEST_API__.storage.flush();
+      await window.__HT_TEST_API__.storage.enableEncryption('long secure device vault passphrase');
+      await window.__HT_TEST_API__.storage.flush();
       const db=await new Promise((resolve,reject)=>{
         const request=indexedDB.open('habit-tracker-data');
         request.onsuccess=()=>resolve(request.result);
@@ -140,11 +140,11 @@ async function main(){
         request.onsuccess=()=>resolve(request.result);
         request.onerror=()=>reject(request.error);
       });
-      const visibleMeta=JSON.parse(window.HabitStorage.getItem('ht:meta:v1'));
+      const visibleMeta=JSON.parse(window.__HT_TEST_API__.storage.getItem('ht:meta:v1'));
       db.close();
       return {
-        enabled:window.HabitStorage.isVaultEnabled,
-        visible:window.HabitStorage.getItem('integration:protected'),
+        enabled:window.__HT_TEST_API__.storage.isVaultEnabled,
+        visible:window.__HT_TEST_API__.storage.getItem('integration:protected'),
         persisted:raw.value,
         metadataPersisted:rawMeta.value,
         visibleTodoTitle:visibleMeta.todos[0] && visibleMeta.todos[0].title
@@ -168,7 +168,7 @@ async function main(){
     await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await page.locator('#vault-unlock-error').filter({hasText:'Incorrect passphrase'}).waitFor();
     assert.ok(await page.evaluate(()=>
-      window.HabitDiagnostics.snapshot().some(entry=>entry.code==='vault-unlock-failed')
+      window.__HT_TEST_API__.diagnostics.snapshot().some(entry=>entry.code==='vault-unlock-failed')
     ),'wrong passphrases must be observable through a safe category only');
     assert.equal(await page.locator('#view').innerText(),'' ,
       'The app must not render private habit content behind the unlock gate');
@@ -176,11 +176,11 @@ async function main(){
     await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await page.evaluate(()=>window.HabitAppReady);
     const unlocked=await page.evaluate(()=>{
-      const metadata=JSON.parse(window.HabitStorage.getItem('ht:meta:v1') || '{}');
+      const metadata=JSON.parse(window.__HT_TEST_API__.storage.getItem('ht:meta:v1') || '{}');
       return {
-        enabled:window.HabitStorage.isVaultEnabled,
-        value:window.HabitStorage.getItem('integration:protected'),
-        note:window.HabitStorage.getItem('ht:test:protected-record'),
+        enabled:window.__HT_TEST_API__.storage.isVaultEnabled,
+        value:window.__HT_TEST_API__.storage.getItem('integration:protected'),
+        note:window.__HT_TEST_API__.storage.getItem('ht:test:protected-record'),
         todoTitle:metadata.todos && metadata.todos[0] && metadata.todos[0].title
       };
     });
@@ -198,19 +198,19 @@ async function main(){
     await peer.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await peer.evaluate(()=>window.HabitAppReady);
     await page.evaluate(async()=>{
-      window.HabitStorage.setItem('ht:test:cross-tab','cross-tab protected note');
-      await window.HabitStorage.flush();
+      window.__HT_TEST_API__.storage.setItem('ht:test:cross-tab','cross-tab protected note');
+      await window.__HT_TEST_API__.storage.flush();
     });
     await peer.waitForFunction(()=>
-      window.HabitStorage.getItem('ht:test:cross-tab')==='cross-tab protected note'
+      window.__HT_TEST_API__.storage.getItem('ht:test:cross-tab')==='cross-tab protected note'
     );
-    assert.equal(await peer.evaluate(()=>window.HabitStorage.isVaultEnabled),true);
+    assert.equal(await peer.evaluate(()=>window.__HT_TEST_API__.storage.isVaultEnabled),true);
     await peer.close();
 
     // Passphrase rotation re-encrypts the entire store; the old passphrase must no longer work.
     await page.evaluate(async()=>{
-      await window.HabitStorage.changeVaultPassphrase('another strong vault passphrase');
-      await window.HabitStorage.flush();
+      await window.__HT_TEST_API__.storage.changeVaultPassphrase('another strong vault passphrase');
+      await window.__HT_TEST_API__.storage.flush();
     });
     await page.reload({waitUntil:'networkidle'});
     await page.locator('#vault-unlock').waitFor({state:'visible'});
@@ -220,7 +220,7 @@ async function main(){
     await page.locator('#vault-unlock-passphrase').fill('another strong vault passphrase');
     await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await page.evaluate(()=>window.HabitAppReady);
-    assert.equal(await page.evaluate(()=>window.HabitStorage.getItem('integration:protected')),
+    assert.equal(await page.evaluate(()=>window.__HT_TEST_API__.storage.getItem('integration:protected')),
       'private habit data should not be visible in IndexedDB');
 
     // Record-key binding and AES-GCM authentication must detect tampering before app records are exposed.
@@ -257,7 +257,7 @@ async function main(){
     await page.locator('#vault-unlock-passphrase').fill('another strong vault passphrase');
     await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await page.locator('#view[role="alert"]').filter({hasText:'integrity check'}).waitFor();
-    const integrityDiagnostics=await page.evaluate(()=>window.HabitDiagnostics.snapshot());
+    const integrityDiagnostics=await page.evaluate(()=>window.__HT_TEST_API__.diagnostics.snapshot());
     assert.ok(integrityDiagnostics.some(entry=>entry.code==='vault-integrity-failed'));
     assert.ok(integrityDiagnostics.every(entry=>Object.keys(entry).length===2));
     assert.equal(await page.locator('#view').innerText().then(text=>text.includes('private habit data should not be visible')),false,
@@ -285,25 +285,25 @@ async function main(){
 
     // Explicit disable is tested here; auto-lock and locked-vault recovery use an isolated profile below.\n\n// Disabling the vault while unlocked writes plaintext deliberately, removes the marker and needs no unlock on reload.
     await page.evaluate(async()=>{
-      await window.HabitStorage.disableEncryption();
-      await window.HabitStorage.flush();
+      await window.__HT_TEST_API__.storage.disableEncryption();
+      await window.__HT_TEST_API__.storage.flush();
     });
     await page.reload({waitUntil:'networkidle'});
     await page.evaluate(()=>window.HabitAppReady);
     const disabled=await page.evaluate(()=>({
-      enabled:window.HabitStorage.isVaultEnabled,
-      value:window.HabitStorage.getItem('integration:protected'),
+      enabled:window.__HT_TEST_API__.storage.isVaultEnabled,
+      value:window.__HT_TEST_API__.storage.getItem('integration:protected'),
       marker:localStorage.getItem('ht:__vault_meta:v1')
     }));
     assert.equal(disabled.enabled,false);
     assert.equal(disabled.value,'private habit data should not be visible in IndexedDB');
     assert.equal(disabled.marker,null);
     await page.evaluate(async()=>{
-      await window.HabitStorage.applyBatch({
+      await window.__HT_TEST_API__.storage.applyBatch({
         setEntries:[],
         removeKeys:['integration:protected','ht:test:protected-record','ht:test:cross-tab']
       });
-      await window.HabitStorage.flush();
+      await window.__HT_TEST_API__.storage.flush();
     });
 
     // Simulate a browser without IndexedDB: the namespaced localStorage fallback
@@ -313,7 +313,7 @@ async function main(){
     // test page can let one backend contaminate the other's storage lifecycle.
     const fallbackContext=await browser.newContext();
     await fallbackContext.addInitScript(() => {
-      window.__HT_TEST_STORAGE_BRIDGE__ = true;
+      window.__HT_TEST_API__ = { exposeStorage: true };
     });
     const fallbackPage=await fallbackContext.newPage();
     await fallbackPage.addInitScript(()=>{
@@ -327,16 +327,16 @@ async function main(){
     });
     await fallbackPage.goto(origin,{waitUntil:'networkidle'});
     await fallbackPage.evaluate(()=>window.HabitAppReady);
-    assert.equal(await fallbackPage.evaluate(()=>window.HabitStorage.backend),'localstorage');
+    assert.equal(await fallbackPage.evaluate(()=>window.__HT_TEST_API__.storage.backend),'localstorage');
     const failedFallbackWrite=await fallbackPage.evaluate(async()=>{
       const original=Storage.prototype.setItem;
       Storage.prototype.setItem=function(key,value){
         if(key==='ht:test:quota-fail') throw new DOMException('Simulated quota error','QuotaExceededError');
         return original.call(this,key,value);
       };
-      window.HabitStorage.setItem('ht:test:quota-fail','must roll back');
+      window.__HT_TEST_API__.storage.setItem('ht:test:quota-fail','must roll back');
       let errorName='';
-      try { await window.HabitStorage.flush(); }
+      try { await window.__HT_TEST_API__.storage.flush(); }
       catch(error){ errorName=error.name; }
       Storage.prototype.setItem=original;
       return {
@@ -344,7 +344,7 @@ async function main(){
         unrelated:localStorage.getItem('unrelated-app:key'),
         fallbackRecord:localStorage.getItem('ht:test:fallback-record'),
         failedRecord:localStorage.getItem('ht:test:quota-fail'),
-        diagnostics:window.HabitDiagnostics.snapshot()
+        diagnostics:window.__HT_TEST_API__.diagnostics.snapshot()
       };
     });
     assert.equal(failedFallbackWrite.errorName,'QuotaExceededError');
@@ -360,11 +360,11 @@ async function main(){
     assert.equal(JSON.stringify(failedFallbackWrite.diagnostics).includes('quota-fail'),false);
     assert.equal(JSON.stringify(failedFallbackWrite.diagnostics).includes('Simulated quota error'),false);
     const fallbackEnable=await fallbackPage.evaluate(async()=>{
-      await window.HabitStorage.enableEncryption('strong fallback device passphrase');
-      await window.HabitStorage.flush();
+      await window.__HT_TEST_API__.storage.enableEncryption('strong fallback device passphrase');
+      await window.__HT_TEST_API__.storage.flush();
       return {
-        enabled:window.HabitStorage.isVaultEnabled,
-        value:window.HabitStorage.getItem('ht:test:fallback-record'),
+        enabled:window.__HT_TEST_API__.storage.isVaultEnabled,
+        value:window.__HT_TEST_API__.storage.getItem('ht:test:fallback-record'),
         raw:localStorage.getItem('ht:test:fallback-record'),
         unrelated:localStorage.getItem('unrelated-app:key'),
         marker:JSON.parse(localStorage.getItem('ht:__vault_meta:v1')||'null')
@@ -399,11 +399,11 @@ async function main(){
     // which would race the unlock form's own initialization attempt.
     await fallbackPage.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await fallbackPage.evaluate(()=>window.HabitAppReady);
-    assert.equal(await fallbackPage.evaluate(()=>window.HabitStorage.getItem('ht:test:fallback-record')),
+    assert.equal(await fallbackPage.evaluate(()=>window.__HT_TEST_API__.storage.getItem('ht:test:fallback-record')),
       'fallback private note');
     await fallbackPage.evaluate(async()=>{
-      await window.HabitStorage.clear();
-      await window.HabitStorage.flush();
+      await window.__HT_TEST_API__.storage.clear();
+      await window.__HT_TEST_API__.storage.flush();
     });
     assert.equal(await fallbackPage.evaluate(()=>localStorage.getItem('unrelated-app:key')),
       'leave this other app alone',
@@ -413,7 +413,7 @@ async function main(){
     // Confirm that an open failure is recorded while the existing fallback remains usable.
     const openFailureContext=await browser.newContext();
     await openFailureContext.addInitScript(() => {
-      window.__HT_TEST_STORAGE_BRIDGE__ = true;
+      window.__HT_TEST_API__ = { exposeStorage: true };
     });
     const openFailurePage=await openFailureContext.newPage();
     await openFailurePage.addInitScript(()=>{
@@ -425,8 +425,8 @@ async function main(){
     await openFailurePage.goto(origin,{waitUntil:'networkidle'});
     await openFailurePage.evaluate(()=>window.HabitAppReady);
     const openFailure=await openFailurePage.evaluate(()=>({
-      backend:window.HabitStorage.backend,
-      diagnostics:window.HabitDiagnostics.snapshot()
+      backend:window.__HT_TEST_API__.storage.backend,
+      diagnostics:window.__HT_TEST_API__.diagnostics.snapshot()
     }));
     assert.equal(openFailure.backend,'localstorage');
     assert.ok(openFailure.diagnostics.some(entry=>entry.code==='indexeddb-open-failed'));
@@ -436,7 +436,7 @@ async function main(){
     // Force real IndexedDB transactions to abort and verify their safe error category.
     const abortContext=await browser.newContext();
     await abortContext.addInitScript(() => {
-      window.__HT_TEST_STORAGE_BRIDGE__ = true;
+      window.__HT_TEST_API__ = { exposeStorage: true };
     });
     const abortPage=await abortContext.newPage();
     await abortPage.goto(origin,{waitUntil:'networkidle'});
@@ -454,16 +454,16 @@ async function main(){
         }
         return transaction;
       };
-      await window.HabitStorage.getVaultStatus();
+      await window.__HT_TEST_API__.storage.getVaultStatus();
       abortMode='readwrite';
-      window.HabitStorage.setItem('ht:test:abort','test');
+      window.__HT_TEST_API__.storage.setItem('ht:test:abort','test');
       let writeErrorName='';
-      try { await window.HabitStorage.flush(); }
+      try { await window.__HT_TEST_API__.storage.flush(); }
       catch(error){ writeErrorName=error.name; }
       IDBDatabase.prototype.transaction=original;
       return {
         writeErrorName,
-        codes:window.HabitDiagnostics.snapshot().map(entry=>entry.code)
+        codes:window.__HT_TEST_API__.diagnostics.snapshot().map(entry=>entry.code)
       };
     });
     assert.equal(abortResults.writeErrorName,'AbortError');
@@ -474,16 +474,16 @@ async function main(){
     // primary encryption/disable path flaky or shortening the production timer.
     const recoveryContext=await browser.newContext();
     await recoveryContext.addInitScript(() => {
-      window.__HT_TEST_STORAGE_BRIDGE__ = true;
+      window.__HT_TEST_API__ = { exposeStorage: true };
     });
     const recoveryPage=await recoveryContext.newPage();
     await recoveryPage.goto(origin,{waitUntil:'networkidle'});
     await recoveryPage.evaluate(()=>window.HabitAppReady);
     await recoveryPage.evaluate(async()=>{
-      window.HabitStorage.setItem('ht:recovery:private','recover from encrypted backup after lockout');
-      await window.HabitStorage.flush();
-      await window.HabitStorage.enableEncryption('recovery profile strong passphrase');
-      await window.HabitStorage.flush();
+      window.__HT_TEST_API__.storage.setItem('ht:recovery:private','recover from encrypted backup after lockout');
+      await window.__HT_TEST_API__.storage.flush();
+      await window.__HT_TEST_API__.storage.enableEncryption('recovery profile strong passphrase');
+      await window.__HT_TEST_API__.storage.flush();
     });
     await recoveryPage.addInitScript(()=>{
       const nativeSetTimeout=window.setTimeout.bind(window);
@@ -508,8 +508,8 @@ async function main(){
     await eraseReload;
     await recoveryPage.evaluate(()=>window.HabitAppReady);
     const recoveryResult=await recoveryPage.evaluate(()=>({
-      enabled:window.HabitStorage.isVaultEnabled,
-      record:window.HabitStorage.getItem('ht:recovery:private'),
+      enabled:window.__HT_TEST_API__.storage.isVaultEnabled,
+      record:window.__HT_TEST_API__.storage.getItem('ht:recovery:private'),
       marker:localStorage.getItem('ht:__vault_meta:v1')
     }));
     assert.equal(recoveryResult.enabled,false);
