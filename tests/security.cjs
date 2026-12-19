@@ -18,6 +18,7 @@ const onboardingView = read('onboarding-view.mjs');
 const floatingActionView = read('floating-action-view.mjs');
 const statsControllerState = read('stats-controller-state.mjs');
 const todayControllerStateModule = read('today-controller-state.mjs');
+const todoControllerStateModule = read('todo-controller-state.mjs');
 const appEntryImports = [...appEntry.matchAll(/^\s*import\s+['"]([^'"]+)['"]\s*;/gm)].map(match => match[1]);
 const moduleOrderIndex = source => appEntryImports.indexOf(source.startsWith('./') ? source : './' + source);
 const styles = read('styles.css');
@@ -151,7 +152,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './backup-inspector.js',
     './backup-crypto.js',
     './backup-controller.js',
-    './todo-controller-state.js',
     './todo-controller.js',
     './habit-detail-controller.js',
     './release-version.js',
@@ -167,6 +167,8 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
   assert.ok(assets.includes('./stats-controller-state.mjs'),'PWA discovery must include the transitive StatsControllerState module');
   assert.ok(assets.includes('./today-controller-state.mjs'),'PWA discovery must include the transitive TodayControllerState module');
   assert.ok(!assets.includes('./today-controller-state.js'),'The retired classic TodayControllerState script must not enter the app shell');
+  assert.ok(assets.includes('./todo-controller-state.mjs'),'PWA discovery must include the transitive TodoControllerState module');
+  assert.ok(!assets.includes('./todo-controller-state.js'),'The retired classic TodoControllerState script must not enter the app shell');
   assert.ok(!assets.includes('./stats-controller-state.js'),'The retired classic StatsControllerState script must not enter the app shell');
   assert.ok(assets.includes('./todo-view.mjs'),'PWA discovery must include the transitive To-Do View module');
   assert.ok(!assets.includes('./todo-view.js'),'The retired classic To-Do View script must not enter the app shell');
@@ -206,7 +208,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['stats-controller-state.mjs',statsControllerState],['today-controller-state.mjs',todayControllerStateModule],['app.js',app],['today-view.mjs',todayViewModule],['habit-form-view.mjs',habitFormViewModule],['settings-view.mjs',settingsView],['todo-view.mjs',todoViewModule],['todo-form-view.mjs',todoFormViewModule],['calendar-view.mjs',calendarView],['stats-view.mjs',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.mjs',backupView],['backup-controller.js',backupController],['habit-detail-view.mjs',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['stats-controller-state.mjs',statsControllerState],['today-controller-state.mjs',todayControllerStateModule],['todo-controller-state.mjs',todoControllerStateModule],['app.js',app],['today-view.mjs',todayViewModule],['habit-form-view.mjs',habitFormViewModule],['settings-view.mjs',settingsView],['todo-view.mjs',todoViewModule],['todo-form-view.mjs',todoFormViewModule],['calendar-view.mjs',calendarView],['stats-view.mjs',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.mjs',backupView],['backup-controller.js',backupController],['habit-detail-view.mjs',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -455,6 +457,17 @@ test('Calendar View is a named ESM dependency and is included in PWA precache', 
   assert.ok(generatedSw.includes('./calendar-view.mjs'));
   assert.ok(!generatedSw.includes('./calendar-view.js'));
   assert.match(habitDetailController,/return calendarView\.open\(habitId,getCalendarContext\(\)\)/);
+});
+
+test('TodoControllerState is a named ESM dependency and is included in PWA precache',()=>{
+  assert.match(app,/^import \{ createTodoControllerState \} from '\.\/todo-controller-state\.mjs';/m);
+  assert.match(app,/const todoControllerState = createTodoControllerState\(formatLocalDate\(todayDate\(\)\)\);/);
+  assert.doesNotMatch(app,/window\.TodoControllerState/);
+  assert.match(todoControllerStateModule,/^export function createTodoControllerState\(/m);
+  assert.doesNotMatch(todoControllerStateModule,/window\.TodoControllerState|globalThis\.TodoControllerState/);
+  assert.doesNotMatch(appEntry,/todo-controller-state\.js|todo-controller-state\.mjs/);
+  assert.ok(generatedSw.includes('./todo-controller-state.mjs'));
+  assert.ok(!generatedSw.includes('./todo-controller-state.js'));
 });
 
 test('Habit Detail View is a named ESM dependency and is included in PWA precache',()=>{
