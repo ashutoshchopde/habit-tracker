@@ -424,3 +424,11 @@ For each follow-on extraction:
 - **Step 7E:** PR [#226](https://github.com/ashutoshchopde/habit-tracker/pull/226) merged at `8479b7c`. `app.js` owns explicit imports for storage, backup crypto/store/inspector, diagnostics and release metadata. The remaining support-module `window.Habit*` compatibility facades are removed.
 - **Test API:** automated tests opt in through `window.__HT_TEST__` and use the gated `window.__HT_TEST_API__`. Tests select the localStorage adapter by default and explicitly request IndexedDB when validating the production persistence path.
 - **Step 7F:** PR [#228](https://github.com/ashutoshchopde/habit-tracker/pull/228) adds `scripts/test-deployed-pwa.cjs` and runs it against the generated `_site` artifact in PR CI and the deployed Pages URL after deployment. It verifies a fresh install, the complete transitive ESM precache graph, persistence across reload, Service Worker update behavior, offline reload and absence of production test APIs or legacy support globals.
+
+## Step 7F deployed PWA acceptance — publishing-source prerequisite
+
+- **PR #228** merged at `06efe13`: adds `scripts/test-deployed-pwa.cjs`, generated-artifact CI acceptance and a post-deploy Pages acceptance step.
+- **PR #229** merged at `303e14b`: resolves expected cache paths against the active Service Worker registration scope and emits cache diagnostics.
+- **Verified locally in CI:** clean install, complete transitive ESM precache, persisted data across reload, Service Worker update activation, offline reload, Chromium/Firefox/WebKit, IndexedDB/storage and axe all pass.
+- **Live deployment finding:** the repository's automatic `pages build and deployment` Jekyll publisher is still enabled alongside `.github/workflows/pages.yml`. It publishes the raw repository tree and overwrites the custom generated `_site` artifact; the live worker then exposes `CACHE = 'habit-tracker-source'` and `ASSETS = []`, leaving the deployed app without the generated module precache.
+- **Required one-time repository setting:** Settings → Pages → Build and deployment → Source → **GitHub Actions**. This stops branch-based publishing so the custom PWA build is the sole publisher. After switching, rerun `Deploy Habit Tracker to GitHub Pages`; require the post-deploy `test:deployed-pwa` gate to pass before marking Step 7F complete.
