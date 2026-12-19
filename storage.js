@@ -10,6 +10,19 @@
   const VAULT_ITERATIONS = 600000;
   const VAULT_CHECK_TEXT = 'habit-tracker-local-vault-check:v1';
 
+  function recordLocalDiagnostic(code){
+    const diagnostics=global.HabitDiagnostics;
+    if(diagnostics && typeof diagnostics.record==='function') diagnostics.record(code);
+  }
+
+  function diagnosticCodeForError(error,fallback){
+    if(error && error.name==='QuotaExceededError') return 'storage-quota-exceeded';
+    if(error && error.code==='VAULT_CORRUPT') return 'vault-integrity-failed';
+    if(error && error.code==='VAULT_METADATA_INVALID') return 'vault-metadata-invalid';
+    if(error && error.code==='VAULT_STORAGE_UNAVAILABLE') return 'vault-storage-unavailable';
+    return fallback;
+  }
+
   function quotaError(message){
     const error = new Error(message || 'The device storage quota was exceeded.');
     error.name = 'QuotaExceededError';
@@ -101,6 +114,7 @@
         const fail = error => {
           if (settled) return;
           settled = true;
+          recordLocalDiagnostic(diagnosticCodeForError(error,'indexeddb-read-failed'));
           reject(error || new Error('Could not read saved habit data'));
         };
         try { transaction = database.transaction(RECORDS_STORE,'readonly'); }
@@ -117,13 +131,17 @@
           request.onsuccess = () => { records = request.result || []; };
           request.onerror = () => fail(request.error);
         } catch (error) {
-          try { transaction.abort(); } catch (_) {}
+          // Abort is best-effort cleanup; the original read error remains observable.
+          try { transaction.abort(); } catch (_abortError) { /* The read failure below remains authoritative. */ }
           fail(error);
         }
       });
     }
 
     function vaultError(code,message){
+      if(code==='VAULT_CORRUPT') recordLocalDiagnostic('vault-integrity-failed');
+      else if(code==='VAULT_METADATA_INVALID') recordLocalDiagnostic('vault-metadata-invalid');
+      else if(code==='VAULT_STORAGE_UNAVAILABLE') recordLocalDiagnostic('vault-storage-unavailable');
       const error = new Error(message);
       error.code = code;
       error.name = 'VaultError';
@@ -293,12 +311,24 @@
     function readRecord(key){
       return new Promise((resolve,reject)=>{
         let transaction;
+        let settled=false;
+        const fail=error=>{
+          if(settled) return;
+          settled=true;
+          recordLocalDiagnostic(diagnosticCodeForError(error,'indexeddb-read-failed'));
+          reject(error || new Error('Could not read protected storage metadata'));
+        };
         try { transaction=database.transaction(RECORDS_STORE,'readonly'); }
-        catch(error){ reject(error); return; }
+        catch(error){ fail(error); return; }
         const request=transaction.objectStore(RECORDS_STORE).get(key);
-        request.onsuccess=()=>resolve(request.result || null);
-        request.onerror=()=>reject(request.error || new Error('Could not read protected storage metadata'));
-        transaction.onabort=()=>reject(transaction.error || new Error('Could not read protected storage metadata'));
+        request.onsuccess=()=>{
+          if(settled) return;
+          settled=true;
+          resolve(request.result || null);
+        };
+        request.onerror=()=>fail(request.error);
+        transaction.onerror=()=>fail(transaction.error);
+        transaction.onabort=()=>fail(transaction.error);
       });
     }
 
@@ -345,13 +375,15 @@
             global.dispatchEvent(new CustomEvent('habitstoragechange',{detail:{source:'remote',operations:message.operations}}));
           }
           }).catch(error=>{
+            recordLocalDiagnostic(diagnosticCodeForError(error,'indexeddb-read-failed'));
             lastWriteError=error;
             if(typeof global.CustomEvent==='function'){
               global.dispatchEvent(new CustomEvent('habitstorageerror',{detail:{name:error.name,message:error.message}}));
             }
           });
         };
-      } catch (_) {
+      } catch (_error) {
+        // BroadcastChannel is optional; other storage APIs remain available.
         broadcastChannel = null;
       }
     }
@@ -374,7 +406,8 @@
       const persistedOperations=await encodePersistedOperations(operations);
       await persistOperations(persistedOperations);
       if (broadcastChannel){
-        try { broadcastChannel.postMessage({type:'mutations',operations:persistedOperations}); } catch (_) {}
+        try { broadcastChannel.postMessage({type:'mutations',operations:persistedOperations}); }
+        catch (_error) { /* Cross-tab notifications are optional after persistence commits. */ }
       }
     }
 
@@ -382,8 +415,8 @@
       if (!broadcastChannel) return;
       const channel = broadcastChannel;
       broadcastChannel = null;
-      try { channel.onmessage = null; } catch (_) {}
-      try { channel.close(); } catch (_) {}
+      try { channel.onmessage = null; } catch (_error) { /* The channel is already leaving service. */ }
+      try { channel.close(); } catch (_error) { /* Closing a failed notification channel is best-effort cleanup. */ }
     }
 
     function calculateBytes(entries){
@@ -443,12 +476,15 @@
           // Roll back only keys touched by this transaction. localStorage is
           // shared by every app on the origin; calling clear() here could erase
           // unrelated applications when a single write hits quota.
+          recordLocalDiagnostic(diagnosticCodeForError(error,'storage-write-failed'));
           try {
             for (const [key,value] of previous){
               if (value === null) fallback.removeItem(key);
               else fallback.setItem(key,value);
             }
-          } catch (_) {}
+          } catch (_rollbackError) {
+            recordLocalDiagnostic('storage-rollback-failed');
+          }
           return Promise.reject(error);
         }
       }
@@ -460,6 +496,7 @@
         const fail = error => {
           if (settled) return;
           settled = true;
+          recordLocalDiagnostic(diagnosticCodeForError(error,'indexeddb-write-failed'));
           reject(error || new Error('Could not save habit data'));
         };
         try { transaction = database.transaction(RECORDS_STORE,'readwrite'); }
@@ -487,7 +524,7 @@
             if(vaultEnabled && !isCurrentVaultMetadata(current)){
               const error=vaultError('VAULT_SESSION_STALE',
                 'This vault session is no longer current. Reload and unlock the device vault again before saving changes.');
-              try { transaction.abort(); } catch (_) {}
+              try { transaction.abort(); } catch (_abortError) { /* The write failure is reported through fail(). */ }
               fail(error);
               return;
             }
@@ -522,6 +559,8 @@
         throw error;
       });
       pendingWrites.add(tracked);
+      // Observe the derivative promises to prevent unhandled-rejection noise;
+      // the tracked promise remains in pendingWrites and flush() rethrows it.
       tracked.finally(() => pendingWrites.delete(tracked)).catch(() => {});
       tracked.catch(() => {});
       return tracked;
@@ -530,7 +569,8 @@
     async function getVaultStatus(){
       if(vaultEnabled) return {enabled:true,unavailable:false,backend};
       let markerRaw=null;
-      try { markerRaw=fallback ? fallback.getItem(VAULT_META_KEY) : null; } catch (_) {}
+      try { markerRaw=fallback ? fallback.getItem(VAULT_META_KEY) : null; }
+      catch (_error) { recordLocalDiagnostic('storage-read-failed'); }
       const marker=parseVaultMetadata(markerRaw);
       if(indexedDBApi && typeof indexedDBApi.open==='function'){
         try {
@@ -538,6 +578,7 @@
           const record=await readRecord(VAULT_META_KEY);
           if(record){
             const metadata=parseVaultMetadata(record.value);
+            if(!metadata) recordLocalDiagnostic('vault-metadata-invalid');
             return metadata
               ? {enabled:true,unavailable:false,backend:'indexeddb'}
               : {enabled:true,unavailable:true,backend:'indexeddb'};
@@ -549,13 +590,15 @@
             if(marker && marker.backend==='indexeddb'){
               // A readable IndexedDB database with no vault record means a
               // previous disable operation committed before clearing its marker.
-              try { fallback.removeItem(VAULT_META_KEY); } catch (_) {}
+              try { fallback.removeItem(VAULT_META_KEY); }
+              catch (_error) { recordLocalDiagnostic('vault-marker-cleanup-failed'); }
               return {enabled:false,unavailable:false,backend:'indexeddb'};
             }
             return {enabled:true,unavailable:true,backend:'indexeddb'};
           }
           return {enabled:false,unavailable:false,backend:'indexeddb'};
-        }catch(_){
+        }catch(_error){
+          // openDatabase() and readRecord() record the underlying failure once.
           if(marker){
             return {enabled:true,unavailable:marker.backend==='indexeddb',backend:marker.backend};
           }
@@ -565,7 +608,10 @@
           return {enabled:false,unavailable:false,backend:'unavailable'};
         }
       }
-      if(markerRaw && !marker) return {enabled:true,unavailable:true,backend:'unknown'};
+      if(markerRaw && !marker){
+        recordLocalDiagnostic('vault-metadata-invalid');
+        return {enabled:true,unavailable:true,backend:'unknown'};
+      }
       return {
         enabled:Boolean(marker),
         unavailable:false,
@@ -576,11 +622,16 @@
     function cacheLocalStorageRecords(){
       // localStorage is shared across every application on this origin.
       // Only hydrate Habit Tracker's own namespace into this adapter.
-      for(let index=0;index<fallback.length;index++){
-        const key=fallback.key(index);
-        if(key!==null && key.startsWith('ht:') && key!==VAULT_META_KEY){
-          cache.set(key,fallback.getItem(key));
+      try {
+        for(let index=0;index<fallback.length;index++){
+          const key=fallback.key(index);
+          if(key!==null && key.startsWith('ht:') && key!==VAULT_META_KEY){
+            cache.set(key,fallback.getItem(key));
+          }
         }
+      } catch (error) {
+        recordLocalDiagnostic('storage-read-failed');
+        throw error;
       }
     }
 
@@ -664,7 +715,8 @@
             initializationError=error;
             database=null;
             let markerRaw=null;
-            try { markerRaw=fallback ? fallback.getItem(VAULT_META_KEY) : null; } catch (_) {}
+            try { markerRaw=fallback ? fallback.getItem(VAULT_META_KEY) : null; }
+            catch (_markerReadError) { recordLocalDiagnostic('storage-read-failed'); }
             const marker=parseVaultMetadata(markerRaw);
             if(markerRaw && !marker) throw vaultError('VAULT_METADATA_INVALID','The browser vault marker is invalid. Data was not opened.');
             if(marker && marker.backend==='indexeddb'){
@@ -672,7 +724,7 @@
             }
             backend=fallback ? 'localstorage' : 'memory';
             if(backend==='localstorage'){
-              if(global.console && typeof global.console.info==='function') global.console.info('IndexedDB startup fallback:',error && error.name,error && error.message);
+              // The fallback event contains only a safe category, never the error message.
               if(marker) await hydrateEncryptedLocalStorage(config.passphrase);
               else cacheLocalStorageRecords();
             }else{
@@ -680,6 +732,7 @@
             }
           }
         }else{
+          recordLocalDiagnostic('indexeddb-initialization-fallback');
           initializationError=new Error('IndexedDB is not available in this browser context');
           backend=fallback ? 'localstorage' : 'memory';
           if(backend==='localstorage'){
@@ -693,6 +746,7 @@
         return api;
       })();
       initializationPromise=attempt;
+      // Reset the retry handle; callers still receive and observe the original rejection.
       attempt.catch(()=>{
         if(initializationPromise===attempt && !initialized) initializationPromise=null;
       });
@@ -830,7 +884,10 @@
             keys.push(key);
           }
         }
-      }catch(_){}
+      }catch(_error){
+        throw vaultError('VAULT_STORAGE_UNAVAILABLE',
+          'Could not verify legacy app records before enabling the device vault. No data was changed.');
+      }
       return keys;
     }
 
@@ -911,6 +968,7 @@
           // still unlock when IndexedDB is available. Do not claim to have a
           // fallback unlock sentinel if localStorage rejected this write.
           initializationError=error;
+          recordLocalDiagnostic('vault-marker-write-failed');
         }
       }
       vaultEnabled=true;
@@ -940,7 +998,10 @@
       await persistOperations(operations);
       if(backend==='indexeddb' && fallback){
         try { fallback.setItem(VAULT_META_KEY,metadataValue); }
-        catch(error){ initializationError=error; }
+        catch(error){
+          initializationError=error;
+          recordLocalDiagnostic('vault-marker-write-failed');
+        }
       }
       vaultKey=created.key;
       vaultMetadata=created.metadata;
@@ -974,7 +1035,10 @@
         // If marker removal fails, the readable IndexedDB record state is
         // authoritative and startup can safely clear the stale sentinel.
         try { fallback.removeItem(VAULT_META_KEY); }
-        catch(error){ initializationError=error; }
+        catch(error){
+          initializationError=error;
+          recordLocalDiagnostic('vault-marker-cleanup-failed');
+        }
       }
       if(broadcastChannel){
         try { broadcastChannel.postMessage({type:'vault-state-changed'}); } catch (_) {}
@@ -999,7 +1063,8 @@
     function close(){
       closeCrossTabSync();
       if (database){
-        try { database.close(); } catch (_) {}
+        // Closing an already closed connection is harmless shutdown cleanup.
+        try { database.close(); } catch (_error) { /* Nothing remains to persist on this connection. */ }
         database = null;
       }
     }
@@ -1082,7 +1147,9 @@
           try {
             nativeClear.call(storage);
             for (const [key,value] of before) nativeSetItem.call(storage,key,value);
-          } catch (_) {}
+          } catch (_rollbackError) {
+            recordLocalDiagnostic('storage-rollback-failed');
+          }
           throw error;
         }
       }
