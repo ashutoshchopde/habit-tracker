@@ -1,8 +1,16 @@
 (function(root,factory){
   'use strict';
-  const api=factory();
-  if(typeof module==='object' && module.exports) module.exports=api;
-  if(root && typeof root==='object') root.HabitDiagnostics=api.createLocalDiagnostics();
+  if(root && typeof root==='object'){
+    const api=factory();
+    const instance=api.createLocalDiagnostics();
+    root.HabitDiagnostics=Object.freeze({
+      CAPACITY:api.CAPACITY,
+      EVENT_CODES:api.EVENT_CODES,
+      createLocalDiagnostics:api.createLocalDiagnostics,
+      record:instance.record,
+      snapshot:instance.snapshot
+    });
+  }
 })(typeof window!=='undefined' ? window : null,function(){
   'use strict';
 
