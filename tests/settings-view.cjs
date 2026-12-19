@@ -112,6 +112,8 @@ test('Settings view renders the documented sections, backup health and single re
   assert.ok(text.includes('1 of 2 restore points verified'));
   assert.ok(text.includes('3'), 'Backup summary should show active-habit data');
   assert.ok(text.includes('Version 7.0.0'));
+  assert.ok(text.includes('Created with ❤️ by Ashu & AI'));
+  assert.ok(!text.includes('Data stays on this device'));
   assert.ok(!text.includes('APP_VERSION'));
   assert.equal(walk(view, node => node.id === 'setting-device-data-protection').length, 1);
 });
