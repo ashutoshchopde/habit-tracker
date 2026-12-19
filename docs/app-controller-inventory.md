@@ -8,18 +8,21 @@
 
 **Starting commit for Step 6D:** `7dab665710ac8210e642448d41d5be03ec3bf869`  
 **Starting app.js size:** 4,698 lines; 175 top-level function declarations.  
-**Current module-level mutable state:** remains owned by app.js; this change does not relocate persisted state or create secondary copies.
+**Merged post-6D app.js size:** 4,652 lines; 166 top-level function declarations (46 fewer lines and nine fewer top-level functions).  
+**Step 6D merge:** PR [#184](https://github.com/ashutoshchopde/habit-tracker/pull/184), merge commit `b364718ef9925585975c5f03a697ba60d866d39d`.  
+**Post-merge verification:** [CI](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50455337625), [deployed security posture](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50455337685) and [GitHub Pages deployment](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50455337686) succeeded.  
+**Mutable state ownership:** remains in app.js; Step 6D did not relocate persisted state or create secondary copies.
 
-| Concern | Current owner after PR 6C | Step 6D adjustment |
+| Concern | Verified owner after PR 6D | Result |
 |---|---|---|
-| To-Do workflows | `TodoController` / `TodoModel` / To-Do views | Keep current ownership; no new task-state copy. |
-| Backup workflows | `BackupController` / backup store, inspector and crypto | Pass controller methods directly; retain test API names as direct aliases. |
-| Habit detail/calendar/tracking | `HabitDetailController` / model and views | Pass controller methods directly to app views/events and test API. |
-| Page heading | `renderLargeTitle()` and the in-view `.large-title` heading | Remove the empty compact `#topbar`; preserve the in-view heading and top safe-area spacing. |
-| Scroll and navigation lifecycle | `ViewScrollLifecycle`, scroll-edge indicator and tab-bar state | Preserve listener/observer disposal and tab-bar hide/reveal; remove duplicate compact-title collapse behavior. |
-| Application bootstrap/state | `app.js` | Retain state, persistence, dependency composition, first-run and app lifecycle. |
+| To-Do workflows | `TodoController` / `TodoModel` / To-Do views | Existing ownership retained; no duplicate task-state copy. |
+| Backup workflows | `BackupController` / backup store, inspector and crypto | Runtime composition passes controller methods directly; test API keeps stable names as aliases. |
+| Habit detail/calendar/tracking | `HabitDetailController` / model and views | Runtime views and event callbacks receive controller methods directly. |
+| Page heading | `renderLargeTitle()` and the in-view `.large-title` heading | Empty compact `#topbar` removed; in-view heading and top safe-area spacing retained. |
+| Scroll and navigation lifecycle | `ViewScrollLifecycle`, scroll-edge indicator and tab-bar state | Observer/listener disposal, scroll-edge indicators and tab-bar hide/reveal retained; duplicate compact-title collapse removed. |
+| Application bootstrap/state | `app.js` | State, persistence, dependency composition, first-run and app lifecycle retained. |
 
-The detailed function/line inventory below records the original pre-extraction baseline for historical traceability. The measured starting size and declaration count above are the current Step 6D source snapshot; line references in the historical inventory must not be used as current locations.
+The detailed function/line inventory below records the original pre-extraction baseline for historical traceability; its line references are not current locations.
 ## Feature-controller extraction status
 
 ### To-Do controller — PR 6A
