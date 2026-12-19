@@ -4739,7 +4739,8 @@ async function loadSampleData(){
     { name: 'Read', icon: '📚', color: '#FF9500', type: 'daily', timeOfDay: 'evening' },
     { name: 'Exercise', icon: '💪', color: '#FF3B30', type: 'weekdays', timeOfDay: 'morning' }
   ];
-  for (const s of samples){
+  for (let sampleIndex = 0; sampleIndex < samples.length; sampleIndex++){
+    const s = samples[sampleIndex];
     const id = newId();
     const h = {
       ...s, id,
@@ -4749,15 +4750,16 @@ async function loadSampleData(){
       archived: false, paused: false
     };
     state.habits.push(h);
-    for (let i = 0; i < 14; i++){
+    // Keep today's sample occurrences pending so the Today carousel remains
+    // useful in every time window. Build a deterministic history for repeatable
+    // screenshots and demos instead of random completion states.
+    for (let i = 1; i < 14; i++){
       const d = new Date(today);
       d.setDate(d.getDate() - i);
-      if (!isScheduledOn(h, d)) continue;
-      if (Math.random() > 0.2){
-        const mask = loadMonth(h.id, d.getFullYear(), d.getMonth());
-        saveMonth(h.id, d.getFullYear(), d.getMonth(), setBit(mask, d.getDate() - 1, 1));
-        syncActivityCompletion(h, d, true);
-      }
+      if (!isScheduledOn(h, d) || (i + sampleIndex * 2) % 5 === 0) continue;
+      const mask = loadMonth(h.id, d.getFullYear(), d.getMonth());
+      saveMonth(h.id, d.getFullYear(), d.getMonth(), setBit(mask, d.getDate() - 1, 1));
+      syncActivityCompletion(h, d, true);
     }
   }
   saveMeta(); render();
