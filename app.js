@@ -3,6 +3,7 @@ import { StatsModel } from './stats-model.mjs';
 import { SettingsModel } from './settings-model.mjs';
 import { HabitFormModel } from './habit-form-model.mjs';
 import { TodoModel } from './todo-model.mjs';
+import { renderTodoView, renderTodayReminderRow } from './todo-view.mjs';
 import { CalendarHistoryModel } from './calendar-history-model.mjs';
 import { HabitForgivingAnalytics } from './forgiving-analytics.mjs';
 import { HabitGoalStore } from './goal-store.mjs';
@@ -163,7 +164,7 @@ const todoController = window.TodoController.create({
   },
   model:TodoModel,
   state:todoControllerState,
-  view:window.TodoView,
+  view:Object.freeze({render:renderTodoView,renderTodayReminderRow}),
   formView:window.TodoFormView,
   el,
   getTodayDate:()=>formatLocalDate(todayDate()),
