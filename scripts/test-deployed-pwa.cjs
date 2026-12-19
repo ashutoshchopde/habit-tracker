@@ -96,6 +96,21 @@ function createStaticServer(){
   };
 }
 
+async function waitForDeployedSite(url){
+  let lastError = null;
+  for(let attempt=0;attempt<24;attempt++){
+    try{
+      const response = await fetch(url,{cache:'no-store',redirect:'follow'});
+      if(response.ok && /text\/html/i.test(response.headers.get('content-type') || '')) return;
+      lastError = new Error('GitHub Pages returned HTTP '+response.status);
+    }catch(error){
+      lastError = error;
+    }
+    await new Promise(resolve=>setTimeout(resolve,5000));
+  }
+  throw new Error('The deployed Pages site did not become ready: '+(lastError && lastError.message));
+}
+
 async function waitForReady(page){
   await page.waitForFunction(
     ()=>window.HabitAppReady && typeof window.HabitAppReady.then==='function',
@@ -252,6 +267,8 @@ async function main(){
       serverHandle.server.listen(port,'127.0.0.1',resolve);
     });
     origin = 'http://127.0.0.1:'+port+'/';
+  }else{
+    await waitForDeployedSite(origin);
   }
   const browser = await chromium.launch({headless:true});
   let context = null;
