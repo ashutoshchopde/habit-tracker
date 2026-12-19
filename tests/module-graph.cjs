@@ -31,7 +31,7 @@ function createFixture(){
   fs.writeFileSync(path.join(root,'src','features','helper.mjs'),'export const helperValue = true;\n');
   fs.writeFileSync(path.join(root,'src','shared.js'),[
     '/* This comment must not create an import edge: import "./missing-comment.js"; */',
-    'const example = "import \\'./missing-string.js\\'";',
+    'const example = "import ./missing-string.js";',
     "import './features/feature.js';",
     'export const sharedValue = 41 + example.length - example.length;'
   ].join('\n'));
