@@ -288,7 +288,7 @@ async function main() {
     assert.equal(await page.getByRole('button',{name:'Previous month'}).count(),1);
     assert.equal(await page.getByRole('button',{name:'Next month'}).count(),1);
     const todoDate = await page.evaluate(async () => {
-      const {toLocalDateKey}=await import('./date-key.mjs');
+      const {toLocalDateKey}=await import('./src/utils/date-key.mjs');
       const date = new Date();
       date.setDate(date.getDate()-3);
       return toLocalDateKey(date);
@@ -313,7 +313,7 @@ async function main() {
     assert.equal(todoBeforeCompletion[0].completedCount,0);
     // The same overdue occurrence must also be visible alongside habits in Today's active list.
     const todayKey = await page.evaluate(async () => {
-      const {toLocalDateKey}=await import('./date-key.mjs');
+      const {toLocalDateKey}=await import('./src/utils/date-key.mjs');
       return toLocalDateKey(new Date());
     });
     await page.locator('#tabs [data-view="today"]').click();
@@ -2559,7 +2559,7 @@ async function main() {
         throw new Error('Service-worker activation must preserve unrelated same-origin caches');
       }
       const cache = await caches.open(cacheName);
-      for (const asset of ['./index.html', './styles.css', './src/models/today-model.mjs', './src/models/habit-form-model.mjs', './src/models/todo-model.mjs', './src/stores/goal-store.mjs', './src/stores/activity-store.mjs', './src/stores/storage.mjs', './src/stores/backup-store.mjs', './src/stores/todo-store.mjs', './forgiving-analytics.mjs', './src/models/calendar-history-model.mjs', './date-key.mjs', './src/models/stats-model.mjs', './src/models/settings-model.mjs', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
+      for (const asset of ['./index.html', './styles.css', './src/models/today-model.mjs', './src/models/habit-form-model.mjs', './src/models/todo-model.mjs', './src/stores/goal-store.mjs', './src/stores/activity-store.mjs', './src/stores/storage.mjs', './src/stores/backup-store.mjs', './src/stores/todo-store.mjs', './src/utils/forgiving-analytics.mjs', './src/models/calendar-history-model.mjs', './src/utils/date-key.mjs', './src/models/stats-model.mjs', './src/models/settings-model.mjs', './app.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png']) {
         if (!await cache.match(asset)) throw new Error(`Expected app-shell asset missing from cache: ${asset}`);
       }
       localStorage.setItem('offline-smoke-marker', 'persisted');

@@ -4,7 +4,7 @@ const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
 
 let analytics;
-const analyticsReady = import('../forgiving-analytics.mjs').then(module => {
+const analyticsReady = import('../src/utils/forgiving-analytics.mjs').then(module => {
   analytics = module.HabitForgivingAnalytics;
 });
 const test = (name, callback) => nodeTest(name, async () => {

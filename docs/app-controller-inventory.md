@@ -432,3 +432,17 @@ For each follow-on extraction:
 - **Verified locally in CI:** clean install, complete transitive ESM precache, persisted data across reload, Service Worker update activation, offline reload, Chromium/Firefox/WebKit, IndexedDB/storage and axe all pass.
 - **Live deployment finding:** the repository's automatic `pages build and deployment` Jekyll publisher is still enabled alongside `.github/workflows/pages.yml`. It publishes the raw repository tree and overwrites the custom generated `_site` artifact; the live worker then exposes `CACHE = 'habit-tracker-source'` and `ASSETS = []`, leaving the deployed app without the generated module precache.
 - **Required one-time repository setting:** Settings → Pages → Build and deployment → Source → **GitHub Actions**. This stops branch-based publishing so the custom PWA build is the sole publisher. After switching, rerun `Deploy Habit Tracker to GitHub Pages`; require the post-deploy `test:deployed-pwa` gate to pass before marking Step 7F complete.
+
+
+## Current module layout after Step 8E
+
+The historical function and mutable-state line inventory above refers to its explicitly identified baseline commit. The current module organization is:
+
+- `src/models/`: domain models for Calendar History, Habit Form, Settings, Stats, Today and To-Do.
+- `src/stores/`: Activity, Backup, Goal, Storage and To-Do persistence modules.
+- `src/views/`: all feature views and form/presentation modules.
+- `src/controllers/`: Backup, Habit Detail, PWA Install, Stats, Today and To-Do controllers plus controller-state modules.
+- `src/utils/`: `backup-crypto.mjs`, `backup-inspector.mjs`, `date-key.mjs`, `forgiving-analytics.mjs`, `local-diagnostics.mjs`, `modal-lifecycle.mjs` and `view-scroll-lifecycle.mjs`.
+- `src/data/`: `packs.mjs`, the static starter habit-pack catalogue.
+
+The root remains the browser/build boundary: `index.html`, `app-entry.js`, `app.js`, `sw.js`, styles, manifest/icons, synchronous `theme.js` / `themes.js` bootstrap, and build-generated `release-version.mjs`. The module moves do not change runtime behavior, persisted records, backup formats, or theme loading order. See the [README project structure](../README.md#project-structure) and Step 8 in [plan.md](../plan.md) for the directory contract and migration evidence.

@@ -4,7 +4,7 @@ const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
 
 let HABIT_PACKS;
-const moduleReady = import('../packs.mjs').then(module => {
+const moduleReady = import('../src/data/packs.mjs').then(module => {
   HABIT_PACKS = module.HABIT_PACKS;
 });
 const test = (name, callback) => nodeTest(name, async () => {
@@ -74,7 +74,7 @@ test('Habit Pack habit definitions satisfy the picker input contract', () => {
 test('Habit Packs module does not publish the retired global namespace', () => {
   const fs = require('node:fs');
   const path = require('node:path');
-  const source = fs.readFileSync(path.join(__dirname, '..', 'packs.mjs'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src/data/packs.mjs'), 'utf8');
   assert.doesNotMatch(source, /\bwindow\b|\bglobalThis\b/);
   assert.match(source, /^export const HABIT_PACKS\s*=/m);
 });

@@ -231,3 +231,14 @@ At the start of a new development session:
 6. Update the checkpoint date, baseline SHA, merged work, open PRs, and next actions before ending the session.
 
 **Non-negotiable:** do not lose user data, do not weaken security/accessibility to ship faster, and do not change the privacy-first/offline-first product promise by accident.
+
+
+## 11. Updated development checkpoint — 20 December 2026
+
+**Verified main:** `9c627a12cc8ee28205a8dc4f17ede05a76f3dee0` (PR #240 merge). **Open PRs at the start of Step 8E:** 0.
+
+**Baseline validation:** main CI [50534415152](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50534415152), Pages deployment [50534415013](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50534415013), and deployed security posture [50534415096](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50534415096) all completed successfully.
+
+**Step 8 module migrations:** Models PR #234, Stores PR #235, Views PR #237 and Controllers PR #240 are merged. Step 8E (PR #241) completes the root audit by placing the shared utility/lifecycle/backup modules in `src/utils/` and the starter-pack catalogue in `src/data/`, updating app and nested-module imports, direct test paths, security/precache expectations, deployed-PWA required modules and documentation. `release-version.mjs` remains at the root because the PWA build generates it there. Browser entrypoints and the synchronous `theme.js` / `themes.js` bootstrap also remain at the root.
+
+**Behavioral scope:** organization only. No habit/To-Do data schema, backup format, runtime behavior, UI behavior, offline caching strategy, or theme bootstrap order is intentionally changed. The generated module graph and deployed-PWA checks remain required merge gates.

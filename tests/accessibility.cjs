@@ -285,7 +285,7 @@ async function main() {
     await page.getByRole('dialog').waitFor();
     await audit(page,'To-Do task form (light theme)');
     const overdueDate=await page.evaluate(async()=>{
-      const {toLocalDateKey}=await import('./date-key.mjs');
+      const {toLocalDateKey}=await import('./src/utils/date-key.mjs');
       const date=new Date();
       date.setDate(date.getDate()-1);
       return toLocalDateKey(date);

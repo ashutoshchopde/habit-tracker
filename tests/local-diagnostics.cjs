@@ -4,12 +4,12 @@ const { test: nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const source = fs.readFileSync(path.join(__dirname, '..', 'local-diagnostics.mjs'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', 'src/utils/local-diagnostics.mjs'), 'utf8');
 
 let CAPACITY;
 let EVENT_CODES;
 let createLocalDiagnostics;
-const moduleReady = import('../local-diagnostics.mjs').then(module => {
+const moduleReady = import('../src/utils/local-diagnostics.mjs').then(module => {
   ({ CAPACITY, EVENT_CODES, createLocalDiagnostics } = module);
 });
 const test = (name, callback) => nodeTest(name, async () => {

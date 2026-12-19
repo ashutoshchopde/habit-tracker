@@ -11,7 +11,7 @@ const root=path.resolve(__dirname,'..');
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');
 let toLocalDateKey;
 before(async()=>{
-  ({toLocalDateKey}=await import(pathToFileURL(path.join(root,'date-key.mjs')).href));
+  ({toLocalDateKey}=await import(pathToFileURL(path.join(root,'src/utils/date-key.mjs')).href));
 });
 
 function expectedLocalKey(date){
@@ -64,7 +64,7 @@ test('cross-realm Date values use the same local calendar representation',()=>{
 
 test('app imports the formatter directly from the ESM date-key module',()=>{
   const app=read('app.js');
-  assert.match(app,/import \{ toLocalDateKey \} from '\.\/date-key\.mjs';/);
+  assert.match(app,/import \{ toLocalDateKey \} from '\.\/src\/utils\/date-key\.mjs';/);
   assert.ok(app.includes('return toLocalDateKey(d);'));
   assert.doesNotMatch(app,/window\.HabitDateKey/);
 });
