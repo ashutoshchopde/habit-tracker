@@ -42,7 +42,7 @@ const goalStore = read('goal-store.mjs');
 const backupStore = read('backup-store.js');
 const backupInspector = read('backup-inspector.js');
 const backupCrypto = read('backup-crypto.js');
-const backupView = read('backup-view.js');
+const backupView = read('backup-view.mjs');
 const backupController = read('backup-controller.js');
 const habitDetailView = read('habit-detail-view.js');
 const habitDetailController = read('habit-detail-controller.js');
@@ -150,7 +150,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     './backup-store.js',
     './backup-inspector.js',
     './backup-crypto.js',
-    './backup-view.js',
     './backup-controller.js',
     './calendar-view.js',
     './todo-controller-state.js',
@@ -165,6 +164,8 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
 
   const assets=discoverAssets(root);
   assert.ok(assets.includes('./app-entry.js'),'PWA discovery must include the application module entry');
+  assert.ok(assets.includes('./backup-view.mjs'),'PWA discovery must include the transitive Backup View module');
+  assert.ok(!assets.includes('./backup-view.js'),'The retired classic Backup View script must not enter the app shell');
   assert.ok(assets.includes('./stats-controller-state.mjs'),'PWA discovery must include the transitive StatsControllerState module');
   assert.ok(assets.includes('./today-controller-state.mjs'),'PWA discovery must include the transitive TodayControllerState module');
   assert.ok(!assets.includes('./today-controller-state.js'),'The retired classic TodayControllerState script must not enter the app shell');
@@ -207,7 +208,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['stats-controller-state.mjs',statsControllerState],['today-controller-state.mjs',todayControllerStateModule],['app.js',app],['today-view.mjs',todayViewModule],['habit-form-view.mjs',habitFormViewModule],['settings-view.mjs',settingsView],['todo-view.mjs',todoViewModule],['todo-form-view.mjs',todoFormViewModule],['calendar-view.js',calendarView],['stats-view.mjs',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['onboarding-view.mjs',onboardingView],['floating-action-view.mjs',floatingActionView],['stats-controller-state.mjs',statsControllerState],['today-controller-state.mjs',todayControllerStateModule],['app.js',app],['today-view.mjs',todayViewModule],['habit-form-view.mjs',habitFormViewModule],['settings-view.mjs',settingsView],['todo-view.mjs',todoViewModule],['todo-form-view.mjs',todoFormViewModule],['calendar-view.js',calendarView],['stats-view.mjs',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.mjs',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -295,16 +296,22 @@ test('Local Diagnostics is a named ESM module with a bounded compatibility facad
   assert.doesNotMatch(appEntry, /local-diagnostics\.js/);
 });
 
-test('Backup presentation and controller modules load after crypto and before the application',()=>{
+test('Backup View is a named ESM dependency and is precached before Backup Controller composition',()=>{
   const cryptoScript=moduleOrderIndex('./backup-crypto.js');
-  const viewScript=moduleOrderIndex('./backup-view.js');
   const controllerScript=moduleOrderIndex('./backup-controller.js');
   const appScript=moduleOrderIndex('./app.js');
-  assert.ok(cryptoScript>=0 && viewScript>cryptoScript && controllerScript>viewScript && appScript>controllerScript,
-    'backup crypto must load before its view and controller, and all dependencies before app.js');
-  assert.match(backupView,/global\.HabitBackupView\s*=\s*Object\.freeze/);
+  assert.ok(cryptoScript>=0 && controllerScript>cryptoScript && appScript>controllerScript,
+    'backup crypto and controller side effects must run before app composition');
+  assert.match(app,/^import \{\s*renderExportSheet as renderBackupExportSheet,\s*renderRestoreCenter as renderBackupRestoreCenter\s*\} from '\.\/backup-view\.mjs';/m);
+  assert.match(app,/view:Object\.freeze\(\{\s*renderExportSheet:renderBackupExportSheet,\s*renderRestoreCenter:renderBackupRestoreCenter\s*\}\)/);
+  assert.match(backupView,/^export function renderExportSheet\(/m);
+  assert.match(backupView,/^export function renderRestoreCenter\(/m);
+  assert.doesNotMatch(backupView,/window\.HabitBackupView|globalThis\.HabitBackupView/);
+  assert.doesNotMatch(app,/window\.HabitBackupView/);
+  assert.doesNotMatch(appEntry,/backup-view\.js|backup-view\.mjs/);
+  assert.ok(generatedSw.includes('./backup-view.mjs'));
+  assert.ok(!generatedSw.includes('./backup-view.js'));
   assert.match(backupController,/global\.HabitBackupController\s*=\s*Object\.freeze/);
-  assert.match(generatedSw,/\.\/backup-view\.js/);
   assert.match(generatedSw,/\.\/backup-controller\.js/);
 });
 

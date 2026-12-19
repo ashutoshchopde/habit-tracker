@@ -1,6 +1,3 @@
-(function attachBackupView(global){
-'use strict';
-
 function validateContainer(container){
   if(!container || typeof container.appendChild!=='function'){
     throw new TypeError('Backup view requires a container');
@@ -15,7 +12,7 @@ function validateContext(context,required){
   }
 }
 
-function renderExportSheet(container,context){
+export function renderExportSheet(container,context){
   validateContainer(container);
   validateContext(context,['onCancel','onSavePlain','onSaveEncrypted','onShare']);
   const el=context.el;
@@ -85,7 +82,7 @@ function renderExportSheet(container,context){
   return {savePlain,password,confirmation,saveEncrypted,share};
 }
 
-function renderRestoreCenter(container,context){
+export function renderRestoreCenter(container,context){
   validateContainer(container);
   validateContext(context,['onCancel','onRestore','formatSize']);
   if(!Array.isArray(context.slots)) throw new TypeError('Backup view requires restore slots');
@@ -135,6 +132,3 @@ function renderRestoreCenter(container,context){
   }
   return container;
 }
-
-global.HabitBackupView=Object.freeze({renderExportSheet,renderRestoreCenter});
-})(window);
