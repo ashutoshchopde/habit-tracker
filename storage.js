@@ -155,7 +155,11 @@
     function parseVaultMetadata(raw){
       if(typeof raw!=='string' || !raw) return null;
       let metadata;
-      try { metadata=JSON.parse(raw); } catch (_) { return null; }
+      try { metadata=JSON.parse(raw); }
+      catch (_error) {
+        // Callers distinguish a missing marker from malformed non-empty metadata.
+        return null;
+      }
       if(!metadata || metadata.enabled!==true || metadata.version!==VAULT_VERSION ||
           metadata.kdf!==VAULT_KDF || metadata.iterations!==VAULT_ITERATIONS ||
           !['indexeddb','localstorage'].includes(metadata.backend) ||
@@ -218,7 +222,9 @@
     async function decryptVaultValue(value,key,recordKey){
       const cryptoApi=vaultCrypto();
       let envelope;
-      try { envelope=JSON.parse(value); } catch (_) {
+      try { envelope=JSON.parse(value); }
+      catch (_error) {
+        // The caller receives a safe integrity error; the parse message is discarded.
         throw vaultError('VAULT_CORRUPT','Protected browser data is malformed.');
       }
       if(!envelope || envelope.__htVaultRecord!==VAULT_VERSION ||
@@ -535,19 +541,19 @@
             if(!vaultEnabled && hasStoredVault){
               const error=vaultError('VAULT_SESSION_STALE',
                 'This browser tab is not unlocked for the active device vault. Reload and unlock before saving changes.');
-              try { transaction.abort(); } catch (_) {}
+              try { transaction.abort(); } catch (_abortError) { /* The original transaction failure is returned by fail(). */ }
               fail(error);
               return;
             }
             try { applyOperations(); }
             catch(error){
-              try { transaction.abort(); } catch (_) {}
+              try { transaction.abort(); } catch (_abortError) { /* The original transaction failure is returned by fail(). */ }
               fail(error);
             }
           };
           metadataRequest.onerror=()=>fail(metadataRequest.error || new Error('Could not verify the active device-vault session'));
         } catch (error) {
-          try { transaction.abort(); } catch (_) {}
+          try { transaction.abort(); } catch (_abortError) { /* The original transaction failure is returned by fail(). */ }
           fail(error);
         }
       });
@@ -689,7 +695,8 @@
               if(localMarker.backend==='indexeddb'){
                 // IndexedDB opened and no vault record exists: a previous
                 // plaintext disable transaction committed before marker cleanup.
-                try { fallback.removeItem(VAULT_META_KEY); } catch (_) {}
+                try { fallback.removeItem(VAULT_META_KEY); }
+                catch (_error) { recordLocalDiagnostic('vault-marker-cleanup-failed'); }
                 for(const record of records){
                   if(record && typeof record.key==='string' && typeof record.value==='string' &&
                       record.key!==VAULT_META_KEY) cache.set(record.key,record.value);
@@ -740,7 +747,12 @@
           initializationError=new Error('IndexedDB is not available in this browser context');
           backend=fallback ? 'localstorage' : 'memory';
           if(backend==='localstorage'){
-            const markerRaw=fallback.getItem(VAULT_META_KEY);
+            let markerRaw=null;
+            try { markerRaw=fallback.getItem(VAULT_META_KEY); }
+            catch (error) {
+              recordLocalDiagnostic('storage-read-failed');
+              throw error;
+            }
             if(markerRaw) await hydrateEncryptedLocalStorage(config.passphrase);
             else cacheLocalStorageRecords();
           }
@@ -889,6 +901,7 @@
           }
         }
       }catch(_error){
+        // A partial scan cannot prove that plaintext legacy records are absent.
         throw vaultError('VAULT_STORAGE_UNAVAILABLE',
           'Could not verify legacy app records before enabling the device vault. No data was changed.');
       }
@@ -937,7 +950,8 @@
       vaultMetadata=null;
       lastWriteError=null;
       if(broadcastChannel){
-        try { broadcastChannel.postMessage({type:'vault-state-changed'}); } catch (_) {}
+        try { broadcastChannel.postMessage({type:'vault-state-changed'}); }
+        catch (_error) { /* Storage has committed; cross-tab notification is optional. */ }
       }
       closeCrossTabSync();
       backend=previousBackend;
@@ -979,7 +993,8 @@
       vaultKey=created.key;
       vaultMetadata=created.metadata;
       if(broadcastChannel){
-        try { broadcastChannel.postMessage({type:'vault-state-changed'}); } catch (_) {}
+        try { broadcastChannel.postMessage({type:'vault-state-changed'}); }
+        catch (_error) { /* Storage has committed; cross-tab notification is optional. */ }
       }
       return true;
     }
@@ -1010,7 +1025,8 @@
       vaultKey=created.key;
       vaultMetadata=created.metadata;
       if(broadcastChannel){
-        try { broadcastChannel.postMessage({type:'vault-state-changed'}); } catch (_) {}
+        try { broadcastChannel.postMessage({type:'vault-state-changed'}); }
+        catch (_error) { /* Storage has committed; cross-tab notification is optional. */ }
       }
       return true;
     }
@@ -1068,7 +1084,7 @@
       closeCrossTabSync();
       if (database){
         // Closing an already closed connection is harmless shutdown cleanup.
-        try { database.close(); } catch (_error) { /* Nothing remains to persist on this connection. */ }
+        try { database.close(); } catch (_error) { /* The connection is already unavailable; closing is cleanup only. */ }
         database = null;
       }
     }
