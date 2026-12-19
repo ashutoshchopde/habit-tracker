@@ -435,7 +435,7 @@ The project will move from ordered classic-script globals to browser-native ES m
 |---|---|---|
 | 7A — PWA module graph | Complete | PR [#187](https://github.com/ashutoshchopde/habit-tracker/pull/187) merged at `5141f65`; static import/re-export discovery, safe resolution, transitive precache and fingerprint tests. |
 | 7B — ESM entry-point bridge | Complete | PR [#188](https://github.com/ashutoshchopde/habit-tracker/pull/188) merged at `236c06e`; one native entrypoint, ordered side-effect imports and passing post-merge browser/PWA checks. |
-| 7C — Leaf utilities and domain modules | In progress | PR #189 migrated date-key to named ESM exports; this slice migrates StatsModel to a named ESM export and switches app.js to direct imports while retaining a temporary StatsModel global bridge for legacy integrations. |
+| 7C — Leaf utilities and domain modules | In progress | PR #189 migrated date-key to named ESM exports; this slice migrates StatsModel to a named ESM export and direct app.js imports, retains a temporary compatibility bridge, and extends model coverage to `.mjs`. |
 | 7D — Feature views/controllers | Pending | Convert feature modules and retire transitional globals incrementally. |
 | 7E — Application composition root | Pending | Convert app composition to named imports and remove feature namespaces. |
 | 7F — Deployed PWA acceptance | Pending | Remove compatibility assertions and verify fresh install, update, offline, storage, accessibility and browser matrix on deployed output. |
