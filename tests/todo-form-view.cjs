@@ -1,13 +1,20 @@
 'use strict';
 
-const {test}=require('node:test');
+const {test:nodeTest}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const vm=require('node:vm');
 
 const root=path.resolve(__dirname,'..');
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');
+let renderTodoFormView;
+const moduleReady=import('../todo-form-view.mjs').then(module=>{
+  renderTodoFormView=module.renderTodoFormView;
+});
+const test=(name,callback)=>nodeTest(name,async()=>{
+  await moduleReady;
+  return callback();
+});
 
 function node(tag,attributes={},...children){
   const result={
@@ -34,8 +41,6 @@ function node(tag,attributes={},...children){
   return result;
 }
 function createHarness(task=null){
-  const window={};
-  vm.runInNewContext(read('todo-form-view.js'),{window},{filename:'todo-form-view.js'});
   const container=node('div');
   const calls=[];
   const context={
@@ -43,7 +48,7 @@ function createHarness(task=null){
     onCancel:()=>calls.push('cancel'),
     onSubmit:draft=>calls.push(draft)
   };
-  return {view:window.TodoFormView,container,context,calls};
+  return {view:Object.freeze({render:renderTodoFormView}),container,context,calls};
 }
 
 test('To-Do form validates its required dependencies',()=>{
@@ -116,4 +121,17 @@ test('form error summary can be populated and cleared accessibly',()=>{
   result.showErrors({});
   assert.equal(result.errorRegion.hidden,true);
   assert.equal(result.titleInput.getAttribute('aria-invalid'),null);
+});
+
+
+test('app imports the To-Do Form View renderer directly and passes it to TodoController',()=>{
+  const app=read('app.js');
+  const entry=read('app-entry.js');
+  const moduleSource=read('todo-form-view.mjs');
+  assert.match(app,/^import \{ renderTodoFormView \} from '\.\/todo-form-view\.mjs';/m);
+  assert.doesNotMatch(app,/window\.TodoFormView/);
+  assert.match(app,/formView:Object\.freeze\(\{render:renderTodoFormView\}\)/);
+  assert.doesNotMatch(entry,/todo-form-view\.js|todo-form-view\.mjs/);
+  assert.match(moduleSource,/^export function renderTodoFormView\(/m);
+  assert.doesNotMatch(moduleSource,/window\.TodoFormView|globalThis\.TodoFormView/);
 });

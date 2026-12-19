@@ -1,4 +1,3 @@
-(function attachTodoFormView(global){
 'use strict';
 const RECURRENCES=Object.freeze([
   {value:'none',label:'Never'},{value:'daily',label:'Daily'},
@@ -21,7 +20,7 @@ function validDate(value){
   const days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
   return day>=1&&day<=days[month-1];
 }
-function render(container,context){
+export function renderTodoFormView(container,context){
   validate(container,context);
   const {el,task,onCancel,onSubmit}=context;
   const form=el('form',{class:'todo-form','aria-label':task?'Edit task':'Add task'});
@@ -79,5 +78,3 @@ function render(container,context){
   titleInput.focus();
   return {form,title,titleInput,dateInput,recurrenceSelect,recurrenceOptions,saveButton,cancelButton,errorRegion,showErrors};
 }
-global.TodoFormView=Object.freeze({render});
-})(typeof window!=='undefined'?window:globalThis);
