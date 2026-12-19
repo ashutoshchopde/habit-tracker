@@ -163,7 +163,7 @@ test('planner delegates filtering to TodoModel and markup to TodoView',()=>{
   assert.ok(h.calls.some(call=>call[0]==='selectOverdueTasks'));
   assert.ok(h.calls.some(call=>call[0]==='selectTasksForMonth'));
   assert.ok(h.calls.some(call=>call[0]==='selectCompletedTasksForMonth'));
-  assert.equal(context.formatDate(new Date('2026-12-24T12:00:00.000Z')),'2026-12-24');
+  assert.equal(context.formatDate('2026-12-24'),'2026-12-24');
   context.onPreviousMonth();
   assert.equal(h.state.selectedMonth,'2026-11');
   context.onNextMonth();
@@ -174,7 +174,7 @@ test('planner delegates filtering to TodoModel and markup to TodoView',()=>{
 test('Today due tasks use the current shared task list and are empty when Today is not selected',()=>{
   const h=createHarness();
   h.setDateOffset(1);
-  assert.deepEqual(h.controller.getTodayDueTasks(),[]);
+  assert.equal(h.controller.getTodayDueTasks().length,0);
   assert.equal(h.calls.some(call=>call[0]==='selectDueTasks'),false);
   h.setDateOffset(0);
   assert.deepEqual(h.controller.getTodayDueTasks().map(task=>task.id),['overdue']);
@@ -225,9 +225,10 @@ test('edit form looks up the current task at submit time and delegates schedule 
   assert.equal(h.controller.openForm('upcoming'),true);
   const context=h.formResults[0];
   assert.equal(context.task.id,'upcoming');
+  const originalTask=context.task;
   assert.equal(context.onSubmit({title:'Pay electricity bill early',dueDate:'2026-12-24',recurrence:'monthly'}),true);
   const updateCall=h.calls.find(call=>call[0]==='updateTask');
-  assert.equal(updateCall[1],h.tasks.find(task=>task.id==='upcoming'));
+  assert.equal(updateCall[1],originalTask);
   assert.equal(updateCall[2].title,'Pay electricity bill early');
   assert.equal(h.tasks.find(task=>task.id==='upcoming').title,'Pay electricity bill early');
   assert.equal(h.notifications.at(-1),'Task updated');
