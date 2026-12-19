@@ -1,13 +1,22 @@
 'use strict';
 
-const {test}=require('node:test');
+const {test:nodeTest}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const vm=require('node:vm');
 
 const root=path.resolve(__dirname,'..');
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');
+
+let renderTodoView;
+let renderTodayReminderRow;
+const moduleReady=import('../todo-view.mjs').then(module=>{
+  ({renderTodoView,renderTodayReminderRow}=module);
+});
+const test=(name,callback)=>nodeTest(name,async()=>{
+  await moduleReady;
+  return callback();
+});
 
 function node(tag,attributes={},...children){
   const result={
@@ -39,8 +48,6 @@ function walk(root,predicate,found=[]){
   return found;
 }
 function createHarness(){
-  const window={};
-  vm.runInNewContext(read('todo-view.js'),{window},{filename:'todo-view.js'});
   const container=node('main');
   const calls=[];
   const task=(id,title,dueDate,recurrence='none')=>({
@@ -66,7 +73,7 @@ function createHarness(){
     onUndoComplete:(id,activeDueDate,completedDueDate)=>calls.push('undo:'+id+':'+activeDueDate+':'+completedDueDate),
     onStop:(id,dueDate)=>calls.push('stop:'+id+':'+dueDate)
   };
-  return {view:window.TodoView,container,context,calls};
+  return {view:Object.freeze({render:renderTodoView,renderTodayReminderRow}),container,context,calls};
 }
 
 test('To-Do view validates its host and application dependencies',()=>{
@@ -184,4 +191,17 @@ test('empty To-Do view exposes a clear month-specific empty state',()=>{
   assert.equal(result.emptyState.getAttribute('role'),'status');
   assert.match(result.emptyState.textContent,/December 2026/);
   assert.match(result.emptyState.textContent,/Add task/);
+});
+
+test('app imports the To-Do renderer functions directly and passes them to TodoController', () => {
+  const app = read('app.js');
+  const entry = read('app-entry.js');
+  const moduleSource = read('todo-view.mjs');
+  assert.match(app, /^import \{ renderTodoView, renderTodayReminderRow \} from '\.\/todo-view\.mjs';/m);
+  assert.doesNotMatch(app, /window\.TodoView/);
+  assert.match(app, /view:Object\.freeze\(\{render:renderTodoView,renderTodayReminderRow\}\)/);
+  assert.doesNotMatch(entry, /todo-view\.js|todo-view\.mjs/);
+  assert.match(moduleSource, /^export function renderTodoView\(/m);
+  assert.match(moduleSource, /^export function renderTodayReminderRow\(/m);
+  assert.doesNotMatch(moduleSource, /window\.TodoView|globalThis\.TodoView/);
 });
