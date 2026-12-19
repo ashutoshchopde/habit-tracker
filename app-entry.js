@@ -19,5 +19,4 @@ import './stats-controller-state.js';
 import './settings-view.js';
 import './stats-view.js';
 import './release-version.js';
-import './floating-action-view.js';
 import './app.js';
