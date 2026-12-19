@@ -45,6 +45,7 @@
           timestamp=Math.min(MAX_TIMESTAMP,Math.max(0,Math.floor(candidate)));
         }
       } catch (_error) {
+        // A failing optional clock must not interrupt the application.
         timestamp=0;
       }
       buffer[next]=Object.freeze({code,timestamp});
