@@ -8,6 +8,9 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const html = read('index.html');
+const appEntry = read('app-entry.js');
+const appEntryImports = [...appEntry.matchAll(/^\s*import\s+['"]([^'"]+)['"]\s*;/gm)].map(match => match[1]);
+const moduleOrderIndex = source => appEntryImports.indexOf(source.startsWith('./') ? source : './' + source);
 const styles = read('styles.css');
 const app = read('app.js');
 const dateKey = read('date-key.js');
@@ -89,10 +92,30 @@ test('HTML has no inline JavaScript, inline event handlers, or third-party scrip
   assert.doesNotMatch(html, new RegExp(blockedScheme,'i'), 'unsafe script URL is prohibited');
 });
 
-test('ordered app scripts defer while the theme bootstrap remains synchronous before first paint', () => {
-  const expectedSources = [
-    './themes.js',
-    './theme.js',
+test('only theme bootstrap remains synchronous; one native module entry preserves app dependency order', () => {
+  const tags = [...html.matchAll(/<script\b([^>]*)src="([^"]+)"([^>]*)><\/script>/gi)];
+  const sources = tags.map(match => match[2]);
+  const headEnd = html.indexOf('</head>');
+  assert.ok(headEnd > 0,'The document must have a closed head section');
+  assert.deepEqual(sources,['./themes.js','./theme.js','./app-entry.js'],
+    'Only the two pre-paint theme scripts and one application module entry may be external script tags');
+
+  for(const [index,tag] of tags.entries()){
+    const attributes = tag[1] + ' ' + tag[3];
+    if(index < 2){
+      assert.ok(tag.index < headEnd,'Theme bootstrap must execute in the document head');
+      assert.doesNotMatch(attributes,/\bdefer\b|\basync\b|\btype\s*=\s*["']module["']/i,
+        'Theme bootstrap scripts remain synchronous classic scripts');
+    }else{
+      assert.ok(tag.index > headEnd,'Application module entry remains in the body');
+      assert.match(attributes,/\btype\s*=\s*["']module["']/i,
+        'Application code must load through a native module entry point');
+      assert.doesNotMatch(attributes,/\basync\b|\bdefer\b/i,
+        'Native modules defer by default; do not add async or defer attributes');
+    }
+  }
+
+  assert.deepEqual(appEntryImports,[
     './packs.js',
     './local-diagnostics.js',
     './storage.js',
@@ -130,49 +153,28 @@ test('ordered app scripts defer while the theme bootstrap remains synchronous be
     './stats-view.js',
     './release-version.js',
     './floating-action-view.js',
-    './app.js'
-  ];
-  const tags = [...html.matchAll(/<script\b([^>]*)src="([^"]+)"([^>]*)><\/script>/gi)];
-  const sources = tags.map(match => match[2]);
-  const headEnd = html.indexOf('</head>');
+    './app.js',
+  ],'Module entrypoint must preserve the existing script execution order exactly');
+  assert.equal(moduleOrderIndex('./app.js'),appEntryImports.length-1,
+    'Application orchestration must execute after all feature modules');
 
-  assert.deepEqual(sources,expectedSources,
-    'The complete classic-script dependency order must remain deterministic');
-  assert.equal(headEnd > 0,true,'The document must have a closed head section');
-
-  for(const [index,tag] of tags.entries()){
-    const attributes = tag[1] + ' ' + tag[3];
-    if(index < 2){
-      assert.ok(tag.index < headEnd,
-        'Only the two theme bootstrap scripts may execute in the document head');
-      assert.doesNotMatch(attributes,/\bdefer\b|\basync\b/i,
-        'Theme bootstrap scripts must remain synchronous to apply theme before first paint');
-    }else{
-      assert.ok(tag.index > headEnd,
-        'Non-critical application scripts must remain in the body');
-      assert.match(attributes,/\bdefer\b/i,
-        sources[index] + ' must download without blocking parsing and execute in order');
-      assert.doesNotMatch(attributes,/\basync\b/i,
-        'Ordered global dependencies must never use async');
-      assert.doesNotMatch(attributes,/\btype\s*=\s*["']module["']/i,
-        'Classic-script globals remain in use until the module migration is separately reviewed');
-    }
-    assert.ok(discoverAssets(root).includes(sources[index]),
-      'PWA asset discovery must continue to precache ' + sources[index]);
+  const assets=discoverAssets(root);
+  assert.ok(assets.includes('./app-entry.js'),'PWA discovery must include the application module entry');
+  for(const source of appEntryImports){
+    assert.ok(assets.includes(source),'PWA discovery must precache module dependency ' + source);
   }
 
   assert.match(themes,/window\.HABIT_THEMES\s*=/,
-    'The first synchronous bootstrap script must define the preset catalog');
+    'First synchronous bootstrap defines the theme preset catalog');
   assert.match(theme,/window\.HABIT_THEMES/,
-    'The second synchronous bootstrap script consumes the preset catalog');
+    'Second synchronous bootstrap consumes the theme preset catalog');
   assert.match(theme,/document\.documentElement\.setAttribute\('data-theme', resolved\)/,
-    'The saved/system theme must be applied synchronously before the deferred app modules');
+    'Saved/system theme must apply synchronously before the module entry');
   assert.match(theme,/document\.head\.appendChild\(style\)/,
-    'A saved preset must install its validated CSS during the synchronous theme bootstrap');
+    'Validated theme CSS must be installed during synchronous bootstrap');
 });
-
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.js',activityStore],['goal-store.js',goalStore],['forgiving-analytics.js',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['app.js',app],['settings-view.js',settingsView],['calendar-view.js',calendarView],['stats-view.js',statsView],['backup-store.js',backupStore],['backup-inspector.js',backupInspector],['backup-crypto.js',backupCrypto],['backup-view.js',backupView],['backup-controller.js',backupController],['habit-detail-view.js',habitDetailView],['habit-detail-controller.js',habitDetailController],['storage.js',storage],['activity-store.js',activityStore],['goal-store.js',goalStore],['forgiving-analytics.js',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -189,10 +191,10 @@ test('Application scripts avoid dynamic code execution and HTML-string injection
 });
 
 test('Backup presentation and controller modules load after crypto and before the application',()=>{
-  const cryptoScript=html.indexOf('<script defer src="./backup-crypto.js"></script>');
-  const viewScript=html.indexOf('<script defer src="./backup-view.js"></script>');
-  const controllerScript=html.indexOf('<script defer src="./backup-controller.js"></script>');
-  const appScript=html.indexOf('<script defer src="./app.js"></script>');
+  const cryptoScript=moduleOrderIndex('./backup-crypto.js');
+  const viewScript=moduleOrderIndex('./backup-view.js');
+  const controllerScript=moduleOrderIndex('./backup-controller.js');
+  const appScript=moduleOrderIndex('./app.js');
   assert.ok(cryptoScript>=0 && viewScript>cryptoScript && controllerScript>viewScript && appScript>controllerScript,
     'backup crypto must load before its view and controller, and all dependencies before app.js');
   assert.match(backupView,/global\.HabitBackupView\s*=\s*Object\.freeze/);
@@ -202,9 +204,9 @@ test('Backup presentation and controller modules load after crypto and before th
 });
 
 test('Settings presentation module loads after its model, is scanned and is precached', () => {
-  const settingsModelScript = html.indexOf('<script defer src="./settings-model.js"></script>');
-  const settingsViewScript = html.indexOf('<script defer src="./settings-view.js"></script>');
-  const appScript = html.indexOf('<script defer src="./app.js"></script>');
+  const settingsModelScript = moduleOrderIndex('./settings-model.js');
+  const settingsViewScript = moduleOrderIndex('./settings-view.js');
+  const appScript = moduleOrderIndex('./app.js');
   assert.ok(settingsModelScript >= 0 && settingsViewScript > settingsModelScript && appScript > settingsViewScript,
     'settings-model.js must load before settings-view.js, which must load before app.js');
   assert.match(app,/window\.HabitSettingsView\.render\(view,/);
@@ -213,9 +215,9 @@ test('Settings presentation module loads after its model, is scanned and is prec
 });
 
 test('Calendar presentation module loads after its model, is scanned and is precached', () => {
-  const calendarModelScript = html.indexOf('<script defer src="./calendar-history-model.js"></script>');
-  const calendarViewScript = html.indexOf('<script defer src="./calendar-view.js"></script>');
-  const appScript = html.indexOf('<script defer src="./app.js"></script>');
+  const calendarModelScript = moduleOrderIndex('./calendar-history-model.js');
+  const calendarViewScript = moduleOrderIndex('./calendar-view.js');
+  const appScript = moduleOrderIndex('./app.js');
   assert.ok(calendarModelScript >= 0 && calendarViewScript > calendarModelScript && appScript > calendarViewScript,
     'calendar-history-model.js must load before calendar-view.js, which must load before app.js');
   assert.doesNotMatch(app,/function openCalendar\(habitId\)/);
@@ -225,13 +227,13 @@ test('Calendar presentation module loads after its model, is scanned and is prec
 });
 
 test('Habit detail view and controller load after calendar and app models and are precached',()=>{
-  const calendarModelScript=html.indexOf('<script defer src="./calendar-history-model.js"></script>');
-  const calendarViewScript=html.indexOf('<script defer src="./calendar-view.js"></script>');
-  const todayModelScript=html.indexOf('<script defer src="./today-model.js"></script>');
-  const todoControllerScript=html.indexOf('<script defer src="./todo-controller.js"></script>');
-  const detailViewScript=html.indexOf('<script defer src="./habit-detail-view.js"></script>');
-  const detailControllerScript=html.indexOf('<script defer src="./habit-detail-controller.js"></script>');
-  const appScript=html.indexOf('<script defer src="./app.js"></script>');
+  const calendarModelScript=moduleOrderIndex('./calendar-history-model.js');
+  const calendarViewScript=moduleOrderIndex('./calendar-view.js');
+  const todayModelScript=moduleOrderIndex('./today-model.js');
+  const todoControllerScript=moduleOrderIndex('./todo-controller.js');
+  const detailViewScript=moduleOrderIndex('./habit-detail-view.js');
+  const detailControllerScript=moduleOrderIndex('./habit-detail-controller.js');
+  const appScript=moduleOrderIndex('./app.js');
   assert.ok(calendarModelScript>=0 && calendarViewScript>calendarModelScript &&
     todayModelScript>=0 && detailViewScript>todoControllerScript &&
     detailControllerScript>detailViewScript && appScript>detailControllerScript,
@@ -244,11 +246,11 @@ test('Habit detail view and controller load after calendar and app models and ar
 });
 
 test('Stats presentation module loads after its models, is scanned and is precached', () => {
-  const statsModelScript = html.indexOf('<script defer src="./stats-model.js"></script>');
-  const settingsModelScript = html.indexOf('<script defer src="./settings-model.js"></script>');
-  const settingsViewScript = html.indexOf('<script defer src="./settings-view.js"></script>');
-  const statsViewScript = html.indexOf('<script defer src="./stats-view.js"></script>');
-  const appScript = html.indexOf('<script defer src="./app.js"></script>');
+  const statsModelScript = moduleOrderIndex('./stats-model.js');
+  const settingsModelScript = moduleOrderIndex('./settings-model.js');
+  const settingsViewScript = moduleOrderIndex('./settings-view.js');
+  const statsViewScript = moduleOrderIndex('./stats-view.js');
+  const appScript = moduleOrderIndex('./app.js');
   assert.ok(statsModelScript >= 0 && settingsModelScript > statsModelScript &&
     settingsViewScript > settingsModelScript && statsViewScript > settingsViewScript &&
     appScript > statsViewScript,
@@ -271,9 +273,9 @@ test('Application records use the IndexedDB adapter; localStorage is limited to 
 });
 
 test('IndexedDB storage loads before domain stores, is same-origin and is precached offline', () => {
-  const storageScript = html.indexOf('<script defer src="./storage.js"></script>');
-  const activityScript = html.indexOf('<script defer src="./activity-store.js"></script>');
-  const appScript = html.indexOf('<script defer src="./app.js"></script>');
+  const storageScript = moduleOrderIndex('./storage.js');
+  const activityScript = moduleOrderIndex('./activity-store.js');
+  const appScript = moduleOrderIndex('./app.js');
   assert.ok(storageScript >= 0, 'The IndexedDB storage adapter must be part of the app shell');
   assert.ok(activityScript > storageScript, 'The storage adapter must load before domain stores');
   assert.ok(appScript > activityScript, 'Domain stores must load before app.js');
@@ -286,8 +288,8 @@ test('IndexedDB storage loads before domain stores, is same-origin and is precac
 });
 
 test('Backup store loads before app orchestration and is precached offline', () => {
-  const backupScript = html.indexOf('<script defer src="./backup-store.js"></script>');
-  const appScript = html.indexOf('<script defer src="./app.js"></script>');
+  const backupScript = moduleOrderIndex('./backup-store.js');
+  const appScript = moduleOrderIndex('./app.js');
   assert.ok(backupScript >= 0 && appScript > backupScript,
     'Backup persistence must load before app.js creates the backup store');
   assert.match(generatedSw,/\.\/backup-store\.js/,'The service worker must precache the backup store');
@@ -299,9 +301,9 @@ test('Backup store loads before app orchestration and is precached offline', () 
 });
 
 test('Backup inspector loads before app orchestration and is precached offline', () => {
-  const storeScript = html.indexOf('<script defer src="./backup-store.js"></script>');
-  const inspectorScript = html.indexOf('<script defer src="./backup-inspector.js"></script>');
-  const appScript = html.indexOf('<script defer src="./app.js"></script>');
+  const storeScript = moduleOrderIndex('./backup-store.js');
+  const inspectorScript = moduleOrderIndex('./backup-inspector.js');
+  const appScript = moduleOrderIndex('./app.js');
   assert.ok(inspectorScript > storeScript && appScript > inspectorScript,
     'Backup inspection logic must load before app.js creates its inspector');
   assert.match(generatedSw,/\.\/backup-inspector\.js/,'The service worker must precache the backup inspector');
@@ -312,9 +314,9 @@ test('Backup inspector loads before app orchestration and is precached offline',
 });
 
 test('Backup crypto loads before app orchestration and is precached offline', () => {
-  const inspectorScript = html.indexOf('<script defer src="./backup-inspector.js"></script>');
-  const cryptoScript = html.indexOf('<script defer src="./backup-crypto.js"></script>');
-  const appScript = html.indexOf('<script defer src="./app.js"></script>');
+  const inspectorScript = moduleOrderIndex('./backup-inspector.js');
+  const cryptoScript = moduleOrderIndex('./backup-crypto.js');
+  const appScript = moduleOrderIndex('./app.js');
   assert.ok(cryptoScript > inspectorScript && appScript > cryptoScript);
   assert.match(generatedSw,/\.\/backup-crypto\.js/);
   assert.match(backupCrypto,/CURRENT_PBKDF2_ITERATIONS = 600000/);
@@ -326,18 +328,18 @@ test('Backup crypto loads before app orchestration and is precached offline', ()
 });
 
 test('Goal event storage loads locally after analytics and is precached offline', () => {
-  const analyticsScript = html.indexOf('<script defer src="./forgiving-analytics.js"></script>');
-  const goalScript = html.indexOf('<script defer src="./goal-store.js"></script>');
-  const appScript = html.indexOf('<script defer src="./app.js"></script>');
+  const analyticsScript = moduleOrderIndex('./forgiving-analytics.js');
+  const goalScript = moduleOrderIndex('./goal-store.js');
+  const appScript = moduleOrderIndex('./app.js');
   assert.ok(goalScript > analyticsScript && appScript > goalScript);
   assert.match(generatedSw, /"\.\/goal-store\.js"/);
   assert.match(goalStore, /HabitGoalStore/);
 });
 
 test('Forgiving analytics loads locally after activity storage and is precached offline', () => {
-  const activityScript = html.indexOf('<script defer src="./activity-store.js"></script>');
-  const forgivingScript = html.indexOf('<script defer src="./forgiving-analytics.js"></script>');
-  const appScript = html.indexOf('<script defer src="./app.js"></script>');
+  const activityScript = moduleOrderIndex('./activity-store.js');
+  const forgivingScript = moduleOrderIndex('./forgiving-analytics.js');
+  const appScript = moduleOrderIndex('./app.js');
   assert.ok(activityScript >= 0);
   assert.ok(forgivingScript > activityScript);
   assert.ok(appScript > forgivingScript);
@@ -592,9 +594,9 @@ test('day-key helpers share one zero-padded local ISO representation', () => {
   assert.doesNotMatch(app,/String\(d\.getMonth\(\)\+1\)\.padStart/);
   assert.doesNotMatch(statsModel,/String\(value\.getMonth\(\)\+1\)\.padStart/);
 
-  const dateKeyScript=html.indexOf('<script defer src="./date-key.js"></script>');
-  const statsModelScript=html.indexOf('<script defer src="./stats-model.js"></script>');
-  const appScript=html.indexOf('<script defer src="./app.js"></script>');
+  const dateKeyScript=moduleOrderIndex('./date-key.js');
+  const statsModelScript=moduleOrderIndex('./stats-model.js');
+  const appScript=moduleOrderIndex('./app.js');
   assert.ok(dateKeyScript>=0 && statsModelScript>dateKeyScript && appScript>statsModelScript,
     'the shared date helper must load before both consumers');
 });
@@ -608,8 +610,8 @@ test('Locked-vault recovery remains scrollable on short viewports', () => {
 
 
 test('To-Do data shares app metadata, the encrypted storage boundary and validated backups',()=>{
-  const todoModelScript=html.indexOf('<script defer src="./todo-model.js"></script>');
-  const appScript=html.indexOf('<script defer src="./app.js"></script>');
+  const todoModelScript=moduleOrderIndex('./todo-model.js');
+  const appScript=moduleOrderIndex('./app.js');
   assert.ok(todoModelScript>=0&&appScript>todoModelScript,
     'The task model must load before app orchestration');
   assert.match(generatedSw,/\.\/todo-model\.js/,
