@@ -420,6 +420,40 @@ async function main(){
     assert.equal(JSON.stringify(openFailure.diagnostics).includes('IDB blocked'),false);
     await openFailureContext.close();
 
+    // Force real IndexedDB transactions to abort and verify their safe error category.
+    const abortContext=await browser.newContext();
+    const abortPage=await abortContext.newPage();
+    await abortPage.goto(origin,{waitUntil:'networkidle'});
+    await abortPage.evaluate(()=>window.HabitAppReady);
+    const abortResults=await abortPage.evaluate(async()=>{
+      const original=IDBDatabase.prototype.transaction;
+      let abortMode='readonly';
+      IDBDatabase.prototype.transaction=function(...args){
+        const transaction=original.apply(this,args);
+        if(args[1]===abortMode){
+          queueMicrotask(()=>{
+            try { transaction.abort(); }
+            catch (_abortError) { /* The transaction may already be complete. */ }
+          });
+        }
+        return transaction;
+      };
+      await window.HabitStorage.getVaultStatus();
+      abortMode='readwrite';
+      window.HabitStorage.setItem('ht:test:abort','test');
+      let writeErrorName='';
+      try { await window.HabitStorage.flush(); }
+      catch(error){ writeErrorName=error.name; }
+      IDBDatabase.prototype.transaction=original;
+      return {
+        writeErrorName,
+        codes:window.HabitDiagnostics.snapshot().map(entry=>entry.code)
+      };
+    });
+    assert.equal(abortResults.writeErrorName,'AbortError');
+    assert.ok(abortResults.codes.includes('indexeddb-transaction-aborted'));
+    await abortContext.close();
+
     // Isolated profile exercises the real five-minute timer without making the
     // primary encryption/disable path flaky or shortening the production timer.
     const recoveryContext=await browser.newContext();
