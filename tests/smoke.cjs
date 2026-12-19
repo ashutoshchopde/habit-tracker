@@ -1460,7 +1460,7 @@ async function main() {
     assert.equal(await page.evaluate(() => document.activeElement.id), 'habit-form-name');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#modal').getAttribute('aria-hidden'), 'true');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'floating-add-habit');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'inline-add-habit');
     const viewportListenersAfterClose = await page.evaluate(() =>
       window.__HT_LIFECYCLE__.viewportListeners.filter(listener => listener.active).length
     );
