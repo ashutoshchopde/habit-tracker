@@ -6,7 +6,7 @@ let CalendarHistoryModel;
 let openCalendarView;
 const modelReady = Promise.all([
   import('../src/models/calendar-history-model.mjs'),
-  import('../calendar-view.mjs')
+  import('../src/views/calendar-view.mjs')
 ]).then(([modelModule,viewModule]) => {
   CalendarHistoryModel = modelModule.CalendarHistoryModel;
   openCalendarView = viewModule.openCalendarView;
@@ -334,7 +334,7 @@ test('Calendar View is a named ESM dependency and removes the legacy global', ()
   const appEntry = read('app-entry.js');
   const app = read('app.js');
   const detailController = read('habit-detail-controller.mjs');
-  const source = read('calendar-view.mjs');
+  const source = read('src/views/calendar-view.mjs');
   assert.match(app,/^import \{ openCalendarView \} from '\.\/calendar-view\.mjs';/m);
   assert.match(app,/calendarView:Object\.freeze\(\{\s*open:openCalendarView\s*\}\)/);
   assert.doesNotMatch(app,/window\.HabitCalendarView/);

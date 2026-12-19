@@ -10,7 +10,7 @@ const read=name=>fs.readFileSync(path.join(root,name),'utf8');
 
 let renderTodoView;
 let renderTodayReminderRow;
-const moduleReady=import('../todo-view.mjs').then(module=>{
+const moduleReady=import('../src/views/todo-view.mjs').then(module=>{
   ({renderTodoView,renderTodayReminderRow}=module);
 });
 const test=(name,callback)=>nodeTest(name,async()=>{
@@ -200,7 +200,7 @@ test('empty To-Do view exposes a clear month-specific empty state',()=>{
 test('app imports the To-Do renderer functions directly and passes them to TodoController', () => {
   const app = read('app.js');
   const entry = read('app-entry.js');
-  const moduleSource = read('todo-view.mjs');
+  const moduleSource = read('src/views/todo-view.mjs');
   assert.match(app, /^import \{ renderTodoView, renderTodayReminderRow \} from '\.\/todo-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.TodoView/);
   assert.match(app,/renderAddAction:\(\)=>createInlineAddAction\('todo'\)/);

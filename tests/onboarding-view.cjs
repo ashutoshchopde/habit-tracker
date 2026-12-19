@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root,name),'utf8');
 
 let renderOnboardingView;
-const moduleReady = import('../onboarding-view.mjs').then(module => {
+const moduleReady = import('../src/views/onboarding-view.mjs').then(module => {
   ({ renderOnboardingView } = module);
 });
 const test = (name, callback) => nodeTest(name, async () => {
@@ -144,7 +144,7 @@ for(const state of ['installed','unsupported']){
 test('app imports the onboarding renderer directly and delegates first-run actions', () => {
   const app = read('app.js');
   const entry = read('app-entry.js');
-  const moduleSource = read('onboarding-view.mjs');
+  const moduleSource = read('src/views/onboarding-view.mjs');
   assert.match(app, /^import \{ renderOnboardingView \} from '\.\/onboarding-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitOnboardingView/);
   assert.match(app, /renderOnboardingView\(view,/);

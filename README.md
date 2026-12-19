@@ -248,19 +248,21 @@ Do not interpret successful automated CI or axe results as evidence that physica
 | `modal-lifecycle.js` | Modal focus restoration and visual-viewport/focus listener lifecycle |
 | `view-scroll-lifecycle.js` | Large-title/scroll-edge observers and scroll-intent listener lifecycle |
 | `pwa-install-controller.js` | One-shot browser install-prompt lifecycle and install-state detection |
-| `onboarding-view.js` | First-run onboarding presentation and install call-to-action rendering |
-| `floating-action-view.js` | Shared accessible floating Add Habit/Add Task action renderer |
+| `src/views/onboarding-view.mjs` | First-run onboarding presentation and install call-to-action rendering |
+| `src/views/floating-action-view.mjs` | Shared accessible floating Add Habit/Add Task action renderer |
 | `todo-model.js` | Pure To-Do validation, date scheduling, completion, recurrence and task selection |
 | `todo-controller-state.js` | Isolated To-Do month selection and navigation state |
-| `todo-view.js` | Month planner, overdue and completed task sections, strikethrough rows, circular completion/reopen controls and task actions |
-| `todo-form-view.js` | Accessible task create/edit sheet with date and recurrence validation |
+| `src/views/todo-view.mjs` | Month planner, overdue and completed task sections, strikethrough rows, circular completion/reopen controls and task actions |
+| `src/views/todo-form-view.mjs` | Accessible task create/edit sheet with date and recurrence validation |
 | `date-key.js` | Canonical local calendar-date key formatting (`YYYY-MM-DD`) |
-| `today-view.js` | Today overview, filters, mixed habit/To-Do time-slot carousel, backup/empty states, and archived-habit presentation |
+| `src/views/today-view.mjs` | Today overview, filters, mixed habit/To-Do time-slot carousel, backup/empty states, and archived-habit presentation |
 | `habit-form-model.js` | Habit Form draft creation and save validation |
-| `habit-form-view.js` | Habit Form sheet chrome, bottom Save/Cancel actions, setting-summary chips, Schedule, Time, Category, Tracking, Icon, Color and Start-date panel presentation |
-| `settings-view.js` | Settings presentation and control wiring |
-| `calendar-view.js` | Per-habit Calendar presentation and interactions |
-| `stats-view.js` | Habit analytics, reliability, trends, activity visualizations, and the count-only Tasks summary tab |
+| `src/views/habit-form-view.mjs` | Habit Form sheet chrome, bottom Save/Cancel actions, setting-summary chips, Schedule, Time, Category, Tracking, Icon, Color and Start-date panel presentation |
+| `src/views/settings-view.mjs` | Settings presentation and control wiring |
+| `src/views/calendar-view.mjs` | Per-habit Calendar presentation and interactions |
+| `src/views/stats-view.mjs` | Habit analytics, reliability, trends, activity visualizations, and the count-only Tasks summary tab |
+| `src/views/backup-view.mjs` | Backup export and restore-center presentation |
+| `src/views/habit-detail-view.mjs` | Measured-progress and quick-backfill sheets |
 | `activity-store.js` | Versioned local activity records and legacy migration |
 | `forgiving-analytics.js` | Pure local progress and recovery calculations |
 | `styles.css` | UI styling and base themes |

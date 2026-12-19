@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 
 let renderSettingsView;
-const moduleReady = import('../settings-view.mjs').then(module => {
+const moduleReady = import('../src/views/settings-view.mjs').then(module => {
   ({ renderSettingsView } = module);
 });
 const test = (name, callback) => nodeTest(name, async () => {
@@ -157,7 +157,7 @@ test('Settings view reflects protected-vault and install capability state', () =
 test('app imports Settings View directly and supplies explicit application commands', () => {
   const app = read('app.js');
   const entry = read('app-entry.js');
-  const moduleSource = read('settings-view.mjs');
+  const moduleSource = read('src/views/settings-view.mjs');
   assert.match(app, /^import \{ renderSettingsView \} from '\.\/settings-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitSettingsView/);
   assert.match(app, /renderSettingsView\(view,\s*\{/);
