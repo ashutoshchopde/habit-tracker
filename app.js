@@ -15,6 +15,7 @@ import { createPwaInstallController } from './pwa-install-controller.mjs';
 import { renderOnboardingView } from './onboarding-view.mjs';
 import { renderFloatingActionView } from './floating-action-view.mjs';
 import { renderSettingsView } from './settings-view.mjs';
+import { renderStatsView } from './stats-view.mjs';
 import { createStatsControllerState } from './stats-controller-state.mjs';
 
 (() => {
@@ -2905,7 +2906,7 @@ function saveStatsPreferences(){
 }
 
 function renderStats(view) {
-  return window.HabitStatsView.render(view, {
+  return renderStatsView(view, {
     CalendarHistoryModel:CalendarHistoryModel,
     StatsModel:StatsModel,
     statsDisclosureKeys:SettingsModel.STATS_DISCLOSURE_KEYS,
