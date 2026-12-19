@@ -170,7 +170,7 @@ async function createHabitAndVerifyPersistence(page){
   await page.getByText(title,{exact:true}).first().waitFor();
   await page.reload({waitUntil:'networkidle'});
   await waitForReady(page);
-  await page.getByRole('button').filter({hasText:title}).first().waitFor();
+  await page.getByText(title,{exact:true}).first().waitFor();
   return title;
 }
 
