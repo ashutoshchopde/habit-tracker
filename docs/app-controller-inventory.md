@@ -53,6 +53,26 @@ The backup workflow orchestration is extracted into `backup-controller.js`, with
 - `tests/backup-view.cjs` covers export/restore markup and callback wiring.
 - Existing browser backup/import/restore quota, crypto, inspector, store, privacy and storage tests remain in the required merge gate.
 
+### Habit detail controller — PR 6C
+
+The habit detail interaction boundary is extracted into `habit-detail-controller.js`, with `habit-detail-view.js` owning measured-progress and quick-backfill sheet markup.
+
+**Ownership**
+- `HabitDetailController` owns measured-progress form orchestration, saved quick-log favourites, completion-toggle orchestration, quick-backfill interactions and calendar-view composition.
+- `TodayModel.planCompletionToggle()` remains the sole planner for binary completion changes; the controller commits through the existing month/activity persistence callbacks and retains milestone, haptic, full-render and all-done celebration behavior.
+- `HabitDetailView` owns tracking-entry and quick-backfill DOM markup. Existing `CalendarView` remains the owner of the calendar/detail sheet presentation.
+- The controller receives the current habit collection through a read callback and does not own a second copy of habit state.
+- `app.js` remains responsible for dependency composition, persisted habit state, activity-store integration, tracked-progress recording and app-wide notifications/rendering. Compatibility wrappers delegate to the controller.
+
+**Kept separate**
+- The canvas-based streak-share composition remains in `app.js` for now; it is a standalone share-card experience rather than part of calendar/tracking orchestration.
+- `CalendarHistoryModel`, `CalendarView`, `TodayModel`, `HabitFormModel` and `HabitFormView` retain their current domain/presentation boundaries.
+
+**Validation**
+- `tests/habit-detail-controller.cjs` covers dependency validation, calendar delegation, completion planning/committing, tracking-flow validation, favorite preference limits/persistence failures, quick-backfill transitions and disposal.
+- `tests/habit-detail-view.cjs` covers measured-progress and backfill markup/callback contracts.
+- Existing browser smoke coverage continues to exercise habit calendar, tracked progress, custom favourites, quick presets, completion, focus and persistence.
+
 ## Executive inventory
 
 - **193 top-level function declarations** are present in `app.js`. This count excludes arrow functions, function expressions, class methods and nested functions.
