@@ -218,7 +218,7 @@ test('Calendar presentation module loads after its model, is scanned and is prec
   const appScript = html.indexOf('<script defer src="./app.js"></script>');
   assert.ok(calendarModelScript >= 0 && calendarViewScript > calendarModelScript && appScript > calendarViewScript,
     'calendar-history-model.js must load before calendar-view.js, which must load before app.js');
-  assert.match(app,/function openCalendar\(habitId\)\s*\{\s*return window\.HabitCalendarView\.open\(habitId,/);
+  assert.match(app,/function openCalendar\(habitId\)\s*\{\s*return habitDetailController\.openCalendar\(habitId\)/);
   assert.match(generatedSw, /\.\/calendar-view\.js/);
   assert.match(calendarView,/global\.HabitCalendarView\s*=\s*Object\.freeze/);
 });
