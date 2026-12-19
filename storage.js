@@ -147,6 +147,7 @@
     function vaultError(code,message){
       if(code==='VAULT_CORRUPT') recordLocalDiagnostic('vault-integrity-failed');
       else if(code==='VAULT_METADATA_INVALID') recordLocalDiagnostic('vault-metadata-invalid');
+      else if(code==='VAULT_UNLOCK_FAILED') recordLocalDiagnostic('vault-unlock-failed');
       else if(code==='VAULT_STORAGE_UNAVAILABLE') recordLocalDiagnostic('vault-storage-unavailable');
       const error = new Error(message);
       error.code = code;
@@ -245,7 +246,8 @@
           additionalData:vaultAdditionalData(recordKey)
         },key,ciphertext);
         return new TextDecoder().decode(plaintext);
-      } catch (_) {
+      } catch (_decryptError) {
+        // Authentication failures must never expose WebCrypto's low-level detail.
         throw vaultError('VAULT_CORRUPT','Protected browser data failed its integrity check.');
       }
     }
