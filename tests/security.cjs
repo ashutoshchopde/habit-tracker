@@ -543,7 +543,7 @@ test('Application imports IndexedDB storage directly; localStorage is limited to
 });
 
 test('IndexedDB storage and ActivityStore are named ESM dependencies and precached offline', () => {
-  assert.match(app,/^import \{ HabitStorage \} from '\.\/storage\.mjs';/m);
+  assert.match(app,/^import \{ HabitStorage, setStorageAdapterForTests \} from '\.\/storage\.mjs';/m);
   assert.match(storage,/^import \{ BackupCrypto \} from '\.\/backup-crypto\.mjs';/m);
   assert.match(storage,/^import \{ LocalDiagnostics \} from '\.\/local-diagnostics\.mjs';/m);
   assert.match(storage,/^export const \{createIndexedDBStorage,createLocalStorageTestAdapter\} = storageFactories;/m);
