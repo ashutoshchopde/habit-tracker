@@ -243,15 +243,18 @@ Do not interpret successful automated CI or axe results as evidence that physica
 |---|---|
 | `index.html` | Application shell and security policy |
 | `app.js` | Application orchestration and migration coordination |
-| `today-controller-state.js` | Isolated Today search, category, date-navigation, filter-panel, carousel-selection and archived-section visibility state |
-| `stats-controller-state.js` | Isolated Stats tab, heatmap month, weekly review and yearly heatmap navigation state |
+| `src/controllers/today-controller-state.mjs` | Isolated Today search, category, date-navigation, filter-panel, carousel-selection and archived-section visibility state |
+| `src/controllers/stats-controller-state.mjs` | Isolated Stats tab, heatmap month, weekly review and yearly heatmap navigation state |
 | `modal-lifecycle.js` | Modal focus restoration and visual-viewport/focus listener lifecycle |
 | `view-scroll-lifecycle.js` | Large-title/scroll-edge observers and scroll-intent listener lifecycle |
-| `pwa-install-controller.js` | One-shot browser install-prompt lifecycle and install-state detection |
+| `src/controllers/pwa-install-controller.mjs` | One-shot browser install-prompt lifecycle and install-state detection |
 | `src/views/onboarding-view.mjs` | First-run onboarding presentation and install call-to-action rendering |
 | `src/views/floating-action-view.mjs` | Shared accessible floating Add Habit/Add Task action renderer |
 | `todo-model.js` | Pure To-Do validation, date scheduling, completion, recurrence and task selection |
-| `todo-controller-state.js` | Isolated To-Do month selection and navigation state |
+| `src/controllers/todo-controller-state.mjs` | Isolated To-Do month selection and navigation state |
+| `src/controllers/todo-controller.mjs` | To-Do planner, form, completion and Today reminder orchestration |
+| `src/controllers/backup-controller.mjs` | Backup export, import, restore and automatic-backup orchestration |
+| `src/controllers/habit-detail-controller.mjs` | Habit detail, tracking, completion and calendar orchestration |
 | `src/views/todo-view.mjs` | Month planner, overdue and completed task sections, strikethrough rows, circular completion/reopen controls and task actions |
 | `src/views/todo-form-view.mjs` | Accessible task create/edit sheet with date and recurrence validation |
 | `date-key.js` | Canonical local calendar-date key formatting (`YYYY-MM-DD`) |

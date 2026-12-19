@@ -443,9 +443,9 @@ The project will move from ordered classic-script globals to browser-native ES m
 ### Step 8 — Organize feature modules under src/
 
 **Priority:** P2 — maintainability, no runtime behavior change  
-**Status:** 8A Models complete in PR #234 (`c61892a`); 8B Stores complete in PR #235 (`0478aff`). 8C Views is the current isolated migration; 8D Controllers and 8E Root audit remain sequential follow-ups.
+**Status:** 8A Models complete in PR #234 (`c61892a`); 8B Stores complete in PR #235 (`0478aff`); 8C Views complete in PR #237 (`a6707bb`). 8D Controllers is the current isolated migration; 8E Root audit remains.
 
-The remaining root-level source modules are being grouped by responsibility while keeping browser entrypoints and the pre-paint bootstrap obvious. Models and persistence stores are under `src/models/` and `src/stores/`; feature views are the current category.
+The remaining root-level source modules are being grouped by responsibility while keeping browser entrypoints and the pre-paint bootstrap obvious. Models, persistence stores and feature views are now under `src/models/`, `src/stores/` and `src/views/`; feature controllers and controller-state modules are the current category.
 
 #### Target layout
 
@@ -463,8 +463,8 @@ Keep these files at the root as browser/build boundaries: index.html, app-entry.
 
 1. **8A — Models:** complete in PR #234; the six domain models are under `src/models/`, with app imports, direct tests, security assertions, model-coverage globs and browser cache expectations updated.
 2. **8B — Stores:** complete in PR #235; Activity, Backup, Goal, Storage and To-Do stores are under `src/stores/`, with app imports, storage-relative dependencies, direct Node/browser tests, security assertions and offline-cache expectations updated.
-3. **8C — Views:** move all eleven feature renderers and form views under `src/views/`; update app composition, direct view-test imports, security assertions and offline-cache expectations.
-4. **8D — Controllers:** move controller and state modules after their dependencies have stable paths.
+3. **8C — Views:** complete in PR #237 (`a6707bb`); all eleven view/form modules are under `src/views/`, with app imports, direct view-test imports, security assertions and PWA precache expectations updated.
+4. **8D — Controllers:** move the seven feature-controller and controller-state modules under `src/controllers/`; update app imports, direct controller-test imports, security assertions and offline-cache expectations after the view boundary is stable.
 5. **8E — Root audit:** remove any empty/duplicate source copies, document the directory contract, and verify every generated path.
 
 Do not run these category migrations in parallel. Each PR must leave the repository fully buildable and mergeable before the next one starts.

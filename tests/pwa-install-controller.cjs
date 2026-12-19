@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 
 let createPwaInstallController;
-const moduleReady = import('../pwa-install-controller.mjs').then(module => {
+const moduleReady = import('../src/controllers/pwa-install-controller.mjs').then(module => {
   ({ createPwaInstallController } = module);
 });
 const test = (name, callback) => nodeTest(name, async () => {
@@ -157,8 +157,8 @@ test('stop removes both browser listeners, clears deferred state and is idempote
 
 test('app imports PWA Install Controller directly and delegates install behavior', () => {
   const app = read('app.js');
-  const moduleSource = read('pwa-install-controller.mjs');
-  assert.match(app, /^import \{ createPwaInstallController \} from '\.\/pwa-install-controller\.mjs';/m);
+  const moduleSource = read('src/controllers/pwa-install-controller.mjs');
+  assert.match(app, /^import \{ createPwaInstallController \} from '\.\/src\/controllers\/pwa-install-controller\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitPWAInstall/);
   assert.match(app, /const pwaInstallController = createPwaInstallController\(/);
   assert.match(app, /pwaInstallController\.start\(\)/);

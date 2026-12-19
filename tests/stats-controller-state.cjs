@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 
 let createStatsControllerState;
-const moduleReady = import('../stats-controller-state.mjs').then(module => {
+const moduleReady = import('../src/controllers/stats-controller-state.mjs').then(module => {
   ({ createStatsControllerState } = module);
 });
 const test = (name, callback) => nodeTest(name, async () => {
@@ -85,8 +85,8 @@ test('StatsControllerState instances keep their state independent', () => {
 
 test('app imports StatsControllerState directly and does not consume the legacy global', () => {
   const app = read('app.js');
-  const moduleSource = read('stats-controller-state.mjs');
-  assert.match(app, /^import \{ createStatsControllerState \} from '\.\/stats-controller-state\.mjs';/m);
+  const moduleSource = read('src/controllers/stats-controller-state.mjs');
+  assert.match(app, /^import \{ createStatsControllerState \} from '\.\/src\/controllers\/stats-controller-state\.mjs';/m);
   assert.doesNotMatch(app, /window\.StatsControllerState/);
   assert.match(app, /const statsControllerState = createStatsControllerState\(\);/);
   assert.match(moduleSource, /^export function createStatsControllerState\(/m);

@@ -13,13 +13,13 @@ const packs = read('packs.mjs');
 const localDiagnostics = read('local-diagnostics.mjs');
 const modalLifecycle = read('modal-lifecycle.mjs');
 const viewScrollLifecycle = read('view-scroll-lifecycle.mjs');
-const pwaInstallController = read('pwa-install-controller.mjs');
+const pwaInstallController = read('src/controllers/pwa-install-controller.mjs');
 const onboardingView = read('src/views/onboarding-view.mjs');
 const floatingActionView = read('src/views/floating-action-view.mjs');
-const statsControllerState = read('stats-controller-state.mjs');
-const todayControllerStateModule = read('today-controller-state.mjs');
-const todoControllerStateModule = read('todo-controller-state.mjs');
-const todoController = read('todo-controller.mjs');
+const statsControllerState = read('src/controllers/stats-controller-state.mjs');
+const todayControllerStateModule = read('src/controllers/today-controller-state.mjs');
+const todoControllerStateModule = read('src/controllers/todo-controller-state.mjs');
+const todoController = read('src/controllers/todo-controller.mjs');
 const appEntryImports = [...appEntry.matchAll(/^\s*import\s+['"]([^'"]+)['"]\s*;/gm)].map(match => match[1]);
 const moduleOrderIndex = source => appEntryImports.indexOf(source.startsWith('./') ? source : './' + source);
 const styles = read('styles.css');
@@ -65,6 +65,17 @@ for (const viewFile of [
     viewFile + ' must exist in src/views');
 }
 
+for (const controllerFile of [
+  'backup-controller.mjs','habit-detail-controller.mjs','pwa-install-controller.mjs',
+  'stats-controller-state.mjs','today-controller-state.mjs',
+  'todo-controller-state.mjs','todo-controller.mjs'
+]){
+  assert.equal(fs.existsSync(path.join(root,controllerFile)),false,
+    controllerFile + ' must not remain at the repository root after the src/controllers migration');
+  assert.equal(fs.existsSync(path.join(root,'src','controllers',controllerFile)),true,
+    controllerFile + ' must exist in src/controllers');
+}
+
 const calendarView = read('src/views/calendar-view.mjs');
 const statsView = read('src/views/stats-view.mjs');
 const settingsView = read('src/views/settings-view.mjs');
@@ -78,9 +89,9 @@ const todoStore = read('src/stores/todo-store.mjs');
 const backupInspector = read('backup-inspector.mjs');
 const backupCrypto = read('backup-crypto.mjs');
 const backupView = read('src/views/backup-view.mjs');
-const backupController = read('backup-controller.mjs');
+const backupController = read('src/controllers/backup-controller.mjs');
 const habitDetailView = read('src/views/habit-detail-view.mjs');
-const habitDetailController = read('habit-detail-controller.mjs');
+const habitDetailController = read('src/controllers/habit-detail-controller.mjs');
 const releaseVersion = read('release-version.mjs');
 const forgivingAnalytics = read('forgiving-analytics.mjs');
 const theme = read('theme.js');
@@ -199,10 +210,10 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
   assert.ok(assets.includes('./app-entry.js'),'PWA discovery must include the application module entry');
   assert.ok(assets.includes('./src/views/backup-view.mjs'),'PWA discovery must include the transitive Backup View module');
   assert.ok(!assets.includes('./backup-view.js'),'The retired classic Backup View script must not enter the app shell');
-  assert.ok(assets.includes('./stats-controller-state.mjs'),'PWA discovery must include the transitive StatsControllerState module');
-  assert.ok(assets.includes('./today-controller-state.mjs'),'PWA discovery must include the transitive TodayControllerState module');
+  assert.ok(assets.includes('./src/controllers/stats-controller-state.mjs'),'PWA discovery must include the transitive StatsControllerState module');
+  assert.ok(assets.includes('./src/controllers/today-controller-state.mjs'),'PWA discovery must include the transitive TodayControllerState module');
   assert.ok(!assets.includes('./today-controller-state.js'),'The retired classic TodayControllerState script must not enter the app shell');
-  assert.ok(assets.includes('./todo-controller-state.mjs'),'PWA discovery must include the transitive TodoControllerState module');
+  assert.ok(assets.includes('./src/controllers/todo-controller-state.mjs'),'PWA discovery must include the transitive TodoControllerState module');
   assert.ok(!assets.includes('./todo-controller-state.js'),'The retired classic TodoControllerState script must not enter the app shell');
   assert.equal(fs.existsSync(path.join(root,'todo-controller-state.js')),false,
     'the obsolete classic TodoControllerState file must be removed after the ESM migration');
@@ -221,7 +232,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
   assert.ok(!assets.includes('./floating-action-view.js'),'The retired classic Floating Action View script must not enter the app shell');
   assert.ok(assets.includes('./src/views/onboarding-view.mjs'),'PWA discovery must include the transitive Onboarding View module');
   assert.ok(!assets.includes('./onboarding-view.js'),'The retired classic Onboarding View script must not enter the app shell');
-  assert.ok(assets.includes('./pwa-install-controller.mjs'),'PWA discovery must include the transitive PWA Install Controller module');
+  assert.ok(assets.includes('./src/controllers/pwa-install-controller.mjs'),'PWA discovery must include the transitive PWA Install Controller module');
   assert.ok(!assets.includes('./pwa-install-controller.js'),'The retired classic PWA Install Controller script must not enter the app shell');
   assert.ok(assets.includes('./view-scroll-lifecycle.mjs'),'PWA discovery must include the transitive ViewScrollLifecycle module');
   assert.ok(!assets.includes('./view-scroll-lifecycle.js'),'The retired classic ViewScrollLifecycle script must not enter the app shell');
@@ -245,7 +256,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['pwa-install-controller.mjs',pwaInstallController],['src/views/onboarding-view.mjs',onboardingView],['src/views/floating-action-view.mjs',floatingActionView],['stats-controller-state.mjs',statsControllerState],['today-controller-state.mjs',todayControllerStateModule],['todo-controller-state.mjs',todoControllerStateModule],['todo-controller.mjs',todoController],['app.js',app],['src/views/today-view.mjs',todayViewModule],['src/views/habit-form-view.mjs',habitFormViewModule],['src/views/settings-view.mjs',settingsView],['src/views/todo-view.mjs',todoViewModule],['src/views/todo-form-view.mjs',todoFormViewModule],['src/views/calendar-view.mjs',calendarView],['src/views/stats-view.mjs',statsView],['backup-store.mjs',backupStore],['backup-inspector.mjs',backupInspector],['backup-crypto.mjs',backupCrypto],['src/views/backup-view.mjs',backupView],['backup-controller.mjs',backupController],['src/views/habit-detail-view.mjs',habitDetailView],['habit-detail-controller.mjs',habitDetailController],['storage.mjs',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['packs.mjs',packs],['local-diagnostics.mjs',localDiagnostics],['modal-lifecycle.mjs',modalLifecycle],['view-scroll-lifecycle.mjs',viewScrollLifecycle],['src/controllers/pwa-install-controller.mjs',pwaInstallController],['src/views/onboarding-view.mjs',onboardingView],['src/views/floating-action-view.mjs',floatingActionView],['src/controllers/stats-controller-state.mjs',statsControllerState],['src/controllers/today-controller-state.mjs',todayControllerStateModule],['src/controllers/todo-controller-state.mjs',todoControllerStateModule],['src/controllers/todo-controller.mjs',todoController],['app.js',app],['src/views/today-view.mjs',todayViewModule],['src/views/habit-form-view.mjs',habitFormViewModule],['src/views/settings-view.mjs',settingsView],['src/views/todo-view.mjs',todoViewModule],['src/views/todo-form-view.mjs',todoFormViewModule],['src/views/calendar-view.mjs',calendarView],['src/views/stats-view.mjs',statsView],['backup-store.mjs',backupStore],['backup-inspector.mjs',backupInspector],['backup-crypto.mjs',backupCrypto],['src/views/backup-view.mjs',backupView],['src/controllers/backup-controller.mjs',backupController],['src/views/habit-detail-view.mjs',habitDetailView],['src/controllers/habit-detail-controller.mjs',habitDetailController],['storage.mjs',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['forgiving-analytics.mjs',forgivingAnalytics],['theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -262,12 +273,12 @@ test('Application scripts avoid dynamic code execution and HTML-string injection
 });
 
 test('StatsControllerState is a named ESM dependency and is included in PWA precache', () => {
-  assert.match(app, /^import \{ createStatsControllerState \} from '\.\/stats-controller-state\.mjs';/m);
+  assert.match(app, /^import \{ createStatsControllerState \} from '\.\/src\/controllers\/stats-controller-state\.mjs';/m);
   assert.doesNotMatch(app, /window\.StatsControllerState/);
   assert.match(app, /const statsControllerState = createStatsControllerState\(\);/);
   assert.match(statsControllerState, /^export function createStatsControllerState\(/m);
   assert.doesNotMatch(statsControllerState, /window\.StatsControllerState|globalThis\.StatsControllerState/);
-  assert.ok(generatedSw.includes('./stats-controller-state.mjs'));
+  assert.ok(generatedSw.includes('./src/controllers/stats-controller-state.mjs'));
   assert.doesNotMatch(appEntry, /stats-controller-state\.js|stats-controller-state\.mjs/);
 });
 
@@ -292,12 +303,12 @@ test('Onboarding View is a named ESM dependency and is included in PWA precache'
 });
 
 test('PWA Install Controller is a named ESM dependency and is included in PWA precache', () => {
-  assert.match(app, /^import \{ createPwaInstallController \} from '\.\/pwa-install-controller\.mjs';/m);
+  assert.match(app, /^import \{ createPwaInstallController \} from '\.\/src\/controllers\/pwa-install-controller\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitPWAInstall/);
   assert.match(app, /const pwaInstallController = createPwaInstallController\(/);
   assert.match(pwaInstallController, /^export function createPwaInstallController\(/m);
   assert.doesNotMatch(pwaInstallController, /window\.HabitPWAInstall|globalThis\.HabitPWAInstall/);
-  assert.ok(generatedSw.includes('./pwa-install-controller.mjs'));
+  assert.ok(generatedSw.includes('./src/controllers/pwa-install-controller.mjs'));
   assert.doesNotMatch(appEntry, /pwa-install-controller\.js|pwa-install-controller\.mjs/);
 });
 
@@ -336,14 +347,14 @@ test('Local Diagnostics is a named ESM dependency with no browser global facade'
 test('Backup Controller and View are named ESM dependencies and are transitively precached',()=>{
   assert.match(app,/^import \{ BackupCrypto \} from '\.\/backup-crypto\.mjs';/m);
   assert.match(storage,/^import \{ BackupCrypto \} from '\.\.\/\.\.\/backup-crypto\.mjs';/m);
-  assert.match(app,/^import \{ createBackupController \} from '\.\/backup-controller\.mjs';/m);
+  assert.match(app,/^import \{ createBackupController \} from '\.\/src\/controllers\/backup-controller\.mjs';/m);
   assert.match(app,/const backupController = createBackupController\(\{/);
   assert.match(app,/view:Object\.freeze\(\{\s*renderExportSheet:renderBackupExportSheet,\s*renderRestoreCenter:renderBackupRestoreCenter\s*\}\)/);
   assert.match(backupController,/^export function createBackupController\(/m);
   assert.doesNotMatch(backupController,/window\.HabitBackupController|globalThis\.HabitBackupController/);
   assert.doesNotMatch(app,/window\.HabitBackupController|window\.HabitBackupCrypto/);
   assert.doesNotMatch(appEntry,/backup-controller\.js|backup-controller\.mjs|backup-crypto\.js|backup-crypto\.mjs/);
-  assert.ok(generatedSw.includes('./backup-controller.mjs'));
+  assert.ok(generatedSw.includes('./src/controllers/backup-controller.mjs'));
   assert.ok(generatedSw.includes('./backup-crypto.mjs'));
   assert.doesNotMatch(generatedSw,/\.\/backup-controller\.js|\.\/backup-crypto\.js/);
   assert.match(app,/^import \{\s*renderExportSheet as renderBackupExportSheet,\s*renderRestoreCenter as renderBackupRestoreCenter\s*\} from '\.\/src\/views\/backup-view\.mjs';/m);
@@ -395,12 +406,12 @@ test('Today View is a named ESM dependency and is included in PWA precache', () 
 });
 
 test('TodayControllerState is a named ESM dependency and is included in PWA precache', () => {
-  assert.match(app, /^import \{ createTodayControllerState \} from '\.\/today-controller-state\.mjs';/m);
+  assert.match(app, /^import \{ createTodayControllerState \} from '\.\/src\/controllers\/today-controller-state\.mjs';/m);
   assert.match(app, /const todayControllerState = createTodayControllerState\(\);/);
   assert.doesNotMatch(app, /window\.TodayControllerState/);
   assert.match(todayControllerStateModule, /^export function createTodayControllerState\(/m);
   assert.doesNotMatch(todayControllerStateModule, /window\.TodayControllerState|globalThis\.TodayControllerState/);
-  assert.ok(generatedSw.includes('./today-controller-state.mjs'));
+  assert.ok(generatedSw.includes('./src/controllers/today-controller-state.mjs'));
   assert.ok(!generatedSw.includes('./today-controller-state.js'));
   assert.doesNotMatch(appEntry, /today-controller-state\.js|today-controller-state\.mjs/);
 });
@@ -500,24 +511,24 @@ test('Calendar View is a named ESM dependency and is included in PWA precache', 
 });
 
 test('Todo Controller is a named ESM dependency and is transitively precached',()=>{
-  assert.match(app,/^import \{ createTodoController \} from '\.\/todo-controller\.mjs';/m);
+  assert.match(app,/^import \{ createTodoController \} from '\.\/src\/controllers\/todo-controller\.mjs';/m);
   assert.match(app,/const todoController = createTodoController\(\{/);
   assert.match(todoController,/^export function createTodoController\(/m);
   assert.doesNotMatch(todoController,/window\.TodoController|globalThis\.TodoController/);
   assert.doesNotMatch(app,/window\.TodoController/);
   assert.doesNotMatch(appEntry,/todo-controller\.js|todo-controller\.mjs/);
-  assert.ok(generatedSw.includes('./todo-controller.mjs'));
+  assert.ok(generatedSw.includes('./src/controllers/todo-controller.mjs'));
   assert.doesNotMatch(generatedSw,/\.\/todo-controller\.js/);
 });
 
 test('TodoControllerState is a named ESM dependency and is included in PWA precache',()=>{
-  assert.match(app,/^import \{ createTodoControllerState \} from '\.\/todo-controller-state\.mjs';/m);
+  assert.match(app,/^import \{ createTodoControllerState \} from '\.\/src\/controllers\/todo-controller-state\.mjs';/m);
   assert.match(app,/const todoControllerState = createTodoControllerState\(formatLocalDate\(todayDate\(\)\)\);/);
   assert.doesNotMatch(app,/window\.TodoControllerState/);
   assert.match(todoControllerStateModule,/^export function createTodoControllerState\(/m);
   assert.doesNotMatch(todoControllerStateModule,/window\.TodoControllerState|globalThis\.TodoControllerState/);
   assert.doesNotMatch(appEntry,/todo-controller-state\.js|todo-controller-state\.mjs/);
-  assert.ok(generatedSw.includes('./todo-controller-state.mjs'));
+  assert.ok(generatedSw.includes('./src/controllers/todo-controller-state.mjs'));
   assert.ok(!generatedSw.includes('./todo-controller-state.js'));
 });
 
@@ -534,14 +545,14 @@ test('Habit Detail View is a named ESM dependency and is included in PWA precach
 });
 
 test('Habit Detail Controller is a named ESM dependency and is transitively precached',()=>{
-  assert.match(app,/^import \{ createHabitDetailController \} from '\.\/habit-detail-controller\.mjs';/m);
+  assert.match(app,/^import \{ createHabitDetailController \} from '\.\/src\/controllers\/habit-detail-controller\.mjs';/m);
   assert.match(app,/const habitDetailController = createHabitDetailController\(\{/);
   assert.doesNotMatch(app,/window\.HabitDetailController/);
   assert.match(habitDetailController,/^export function createHabitDetailController\(/m);
   assert.doesNotMatch(habitDetailController,/window\.HabitDetailController|global\.HabitDetailController|globalThis\.HabitDetailController/);
   assert.match(habitDetailController,/return calendarView\.open\(habitId,getCalendarContext\(\)\)/);
   assert.doesNotMatch(appEntry,/habit-detail-controller\.js|habit-detail-controller\.mjs/);
-  assert.ok(generatedSw.includes('./habit-detail-controller.mjs'));
+  assert.ok(generatedSw.includes('./src/controllers/habit-detail-controller.mjs'));
   assert.doesNotMatch(generatedSw,/\.\/habit-detail-controller\.js/);
 });
 

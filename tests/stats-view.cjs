@@ -19,7 +19,7 @@ before(async()=>{
     import(pathToFileURL(path.join(root,'src','models','stats-model.mjs')).href),
     import(pathToFileURL(path.join(root,'src','models','settings-model.mjs')).href),
     import(pathToFileURL(path.join(root,'src','models','calendar-history-model.mjs')).href),
-    import(pathToFileURL(path.join(root,'stats-controller-state.mjs')).href),
+    import(pathToFileURL(path.join(root,'src','controllers','stats-controller-state.mjs')).href),
     import(pathToFileURL(path.join(root,'src/views/stats-view.mjs')).href)
   ]);
   StatsModel=statsModule.StatsModel;
@@ -265,7 +265,7 @@ test('Stats controller state is imported by app.js without absorbing persisted p
   assert.match(app, /^import \{ renderSettingsView \} from '\.\/src\/views\/settings-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitSettingsView/);
   assert.doesNotMatch(entry, /settings-view\.js|settings-view\.mjs/);
-  assert.match(app, /^import \{ createStatsControllerState \} from '\.\/stats-controller-state\.mjs';/m);
+  assert.match(app, /^import \{ createStatsControllerState \} from '\.\/src\/controllers\/stats-controller-state\.mjs';/m);
   assert.doesNotMatch(app, /window\.StatsControllerState/);
   assert.match(app, /const statsControllerState = createStatsControllerState\(\);/);
   assert.match(app, /import \{ StatsModel \} from '\.\/src\/models\/stats-model\.mjs';/);

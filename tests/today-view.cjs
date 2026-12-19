@@ -11,7 +11,7 @@ let todayViewModule;
 let createTodayControllerState;
 const viewModuleReady=Promise.all([
   import('../src/views/today-view.mjs'),
-  import('../today-controller-state.mjs')
+  import('../src/controllers/today-controller-state.mjs')
 ]).then(([viewModule,stateModule])=>{
   todayViewModule=viewModule;
   createTodayControllerState=stateModule.createTodayControllerState;
@@ -710,9 +710,9 @@ test('Today controller state owns isolated query, category, date and carousel de
 
 test('app delegates Today To-Do reminders and completion to the extracted controller',()=>{
   const app=read('app.js');
-  const controller=read('todo-controller.mjs');
+  const controller=read('src/controllers/todo-controller.mjs');
   const view=read('src/views/todo-view.mjs');
-  assert.match(app,/^import \{ createTodoController \} from '\.\/todo-controller\.mjs';/m);
+  assert.match(app,/^import \{ createTodoController \} from '\.\/src\/controllers\/todo-controller\.mjs';/m);
   assert.match(app,/const todoController = createTodoController\(\{/);
   assert.match(app,/import \{ renderTodoView, renderTodayReminderRow \} from '\.\/src\/views\/todo-view\.mjs';/);
   assert.doesNotMatch(app,/window\.TodoController|window\.TodoView/);
@@ -784,8 +784,8 @@ test('Today controller state normalizes invalid external values at its boundary'
 test('Today Controller State is a named ESM dependency and owns its five bindings',()=>{
   const app = read('app.js');
   const entry = read('app-entry.js');
-  const source = read('today-controller-state.mjs');
-  assert.match(app,/^import \{ createTodayControllerState \} from '\.\/today-controller-state\.mjs';/m);
+  const source = read('src/controllers/today-controller-state.mjs');
+  assert.match(app,/^import \{ createTodayControllerState \} from '\.\/src\/controllers\/today-controller-state\.mjs';/m);
   assert.match(app,/const todayControllerState = createTodayControllerState\(\);/);
   assert.doesNotMatch(app,/window\.TodayControllerState/);
   assert.match(source,/^export function createTodayControllerState\(/m);

@@ -10,7 +10,7 @@ const read=name=>fs.readFileSync(path.join(root,name),'utf8');
 
 let createTodayControllerState;
 before(async()=>{
-  const module=await import('../today-controller-state.mjs');
+  const module=await import('../src/controllers/today-controller-state.mjs');
   createTodayControllerState=module.createTodayControllerState;
 });
 
@@ -76,8 +76,8 @@ test('app binds archived visibility and callbacks to TodayControllerState and re
 test('Today controller state is a named ESM dependency rather than a window global', () => {
   const app=read('app.js');
   const entry=read('app-entry.js');
-  const moduleSource=read('today-controller-state.mjs');
-  assert.match(app,/^import \{ createTodayControllerState \} from '\.\/today-controller-state\.mjs';/m);
+  const moduleSource=read('src/controllers/today-controller-state.mjs');
+  assert.match(app,/^import \{ createTodayControllerState \} from '\.\/src\/controllers\/today-controller-state\.mjs';/m);
   assert.match(app,/const todayControllerState = createTodayControllerState\(\);/);
   assert.doesNotMatch(app,/window\.TodayControllerState/);
   assert.doesNotMatch(entry,/today-controller-state\.js|today-controller-state\.mjs/);
