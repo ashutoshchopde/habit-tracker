@@ -457,7 +457,6 @@ test('Calendar View is a named ESM dependency and is included in PWA precache', 
   assert.ok(!generatedSw.includes('./calendar-view.js'));
   assert.match(habitDetailController,/return calendarView\.open\(habitId,getCalendarContext\(\)\)/);
 });
-});
 
 test('Habit detail view and controller load after calendar and To-Do modules and are precached',()=>{
   const todoControllerScript=moduleOrderIndex('./todo-controller.js');
