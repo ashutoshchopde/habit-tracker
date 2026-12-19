@@ -109,8 +109,47 @@ async function main(){
       'The vault must not claim to protect the profile while older plaintext app records remain outside IndexedDB');
     await page.evaluate(()=>localStorage.removeItem('ht:meta:v1'));
 
+    // A database created by the previous schema can contain tasks in ht:meta:v1.
+    // Migration moves that list into ht:todo:v1 and removes it from metadata in
+    // one transaction, preserving the list if the migration commit fails.
+    const migration=await page.evaluate(async()=>{
+      const storage=window.__HT_TEST_API__.storage;
+      const {TodoModel}=await import('/todo-model.mjs');
+      const legacyTodo=TodoModel.createTask({
+        id:'legacy-todo-migration',
+        title:'Migrated electricity bill',
+        dueDate:'2026-12-19',
+        recurrence:'monthly'
+      });
+      const previousMeta=JSON.parse(storage.getItem('ht:meta:v1') || '{}');
+      const legacyMeta={
+        ...previousMeta,
+        version:33,
+        habits:Array.isArray(previousMeta.habits) ? previousMeta.habits : [],
+        todos:[legacyTodo]
+      };
+      await storage.applyBatch({
+        setEntries:[['ht:meta:v1',JSON.stringify(legacyMeta)]],
+        removeKeys:['ht:todo:v1']
+      });
+      await storage.flush();
+      await window.__HT_TEST_API__.loadMeta();
+      await storage.flush();
+      const persistedMeta=JSON.parse(storage.getItem('ht:meta:v1') || '{}');
+      return {
+        tasks:window.__HT_TEST_API__.getState().todos,
+        storedTasks:JSON.parse(storage.getItem('ht:todo:v1') || '[]'),
+        metadataHasTodos:Object.prototype.hasOwnProperty.call(persistedMeta,'todos')
+      };
+    });
+    assert.equal(migration.tasks[0].title,'Migrated electricity bill');
+    assert.deepEqual(migration.storedTasks,migration.tasks);
+    assert.equal(migration.metadataHasTodos,false,
+      'the legacy embedded task array must be removed after its separate record is committed');
+
     // Encrypt current IndexedDB records with a user passphrase and verify raw persisted values are ciphertext.
     const encrypted=await page.evaluate(async()=>{
+      const storage=window.__HT_TEST_API__.storage;
       const {TodoModel}=await import('/todo-model.mjs');
       const todo=TodoModel.createTask({
         id:'vault-todo-protected',
@@ -118,37 +157,52 @@ async function main(){
         dueDate:'2026-12-19',
         recurrence:'monthly'
       });
-      const existingMeta=JSON.parse(window.__HT_TEST_API__.storage.getItem('ht:meta:v1') || '{}');
-      existingMeta.todos=[todo];
-      window.__HT_TEST_API__.storage.setItem('ht:meta:v1',JSON.stringify(existingMeta));
-      window.__HT_TEST_API__.storage.setItem('integration:protected','private habit data should not be visible in IndexedDB');
-      window.__HT_TEST_API__.storage.setItem('ht:test:protected-record','sensitive local note');
-      await window.__HT_TEST_API__.storage.flush();
-      await window.__HT_TEST_API__.storage.enableEncryption('long secure device vault passphrase');
-      await window.__HT_TEST_API__.storage.flush();
-      const db=await new Promise((resolve,reject)=>{
-        const request=indexedDB.open('habit-tracker-data');
-        request.onsuccess=()=>resolve(request.result);
-        request.onerror=()=>reject(request.error);
-      });
-      const raw=await new Promise((resolve,reject)=>{
-        const request=db.transaction('records','readonly').objectStore('records').get('integration:protected');
-        request.onsuccess=()=>resolve(request.result);
-        request.onerror=()=>reject(request.error);
-      });
-      const rawMeta=await new Promise((resolve,reject)=>{
-        const request=db.transaction('records','readonly').objectStore('records').get('ht:meta:v1');
-        request.onsuccess=()=>resolve(request.result);
-        request.onerror=()=>reject(request.error);
-      });
-      const visibleMeta=JSON.parse(window.__HT_TEST_API__.storage.getItem('ht:meta:v1'));
-      db.close();
+      storage.saveTodos([todo]);
+      storage.setItem('integration:protected','private habit data should not be visible in IndexedDB');
+      storage.setItem('ht:test:protected-record','sensitive local note');
+      await storage.flush();
+      const metaBeforeVault=storage.getItem('ht:meta:v1');
+      await storage.enableEncryption('long secure device vault passphrase');
+      await storage.flush();
+
+      const readRecords=async()=>{
+        const db=await new Promise((resolve,reject)=>{
+          const request=indexedDB.open('habit-tracker-data');
+          request.onsuccess=()=>resolve(request.result);
+          request.onerror=()=>reject(request.error);
+        });
+        const get=key=>new Promise((resolve,reject)=>{
+          const request=db.transaction('records','readonly').objectStore('records').get(key);
+          request.onsuccess=()=>resolve(request.result);
+          request.onerror=()=>reject(request.error);
+        });
+        const [raw,rawMeta,rawTodo]=await Promise.all([
+          get('integration:protected'),get('ht:meta:v1'),get('ht:todo:v1')
+        ]);
+        db.close();
+        return {raw,rawMeta,rawTodo};
+      };
+
+      const beforeUpdate=await readRecords();
+      const metadata=JSON.parse(storage.getItem('ht:meta:v1'));
+      const visibleTodos=JSON.parse(storage.getItem('ht:todo:v1'));
+
+      // A task edit must re-encrypt only the To-Do record, not the larger app metadata.
+      const changedTodos=visibleTodos.map(item=>({...item,title:'Pay electricity bill updated'}));
+      storage.saveTodos(changedTodos);
+      await storage.flush();
+      const afterUpdate=await readRecords();
       return {
-        enabled:window.__HT_TEST_API__.storage.isVaultEnabled,
-        visible:window.__HT_TEST_API__.storage.getItem('integration:protected'),
-        persisted:raw.value,
-        metadataPersisted:rawMeta.value,
-        visibleTodoTitle:visibleMeta.todos[0] && visibleMeta.todos[0].title
+        enabled:storage.isVaultEnabled,
+        visible:storage.getItem('integration:protected'),
+        persisted:beforeUpdate.raw.value,
+        metadataPersisted:beforeUpdate.rawMeta.value,
+        todoPersisted:beforeUpdate.rawTodo.value,
+        metadataHasTodos:Object.prototype.hasOwnProperty.call(metadata,'todos'),
+        visibleTodoTitle:JSON.parse(storage.getItem('ht:todo:v1'))[0].title,
+        metadataCiphertextUnchanged:afterUpdate.rawMeta.value===beforeUpdate.rawMeta.value,
+        todoCiphertextChanged:afterUpdate.rawTodo.value!==beforeUpdate.rawTodo.value,
+        metadataBeforeVault
       };
     });
     assert.equal(encrypted.enabled,true);
@@ -157,10 +211,20 @@ async function main(){
     assert.equal(encrypted.persisted.includes('private habit data'),false,
       'Raw IndexedDB values must contain authenticated ciphertext, not habit contents');
     assert.match(encrypted.metadataPersisted,/"__htVaultRecord":1/,
-      'The To-Do app metadata record must be encrypted by the same vault boundary');
+      'The app metadata record must remain encrypted by the same vault boundary');
     assert.equal(encrypted.metadataPersisted.includes('Pay electricity bill'),false,
-      'Raw encrypted metadata must not reveal a task title');
-    assert.equal(encrypted.visibleTodoTitle,'Pay electricity bill');
+      'Raw metadata must not reveal a task title');
+    assert.match(encrypted.todoPersisted,/"__htVaultRecord":1/,
+      'The dedicated To-Do record must be encrypted by the device vault');
+    assert.equal(encrypted.todoPersisted.includes('Pay electricity bill'),false,
+      'Raw To-Do storage must not reveal task titles');
+    assert.equal(encrypted.metadataHasTodos,false,
+      'App metadata must not contain a duplicate embedded To-Do list');
+    assert.equal(encrypted.visibleTodoTitle,'Pay electricity bill updated');
+    assert.equal(encrypted.metadataCiphertextUnchanged,true,
+      'Editing a task must not re-encrypt the habits and settings metadata record');
+    assert.equal(encrypted.todoCiphertextChanged,true,
+      'Editing a task must update its dedicated encrypted record');
 
     // The app must remain locked on a wrong passphrase, then decrypt records only after a valid unlock.
     await page.reload({waitUntil:'networkidle'});
@@ -176,20 +240,22 @@ async function main(){
     await page.locator('#vault-unlock-passphrase').fill('long secure device vault passphrase');
     await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await page.evaluate(()=>window.HabitAppReady);
-    const unlocked=await page.evaluate(()=>{
-      const metadata=JSON.parse(window.__HT_TEST_API__.storage.getItem('ht:meta:v1') || '{}');
-      return {
-        enabled:window.__HT_TEST_API__.storage.isVaultEnabled,
-        value:window.__HT_TEST_API__.storage.getItem('integration:protected'),
-        note:window.__HT_TEST_API__.storage.getItem('ht:test:protected-record'),
-        todoTitle:metadata.todos && metadata.todos[0] && metadata.todos[0].title
-      };
-    });
+    const unlocked=await page.evaluate(()=>({
+      enabled:window.__HT_TEST_API__.storage.isVaultEnabled,
+      value:window.__HT_TEST_API__.storage.getItem('integration:protected'),
+      note:window.__HT_TEST_API__.storage.getItem('ht:test:protected-record'),
+      todoTitle:JSON.parse(window.__HT_TEST_API__.storage.getItem('ht:todo:v1') || '[]')[0]?.title,
+      metadataHasTodos:Object.prototype.hasOwnProperty.call(
+        JSON.parse(window.__HT_TEST_API__.storage.getItem('ht:meta:v1') || '{}'),'todos'
+      )
+    }));
     assert.equal(unlocked.enabled,true);
     assert.equal(unlocked.value,'private habit data should not be visible in IndexedDB');
     assert.equal(unlocked.note,'sensitive local note');
-    assert.equal(unlocked.todoTitle,'Pay electricity bill',
-      'To-Do metadata must round-trip after the device vault is unlocked');
+    assert.equal(unlocked.todoTitle,'Pay electricity bill updated',
+      'The separate To-Do record must round-trip after the device vault is unlocked');
+    assert.equal(unlocked.metadataHasTodos,false,
+      'The app metadata record must remain independent of To-Do data');
 
     // Another tab must unlock independently and receive only decrypted values through the storage channel.
     const peer=await context.newPage();
