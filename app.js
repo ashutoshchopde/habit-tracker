@@ -4,6 +4,7 @@ import { SettingsModel } from './settings-model.mjs';
 import { HabitFormModel } from './habit-form-model.mjs';
 import { TodoModel } from './todo-model.mjs';
 import { CalendarHistoryModel } from './calendar-history-model.mjs';
+import { HabitForgivingAnalytics } from './forgiving-analytics.mjs';
 import { TodayModel } from './today-model.mjs';
 
 (() => {
@@ -954,7 +955,7 @@ function computeForgivingWindow(active,start,end){
       week.setDate(week.getDate()+7);
     }
   }
-  return window.HabitForgivingAnalytics.summarizeWindow(totals);
+  return HabitForgivingAnalytics.summarizeWindow(totals);
 }
 function computeForgivingRecovery(active,start,end){
   const latest = [];
@@ -1007,7 +1008,7 @@ function computeForgivingRecovery(active,start,end){
         week.setDate(week.getDate()+7);
       }
     }
-    const recovery = window.HabitForgivingAnalytics.computeRecovery(opportunities);
+    const recovery = HabitForgivingAnalytics.computeRecovery(opportunities);
     currentMissRun += recovery.currentMissRun;
     if (recovery.lastRecovery){
       latest.push(Object.assign({ habitName:h.name,weekly:!perDaySchedule },recovery.lastRecovery));
