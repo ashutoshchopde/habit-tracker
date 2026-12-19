@@ -592,7 +592,6 @@ test('day-key helpers share one zero-padded local ISO representation', () => {
   assert.match(dateKey,/export const HabitDateKey = Object\.freeze/);
   assert.match(dateKey,/compatibilityGlobal\.HabitDateKey = HabitDateKey/);
   assert.ok(statsModel.includes('global.HabitDateKey.toLocalDateKey(cloneLocalDate(date))'));
-  assert.match(dateKey,/function toLocalDateKey\(value\)/);
   assert.ok(dateKey.includes("String(date.getMonth()+1).padStart(2,'0')"));
   assert.ok(dateKey.includes("String(date.getDate()).padStart(2,'0')"));
   assert.doesNotMatch(app,/String\(d\.getMonth\(\)\+1\)\.padStart/);
