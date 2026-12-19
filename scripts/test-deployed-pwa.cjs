@@ -172,10 +172,10 @@ async function verifyPrecache(runtime,pageUrl){
   // keys against the actual registration scope, not the origin root or the
   // workflow's deployment-output URL representation.
   const expectedPaths = EXPECTED_MODULES.map(asset =>
-    new URL(asset,runtime.scope).pathname.replace(/\\/+$/,'')
+    new URL(asset,runtime.scope).pathname.replace(/\/+$/,'')
   );
   const cachedPaths = new Set(runtime.cacheEntries.map(value =>
-    new URL(value,pageUrl).pathname.replace(/\\/+$/,'')
+    new URL(value,pageUrl).pathname.replace(/\/+$/,'')
   ));
   const missing = expectedPaths.filter(pathname=>!cachedPaths.has(pathname));
   assert.deepEqual(missing,[],
@@ -187,7 +187,7 @@ async function verifyPrecache(runtime,pageUrl){
       cachedPathSample:[...cachedPaths].slice(0,60),
       expectedPathSample:expectedPaths.slice(0,60)
     }));
-  assert.ok(runtime.cacheNames.some(name=>/^habit-tracker-v\\d+\\.\\d+\\.\\d+-[a-f0-9]{12}$/.test(name)),
+  assert.ok(runtime.cacheNames.some(name=>/^habit-tracker-v\d+\.\d+\.\d+-[a-f0-9]{12}$/.test(name)),
     'the active app-shell cache must have the semantic version and asset fingerprint');
 }
 
