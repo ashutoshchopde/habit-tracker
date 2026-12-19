@@ -284,7 +284,7 @@ async function main() {
     await todoTab.click();
     await page.getByRole('heading',{name:'To-Do',exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Add task',exact:true}).count(),1,
-      'The To-Do page must own its Add Task floating action');
+      'The To-Do page must own its inline Add Task action');
     assert.equal(await page.getByRole('button',{name:'Previous month'}).count(),1);
     assert.equal(await page.getByRole('button',{name:'Next month'}).count(),1);
     const todoDate = await page.evaluate(async () => {
@@ -526,6 +526,8 @@ async function main() {
     await higPage.addInitScript(() => { window.__HT_TEST__ = true; });
     await higPage.goto(origin, { waitUntil: 'networkidle' });
     await completeFirstRun(higPage);
+    await higPage.locator('.template-btn').first().click();
+    await higPage.locator('.today-slide.active .grouped-row .check').first().waitFor();
     const phoneLayout = await higPage.locator('#tabs').evaluate(node => {
       const rect = node.getBoundingClientRect();
       const style = getComputedStyle(node);
@@ -679,7 +681,7 @@ async function main() {
       'Glass navigation and modal must have a predictable control-layer order: ' +
       JSON.stringify(controlLayers));
     assert.equal(controlLayers.floatingAddPresent,true,
-      'The Today view must own a floating Add Habit action above the tab bar');
+      'The Today view must own an inline Add Habit action below its content');
     assert.equal(await higPage.locator('#tabs .tab[aria-current="page"] svg circle[fill="currentColor"]').count(),1,
       'The selected Today tab must render its filled system icon');
     assert.ok(controlLayers.tabsRadius >= 20,
