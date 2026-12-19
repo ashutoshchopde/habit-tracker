@@ -1,18 +1,20 @@
 'use strict';
 
-const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
-
 const { test:nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 let todayViewModule;
-const viewModuleReady=import('../today-view.mjs').then(module=>{
-  todayViewModule=module;
+let createTodayControllerState;
+const viewModuleReady=Promise.all([
+  import('../today-view.mjs'),
+  import('../today-controller-state.mjs')
+]).then(([viewModule,stateModule])=>{
+  todayViewModule=viewModule;
+  createTodayControllerState=stateModule.createTodayControllerState;
 });
 const test=(name,callback)=>nodeTest(name,async()=>{
   await viewModuleReady;
@@ -685,15 +687,13 @@ test('Today archived section handles no results, collapsed CTA and expanded rows
 });
 
 
-function createTodayControllerState(){
-  const window = {};
-  vm.runInNewContext(read('today-controller-state.js'),{window});
-  return window.TodayControllerState.create();
+function createTodayState(){
+  return createTodayState();
 }
 
 test('Today controller state owns isolated query, category, date and carousel defaults',()=>{
-  const first = createTodayControllerState();
-  const second = createTodayControllerState();
+  const first = createTodayState();
+  const second = createTodayState();
   assert.equal(first.searchQuery,'');
   assert.equal(first.categoryFilter,'all');
   assert.equal(first.dateOffset,0);
@@ -731,7 +731,7 @@ test('app delegates Today To-Do reminders and completion to the extracted contro
 });
 
 test('Today controller date navigation clamps at Today and resets carousel selection only when moving',()=>{
-  const state = createTodayControllerState();
+  const state = createTodayState();
   state.setCarouselSlotKey('evening');
   assert.equal(state.moveToPreviousDay(),-1);
   assert.equal(state.dateOffset,-1);
@@ -751,7 +751,7 @@ test('Today controller date navigation clamps at Today and resets carousel selec
 });
 
 test('Today controller filter transitions preserve toggle and clear semantics',()=>{
-  const state = createTodayControllerState();
+  const state = createTodayState();
   state.searchQuery = '  read ';
   state.categoryFilter = 'Learning';
   assert.equal(state.toggleFilters(),true);
@@ -767,7 +767,7 @@ test('Today controller filter transitions preserve toggle and clear semantics',(
 });
 
 test('Today controller state normalizes invalid external values at its boundary',()=>{
-  const state = createTodayControllerState();
+  const state = createTodayState();
   state.searchQuery = null;
   state.categoryFilter = '';
   assert.equal(state.searchQuery,'');
@@ -781,18 +781,20 @@ test('Today controller state normalizes invalid external values at its boundary'
   assert.equal(state.carouselSlotKey,null);
 });
 
-test('Today controller state remains the classic entrypoint dependency before app.js and owns its five bindings',()=>{
+test('Today Controller State is a named ESM dependency and owns its five bindings',()=>{
   const app = read('app.js');
-  const imports=readModuleOrder(root);
-  const stateScript = moduleOrderIndex(imports,'today-controller-state.js');
-  const appScript = moduleOrderIndex(imports,'app.js');
-  assert.ok(stateScript >= 0 && appScript > stateScript,
-    'Today Controller State must load before app composition');
+  const entry = read('app-entry.js');
+  const source = read('today-controller-state.mjs');
+  assert.match(app,/^import \{ createTodayControllerState \} from '\.\/today-controller-state\.mjs';/m);
+  assert.match(app,/const todayControllerState = createTodayControllerState\(\);/);
+  assert.doesNotMatch(app,/window\.TodayControllerState/);
+  assert.match(source,/^export function createTodayControllerState\(/m);
+  assert.doesNotMatch(source,/window\.TodayControllerState|globalThis\.TodayControllerState/);
+  assert.doesNotMatch(entry,/today-controller-state\.js|today-controller-state\.mjs/);
   assert.ok(app.includes("import { TodayModel } from './today-model.mjs';"),
-    'TodayModel must load as a direct ESM dependency of app.js');
-  assert.match(app,/const todayControllerState = window\.TodayControllerState\.create\(\);/);
+    'TodayModel remains a direct ESM dependency of app.js');
   assert.ok(app.includes("from './today-view.mjs';"),
-    'Today View must be reached through the explicit module import graph');
+    'Today View remains an explicit ESM dependency of app.js');
   for (const name of [
     'todaySearchQuery','todayCategoryFilter','todayDateOffset',
     'todayFiltersOpen','todayCarouselSlotKey'
