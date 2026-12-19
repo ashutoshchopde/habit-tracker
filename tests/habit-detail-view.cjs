@@ -167,6 +167,6 @@ test('view rejects missing context and malformed rows',()=>{
   const h=createHarness();
   assert.throws(()=>h.view.renderTrackingEntry(h.root,{}),/Habit detail view requires an element factory/);
   assert.throws(()=>h.view.renderQuickBackfill(h.root,{
-    el:h.el,rows:null,onCancel:()=>{},onToggle:()=>false,onOpenTracking:()=>{},checkmarkSvg:()=>{}
+    el:h.el,rows:null,makeAvatar:()=>{},contrastTextColor:()=> '#000',onCancel:()=>{},onToggle:()=>false,onOpenTracking:()=>{},checkmarkSvg:()=>{}
   }),/Quick backfill requires rows/);
 });
