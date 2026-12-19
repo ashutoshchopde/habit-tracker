@@ -2118,6 +2118,9 @@ async function main() {
 
     // Habit management: edit a habit, persist the change, then delete it with confirmation.
     const managementContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await managementContext.addInitScript(() => {
+      window.__HT_TEST_STORAGE_BRIDGE__ = true;
+    });
     const managementPage = await managementContext.newPage();
     const managementErrors = [];
     const managementConsole = [];
@@ -2147,7 +2150,7 @@ async function main() {
         initializationError:error ? {name:error.name,message:error.message} : null,
         viewText:document.getElementById('view')?.innerText || null,
         scripts:[...document.scripts].map(script => script.src),
-        resources:performance.getEntriesByType('resource').map(entry => entry.name).filter(url => /app\.js|storage\.js|index\.html/.test(url))
+        resources:performance.getEntriesByType('resource').map(entry => entry.name).filter(url => /app\.js|storage\.mjs|index\.html/.test(url))
       };
     });
     console.log('[production management boot]',JSON.stringify(managementBoot));
@@ -2269,6 +2272,9 @@ async function main() {
 
     // Custom accent colors persist, and the reset action restores the built-in default.
     const customizationContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await customizationContext.addInitScript(() => {
+      window.__HT_TEST_STORAGE_BRIDGE__ = true;
+    });
     const customizationPage = await customizationContext.newPage();
     const customizationErrors = [];
     customizationPage.on('pageerror', error => customizationErrors.push(error.message));
@@ -2448,6 +2454,9 @@ async function main() {
 
     // The app's built-in functional self-test should report no failures.
     const selfTestPage = await browser.newPage();
+    await selfTestPage.addInitScript(() => {
+      window.__HT_TEST_STORAGE_BRIDGE__ = true;
+    });
     await selfTestPage.goto(`${origin}/?selftest=1`, { waitUntil: 'networkidle' });
     await selfTestPage.getByText(/Self-test results/).waitFor();
     const report = await selfTestPage.locator('body').innerText();
@@ -2466,6 +2475,9 @@ async function main() {
     // Seed Cache Storage before the app's service worker installs. Cache Storage
     // is shared by same-origin apps, so activation must preserve unrelated caches.
     const offlineContext = await browser.newContext();
+    await offlineContext.addInitScript(() => {
+      window.__HT_TEST_STORAGE_BRIDGE__ = true;
+    });
     const seedPage = await offlineContext.newPage();
     const seedRoot = url => url.href === `${origin}/`;
     await seedPage.route(seedRoot, route => route.fulfill({
@@ -2544,6 +2556,9 @@ async function main() {
     // below so mobile emulation cannot interfere with keyboard activation in any engine.
     const uxContext = await browser.newContext({
       viewport: { width: 320, height: 740 }
+    });
+    await uxContext.addInitScript(() => {
+      window.__HT_TEST_STORAGE_BRIDGE__ = true;
     });
     const uxPage = await uxContext.newPage();
     const uxErrors = [];
