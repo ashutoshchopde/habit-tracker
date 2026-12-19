@@ -21,6 +21,7 @@ import { HabitForgivingAnalytics } from './forgiving-analytics.mjs';
 import { HabitGoalStore } from './goal-store.mjs';
 import { HabitActivityStore } from './activity-store.mjs';
 import { TodayModel } from './today-model.mjs';
+import { createTodayControllerState } from './today-controller-state.mjs';
 import {
   renderHeader as renderTodayViewHeader,
   renderProgress as renderTodayViewProgress,
@@ -168,7 +169,7 @@ let currentView = 'today';
 let firstRunPending = false;
 let _monthCache = new Map();
 let _lastDayKey = '';
-const todayControllerState = window.TodayControllerState.create();
+const todayControllerState = createTodayControllerState();
 const todoControllerState = window.TodoControllerState.create(formatLocalDate(todayDate()));
 const statsControllerState = createStatsControllerState();
 const modalLifecycle = createModalLifecycle({ document, window });
