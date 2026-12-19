@@ -1,5 +1,7 @@
 'use strict';
 
+const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -184,10 +186,10 @@ test('view lifecycle remains functional without observer APIs',()=>{
 });
 
 test('app loads ViewScrollLifecycle before rendering and delegates resource ownership',()=>{
-  const html=read('index.html');
   const app=read('app.js');
-  const moduleIndex=html.indexOf('<script defer src="./view-scroll-lifecycle.js"></script>');
-  const appIndex=html.indexOf('<script defer src="./app.js"></script>');
+  const imports=readModuleOrder(root);
+  const moduleIndex=moduleOrderIndex(imports,'view-scroll-lifecycle.js');
+  const appIndex=moduleOrderIndex(imports,'app.js');
   assert.ok(moduleIndex>=0&&appIndex>moduleIndex);
   assert.match(app,/const viewScrollLifecycle = window\.ViewScrollLifecycle\.create\(\{ window \}\);/);
   assert.match(app,/viewScrollLifecycle\.start\(/);
