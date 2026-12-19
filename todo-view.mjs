@@ -1,4 +1,3 @@
-(function attachTodoView(global){
 'use strict';
 function validate(container,context){
   if(!container||typeof container.appendChild!=='function') throw new TypeError('A container element is required');
@@ -14,7 +13,7 @@ function validate(container,context){
     if(!Array.isArray(context[key])) throw new TypeError('To-Do view requires an array for '+key);
   }
 }
-function render(container,context){
+export function renderTodoView(container,context){
   validate(container,context);
   const {el,monthLabel,overdueTasks,monthTasks,completedTasks}=context;
   const root=el('section',{class:'todo-page','aria-label':'To-Do tasks'});
@@ -98,7 +97,7 @@ function render(container,context){
   container.appendChild(root);
   return {root,monthLabel:monthHeading,previousButton,nextButton,overdueSection,monthSection,completedSection,emptyState};
 }
-function renderTodayReminderRow(task,context){
+export function renderTodayReminderRow(task,context){
   if(!task||typeof task!=='object') throw new TypeError('A To-Do task is required');
   if(!context||typeof context!=='object') throw new TypeError('A Today reminder context is required');
   if(typeof context.el!=='function') throw new TypeError('A Today reminder element factory is required');
@@ -140,5 +139,3 @@ function renderTodayReminderRow(task,context){
   return row;
 }
 
-global.TodoView=Object.freeze({render,renderTodayReminderRow});
-})(typeof window!=='undefined'?window:globalThis);
