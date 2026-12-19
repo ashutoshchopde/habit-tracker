@@ -165,6 +165,8 @@ test('quick backfill view delegates measured rows to the tracking entry action',
 
 test('view rejects missing context and malformed rows',()=>{
   const h=createHarness();
-  assert.throws(()=>h.view.renderTrackingEntry(h.root,{}),/Habit detail view context is required/);
-  assert.throws(()=>h.view.renderQuickBackfill(h.root,{el:h.el,rows:null}),/Habit detail view context is required/);
+  assert.throws(()=>h.view.renderTrackingEntry(h.root,{}),/Habit detail view requires an element factory/);
+  assert.throws(()=>h.view.renderQuickBackfill(h.root,{
+    el:h.el,rows:null,onCancel:()=>{},onToggle:()=>false,onOpenTracking:()=>{},checkmarkSvg:()=>{}
+  }),/Quick backfill requires rows/);
 });
