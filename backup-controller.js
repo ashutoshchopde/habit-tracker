@@ -98,7 +98,7 @@ function create(dependencies){
     }
   }
 
-  async function saveEncrypted(password,confirmation){
+  async function saveEncrypted(password,confirmation,focus){
     if(!active()) return null;
     if(!password){
       showToast('Enter a password');
