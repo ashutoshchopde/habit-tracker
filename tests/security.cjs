@@ -180,9 +180,9 @@ test('Application scripts avoid dynamic code execution and HTML-string injection
 });
 
 test('Settings presentation module loads after its model, is scanned and is precached', () => {
-  const settingsModelScript = html.indexOf('<script src="./settings-model.js"></script>');
-  const settingsViewScript = html.indexOf('<script src="./settings-view.js"></script>');
-  const appScript = html.indexOf('<script src="./app.js"></script>');
+  const settingsModelScript = html.indexOf('<script defer src="./settings-model.js"></script>');
+  const settingsViewScript = html.indexOf('<script defer src="./settings-view.js"></script>');
+  const appScript = html.indexOf('<script defer src="./app.js"></script>');
   assert.ok(settingsModelScript >= 0 && settingsViewScript > settingsModelScript && appScript > settingsViewScript,
     'settings-model.js must load before settings-view.js, which must load before app.js');
   assert.match(app,/window\.HabitSettingsView\.render\(view,/);
@@ -191,9 +191,9 @@ test('Settings presentation module loads after its model, is scanned and is prec
 });
 
 test('Calendar presentation module loads after its model, is scanned and is precached', () => {
-  const calendarModelScript = html.indexOf('<script src="./calendar-history-model.js"></script>');
-  const calendarViewScript = html.indexOf('<script src="./calendar-view.js"></script>');
-  const appScript = html.indexOf('<script src="./app.js"></script>');
+  const calendarModelScript = html.indexOf('<script defer src="./calendar-history-model.js"></script>');
+  const calendarViewScript = html.indexOf('<script defer src="./calendar-view.js"></script>');
+  const appScript = html.indexOf('<script defer src="./app.js"></script>');
   assert.ok(calendarModelScript >= 0 && calendarViewScript > calendarModelScript && appScript > calendarViewScript,
     'calendar-history-model.js must load before calendar-view.js, which must load before app.js');
   assert.match(app,/function openCalendar\(habitId\)\s*\{\s*return window\.HabitCalendarView\.open\(habitId,/);
@@ -202,11 +202,11 @@ test('Calendar presentation module loads after its model, is scanned and is prec
 });
 
 test('Stats presentation module loads after its models, is scanned and is precached', () => {
-  const statsModelScript = html.indexOf('<script src="./stats-model.js"></script>');
-  const settingsModelScript = html.indexOf('<script src="./settings-model.js"></script>');
-  const settingsViewScript = html.indexOf('<script src="./settings-view.js"></script>');
-  const statsViewScript = html.indexOf('<script src="./stats-view.js"></script>');
-  const appScript = html.indexOf('<script src="./app.js"></script>');
+  const statsModelScript = html.indexOf('<script defer src="./stats-model.js"></script>');
+  const settingsModelScript = html.indexOf('<script defer src="./settings-model.js"></script>');
+  const settingsViewScript = html.indexOf('<script defer src="./settings-view.js"></script>');
+  const statsViewScript = html.indexOf('<script defer src="./stats-view.js"></script>');
+  const appScript = html.indexOf('<script defer src="./app.js"></script>');
   assert.ok(statsModelScript >= 0 && settingsModelScript > statsModelScript &&
     settingsViewScript > settingsModelScript && statsViewScript > settingsViewScript &&
     appScript > statsViewScript,
@@ -229,9 +229,9 @@ test('Application records use the IndexedDB adapter; localStorage is limited to 
 });
 
 test('IndexedDB storage loads before domain stores, is same-origin and is precached offline', () => {
-  const storageScript = html.indexOf('<script src="./storage.js"></script>');
-  const activityScript = html.indexOf('<script src="./activity-store.js"></script>');
-  const appScript = html.indexOf('<script src="./app.js"></script>');
+  const storageScript = html.indexOf('<script defer src="./storage.js"></script>');
+  const activityScript = html.indexOf('<script defer src="./activity-store.js"></script>');
+  const appScript = html.indexOf('<script defer src="./app.js"></script>');
   assert.ok(storageScript >= 0, 'The IndexedDB storage adapter must be part of the app shell');
   assert.ok(activityScript > storageScript, 'The storage adapter must load before domain stores');
   assert.ok(appScript > activityScript, 'Domain stores must load before app.js');
@@ -244,8 +244,8 @@ test('IndexedDB storage loads before domain stores, is same-origin and is precac
 });
 
 test('Backup store loads before app orchestration and is precached offline', () => {
-  const backupScript = html.indexOf('<script src="./backup-store.js"></script>');
-  const appScript = html.indexOf('<script src="./app.js"></script>');
+  const backupScript = html.indexOf('<script defer src="./backup-store.js"></script>');
+  const appScript = html.indexOf('<script defer src="./app.js"></script>');
   assert.ok(backupScript >= 0 && appScript > backupScript,
     'Backup persistence must load before app.js creates the backup store');
   assert.match(generatedSw,/\.\/backup-store\.js/,'The service worker must precache the backup store');
@@ -257,9 +257,9 @@ test('Backup store loads before app orchestration and is precached offline', () 
 });
 
 test('Backup inspector loads before app orchestration and is precached offline', () => {
-  const storeScript = html.indexOf('<script src="./backup-store.js"></script>');
-  const inspectorScript = html.indexOf('<script src="./backup-inspector.js"></script>');
-  const appScript = html.indexOf('<script src="./app.js"></script>');
+  const storeScript = html.indexOf('<script defer src="./backup-store.js"></script>');
+  const inspectorScript = html.indexOf('<script defer src="./backup-inspector.js"></script>');
+  const appScript = html.indexOf('<script defer src="./app.js"></script>');
   assert.ok(inspectorScript > storeScript && appScript > inspectorScript,
     'Backup inspection logic must load before app.js creates its inspector');
   assert.match(generatedSw,/\.\/backup-inspector\.js/,'The service worker must precache the backup inspector');
@@ -270,9 +270,9 @@ test('Backup inspector loads before app orchestration and is precached offline',
 });
 
 test('Backup crypto loads before app orchestration and is precached offline', () => {
-  const inspectorScript = html.indexOf('<script src="./backup-inspector.js"></script>');
-  const cryptoScript = html.indexOf('<script src="./backup-crypto.js"></script>');
-  const appScript = html.indexOf('<script src="./app.js"></script>');
+  const inspectorScript = html.indexOf('<script defer src="./backup-inspector.js"></script>');
+  const cryptoScript = html.indexOf('<script defer src="./backup-crypto.js"></script>');
+  const appScript = html.indexOf('<script defer src="./app.js"></script>');
   assert.ok(cryptoScript > inspectorScript && appScript > cryptoScript);
   assert.match(generatedSw,/\.\/backup-crypto\.js/);
   assert.match(backupCrypto,/CURRENT_PBKDF2_ITERATIONS = 600000/);
@@ -284,18 +284,18 @@ test('Backup crypto loads before app orchestration and is precached offline', ()
 });
 
 test('Goal event storage loads locally after analytics and is precached offline', () => {
-  const analyticsScript = html.indexOf('<script src="./forgiving-analytics.js"></script>');
-  const goalScript = html.indexOf('<script src="./goal-store.js"></script>');
-  const appScript = html.indexOf('<script src="./app.js"></script>');
+  const analyticsScript = html.indexOf('<script defer src="./forgiving-analytics.js"></script>');
+  const goalScript = html.indexOf('<script defer src="./goal-store.js"></script>');
+  const appScript = html.indexOf('<script defer src="./app.js"></script>');
   assert.ok(goalScript > analyticsScript && appScript > goalScript);
   assert.match(generatedSw, /"\.\/goal-store\.js"/);
   assert.match(goalStore, /HabitGoalStore/);
 });
 
 test('Forgiving analytics loads locally after activity storage and is precached offline', () => {
-  const activityScript = html.indexOf('<script src="./activity-store.js"></script>');
-  const forgivingScript = html.indexOf('<script src="./forgiving-analytics.js"></script>');
-  const appScript = html.indexOf('<script src="./app.js"></script>');
+  const activityScript = html.indexOf('<script defer src="./activity-store.js"></script>');
+  const forgivingScript = html.indexOf('<script defer src="./forgiving-analytics.js"></script>');
+  const appScript = html.indexOf('<script defer src="./app.js"></script>');
   assert.ok(activityScript >= 0);
   assert.ok(forgivingScript > activityScript);
   assert.ok(appScript > forgivingScript);
@@ -537,9 +537,9 @@ test('day-key helpers share one zero-padded local ISO representation', () => {
   assert.doesNotMatch(app,/String\(d\.getMonth\(\)\+1\)\.padStart/);
   assert.doesNotMatch(statsModel,/String\(value\.getMonth\(\)\+1\)\.padStart/);
 
-  const dateKeyScript=html.indexOf('<script src="./date-key.js"></script>');
-  const statsModelScript=html.indexOf('<script src="./stats-model.js"></script>');
-  const appScript=html.indexOf('<script src="./app.js"></script>');
+  const dateKeyScript=html.indexOf('<script defer src="./date-key.js"></script>');
+  const statsModelScript=html.indexOf('<script defer src="./stats-model.js"></script>');
+  const appScript=html.indexOf('<script defer src="./app.js"></script>');
   assert.ok(dateKeyScript>=0 && statsModelScript>dateKeyScript && appScript>statsModelScript,
     'the shared date helper must load before both consumers');
 });
@@ -553,8 +553,8 @@ test('Locked-vault recovery remains scrollable on short viewports', () => {
 
 
 test('To-Do data shares app metadata, the encrypted storage boundary and validated backups',()=>{
-  const todoModelScript=html.indexOf('<script src="./todo-model.js"></script>');
-  const appScript=html.indexOf('<script src="./app.js"></script>');
+  const todoModelScript=html.indexOf('<script defer src="./todo-model.js"></script>');
+  const appScript=html.indexOf('<script defer src="./app.js"></script>');
   assert.ok(todoModelScript>=0&&appScript>todoModelScript,
     'The task model must load before app orchestration');
   assert.match(generatedSw,/\.\/todo-model\.js/,
