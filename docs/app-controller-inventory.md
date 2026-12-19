@@ -419,3 +419,9 @@ For each follow-on extraction:
 - No wholesale rewrite of `app.js`.
 - No migration or schema changes as part of controller cleanup.
 - No promise of GDPR or Canadian legal certification from engineering tests; compliance mappings remain engineering controls, not legal advice or certification.
+
+## Native ESM composition and deployed acceptance
+
+- **Step 7E:** PR [#225](https://github.com/ashutoshchopde/habit-tracker/pull/225) is merged. The app composition root imports storage, backup crypto/store/inspector, diagnostics and release metadata through named ESM exports.
+- **Step 7F:** the runtime publishes no support-module `window.Habit*` namespaces. Automated browser tests use the opt-in `window.__HT_TEST_API__`; production install and offline checks run without setting that flag.
+- **PWA acceptance:** `scripts/test-deployed-pwa.cjs` verifies clean install, transitive ESM precache, persisted data across reload, Service Worker update activation (simulated against the generated local artifact), and offline reload. The same script checks the deployed GitHub Pages URL after deployment.
