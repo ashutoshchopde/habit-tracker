@@ -14,6 +14,7 @@ import {
   renderStartDatePanel as renderHabitFormStartDatePanel
 } from './habit-form-view.mjs';
 import { TodoModel } from './todo-model.mjs';
+import { createTodoControllerState } from './todo-controller-state.mjs';
 import { renderTodoView, renderTodayReminderRow } from './todo-view.mjs';
 import { renderTodoFormView } from './todo-form-view.mjs';
 import { CalendarHistoryModel } from './calendar-history-model.mjs';
@@ -179,7 +180,7 @@ let firstRunPending = false;
 let _monthCache = new Map();
 let _lastDayKey = '';
 const todayControllerState = createTodayControllerState();
-const todoControllerState = window.TodoControllerState.create(formatLocalDate(todayDate()));
+const todoControllerState = createTodoControllerState(formatLocalDate(todayDate()));
 const statsControllerState = createStatsControllerState();
 const modalLifecycle = createModalLifecycle({ document, window });
 const viewScrollLifecycle = createViewScrollLifecycle({ window });
