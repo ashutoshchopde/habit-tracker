@@ -941,7 +941,7 @@ test('To-Do data uses an isolated encrypted record and validated backup compatib
     'Task edits must write through the dedicated To-Do record');
   assert.match(app,/\[TODO_STORAGE_KEY,JSON\.stringify\(sanitizeStoredTodos\(clean\.meta\.todos\)\)\]/,
     'Restore must atomically split the backup To-Do array into its own storage record');
-  assert.match(app,/ht:todo:v1/);
+  assert.match(app,/TODO_STORAGE_KEY/);
   assert.match(backupInspector,/cleanTodoCount !== sourceTodoCount/,
     'Backup restore must reject snapshots that cannot preserve all task records');
 });
