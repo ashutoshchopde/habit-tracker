@@ -1,4 +1,5 @@
 import { toLocalDateKey } from './date-key.mjs';
+import { StatsModel } from './stats-model.mjs';
 
 (() => {
 'use strict';
@@ -2833,7 +2834,7 @@ function syncBackfillBtn(active, today){
 
 /* ---------- insights ---------- */
 function computeBestDayOfWeek(active,today){
-  const result = window.StatsModel.computeBestDayOfWeek(
+  const result = StatsModel.computeBestDayOfWeek(
     active,today,{isScheduledOn,isCompletedOnDate}
   );
   return result ? {
@@ -2843,7 +2844,7 @@ function computeBestDayOfWeek(active,today){
 }
 
 function computeMostConsistent(active,today){
-  return window.StatsModel.computeMostConsistent(
+  return StatsModel.computeMostConsistent(
     active,today,{isScheduledOn,countDoneInRange}
   );
 }
@@ -2861,7 +2862,7 @@ function computeYearActivity(active, year, today){
 }
 
 function computeWeekReview(active,weekStart,today){
-  return window.StatsModel.computeWeekReview(active,weekStart,today,{
+  return StatsModel.computeWeekReview(active,weekStart,today,{
     isScheduledOn,
     expectedForWeek,
     countDoneInRange,
@@ -2891,7 +2892,7 @@ function saveStatsPreferences(){
 function renderStats(view) {
   return window.HabitStatsView.render(view, {
     CalendarHistoryModel:window.CalendarHistoryModel,
-    StatsModel:window.StatsModel,
+    StatsModel,
     statsDisclosureKeys:window.SettingsModel.STATS_DISCLOSURE_KEYS,
     state,
     document,
@@ -2971,10 +2972,10 @@ async function logReduceMeasurement(habit){
   }
 }
 function getReducePeriodStart(date,period){
-  return window.StatsModel.getReducePeriodStart(date,period,state.weekStart);
+  return StatsModel.getReducePeriodStart(date,period,state.weekStart);
 }
 function getReduceUsage(habit,date){
-  return window.StatsModel.summarizeReduceUsage(
+  return StatsModel.summarizeReduceUsage(
     habit,date,goalStore.listForHabit(habit.id),state.weekStart
   );
 }
@@ -2992,7 +2993,7 @@ function getSreReliabilityMetrics(habit,today){
   if(direction==='break' || direction==='reduce'){
     context.events = goalStore.listForHabit(habit.id);
   }
-  return window.StatsModel.computeReliabilityMetrics(habit,today,context);
+  return StatsModel.computeReliabilityMetrics(habit,today,context);
 }
 
 function renderSreReliabilityOverview(view,habits,today){
@@ -3236,7 +3237,7 @@ function openHabitForm(habit){
         : 'Choose at least one scheduled opportunity to preview this objective.';
       return;
     }
-    const budget=window.StatsModel.summarizeSloObjective(eligible,target);
+    const budget=StatsModel.summarizeSloObjective(eligible,target);
     const schedule=select.value==='fortnightly' ? 'an active fortnightly week' : scheduleSummary();
     const opportunityLabel=eligible===1 ? 'opportunity' : 'opportunities';
     const budgetOpportunityLabel=budget.allowedFailures===1 ? 'opportunity' : 'opportunities';
