@@ -46,10 +46,21 @@ module.exports = [
     rules: sharedRules
   },
   {
-    files: ['app-entry.js'],
+    files: ['app-entry.js','app.js'],
     languageOptions: {
       sourceType: 'module'
     }
+  },
+  {
+    files: ['**/*.mjs'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: {
+        ...globals.browser
+      }
+    },
+    rules: sharedRules
   },
   {
     files: ['sw.js'],
