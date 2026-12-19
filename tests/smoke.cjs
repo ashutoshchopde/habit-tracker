@@ -2120,6 +2120,7 @@ async function main() {
     const managementContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await managementContext.addInitScript(() => {
       window.__HT_TEST__ = true;
+      window.__HT_TEST_USE_INDEXEDDB__ = true;
     });
     const managementPage = await managementContext.newPage();
     const managementErrors = [];
