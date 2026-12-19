@@ -1,4 +1,3 @@
-(function attachBackupController(global){
 'use strict';
 
 const MAX_IMPORT_BYTES=2*1024*1024;
@@ -47,7 +46,7 @@ function validate(dependencies){
   }
 }
 
-function create(dependencies){
+export function createBackupController(dependencies){
   validate(dependencies);
   const {
     store,inspector,storage,keys,view,el,getHabits,createSnapshot,
@@ -353,5 +352,3 @@ function create(dependencies){
   });
 }
 
-global.HabitBackupController=Object.freeze({create});
-})(window);
