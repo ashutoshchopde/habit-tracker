@@ -667,7 +667,8 @@ test('legacy bitmasks migrate idempotently without overwriting newer activity re
 });
 
 test('legacy migration can retry safely after a partial storage failure', async () => {
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
+    const {HabitActivityStore} = await import('/activity-store.mjs');
     const values = new Map([
       ['ht:d:retry-one:2025-01','1'],
       ['ht:d:retry-two:2025-02','1']
@@ -684,7 +685,7 @@ test('legacy migration can retry safely after a partial storage failure', async 
       },
       removeItem(key){ values.delete(key); }
     };
-    const store = window.HabitActivityStore.createActivityStore(storage);
+    const store = HabitActivityStore.createActivityStore(storage);
     let firstError = '';
     try { store.migrateLegacyCompletions([{id:'retry-one'},{id:'retry-two'}]); }
     catch (error) { firstError = error.message; }
@@ -779,7 +780,8 @@ test('tracking configuration defaults legacy habits to binary and validates quan
 });
 
 test('quantitative and timer progress accumulates safely and completes only at the configured target', async () => {
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
+    const {HabitActivityStore} = await import('/activity-store.mjs');
     const api = window.__HT_TEST_API__;
     const originalState = JSON.parse(JSON.stringify(api.getState()));
     const originalStorage = Object.fromEntries(Object.keys(localStorage).map(key => [key,localStorage.getItem(key)]));
@@ -819,7 +821,7 @@ test('quantitative and timer progress accumulates safely and completes only at t
       const invalidDate = api.recordTrackedProgress(quantity.id,'2026-02-30',10);
       const timestamp = new Date().toISOString();
       api.activityStore.set({
-        habitId:quantity.id,date,schemaVersion:window.HabitActivityStore.SCHEMA_VERSION,
+        habitId:quantity.id,date,schemaVersion:HabitActivityStore.SCHEMA_VERSION,
         status:'skipped',source:'app',value:null,durationSeconds:null,
         completedAt:null,createdAt:timestamp,updatedAt:timestamp,reason:'Rest day'
       });
@@ -2783,12 +2785,13 @@ test('Today carousel builds only populated time-slot pages and filters completed
 });
 
 test('activity records preserve a validated completion time slot', async () => {
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
+    const {HabitActivityStore} = await import('/activity-store.mjs');
     const store = window.__HT_TEST_API__.activityStore;
     const record = {
       habitId:'carousel-slot-test',
       date:'2026-12-17',
-      schemaVersion:window.HabitActivityStore.SCHEMA_VERSION,
+      schemaVersion:HabitActivityStore.SCHEMA_VERSION,
       status:'completed',
       source:'app',
       value:null,
