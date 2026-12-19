@@ -153,29 +153,28 @@ function create(dependencies){
     const currentTasks=tasks();
     let nextTasks;
     let message;
-    if(taskId!==null){
-      const currentTask=currentTasks.find(item=>item&&item.id===taskId);
-      if(!currentTask){
-        showToast('This task has changed. Refresh the list and try again.');
-        return false;
+    try {
+      if(taskId!==null){
+        const currentTask=currentTasks.find(item=>item&&item.id===taskId);
+        if(!currentTask){
+          showToast('This task has changed. Refresh the list and try again.');
+          return false;
+        }
+        const result=model.updateTask(currentTask,draft);
+        if(!result.ok){
+          showToast('Could not save this task. Your existing task list was not changed.');
+          return false;
+        }
+        nextTasks=currentTasks.map(item=>item.id===taskId?result.task:item);
+        message='Task updated';
+      }else{
+        const created=model.createTask({...draft,id:createId()});
+        nextTasks=[...currentTasks,created];
+        message='Task added';
       }
-      const result=model.updateTask(currentTask,draft);
-      if(!result.ok){
-        showToast('Could not save this task. Your existing task list was not changed.');
-        return false;
-      }
-      nextTasks=currentTasks.map(item=>item.id===taskId?result.task:item);
-      message='Task updated';
-    }else{
-      let created;
-      try{
-        created=model.createTask({...draft,id:createId()});
-      }catch(_error){
-        showToast('Could not save this task. Your existing task list was not changed.');
-        return false;
-      }
-      nextTasks=[...currentTasks,created];
-      message='Task added';
+    } catch (_error) {
+      showToast('Could not save this task. Your existing task list was not changed.');
+      return false;
     }
     if(!persist(nextTasks)) return false;
     hideModal();
