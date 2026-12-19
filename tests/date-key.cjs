@@ -72,8 +72,8 @@ test('StatsModel delegates date-key formatting through the shared module',()=>{
 
 test('index loads the shared date-key module before StatsModel and app bootstrap',()=>{
   const html=read('index.html');
-  const dateKeyIndex=html.indexOf('<script src="./date-key.js"></script>');
-  const statsModelIndex=html.indexOf('<script src="./stats-model.js"></script>');
-  const appIndex=html.indexOf('<script src="./app.js"></script>');
+  const dateKeyIndex=html.search(/<script\b[^>]*\bsrc="\.\/date-key\.js"[^>]*>/);
+  const statsModelIndex=html.search(/<script\b[^>]*\bsrc="\.\/stats-model\.js"[^>]*>/);
+  const appIndex=html.search(/<script\b[^>]*\bsrc="\.\/app\.js"[^>]*>/);
   assert.ok(dateKeyIndex>=0 && statsModelIndex>dateKeyIndex && appIndex>statsModelIndex);
 });
