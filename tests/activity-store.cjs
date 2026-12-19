@@ -61,7 +61,7 @@ test('ActivityStore rejects invalid statuses, sources, quantities, durations, ti
   })),null);
 });
 
-test('activity buckets require versioned day entries that match the requested month and calendar length',()=>{
+test('activity buckets require a supported schema and valid day numbers for the requested calendar month',()=>{
   const valid={
     schemaVersion:1,
     days:{
@@ -70,10 +70,19 @@ test('activity buckets require versioned day entries that match the requested mo
     }
   };
   assert.equal(Object.keys(HabitActivityStore.sanitizeBucket(valid,'2026-12').days).length,2);
-  assert.equal(HabitActivityStore.sanitizeBucket(valid,'2026-11'),null);
+  assert.equal(
+    Object.keys(HabitActivityStore.sanitizeBucket(valid,'2026-11').days).length,2,
+    'A bucket has no month metadata; the month argument validates the maximum day only'
+  );
+  assert.equal(HabitActivityStore.sanitizeBucket({
+    schemaVersion:1,days:{31:activity()}
+  },'2026-11'),null);
   assert.equal(HabitActivityStore.sanitizeBucket({
     schemaVersion:1,days:{29:activity()}
   },'2025-02'),null);
+  assert.equal(HabitActivityStore.sanitizeBucket({
+    schemaVersion:1,days:{1:activity()}
+  },'2026-13'),null);
   assert.equal(HabitActivityStore.sanitizeBucket({
     schemaVersion:2,days:{}
   },'2026-12'),null);
