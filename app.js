@@ -4973,14 +4973,14 @@ function init(){
         if (document.visibilityState !== 'visible' || updateCheckInProgress) return;
         updateCheckInProgress = true;
         reg.update()
-          .catch(err => console.warn('Service worker update check failed.'))
+          .catch(() => console.warn('Service worker update check failed.'))
           .finally(() => { updateCheckInProgress = false; });
       };
 
       checkForUpdates();
       document.addEventListener('visibilitychange', checkForUpdates);
       window.addEventListener('pageshow', checkForUpdates);
-    }).catch(err => console.warn('Service worker registration failed.'));
+    }).catch(() => console.warn('Service worker registration failed.'));
   }
   document.getElementById('btnRefresh').onclick = () => window.location.reload();
 }
