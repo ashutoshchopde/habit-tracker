@@ -30,6 +30,8 @@ const eslintConfig = read('eslint.config.cjs');
 const lockfile = JSON.parse(read('package-lock.json'));
 const packageJson = JSON.parse(read('package.json'));
 const { discoverAssets, renderServiceWorker } = require('../scripts/build-pwa.cjs');
+const eslintFlatConfig = require('../eslint.config.cjs');
+const eslintGlobals = require('globals');
 const generatedSw = renderServiceWorker(sw, {
   cacheName:'habit-tracker-v' + packageJson.version + '-testfingerprint',
   assets:discoverAssets(root)
@@ -327,6 +329,42 @@ test('Service worker only handles same-origin GET requests and reads its own cac
   assert.match(sw, /cachedResponse\('\.\/index\.html'\)/);
   assert.doesNotMatch(sw, /\bcaches\.match\s*\(/,
     'Global CacheStorage.match can return entries belonging to other same-origin apps');
+});
+
+test('ESLint scopes Service Worker globals and enables the requested correctness rules', () => {
+  const browserConfig = eslintFlatConfig.find(config =>
+    config.files && config.files.includes('**/*.js')
+  );
+  const workerConfig = eslintFlatConfig.find(config =>
+    config.files && config.files.includes('sw.js')
+  );
+  const commonJsConfig = eslintFlatConfig.find(config =>
+    config.files && config.files.includes('**/*.cjs')
+  );
+  assert.ok(browserConfig, 'ordinary browser JavaScript needs its own configuration');
+  assert.ok(workerConfig, 'sw.js needs a dedicated Service Worker override');
+  assert.ok(commonJsConfig, 'CommonJS files retain their scoped Node globals');
+
+  const workerOnlyGlobal = Object.keys(eslintGlobals.serviceworker)
+    .find(name => !Object.prototype.hasOwnProperty.call(eslintGlobals.browser, name));
+  assert.ok(workerOnlyGlobal, 'the globals package must expose a Service Worker-only global');
+  assert.equal(browserConfig.languageOptions.globals[workerOnlyGlobal], undefined,
+    'ordinary browser files must not inherit Service Worker globals');
+  assert.equal(workerConfig.languageOptions.globals[workerOnlyGlobal],
+    eslintGlobals.serviceworker[workerOnlyGlobal],
+    'sw.js must receive the Service Worker global');
+  assert.equal(commonJsConfig.languageOptions.globals[workerOnlyGlobal], undefined,
+    'CommonJS files must not inherit Service Worker globals');
+
+  const rules = browserConfig.rules;
+  const unusedVars = rules['no-unused-vars'];
+  assert.equal(unusedVars[1].caughtErrors, 'all',
+    'unused catch bindings must be checked');
+  assert.equal(unusedVars[1].caughtErrorsIgnorePattern, '^_',
+    'only explicitly underscore-prefixed ignored catch bindings are exempt');
+  assert.deepEqual(rules.eqeqeq, ['error', 'smart']);
+  assert.equal(rules['no-var'], 'error');
+  assert.equal(rules['prefer-const'], 'warn');
 });
 
 test('Required CI gate is reproducible, parallel, least-privilege and immutable', () => {
