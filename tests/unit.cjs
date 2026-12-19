@@ -3245,6 +3245,8 @@ test('blocked IndexedDB opens close a connection that succeeds after fallback', 
     'the late database connection must be closed after fallback has already started');
   assert.ok(result.diagnosticCodes.includes('indexeddb-open-failed'),
     'a blocked IndexedDB open must be visible through a safe category');
+  assert.ok(result.diagnosticCodes.includes('indexeddb-initialization-fallback'),
+    'a permitted fallback must also be recorded without exposing the underlying error');
 });
 
 test('IndexedDB storage persists batches across instances and ignores legacy localStorage data', async () => {
@@ -3798,6 +3800,100 @@ test('IndexedDB record-read failures are classified without exposing the underly
   assert.ok(result.diagnostics.some(entry=>entry.code==='indexeddb-read-failed'));
   assert.equal(JSON.stringify(result.diagnostics).includes('private read failure detail'),false);
   assert.ok(result.diagnostics.every(entry=>Object.keys(entry).length===2));
+});
+
+test('vault status rejects a metadata request when its IndexedDB transaction aborts after request success', async () => {
+  const result = await page.evaluate(async () => {
+    const nativeIndexedDB = window.indexedDB;
+    const databaseName = 'habit-tracker-vault-status-abort-test';
+    const indexedDB = {
+      open(name,version){
+        const request = nativeIndexedDB.open(name,version);
+        const wrapped = {};
+        for (const property of ['onupgradeneeded','onerror','onblocked','onsuccess']){
+          Object.defineProperty(wrapped,property,{
+            get(){ return request[property]; },
+            set(value){ request[property] = value; }
+          });
+        }
+        Object.defineProperty(wrapped,'result',{
+          get(){
+            const database = request.result;
+            return new Proxy(database,{
+              get(target,property){
+                if(property!=='transaction'){
+                  const value=Reflect.get(target,property,target);
+                  return typeof value==='function' ? value.bind(target) : value;
+                }
+                return (...args)=>{
+                  const transaction=target.transaction(...args);
+                  return new Proxy(transaction,{
+                    get(tx,key){
+                      if(key!=='objectStore'){
+                        const value=Reflect.get(tx,key,tx);
+                        return typeof value==='function' ? value.bind(tx) : value;
+                      }
+                      return storeName=>{
+                        const store=tx.objectStore(storeName);
+                        return new Proxy(store,{
+                          get(objectStore,method){
+                            if(method==='get'){
+                              return (...params)=>{
+                                const read=objectStore.get(...params);
+                                return new Proxy(read,{
+                                  set(requestTarget,property,value){
+                                    if(property==='onsuccess'){
+                                      requestTarget.onsuccess=event=>{
+                                        value.call(requestTarget,event);
+                                        try { tx.abort(); } catch (_abortError) {
+                                          /* The read transaction may already have completed. */
+                                        }
+                                      };
+                                      return true;
+                                    }
+                                    requestTarget[property]=value;
+                                    return true;
+                                  },
+                                  get(requestTarget,property){
+                                    return Reflect.get(requestTarget,property,requestTarget);
+                                  }
+                                });
+                              };
+                            }
+                            const value=Reflect.get(objectStore,method,objectStore);
+                            return typeof value==='function' ? value.bind(objectStore) : value;
+                          }
+                        });
+                      };
+                    },
+                    set(tx,key,value){ return Reflect.set(tx,key,value,tx); }
+                  });
+                };
+              }
+            });
+          }
+        });
+        return wrapped;
+      }
+    };
+    const storage=window.HabitStorageFactory.createIndexedDBStorage({
+      databaseName,indexedDB,fallback:null,testMode:true
+    });
+    await storage.initialize();
+    const status=await storage.getVaultStatus();
+    const diagnostics=window.HabitDiagnostics.snapshot();
+    storage.close();
+    return {
+      status,
+      diagnosticCodes:diagnostics.map(entry=>entry.code)
+    };
+  });
+
+  assert.equal(result.status.enabled,false);
+  assert.equal(result.status.backend,'unavailable',
+    'an aborted vault metadata read must not be treated as a successful no-vault result');
+  assert.ok(result.diagnosticCodes.includes('indexeddb-transaction-aborted'),
+    'the late transaction abort must remain observable after its request succeeded');
 });
 
 test('IndexedDB hydration rejects a read whose transaction aborts after request success', async () => {
