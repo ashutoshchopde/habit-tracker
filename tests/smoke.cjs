@@ -3277,7 +3277,7 @@ async function main() {
     assert.equal(waterSaved.trackingType,'quantitative');
     assert.equal(waterSaved.targetValue,2000);
     assert.equal(waterSaved.unit,'ml');
-    let waterRow = habitRow('Water');
+    const waterRow = habitRow('Water');
     await waterRow.getByRole('button',{name:'Log Water progress'}).click();
     await formPage.locator('#habit-progress-amount').fill('500');
     await formPage.getByRole('button',{name:'Add progress',exact:true}).click();

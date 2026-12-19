@@ -52,7 +52,7 @@
         } catch (metadataError) {
           try {
             await storage.applyBatch({setEntries:[],removeKeys:[config.failedKey]});
-          } catch (markerError) {}
+          } catch { /* The warning marker is best-effort and must not replace the primary backup result. */ }
           if (logger && typeof logger.warn === 'function'){
             logger.warn('Backup metadata update deferred; latest snapshot is safe.',metadataError);
           }
@@ -80,7 +80,7 @@
             setEntries:[[config.failedKey,'1']],
             removeKeys:[]
           });
-        } catch (markerError) {}
+        } catch { /* The warning marker is best-effort and must not replace the primary backup result. */ }
         return false;
       }
     }

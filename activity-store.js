@@ -104,7 +104,7 @@
       if (raw === null) return { schemaVersion: SCHEMA_VERSION, days: Object.create(null) };
       let parsed;
       try { parsed = JSON.parse(raw); }
-      catch (error) { throw new Error('Activity bucket contains invalid JSON'); }
+      catch { throw new Error('Activity bucket contains invalid JSON'); }
       const monthMatch = key.match(/:(\d{4}-\d{2})$/);
       const clean = sanitizeBucket(parsed, monthMatch ? monthMatch[1] : undefined);
       if (!clean) throw new Error('Activity bucket failed schema validation');
@@ -165,7 +165,7 @@
       try {
         const clean = sanitizeBucket(JSON.parse(raw), yearMonth);
         return clean ? JSON.stringify(clean) : null;
-      } catch (error) {
+      } catch {
         return null;
       }
     }

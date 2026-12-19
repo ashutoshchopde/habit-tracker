@@ -186,7 +186,7 @@ function formatDate(value, options = {}, locale){
   if (!formatter){
     try {
       formatter = new Intl.DateTimeFormat(requestedLocale,cleanOptions);
-    } catch (error) {
+    } catch {
       // An invalid optional locale should never break the habit-tracking UI.
       formatter = new Intl.DateTimeFormat(undefined,cleanOptions);
     }
@@ -316,7 +316,7 @@ function migrateHabit(h, i){
 }
 function saveThemeBootstrapSettings(){
   const settings = window.SettingsModel.themeBootstrapSnapshot(state);
-  try { window.localStorage.setItem(THEME_CACHE_KEY,JSON.stringify(settings)); } catch(error) {}
+  try { window.localStorage.setItem(THEME_CACHE_KEY,JSON.stringify(settings)); } catch { /* Bootstrap settings are an optional first-paint cache. */ }
 }
 function loadThemeBootstrapSettings(){
   try {
@@ -333,7 +333,7 @@ function loadThemeBootstrapSettings(){
     // Rewrite invalid bootstrap values before IndexedDB-backed metadata loads.
     saveThemeBootstrapSettings();
     return true;
-  } catch(error) {
+  } catch {
     return false;
   }
 }
@@ -757,7 +757,7 @@ function computeForgivingWindow(active,start,end){
       continue;
     }
 
-    let week = getWeekStart(start);
+    const week = getWeekStart(start);
     while (week <= end){
       const weekEnd = new Date(week);
       weekEnd.setDate(weekEnd.getDate()+6);
@@ -811,7 +811,7 @@ function computeForgivingRecovery(active,start,end){
     } else {
       // Recovery is reported only for fully elapsed weekly periods. A current
       // week is still in progress and must not be labelled as a missed goal.
-      let week = getWeekStart(start);
+      const week = getWeekStart(start);
       if (week < start) week.setDate(week.getDate()+7);
       while (week <= end){
         const weekEnd = new Date(week);
@@ -881,7 +881,7 @@ function computeStreaks(h, today){
 
   if (['daily','weekdays','weekend','specific_days'].includes(h.type)){
     let current = 0;
-    let d = new Date(today);
+    const d = new Date(today);
     if (isScheduledOn(h, d) && !isCompletedOnDate(h,d)){
       d.setDate(d.getDate() - 1);
     }
@@ -901,7 +901,7 @@ function computeStreaks(h, today){
       d.setDate(d.getDate() - 1);
     }
     let best = 0, run = 0;
-    let s = new Date(hDate);
+    const s = new Date(hDate);
     const graceBest = new Set();
     while (s <= today){
       if (isScheduledOn(h, s)){
@@ -923,7 +923,7 @@ function computeStreaks(h, today){
   const weekStart = getWeekStart(today);
   let current = 0;
   if (expectedForWeek(h, weekStart) > 0 && countDoneInRange(h, weekStart, today) >= expectedForWeek(h, weekStart)) current++;
-  let d = new Date(weekStart);
+  const d = new Date(weekStart);
   d.setDate(d.getDate() - 7);
   while (d >= hDate){
     const t = expectedForWeek(h, d);
@@ -934,7 +934,7 @@ function computeStreaks(h, today){
     d.setDate(d.getDate() - 7);
   }
   let best = current, run = 0;
-  let w = getWeekStart(hDate);
+  const w = getWeekStart(hDate);
   while (w <= weekStart){
     const t = expectedForWeek(h, w);
     if (t > 0){
@@ -1634,7 +1634,7 @@ function listLegacyLocalAppKeys(){
       if(key && key.startsWith('ht:')) keys.push(key);
     }
     return keys;
-  }catch(error){
+  }catch{
     return null;
   }
 }
@@ -1646,7 +1646,7 @@ function removeLegacyLocalAppKeys(matches){
       if(matches(key)) window.localStorage.removeItem(key);
     }
     return true;
-  }catch(error){
+  }catch{
     return false;
   }
 }
@@ -1698,10 +1698,10 @@ async function deleteHabitAndHistory(habitId){
       try{
         saveMeta();
         await window.HabitStorage.flush();
-      }catch(error){}
+      }catch { /* The completed erasure is not undone by a failed metadata flush. */ }
     }
     return {deleted:true,backupSaved,legacyCleanupFailed:false};
-  }catch(error){
+  }catch{
     return {deleted:false,backupSaved:false};
   }
 }
@@ -1740,7 +1740,7 @@ async function eraseAllAppData(){
     await window.HabitStorage.flush();
     return window.HabitStorage.keys().every(key=>!key.startsWith('ht:')) &&
       listLegacyLocalAppKeys()?.length===0;
-  }catch(error){
+  }catch{
     return false;
   }
 }
@@ -1808,7 +1808,7 @@ async function openExportSheet(){
 
   const savePlain = el('button', { class: 'btn', type: 'button' }, 'Save JSON');
   savePlain.onclick = async () => {
-    try { await window.HabitStorage.flush(); } catch (error) { showToast('Could not save all changes. Please try again.'); return; }
+    try { await window.HabitStorage.flush(); } catch { showToast('Could not save all changes. Please try again.'); return; }
     savedFile = saveExportFile(JSON.stringify(collectExportSnapshot(), null, 2));
     shareBtn.disabled = false;
     showToast('Backup saved');
@@ -1845,7 +1845,7 @@ async function openExportSheet(){
       shareBtn.disabled = false;
       showToast('Encrypted backup saved');
       render();
-    } catch (e) {
+    } catch {
       saveEncrypted.disabled = false;
       await showAppAlert('Encryption failed.',{title:'Encryption failed'});
     }
@@ -1876,7 +1876,7 @@ function importData(){
           });
           if (!pass) return;
           try { parsed = JSON.parse(await decryptData(parsed, pass)); }
-          catch (e){
+          catch{
             await showAppAlert('Incorrect password or corrupt file.',{title:'Unable to unlock backup'});
             return;
           }
@@ -2190,7 +2190,7 @@ function openStreakCardModal(h){
     if (navigator.canShare && navigator.canShare({ files: [preparedFile] })){
       try {
         await navigator.share({ files: [preparedFile], title: `${h.name} streak` });
-      } catch (e) {}
+      } catch { /* The user may cancel sharing or the browser may reject the share request. */ }
     } else {
       downloadBlob(preparedFile, 'streak.png');
     }
@@ -2566,7 +2566,7 @@ function rerenderTodayFilters(focusId, cursorPosition){
   if (!control) return;
   control.focus();
   if (focusId === 'today-habit-search' && Number.isInteger(cursorPosition) && control.setSelectionRange){
-    try { control.setSelectionRange(cursorPosition, cursorPosition); } catch (e) {}
+    try { control.setSelectionRange(cursorPosition, cursorPosition); } catch { /* Selection restoration is optional on unsupported controls. */ }
   }
 }
 
@@ -3109,7 +3109,7 @@ function loadStatsPreferences(){
   try {
     const parsed = JSON.parse(window.HabitStorage.getItem(STATS_PREFERENCES_KEY) || '{}');
     statsPreferences = window.SettingsModel.sanitizeStatsPreferences(parsed);
-  } catch(error) {
+  } catch {
     statsPreferences = window.SettingsModel.defaultStatsPreferences();
   }
 }
@@ -3349,7 +3349,7 @@ function readQuickLogFavorites(){
     const raw=window.HabitStorage.getItem(QUICK_LOG_FAVORITES_KEY);
     const parsed=raw ? JSON.parse(raw) : {};
     return sanitizeQuickLogFavorites(parsed,state.habits);
-  }catch(error){
+  }catch{
     return {};
   }
 }
@@ -3405,7 +3405,7 @@ async function addQuickLogFavorite(habitId,amount,trackingType,unit){
   try{
     await persistQuickLogFavorites(map);
     return 'saved';
-  }catch(error){
+  }catch{
     return 'storage-error';
   }
 }
@@ -3417,7 +3417,7 @@ async function removeQuickLogFavorite(habitId,amount,trackingType,unit){
   try{
     await persistQuickLogFavorites(map);
     return true;
-  }catch(error){
+  }catch{
     return false;
   }
 }
@@ -3698,7 +3698,7 @@ function openHabitForm(habit){
         return Number.isFinite(mask) && mask !== 0;
       });
       return hasActivityRecords || hasLegacyCompletions || goalHistoryLocked;
-    } catch (error) {
+    } catch {
       // When history cannot be read safely, do not permit a measurement change.
       return true;
     }
@@ -4814,7 +4814,7 @@ function runSelfTest(){
     check('currentTimeSlot returns valid slot', ['morning','afternoon','evening'].includes(currentTimeSlot()));
     check('computeStreaks is pure (does not mutate graceUsed)', (() => {
       const snapshot = JSON.stringify(state.graceUsed);
-      try { computeStreaks({ id:'__test__', type:'daily', startDate:'2025-01-01', paused:false, customTarget:4, specificDays:[] }, todayDate()); } catch(e) {}
+      try { computeStreaks({ id:'__test__', type:'daily', startDate:'2025-01-01', paused:false, customTarget:4, specificDays:[] }, todayDate()); } catch { /* This self-test probe must not disturb live application state. */ }
       return JSON.stringify(state.graceUsed) === snapshot;
     })());
   } catch (e) {
@@ -4873,7 +4873,7 @@ function init(){
     const onChange = () => { if ((state.theme || 'system') === 'system') applyTheme('system'); };
     if (mq.addEventListener) mq.addEventListener('change', onChange);
     else if (mq.addListener) mq.addListener(onChange);
-  } catch (e) {}
+  } catch { /* System-colour preference monitoring is optional. */ }
 
   document.querySelectorAll('#tabs .tab').forEach(t => {
     t.onclick = () => {

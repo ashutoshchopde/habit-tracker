@@ -8,9 +8,13 @@ const sharedRules = {
     args: 'all',
     argsIgnorePattern: '^_',
     varsIgnorePattern: '^_',
-    caughtErrors: 'none',
+    caughtErrors: 'all',
+    caughtErrorsIgnorePattern: '^_',
     ignoreRestSiblings: true
   }],
+  'eqeqeq': ['error', 'smart'],
+  'no-var': 'error',
+  'prefer-const': 'warn',
   'no-eval': 'error',
   'no-implied-eval': 'error',
   'no-new-func': 'error',
@@ -36,11 +40,18 @@ module.exports = [
       ecmaVersion: 2022,
       sourceType: 'script',
       globals: {
-        ...globals.browser,
-        ...globals.serviceworker
+        ...globals.browser
       }
     },
     rules: sharedRules
+  },
+  {
+    files: ['sw.js'],
+    languageOptions: {
+      globals: {
+        ...globals.serviceworker
+      }
+    }
   },
   {
     files: ['**/*.cjs'],
