@@ -312,6 +312,9 @@ async function main(){
     // is origin-shared across pages in one context; sharing it with the IndexedDB
     // test page can let one backend contaminate the other's storage lifecycle.
     const fallbackContext=await browser.newContext();
+    await fallbackContext.addInitScript(() => {
+      window.__HT_TEST_STORAGE_BRIDGE__ = true;
+    });
     const fallbackPage=await fallbackContext.newPage();
     await fallbackPage.addInitScript(()=>{
       Object.defineProperty(window,'indexedDB',{configurable:true,value:undefined});
@@ -409,6 +412,9 @@ async function main(){
 
     // Confirm that an open failure is recorded while the existing fallback remains usable.
     const openFailureContext=await browser.newContext();
+    await openFailureContext.addInitScript(() => {
+      window.__HT_TEST_STORAGE_BRIDGE__ = true;
+    });
     const openFailurePage=await openFailureContext.newPage();
     await openFailurePage.addInitScript(()=>{
       Object.defineProperty(window,'indexedDB',{
@@ -429,6 +435,9 @@ async function main(){
 
     // Force real IndexedDB transactions to abort and verify their safe error category.
     const abortContext=await browser.newContext();
+    await abortContext.addInitScript(() => {
+      window.__HT_TEST_STORAGE_BRIDGE__ = true;
+    });
     const abortPage=await abortContext.newPage();
     await abortPage.goto(origin,{waitUntil:'networkidle'});
     await abortPage.evaluate(()=>window.HabitAppReady);
@@ -464,6 +473,9 @@ async function main(){
     // Isolated profile exercises the real five-minute timer without making the
     // primary encryption/disable path flaky or shortening the production timer.
     const recoveryContext=await browser.newContext();
+    await recoveryContext.addInitScript(() => {
+      window.__HT_TEST_STORAGE_BRIDGE__ = true;
+    });
     const recoveryPage=await recoveryContext.newPage();
     await recoveryPage.goto(origin,{waitUntil:'networkidle'});
     await recoveryPage.evaluate(()=>window.HabitAppReady);
