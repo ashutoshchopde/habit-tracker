@@ -98,5 +98,47 @@ function render(container,context){
   container.appendChild(root);
   return {root,monthLabel:monthHeading,previousButton,nextButton,overdueSection,monthSection,completedSection,emptyState};
 }
-global.TodoView=Object.freeze({render});
+function renderTodayReminderRow(task,context){
+  if(!task||typeof task!=='object') throw new TypeError('A To-Do task is required');
+  if(!context||typeof context!=='object') throw new TypeError('A Today reminder context is required');
+  if(typeof context.el!=='function') throw new TypeError('A Today reminder element factory is required');
+  for(const key of ['todayDate','formatDate','onComplete']){
+    if(context[key]===undefined||context[key]===null) throw new TypeError('Today reminder requires '+key);
+  }
+  if(typeof context.formatDate!=='function'||typeof context.onComplete!=='function'){
+    throw new TypeError('Today reminder requires formatDate and onComplete callbacks');
+  }
+
+  const overdue=task.dueDate<context.todayDate;
+  const recurrenceLabels={daily:'Daily',weekly:'Weekly',monthly:'Monthly',yearly:'Yearly'};
+  const recurrence=recurrenceLabels[task.recurrence];
+  const dueLabel=overdue
+    ? 'Overdue · '+context.formatDate(new Date(task.dueDate+'T12:00:00'),{month:'short',day:'numeric'})
+    : 'Due today';
+  const row=context.el('div',{
+    class:'grouped-row today-anytime-task-row'+(overdue?' is-overdue':''),
+    'data-task-id':task.id,
+    'data-due-date':task.dueDate
+  },
+    context.el('div',{class:'habit-main'},
+      context.el('div',{class:'habit-name'},task.title),
+      context.el('div',{class:'habit-meta todo-reminder-meta'},
+        dueLabel+(recurrence?' · '+recurrence:'')))
+  );
+  const complete=context.el('button',{
+    class:'check todo-reminder-complete',
+    type:'button',
+    'aria-label':'Mark complete: '+task.title,
+    'aria-pressed':'false',
+    title:'Mark complete'
+  });
+  complete.onclick=event=>{
+    if(event&&typeof event.stopPropagation==='function') event.stopPropagation();
+    context.onComplete(task.id,task.dueDate);
+  };
+  row.appendChild(complete);
+  return row;
+}
+
+global.TodoView=Object.freeze({render,renderTodayReminderRow});
 })(typeof window!=='undefined'?window:globalThis);

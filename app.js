@@ -131,6 +131,36 @@ const todoControllerState = window.TodoControllerState.create(formatLocalDate(to
 const statsControllerState = window.StatsControllerState.create();
 const modalLifecycle = window.ModalLifecycle.create({ document, window });
 const viewScrollLifecycle = window.ViewScrollLifecycle.create({ window });
+const todoController = window.TodoController.create({
+  getTasks:()=>state.todos,
+  commitTasks:nextTodos=>{
+    const previousTodos=state.todos;
+    state.todos=nextTodos;
+    try { saveMeta(); }
+    catch(error){
+      state.todos=previousTodos;
+      throw error;
+    }
+  },
+  model:window.TodoModel,
+  state:todoControllerState,
+  view:window.TodoView,
+  formView:window.TodoFormView,
+  el,
+  getTodayDate:()=>formatLocalDate(todayDate()),
+  isTodaySelected:()=>todayControllerState.dateOffset===0,
+  formatDate,
+  createId:newId,
+  getFormHost:()=>document.getElementById('modal-content'),
+  captureModalFocusRestore:()=>modalLifecycle.captureFocusRestore(),
+  hideModal,
+  showModal,
+  rerender:render,
+  showToast,
+  recordDiagnostic:recordAppDiagnostic,
+  document,
+  focusViewHeading
+});
 const pwaInstallController = window.HabitPWAInstall.create({
   window,
   navigator,
@@ -2352,135 +2382,6 @@ function renderFirstRun(view){
   });
 }
 
-function openTodoForm(task){
-  modalLifecycle.captureFocusRestore();
-  const host=document.getElementById('modal-content');
-  window.TodoFormView.render(host,{
-    el,
-    task:task||null,
-    todayDate:formatLocalDate(todayDate()),
-    id:newId(),
-    onCancel:hideModal,
-    onSubmit:draft=>{
-      try{
-        if(task){
-          const result=window.TodoModel.updateTask(task,draft);
-          if(!result.ok){
-            const messages={
-              'invalid-draft':'Check the task title, due date and recurrence.',
-              'invalid-update':'The new schedule must start on or after the last completed occurrence.',
-              'not-active':'Only an active task can be edited.'
-            };
-            throw new Error(messages[result.reason]||'This task could not be updated.');
-          }
-          state.todos=state.todos.map(item=>item.id===task.id?result.task:item);
-        }else{
-          state.todos.push(window.TodoModel.createTask({...draft,id:newId()}));
-        }
-        saveMeta();
-        hideModal();
-        render();
-        showToast(task?'Task updated':'Task added');
-      }catch {
-        recordAppDiagnostic('storage-write-failed');
-        showToast('Could not save this task. Your existing task list was not changed.');
-      }
-    }
-  });
-  showModal('#todo-task-title');
-}
-
-function restoreTodoActionFocus(){
-  const nextAction=document.querySelector(
-    '.today-slide.active .today-anytime-task-row .todo-reminder-complete, .todo-task-row .todo-task-toggle'
-  );
-  if(nextAction&&typeof nextAction.focus==='function'){
-    nextAction.focus({preventScroll:true});
-    return;
-  }
-  focusViewHeading();
-}
-
-function undoTodoCompletion(id,expectedDueDate,expectedCompletedDueDate){
-  const task=state.todos.find(item=>item.id===id);
-  if(!task){render();return false;}
-  const result=window.TodoModel.undoLastCompletion(task,{
-    expectedDueDate,
-    expectedCompletedDueDate
-  });
-  if(!result.ok){
-    showToast(result.reason==='undo-unavailable'
-      ?'This older completion cannot be safely reversed.'
-      :'This completion has changed. Refresh the list and try again.');
-    render();
-    return false;
-  }
-  state.todos=state.todos.map(item=>item.id===id?result.task:item);
-  saveMeta();
-  render();
-  restoreTodoActionFocus();
-  showToast('Task completion reversed');
-  return true;
-}
-
-function completeTodoTask(id,expectedDueDate){
-  const task=state.todos.find(item=>item.id===id);
-  if(!task){render();return false;}
-  const completedDate=formatLocalDate(todayDate());
-  const result=window.TodoModel.completeTask(task,{completedDate,expectedDueDate});
-  if(!result.ok){
-    showToast('This task has changed. Refresh the list and try again.');
-    render();
-    return false;
-  }
-  state.todos=state.todos.map(item=>item.id===id?result.task:item);
-  saveMeta();
-  render();
-  restoreTodoActionFocus();
-  showToast(result.nextDueDate?'Task completed. Next occurrence scheduled.':'Task completed');
-  return true;
-}
-
-function getTodayDueTasks(){
-  if(todayControllerState.dateOffset!==0) return [];
-  return window.TodoModel.selectDueTasks(
-    state.todos,formatLocalDate(todayDate())
-  );
-}
-
-function renderTodayTodoRow(task){
-  const todayKey=formatLocalDate(todayDate());
-  const overdue=task.dueDate<todayKey;
-  const recurrenceLabels={daily:'Daily',weekly:'Weekly',monthly:'Monthly',yearly:'Yearly'};
-  const recurrence=recurrenceLabels[task.recurrence];
-  const dueLabel=overdue
-    ? 'Overdue · '+formatDate(new Date(task.dueDate+'T12:00:00'),{month:'short',day:'numeric'})
-    : 'Due today';
-  const row=el('div',{
-    class:'grouped-row today-anytime-task-row'+(overdue?' is-overdue':''),
-    'data-task-id':task.id,
-    'data-due-date':task.dueDate
-  },
-    el('div',{class:'habit-main'},
-      el('div',{class:'habit-name'},task.title),
-      el('div',{class:'habit-meta todo-reminder-meta'},
-        dueLabel+(recurrence?' · '+recurrence:'')))
-  );
-  const complete=el('button',{
-    class:'check todo-reminder-complete',
-    type:'button',
-    'aria-label':'Mark complete: '+task.title,
-    'aria-pressed':'false',
-    title:'Mark complete'
-  });
-  complete.onclick=event=>{
-    if(event&&typeof event.stopPropagation==='function') event.stopPropagation();
-    completeTodoTask(task.id,task.dueDate);
-  };
-  row.appendChild(complete);
-  return row;
-}
-
 function renderTodayCarousel(view,slideDefs,viewDate){
   return window.HabitTodayView.renderCarousel(view,slideDefs,{
     el,
@@ -2491,7 +2392,7 @@ function renderTodayCarousel(view,slideDefs,viewDate){
     year:viewDate.getFullYear(),
     month:viewDate.getMonth(),
     renderHabitRow,
-    renderTaskRow:renderTodayTodoRow,
+    renderTaskRow:task=>todoController.renderTodayReminderRow(task),
     onCarouselStateChange:(_index,key)=>{
       todayControllerState.setCarouselSlotKey(key);
     },
@@ -2504,38 +2405,6 @@ function renderTodayCarousel(view,slideDefs,viewDate){
   });
 }
 
-function renderTodo(view){
-  const todayKey=formatLocalDate(todayDate());
-  const selectedMonth=todoControllerState.selectedMonth;
-  const [year,month]=selectedMonth.split('-').map(Number);
-  const monthLabel=new Intl.DateTimeFormat(undefined,{month:'long',year:'numeric'}).format(new Date(year,month-1,1));
-  const overdueTasks=window.TodoModel.selectOverdueTasks(state.todos,todayKey);
-  const monthTasks=window.TodoModel.selectTasksForMonth(state.todos,selectedMonth)
-    .filter(task=>task.dueDate>=todayKey&&!overdueTasks.some(item=>item.id===task.id));
-  const completedTasks=window.TodoModel.selectCompletedTasksForMonth(state.todos,selectedMonth);
-  window.TodoView.render(view,{
-    el,
-    selectedMonth,
-    monthLabel,
-    overdueTasks,
-    monthTasks,
-    completedTasks,
-    formatDate:value=>formatDate(new Date(value+'T12:00:00'),{month:'short',day:'numeric',year:'numeric'}),
-    onPreviousMonth:()=>{todoControllerState.moveToPreviousMonth();render();},
-    onNextMonth:()=>{todoControllerState.moveToNextMonth();render();},
-    onEdit:id=>{const task=state.todos.find(item=>item.id===id);if(task)openTodoForm(task);},
-    onComplete:completeTodoTask,
-    onUndoComplete:undoTodoCompletion,
-    onStop:(id,expectedDueDate)=>{
-      const task=state.todos.find(item=>item.id===id);
-      if(!task)return;
-      const result=window.TodoModel.stopTask(task,{expectedDueDate});
-      if(!result.ok){showToast('This task has changed. Refresh the list and try again.');return;}
-      state.todos=state.todos.map(item=>item.id===id?result.task:item);
-      saveMeta();render();showToast('Recurring task stopped');
-    }
-  });
-}
 function syncFloatingAction(){
   const host = document.getElementById('floating-action-slot');
   if (!host) return;
@@ -2553,7 +2422,7 @@ function syncFloatingAction(){
     id,
     label:isTodo?'Add task':'Add habit',
     action:isTodo?'todo':'habit',
-    onClick:isTodo?()=>openTodoForm(null):()=>openHabitForm(null)
+    onClick:isTodo?()=>todoController.openForm():()=>openHabitForm(null)
   });
 }
 
@@ -2574,7 +2443,7 @@ function render(){
   const title = currentView === 'today' ? 'Today' : currentView === 'todo' ? 'To-Do' : currentView === 'stats' ? 'Stats' : 'Settings';
   renderLargeTitle(view,title);
   if (currentView === 'today') renderToday(view);
-  else if (currentView === 'todo') renderTodo(view);
+  else if (currentView === 'todo') todoController.render(view);
   else if (currentView === 'stats') renderStats(view);
   else renderSettings(view);
   document.querySelectorAll('#tabs .tab').forEach(t => {
@@ -2779,7 +2648,7 @@ function renderToday(view){
         fireConfetti();
       }
     });
-    const dueTasks=getTodayDueTasks();
+    const dueTasks=todoController.getTodayDueTasks();
     if(dueTasks.length){
       const taskOnlySlides=buildTodayCarouselSlides({
         morning:[],afternoon:[],evening:[],anytime:[]
@@ -2840,7 +2709,7 @@ function renderToday(view){
       const record = getActivityRecordForDate(habit,viewDate);
       return record && record.completedInSlot;
     },
-    getTodayDueTasks()
+    todoController.getTodayDueTasks()
   );
 
   renderTodayCarousel(view,slideDefs,viewDate);

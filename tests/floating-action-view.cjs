@@ -104,6 +104,6 @@ test('app uses the shared page-specific FAB on Today and To-Do',()=>{
   assert.match(app,/function syncFloatingAction\(\)/);
   assert.match(app,/window\.HabitFloatingActionView\.render\(/);
   assert.match(app,/if \(firstRunPending \|\| !\['today','todo'\]\.includes\(currentView\)\)/);
-  assert.match(app,/onClick:isTodo\?\(\)=>openTodoForm\(null\):\(\)=>openHabitForm\(null\)/);
+  assert.match(app,/onClick:isTodo\?\(\)=>todoController\.openForm\(\):\(\)=>openHabitForm\(null\)/);
   assert.doesNotMatch(app,/getElementById\('btnAdd'\)/);
 });
