@@ -63,7 +63,7 @@ function renderExportSheet(container,context){
   saveEncrypted.onclick=async()=>{
     saveEncrypted.disabled=true;
     try{
-      savedFile=await context.onSaveEncrypted(password.value,confirmation.value);
+      savedFile=await context.onSaveEncrypted(password.value,confirmation.value,{\n        password:()=>password.focus(),\n        confirmation:()=>confirmation.focus()\n      });
       share.disabled=!savedFile;
     }finally{
       saveEncrypted.disabled=false;
@@ -78,7 +78,7 @@ function renderExportSheet(container,context){
 
 function renderRestoreCenter(container,context){
   validateContainer(container);
-  validateContext(context,['onCancel','onRestore']);
+  validateContext(context,['onCancel','onRestore','formatSize']);
   if(!Array.isArray(context.slots)) throw new TypeError('Backup view requires restore slots');
   const el=context.el;
   container.innerHTML='';
