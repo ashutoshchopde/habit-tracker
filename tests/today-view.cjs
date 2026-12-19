@@ -2,7 +2,7 @@
 
 const { readModuleOrder, moduleOrderIndex } = require('./module-order.cjs');
 
-const { test } = require('node:test');
+const { test:nodeTest } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -10,6 +10,14 @@ const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
+let todayViewModule;
+const viewModuleReady=import('../today-view.mjs').then(module=>{
+  todayViewModule=module;
+});
+const test=(name,callback)=>nodeTest(name,async()=>{
+  await viewModuleReady;
+  return callback();
+});
 
 function createNode(tag,attributes = {},...children){
   const node = {
@@ -70,8 +78,6 @@ function walk(node,predicate,matches = []){
 }
 
 function createHarness(){
-  const window = {};
-  vm.runInNewContext(read('today-view.js'),{window});
   const calls = [];
   const context = {
     el:createNode,
@@ -87,7 +93,7 @@ function createHarness(){
     onToggleFilters:() => calls.push('toggle-filters'),
     summarizeProgress:() => ({completed:2,total:3,remaining:1,percent:67})
   };
-  return {view:window.HabitTodayView,context,calls};
+  return {view:todayViewModule,context,calls};
 }
 
 function createCarouselHarness(overrides = {}){
@@ -258,22 +264,26 @@ test('Today progress uses a neutral empty state and clamps untrusted percentage 
   assert.match(previousDay.textContent,/1 habit remaining/);
 });
 
-test('Today view module is loaded before app.js and app delegates overview rendering',()=>{
+test('Today View is imported as named ESM exports and app delegates overview rendering',()=>{
   const app = read('app.js');
-  const imports=readModuleOrder(root);
-  const viewScript = moduleOrderIndex(imports,'today-view.js');
-  const appScript = moduleOrderIndex(imports,'app.js');
-  assert.ok(viewScript >= 0 && appScript > viewScript,
-    'Today view must load before the application bootstrap');
+  const entry = read('app-entry.js');
+  const source = read('today-view.mjs');
   assert.ok(app.includes("import { TodayModel } from './today-model.mjs';"),
-    "TodayModel must be a direct native ESM dependency of app.js");
-  assert.match(app,/window\.HabitTodayView\.renderHeader\(viewDate,/);
-  assert.match(app,/window\.HabitTodayView\.renderProgress\(active,viewDate,/);
-  assert.ok(app.includes('window.HabitTodayView.renderFilters(view,'));
-  assert.ok(app.includes('window.HabitTodayView.renderCarousel(view,slideDefs,'));
-  assert.ok(app.includes('window.HabitTodayView.renderBackupBanner(view,'));
-  assert.ok(app.includes('window.HabitTodayView.renderEmptyState(view,STARTER_TEMPLATES,'));
-  assert.ok(app.includes('window.HabitTodayView.renderArchivedSection(view,filteredArchived,'));
+    'TodayModel remains a direct native ESM dependency of app.js');
+  assert.ok(app.includes("renderHeader as renderTodayViewHeader"));
+  assert.ok(app.includes("renderProgress as renderTodayViewProgress"));
+  assert.ok(app.includes("renderFilters as renderTodayViewFilters"));
+  assert.ok(app.includes("renderCarousel as renderTodayViewCarousel"));
+  assert.ok(app.includes("renderBackupBanner as renderTodayViewBackupBanner"));
+  assert.ok(app.includes("renderEmptyState as renderTodayViewEmptyState"));
+  assert.ok(app.includes("renderArchivedSection as renderTodayViewArchivedSection"));
+  for(const name of ['renderHeader','renderProgress','renderFilters','renderCarousel','renderBackupBanner','renderEmptyState','renderArchivedSection']){
+    assert.ok(typeof todayViewModule[name] === 'function',name + ' must be a named module export');
+  }
+  assert.doesNotMatch(app,/window\.HabitTodayView/);
+  assert.doesNotMatch(source,/window\.HabitTodayView|globalThis\.HabitTodayView/);
+  assert.doesNotMatch(entry,/today-view\.js|today-view\.mjs/,
+    'Today View must be reached through the app static import graph');
 });
 
 
@@ -771,17 +781,18 @@ test('Today controller state normalizes invalid external values at its boundary'
   assert.equal(state.carouselSlotKey,null);
 });
 
-test('Today controller state loads before app.js and replaces the five file-scoped Today bindings',()=>{
+test('Today controller state remains the classic entrypoint dependency before app.js and owns its five bindings',()=>{
   const app = read('app.js');
   const imports=readModuleOrder(root);
   const stateScript = moduleOrderIndex(imports,'today-controller-state.js');
-  const viewScript = moduleOrderIndex(imports,'today-view.js');
   const appScript = moduleOrderIndex(imports,'app.js');
-  assert.ok(stateScript >= 0 && viewScript > stateScript && appScript > viewScript,
-    'Today controller state must load before the view and app composition');
+  assert.ok(stateScript >= 0 && appScript > stateScript,
+    'Today Controller State must load before app composition');
   assert.ok(app.includes("import { TodayModel } from './today-model.mjs';"),
     'TodayModel must load as a direct ESM dependency of app.js');
   assert.match(app,/const todayControllerState = window\.TodayControllerState\.create\(\);/);
+  assert.ok(app.includes("from './today-view.mjs';"),
+    'Today View must be reached through the explicit module import graph');
   for (const name of [
     'todaySearchQuery','todayCategoryFilter','todayDateOffset',
     'todayFiltersOpen','todayCarouselSlotKey'

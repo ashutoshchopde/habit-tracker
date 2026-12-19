@@ -10,6 +10,15 @@ import { HabitForgivingAnalytics } from './forgiving-analytics.mjs';
 import { HabitGoalStore } from './goal-store.mjs';
 import { HabitActivityStore } from './activity-store.mjs';
 import { TodayModel } from './today-model.mjs';
+import {
+  renderHeader as renderTodayViewHeader,
+  renderProgress as renderTodayViewProgress,
+  renderFilters as renderTodayViewFilters,
+  renderCarousel as renderTodayViewCarousel,
+  renderBackupBanner as renderTodayViewBackupBanner,
+  renderEmptyState as renderTodayViewEmptyState,
+  renderArchivedSection as renderTodayViewArchivedSection
+} from './today-view.mjs';
 import { HABIT_PACKS } from './packs.mjs';
 import { createModalLifecycle } from './modal-lifecycle.mjs';
 import { createViewScrollLifecycle } from './view-scroll-lifecycle.mjs';
@@ -2350,7 +2359,7 @@ function renderFirstRun(view){
 }
 
 function renderTodayCarousel(view,slideDefs,viewDate){
-  return window.HabitTodayView.renderCarousel(view,slideDefs,{
+  return renderTodayViewCarousel(view,slideDefs,{
     el,
     timeOfDayByValue:TIME_OF_DAY_BY_VALUE,
     currentTimeSlot,
@@ -2467,7 +2476,7 @@ function buildTodayCarouselSlides(bySlot,isPending,completedInSlotFor,dueTasks=[
 }
 
 function renderTodayHeader(viewDate){
-  return window.HabitTodayView.renderHeader(viewDate,{
+  return renderTodayViewHeader(viewDate,{
     hour:new Date().getHours(),
     userName:state.userName,
     dateOffset:todayControllerState.dateOffset,
@@ -2495,7 +2504,7 @@ function renderTodayHeader(viewDate){
 }
 
 function renderTodayProgress(active,viewDate){
-  return window.HabitTodayView.renderProgress(active,viewDate,{
+  return renderTodayViewProgress(active,viewDate,{
     dateOffset:todayControllerState.dateOffset,
     el,
     summarizeProgress:(habits,date) => TodayModel.summarizeProgress(
@@ -2589,7 +2598,7 @@ function renderToday(view){
 
   view.appendChild(renderTodayHeader(viewDate));
 
-  window.HabitTodayView.renderBackupBanner(view,{
+  renderTodayViewBackupBanner(view,{
     el,
     icon,
     show:active.length > 0 && (!state.lastBackupAt ||
@@ -2598,7 +2607,7 @@ function renderToday(view){
   });
 
   if (!active.length && !archived.length){
-    window.HabitTodayView.renderEmptyState(view,STARTER_TEMPLATES,{
+    renderTodayViewEmptyState(view,STARTER_TEMPLATES,{
       el,
       onSelectTemplate:template => {
         const habit = {
@@ -2624,7 +2633,7 @@ function renderToday(view){
 
   view.appendChild(renderTodayProgress(active,viewDate));
 
-  window.HabitTodayView.renderFilters(view,{
+  renderTodayViewFilters(view,{
     el,
     habits:state.habits,
     filteredActive,
@@ -2678,7 +2687,7 @@ function renderToday(view){
 
   renderTodayCarousel(view,slideDefs,viewDate);
 
-  window.HabitTodayView.renderArchivedSection(view,filteredArchived,{
+  renderTodayViewArchivedSection(view,filteredArchived,{
     el,
     showArchived:todayControllerState.archivedSectionVisible,
     viewDate,

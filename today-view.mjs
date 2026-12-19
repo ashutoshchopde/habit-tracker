@@ -1,4 +1,3 @@
-(function(global){
   'use strict';
 
   function requireContext(context,required){
@@ -417,13 +416,12 @@
     return true;
   }
 
-  global.HabitTodayView = Object.freeze({
-    renderHeader,
-    renderProgress,
-    renderFilters,
-    renderCarousel,
-    renderBackupBanner,
-    renderEmptyState,
-    renderArchivedSection
-  });
-})(typeof window !== 'undefined' ? window : globalThis);
+export {
+  renderHeader,
+  renderProgress,
+  renderFilters,
+  renderCarousel,
+  renderBackupBanner,
+  renderEmptyState,
+  renderArchivedSection
+};
