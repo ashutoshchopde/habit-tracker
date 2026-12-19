@@ -21,6 +21,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; frame-src 'none'; worker-src 'self'; manifest-src 'self'; media-src 'self' blob:; base-uri 'none'; object-src 'none'; form-action 'none';">
 <meta name="referrer" content="no-referrer">
 <title>Habit Tracker</title>
+<!-- Pre-paint critical: themes.js defines presets; theme.js applies the saved theme before first paint. Keep both synchronous and ordered. -->
 <script src="./themes.js"></script>
 <script src="./theme.js"></script>
 <link rel="manifest" href="./manifest.json">
@@ -91,38 +92,38 @@
   </div>
 </section>
 
-<script src="./packs.js"></script>
-<script src="./local-diagnostics.js"></script>
-<script src="./storage.js"></script>
-<script src="./activity-store.js"></script>
-<script src="./forgiving-analytics.js"></script>
-<script src="./goal-store.js"></script>
-<script src="./backup-store.js"></script>
-<script src="./backup-inspector.js"></script>
-<script src="./backup-crypto.js"></script>
-<script src="./today-model.js"></script>
-<script src="./today-controller-state.js"></script>
-<script src="./today-view.js"></script>
-<script src="./habit-form-model.js"></script>
-<script src="./habit-form-view.js"></script>
-<script src="./calendar-history-model.js"></script>
-<script src="./calendar-view.js"></script>
-<script src="./date-key.js"></script>
-<script src="./todo-model.js"></script>
-<script src="./todo-controller-state.js"></script>
-<script src="./todo-view.js"></script>
-<script src="./todo-form-view.js"></script>
-<script src="./stats-model.js"></script>
-<script src="./stats-controller-state.js"></script>
-<script src="./modal-lifecycle.js"></script>
-<script src="./view-scroll-lifecycle.js"></script>
-<script src="./pwa-install-controller.js"></script>
-<script src="./onboarding-view.js"></script>
-<script src="./settings-model.js"></script>
-<script src="./settings-view.js"></script>
-<script src="./stats-view.js"></script>
-<script src="./release-version.js"></script>
-<script src="./floating-action-view.js"></script>
-<script src="./app.js"></script>
+<script defer src="./packs.js"></script>
+<script defer src="./local-diagnostics.js"></script>
+<script defer src="./storage.js"></script>
+<script defer src="./activity-store.js"></script>
+<script defer src="./forgiving-analytics.js"></script>
+<script defer src="./goal-store.js"></script>
+<script defer src="./backup-store.js"></script>
+<script defer src="./backup-inspector.js"></script>
+<script defer src="./backup-crypto.js"></script>
+<script defer src="./today-model.js"></script>
+<script defer src="./today-controller-state.js"></script>
+<script defer src="./today-view.js"></script>
+<script defer src="./habit-form-model.js"></script>
+<script defer src="./habit-form-view.js"></script>
+<script defer src="./calendar-history-model.js"></script>
+<script defer src="./calendar-view.js"></script>
+<script defer src="./date-key.js"></script>
+<script defer src="./todo-model.js"></script>
+<script defer src="./todo-controller-state.js"></script>
+<script defer src="./todo-view.js"></script>
+<script defer src="./todo-form-view.js"></script>
+<script defer src="./stats-model.js"></script>
+<script defer src="./stats-controller-state.js"></script>
+<script defer src="./modal-lifecycle.js"></script>
+<script defer src="./view-scroll-lifecycle.js"></script>
+<script defer src="./pwa-install-controller.js"></script>
+<script defer src="./onboarding-view.js"></script>
+<script defer src="./settings-model.js"></script>
+<script defer src="./settings-view.js"></script>
+<script defer src="./stats-view.js"></script>
+<script defer src="./release-version.js"></script>
+<script defer src="./floating-action-view.js"></script>
+<script defer src="./app.js"></script>
 </body>
 </html>

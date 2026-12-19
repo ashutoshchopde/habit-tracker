@@ -95,8 +95,8 @@ test('renderer does not mutate the host or register duplicate actions on its own
 test('app uses the shared page-specific FAB on Today and To-Do',()=>{
   const html=read('index.html');
   const app=read('app.js');
-  const controllerIndex=html.indexOf('<script src="./floating-action-view.js"></script>');
-  const appIndex=html.indexOf('<script src="./app.js"></script>');
+  const controllerIndex=html.indexOf('<script defer src="./floating-action-view.js"></script>');
+  const appIndex=html.indexOf('<script defer src="./app.js"></script>');
 
   assert.ok(controllerIndex>=0 && appIndex>controllerIndex);
   assert.match(html,/id="floating-action-slot"/);
