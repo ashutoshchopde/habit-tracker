@@ -2,7 +2,6 @@ import './packs.js';
 import './local-diagnostics.js';
 import './storage.js';
 import './activity-store.js';
-import './goal-store.js';
 import './backup-store.js';
 import './backup-inspector.js';
 import './backup-crypto.js';
