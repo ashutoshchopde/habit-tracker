@@ -24,7 +24,7 @@ import './todo-form-view.js';
 import './todo-controller.js';
 import './habit-detail-view.js';
 import './habit-detail-controller.js';
-import './stats-model.js';
+import './stats-model.mjs';
 import './stats-controller-state.js';
 import './modal-lifecycle.js';
 import './view-scroll-lifecycle.js';
