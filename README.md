@@ -251,7 +251,7 @@ The repository keeps browser/build boundaries at the root and groups application
 | `theme.js` / `themes.js` | Synchronous pre-paint theme bootstrap; intentionally remain classic scripts |
 | `src/models/` | Domain models for Calendar History, Habit Form, Settings, Stats, Today, and To-Do |
 | `src/stores/` | IndexedDB/localStorage adapter, Activity, Backup, Goal, and To-Do stores |
-| `src/views/` | Feature presentation modules for Today, Stats, Settings, Calendar, Habit Form, Habit Detail, Backup, onboarding, floating actions, and To-Do |
+| `src/views/` | Feature presentation modules for Today, Stats, Settings, Calendar, Habit Form, Habit Detail, Backup, onboarding, floating actions, and To-Do; Stats retains the count-only Tasks summary tab |
 | `src/controllers/` | Feature orchestration and isolated controller state for Backup, Habit Detail, PWA install, Stats, Today, and To-Do |
 | `src/utils/backup-crypto.mjs` / `src/utils/backup-inspector.mjs` | Backup encryption primitives and snapshot inspection |
 | `src/utils/date-key.mjs` | Canonical local calendar-date key formatting (`YYYY-MM-DD`) |
