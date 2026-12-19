@@ -106,6 +106,54 @@ async function main() {
     await waitForServer(origin, server);
     browser = await browserType.launch({ headless: true });
 
+    // The synchronous head bootstrap must apply explicit and system themes
+    // before the parser reaches deferred application scripts.
+    const themeBootstrapCases = [
+      {preference:'light',media:'dark',expected:'light',background:'#FFFFFF'},
+      {preference:'dark',media:'light',expected:'dark',background:'#0D1117'},
+      {preference:'system',media:'light',expected:'light',background:'#FFFFFF'},
+      {preference:'system',media:'dark',expected:'dark',background:'#0D1117'}
+    ];
+    for(const example of themeBootstrapCases){
+      const themePage=await browser.newPage();
+      await themePage.emulateMedia({colorScheme:example.media});
+      await themePage.addInitScript(config=>{
+        localStorage.setItem('ht:theme:v1',JSON.stringify({
+          theme:config.preference,
+          accentColor:'#123ABC',
+          themePreset:'github',
+          customTheme:null
+        }));
+        window.__HT_THEME_AT_INTERACTIVE__=null;
+        document.addEventListener('readystatechange',()=>{
+          if(document.readyState==='interactive'){
+            const override=document.getElementById('theme-override');
+            window.__HT_THEME_AT_INTERACTIVE__={
+              theme:document.documentElement.getAttribute('data-theme'),
+              stylePresent:Boolean(override),
+              expectedSurface:Boolean(override && override.textContent.includes('--bg:'+config.background))
+            };
+          }
+        });
+      },example);
+      await themePage.goto(origin,{waitUntil:'domcontentloaded'});
+      await themePage.waitForFunction(()=>window.__HT_THEME_AT_INTERACTIVE__!==null);
+      const earlyTheme=await themePage.evaluate(()=>window.__HT_THEME_AT_INTERACTIVE__);
+      assert.equal(earlyTheme.theme,example.expected,
+        'The '+example.preference+' preference must be applied before deferred app scripts execute');
+      assert.equal(earlyTheme.stylePresent,true,
+        'The selected preset CSS must be installed in the synchronous theme bootstrap');
+      assert.equal(earlyTheme.expectedSurface,true,
+        'The first-paint theme surface must match the selected light/dark mode');
+      await themePage.evaluate(()=>window.HabitAppReady);
+      assert.equal(
+        await themePage.evaluate(()=>document.documentElement.getAttribute('data-theme')),
+        example.expected,
+        'Deferred startup must not flash back to a different theme after application initialization'
+      );
+      await themePage.close();
+    }
+
     const page = await browser.newPage();
     await page.addInitScript(() => {
       window.__HT_TEST__ = true;
