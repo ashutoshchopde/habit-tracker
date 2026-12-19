@@ -1,12 +1,11 @@
 'use strict';
 
-const {test}=require('node:test');
+const {test,before}=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
-const vm=require('node:vm');
-
-const source=fs.readFileSync(path.join(__dirname,'..','backup-view.js'),'utf8');
+let backupView;
+before(async()=>{
+  backupView=await import('../backup-view.mjs');
+});
 
 class FakeNode{
   constructor(tag,attributes={},children=[]){
@@ -27,8 +26,6 @@ class FakeNode{
   getAttribute(name){return this.attributes[name]??null;}
 }
 function createHarness(){
-  const sandbox={window:{}};
-  vm.runInNewContext(source,sandbox);
   const el=(tag,attributes,...children)=>new FakeNode(tag,attributes,children);
   const root=new FakeNode('main');
   const find=(node,predicate)=>{
@@ -41,7 +38,7 @@ function createHarness(){
     }
     return null;
   };
-  return {view:sandbox.window.HabitBackupView,el,root,find};
+  return {view:backupView,el,root,find};
 }
 
 test('export view exposes plain, encrypted and share actions without owning backup workflows',async()=>{
