@@ -4,25 +4,43 @@
   const LEGACY_PBKDF2_ITERATIONS = 100000;
   const CURRENT_PBKDF2_ITERATIONS = 600000;
   const KDF_NAME = 'PBKDF2-HMAC-SHA-256';
-  const ENCRYPTED_BACKUP_VERSION = 2;
+  const VERSION_2_BACKUP = 2;
+  const ENCRYPTED_BACKUP_VERSION = 3;
+  const BASE64_CHUNK_BYTES = 16 * 1024;
+  const BACKUP_AAD_PURPOSE = 'habit-tracker:encrypted-backup';
   const SALT_BYTES = 16;
   const IV_BYTES = 12;
   const MIN_PASSWORD_LENGTH = 12;
 
   function u8ToB64(bytes){
-    let binary = '';
-    for (let index=0;index<bytes.length;index++) binary += String.fromCharCode(bytes[index]);
-    return global.btoa(binary);
+    if(!(bytes instanceof Uint8Array)){
+      throw new TypeError('Binary backup field must be a Uint8Array');
+    }
+    const chunks=[];
+    for(let offset=0;offset<bytes.length;offset+=BASE64_CHUNK_BYTES){
+      const chunk=bytes.subarray(offset,Math.min(offset+BASE64_CHUNK_BYTES,bytes.length));
+      chunks.push(String.fromCharCode.apply(null,chunk));
+    }
+    return global.btoa(chunks.join(''));
   }
 
   function b64ToU8(encoded){
-    if(typeof encoded!=='string' || !encoded || encoded.length>3_000_000){
+    if(typeof encoded!=='string' || encoded.length>3_000_000){
       throw new TypeError('Invalid encrypted backup field');
     }
+    if(encoded.length===0) return new Uint8Array(0);
     const binary = global.atob(encoded);
     const bytes = new Uint8Array(binary.length);
     for (let index=0;index<binary.length;index++) bytes[index] = binary.charCodeAt(index);
     return bytes;
+  }
+
+  function backupAdditionalData(version,kdf,iterations){
+    const canonicalHeader=BACKUP_AAD_PURPOSE+
+      '|version='+version+
+      '|kdf='+kdf+
+      '|iterations='+iterations;
+    return new TextEncoder().encode(canonicalHeader);
   }
 
   async function deriveKey(password,salt,iterations){
@@ -52,8 +70,11 @@
     const salt = global.crypto.getRandomValues(new Uint8Array(SALT_BYTES));
     const iv = global.crypto.getRandomValues(new Uint8Array(IV_BYTES));
     const key = await deriveKey(password,salt,CURRENT_PBKDF2_ITERATIONS);
+    const additionalData=backupAdditionalData(
+      ENCRYPTED_BACKUP_VERSION,KDF_NAME,CURRENT_PBKDF2_ITERATIONS
+    );
     const ciphertext = await global.crypto.subtle.encrypt(
-      {name:'AES-GCM',iv},key,new TextEncoder().encode(plaintext)
+      {name:'AES-GCM',iv,additionalData},key,new TextEncoder().encode(plaintext)
     );
     return {
       encrypted:true,
@@ -71,17 +92,26 @@
       throw new TypeError('Invalid encrypted backup');
     }
     let iterations=LEGACY_PBKDF2_ITERATIONS;
+    let additionalData;
     if(encrypted.version===undefined){
-      // Backward compatibility for backups produced before KDF parameters
-      // were versioned. Those exports used PBKDF2-HMAC-SHA-256 at 100,000.
+      // Pre-versioned exports used the fixed PBKDF2-HMAC-SHA-256 legacy work factor.
       if(encrypted.kdf!==undefined || encrypted.iterations!==undefined){
         throw new TypeError('Legacy encrypted backup metadata is inconsistent');
       }
+    }else if(encrypted.version===VERSION_2_BACKUP){
+      // Version 2 authenticated ciphertext but did not bind header metadata as AAD.
+      if(encrypted.kdf!==KDF_NAME || encrypted.iterations!==CURRENT_PBKDF2_ITERATIONS){
+        throw new TypeError('Encrypted backup cryptographic parameters are unsupported');
+      }
+      iterations=CURRENT_PBKDF2_ITERATIONS;
     }else if(encrypted.version===ENCRYPTED_BACKUP_VERSION){
       if(encrypted.kdf!==KDF_NAME || encrypted.iterations!==CURRENT_PBKDF2_ITERATIONS){
         throw new TypeError('Encrypted backup cryptographic parameters are unsupported');
       }
       iterations=CURRENT_PBKDF2_ITERATIONS;
+      additionalData=backupAdditionalData(
+        ENCRYPTED_BACKUP_VERSION,encrypted.kdf,encrypted.iterations
+      );
     }else{
       throw new TypeError('Encrypted backup version is unsupported');
     }
@@ -93,7 +123,10 @@
       throw new TypeError('Encrypted backup is incomplete or malformed');
     }
     const key = await deriveKey(password,salt,iterations);
-    const plaintext = await global.crypto.subtle.decrypt({name:'AES-GCM',iv},key,ciphertext);
+    const parameters=additionalData
+      ? {name:'AES-GCM',iv,additionalData}
+      : {name:'AES-GCM',iv};
+    const plaintext = await global.crypto.subtle.decrypt(parameters,key,ciphertext);
     return new TextDecoder().decode(plaintext);
   }
 
