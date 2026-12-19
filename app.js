@@ -1832,7 +1832,8 @@ async function applyImport(clean){
     return true;
   } catch {
     recordAppDiagnostic('storage-write-failed');
-    await loadMeta();
+    // applyBatch is atomic; a failed commit has not changed the active cache or
+    // the in-memory state, so do not retry a second write during error recovery.
     render();
     void showAppAlert('The backup could not be imported. Your existing data was left unchanged.',{title:'Import failed'});
     return false;
