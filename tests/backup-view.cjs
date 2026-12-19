@@ -25,6 +25,11 @@ class FakeNode{
   }
   getAttribute(name){return this.attributes[name]??null;}
 }
+test('Backup View exposes the two named ESM renderers',()=>{
+  assert.equal(typeof backupView.renderExportSheet,'function');
+  assert.equal(typeof backupView.renderRestoreCenter,'function');
+});
+
 function createHarness(){
   const el=(tag,attributes,...children)=>new FakeNode(tag,attributes,children);
   const root=new FakeNode('main');
