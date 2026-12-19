@@ -25,14 +25,85 @@ vm.runInNewContext(source,{
 const cryptoApi=browserWindow.HabitBackupCrypto;
 const PASSWORD='correct horse battery staple';
 
-test('versioned AES-GCM backup round-trips with bounded PBKDF2 metadata',async()=>{
+test('new v3 AES-GCM backups round-trip with authenticated header metadata',async()=>{
   const envelope=await cryptoApi.encryptData('synthetic private habit data',PASSWORD);
   assert.equal(envelope.encrypted,true);
-  assert.equal(envelope.version,2);
+  assert.equal(envelope.version,3);
   assert.equal(envelope.kdf,'PBKDF2-HMAC-SHA-256');
   assert.equal(envelope.iterations,600000);
   assert.equal(await cryptoApi.decryptData(envelope,PASSWORD),'synthetic private habit data');
   await assert.rejects(()=>cryptoApi.decryptData(envelope,'incorrect password'));
+});
+
+test('versioned v2 encrypted backups without AAD remain decryptable',async()=>{
+  const plaintext='version 2 backup payload';
+  const salt=new Uint8Array(16).fill(7);
+  const iv=new Uint8Array(12).fill(9);
+  const key=await cryptoApi.deriveKey(
+    PASSWORD,salt,cryptoApi.CURRENT_PBKDF2_ITERATIONS
+  );
+  const ciphertext=await webcrypto.subtle.encrypt(
+    {name:'AES-GCM',iv},key,new TextEncoder().encode(plaintext)
+  );
+  const version2={
+    encrypted:true,
+    version:2,
+    kdf:cryptoApi.KDF_NAME,
+    iterations:cryptoApi.CURRENT_PBKDF2_ITERATIONS,
+    salt:cryptoApi.u8ToB64(salt),
+    iv:cryptoApi.u8ToB64(iv),
+    data:cryptoApi.u8ToB64(new Uint8Array(ciphertext))
+  };
+
+  assert.equal(await cryptoApi.decryptData(version2,PASSWORD),plaintext);
+  await assert.rejects(
+    ()=>cryptoApi.decryptData({...version2,iterations:100000},PASSWORD),
+    /unsupported|parameters/i
+  );
+});
+
+test('v3 authenticated metadata prevents downgrade and header substitution',async()=>{
+  const envelope=await cryptoApi.encryptData('header-bound backup payload',PASSWORD);
+
+  await assert.rejects(
+    ()=>cryptoApi.decryptData({...envelope,version:2},PASSWORD),
+    'a v3 ciphertext must not authenticate when its header is downgraded to v2'
+  );
+  await assert.rejects(
+    ()=>cryptoApi.decryptData({...envelope,version:99},PASSWORD),
+    /version is unsupported/
+  );
+  await assert.rejects(
+    ()=>cryptoApi.decryptData({...envelope,kdf:'PBKDF2-HMAC-SHA-1'},PASSWORD),
+    /parameters are unsupported/
+  );
+  await assert.rejects(
+    ()=>cryptoApi.decryptData({...envelope,iterations:100000},PASSWORD),
+    /parameters are unsupported/
+  );
+
+  const changedCiphertext=cryptoApi.b64ToU8(envelope.data);
+  changedCiphertext[changedCiphertext.length-1]^=0x80;
+  await assert.rejects(
+    ()=>cryptoApi.decryptData({...envelope,data:cryptoApi.u8ToB64(changedCiphertext)},PASSWORD)
+  );
+});
+
+test('chunked Base64 conversion round-trips empty, single-byte, chunk-boundary and near-limit payloads',()=>{
+  const lengths=[0,1,2,16383,16384,16385,32768,65551,2250000];
+  for(const length of lengths){
+    const bytes=new Uint8Array(length);
+    for(let index=0;index<bytes.length;index++){
+      bytes[index]=(index*31+7)&0xff;
+    }
+    const encoded=cryptoApi.u8ToB64(bytes);
+    assert.equal(encoded,Buffer.from(bytes).toString('base64'),
+      'Base64 output must match the byte-exact reference at length '+length);
+    const decoded=cryptoApi.b64ToU8(encoded);
+    assert.equal(decoded.length,length);
+    assert.deepEqual(Buffer.from(decoded),Buffer.from(bytes),
+      'Base64 round-trip must preserve all bytes at length '+length);
+  }
 });
 
 test('AES-GCM rejects malformed, truncated and tampered salt, IV and ciphertext',async()=>{
