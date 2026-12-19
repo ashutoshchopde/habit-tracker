@@ -151,7 +151,7 @@ test('deployment build derives a complete versioned module precache and bypasses
   assert.ok(assets.includes('./app-entry.js'));
   const moduleGraph=discoverStaticModuleGraph(root,['./app-entry.js']);
   const entrySource=read('app-entry.js');
-  const entryImports=[...entrySource.matchAll(/^\\s*import\\s+['"]([^'"]+)['"]\\s*;/gm)]
+  const entryImports=[...entrySource.matchAll(/^\s*import\s+['"]([^'"]+)['"]\s*;/gm)]
     .map(match => match[1]);
   assert.ok(moduleGraph.includes('./app-entry.js'),
     'the application entrypoint must be part of its own discovered module graph');
