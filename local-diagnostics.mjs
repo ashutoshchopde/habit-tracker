@@ -62,10 +62,3 @@ export function createLocalDiagnostics(nowProvider) {
 }
 
 export const LocalDiagnostics = createLocalDiagnostics();
-if (typeof window !== 'undefined' && window &&
-    (window.__HT_TEST__ === true || window.__HT_TEST_STORAGE_BRIDGE__ === true)) {
-  window.HabitDiagnostics = Object.freeze({
-    CAPACITY,EVENT_CODES,createLocalDiagnostics,
-    record:LocalDiagnostics.record,snapshot:LocalDiagnostics.snapshot
-  });
-}

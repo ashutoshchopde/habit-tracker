@@ -151,7 +151,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'The single module entry point must delegate the complete dependency graph to app.js');
   for(const dependency of [
     "import { LocalDiagnostics } from './local-diagnostics.mjs';",
-    "import { HabitStorage, setStorageAdapterForTests } from './storage.mjs';",
+    "import { HabitStorage, setStorageAdapterForTests, createIndexedDBStorage } from './storage.mjs';",
     "import { BackupCrypto } from './backup-crypto.mjs';",
     "import { createBackupStore } from './backup-store.mjs';",
     "import { createBackupInspector } from './backup-inspector.mjs';",
@@ -285,14 +285,12 @@ test('ModalLifecycle is a named ESM dependency and is included in PWA precache',
   assert.doesNotMatch(appEntry, /modal-lifecycle\.js|modal-lifecycle\.mjs/);
 });
 
-test('Local Diagnostics is a named ESM dependency with test-only browser compatibility', () => {
+test('Local Diagnostics is a named ESM dependency with no browser global facade', () => {
   assert.match(localDiagnostics, /^export const CAPACITY\s*=\s*50;/m);
   assert.match(localDiagnostics, /^export const EVENT_CODES\s*=\s*Object\.freeze\(/m);
   assert.match(localDiagnostics, /^export function createLocalDiagnostics\(/m);
   assert.match(localDiagnostics, /^export const LocalDiagnostics = createLocalDiagnostics\(\);/m);
-  assert.match(localDiagnostics, /window\.__HT_TEST__ === true/);
-  assert.match(localDiagnostics, /window\.__HT_TEST_STORAGE_BRIDGE__ === true/);
-  assert.match(localDiagnostics, /window\.HabitDiagnostics\s*=\s*Object\.freeze\(/);
+  assert.doesNotMatch(localDiagnostics,/window\.HabitDiagnostics|globalThis\.HabitDiagnostics|__HT_TEST_STORAGE_BRIDGE__/);
   assert.match(app,/^import \{ LocalDiagnostics \} from '\.\/local-diagnostics\.mjs';/m);
   assert.doesNotMatch(app,/window\.HabitDiagnostics/);
   assert.ok(generatedSw.includes('./local-diagnostics.mjs'));
@@ -528,8 +526,18 @@ test('Stats View is a named ESM dependency and is included in PWA precache', () 
   assert.ok(generatedSw.includes('./stats-model.mjs'));
 });
 
+test('App test API exposes injected storage and support factories only in test mode',()=>{
+  assert.match(app,/if \(window\.__HT_TEST__ === true\)\s*\{\s*window\.__HT_TEST_API__/);
+  assert.match(app,/get storage\(\)\{ return HabitStorage; \}/);
+  assert.match(app,/set storage\(adapter\)\{ setStorageAdapterForTests\(adapter\); \}/);
+  assert.match(app,/storageFactory:Object\.freeze\(\{createIndexedDBStorage\}\)/);
+  assert.match(app,/createBackupStore,/);
+  assert.match(app,/createBackupInspector,/);
+  assert.doesNotMatch(app,/window\.HabitStorage|window\.HabitDiagnostics|window\.HabitBackupStore|window\.HabitBackupInspector/);
+});
+
 test('Application imports IndexedDB storage directly; localStorage is limited to theme bootstrap', () => {
-  assert.match(app,/^import \{ HabitStorage, setStorageAdapterForTests \} from '\.\/storage\.mjs';/m);
+  assert.match(app,/^import \{ HabitStorage, setStorageAdapterForTests, createIndexedDBStorage \} from '\.\/storage\.mjs';/m);
   assert.match(app,/HabitStorage\.getItem\(META_KEY\)/);
   assert.match(app,/setStorageAdapterForTests,/);
   assert.match(app,/HabitStorage\.setItem\(META_KEY/);
@@ -543,7 +551,7 @@ test('Application imports IndexedDB storage directly; localStorage is limited to
 });
 
 test('IndexedDB storage and ActivityStore are named ESM dependencies and precached offline', () => {
-  assert.match(app,/^import \{ HabitStorage, setStorageAdapterForTests \} from '\.\/storage\.mjs';/m);
+  assert.match(app,/^import \{ HabitStorage, setStorageAdapterForTests, createIndexedDBStorage \} from '\.\/storage\.mjs';/m);
   assert.match(storage,/^import \{ BackupCrypto \} from '\.\/backup-crypto\.mjs';/m);
   assert.match(storage,/^import \{ LocalDiagnostics \} from '\.\/local-diagnostics\.mjs';/m);
   assert.match(storage,/^export const \{createIndexedDBStorage,createLocalStorageTestAdapter\} = storageFactories;/m);
