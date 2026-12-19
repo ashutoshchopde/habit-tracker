@@ -249,8 +249,8 @@ test('Daily note save rejects over-limit values and saves trimmed content within
   const harness = createHarness();
   harness.open();
 
-  let textarea = findAll(harness.modalContent, node => node.tag === 'textarea')[0];
-  let save = findButton(harness.modalContent, 'Save Note');
+  const textarea = findAll(harness.modalContent, node => node.tag === 'textarea')[0];
+  const save = findButton(harness.modalContent, 'Save Note');
   textarea.value = 'x'.repeat(2001);
   save.onclick();
   assert.equal(harness.calls.storageWrites.length, 0);
