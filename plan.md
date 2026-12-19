@@ -438,7 +438,48 @@ The project will move from ordered classic-script globals to browser-native ES m
 | 7C — Leaf utilities and domain modules | Complete | Date-key, StatsModel, SettingsModel, TodayModel, HabitFormModel, TodoModel, CalendarHistoryModel, HabitForgivingAnalytics, and HabitGoalStore are merged through PRs [#189](https://github.com/ashutoshchopde/habit-tracker/pull/189), [#190](https://github.com/ashutoshchopde/habit-tracker/pull/190), [#193](https://github.com/ashutoshchopde/habit-tracker/pull/193), [#194](https://github.com/ashutoshchopde/habit-tracker/pull/194), [#195](https://github.com/ashutoshchopde/habit-tracker/pull/195), [#196](https://github.com/ashutoshchopde/habit-tracker/pull/196), [#197](https://github.com/ashutoshchopde/habit-tracker/pull/197), [#198](https://github.com/ashutoshchopde/habit-tracker/pull/198), and [#199](https://github.com/ashutoshchopde/habit-tracker/pull/199). ActivityStore named ESM migration is merged through [PR #200](https://github.com/ashutoshchopde/habit-tracker/pull/200) at `1bbcc6f`; Habit Packs named ESM export and direct module tests are merged through [PR #201](https://github.com/ashutoshchopde/habit-tracker/pull/201) at `3676d2a`. Local Diagnostics named ESM exports with a bounded compatibility bridge are merged through [PR #202](https://github.com/ashutoshchopde/habit-tracker/pull/202) at `a90f26c`; ModalLifecycle named ESM migration is merged through [PR #203](https://github.com/ashutoshchopde/habit-tracker/pull/203) at `5f26eed`; ViewScrollLifecycle named ESM migration is merged through [PR #204](https://github.com/ashutoshchopde/habit-tracker/pull/204) at `860f765`. |
 | 7D — Feature views/controllers | Complete | PWA Install Controller named ESM migration merged through [PR #205](https://github.com/ashutoshchopde/habit-tracker/pull/205) at `01b69f7`; Onboarding View through [PR #206](https://github.com/ashutoshchopde/habit-tracker/pull/206) at `bfabc3b`; Floating Action View through [PR #207](https://github.com/ashutoshchopde/habit-tracker/pull/207) at `12f813a`; Stats Controller State through [PR #208](https://github.com/ashutoshchopde/habit-tracker/pull/208) at `e2e1a06`; Settings View through [PR #209](https://github.com/ashutoshchopde/habit-tracker/pull/209) at `348b436`; Stats View through [PR #211](https://github.com/ashutoshchopde/habit-tracker/pull/211) at `ed1cc86`; To-Do View through [PR #212](https://github.com/ashutoshchopde/habit-tracker/pull/212) at `4760a85`; To-Do Form View through [PR #213](https://github.com/ashutoshchopde/habit-tracker/pull/213) at `9e87de1`; Today View through [PR #214](https://github.com/ashutoshchopde/habit-tracker/pull/214) at `b9d0ac1`; Habit Form View through [PR #216](https://github.com/ashutoshchopde/habit-tracker/pull/216) at `6a34930`; Today Controller State through [PR #217](https://github.com/ashutoshchopde/habit-tracker/pull/217) at `f8b08cc`; Backup View through [PR #218](https://github.com/ashutoshchopde/habit-tracker/pull/218) at `d567511`; Calendar View through [PR #219](https://github.com/ashutoshchopde/habit-tracker/pull/219) at `6b0c95f`. Habit Detail View named ESM migration was completed in PR #221; PR #222 migrated To-Do Controller State to a named ESM export and merged at `c6e9794`. The combined To-Do and Backup Controller ESM migration merged through PR [#223](https://github.com/ashutoshchopde/habit-tracker/pull/223) at `ffd345c`. Habit Detail Controller named ESM migration merged through PR [#224](https://github.com/ashutoshchopde/habit-tracker/pull/224) at `8279d0a`; feature/controller ESM conversion is complete. |
 | 7E — Application composition root | Complete | PR [#226](https://github.com/ashutoshchopde/habit-tracker/pull/226) merged at `8479b7c`; `app.js` imports storage, backup crypto/store/inspector, diagnostics and build metadata directly. Legacy support-module `window.Habit*` facades are removed; automated tests use the opt-in `__HT_TEST_API__` and explicitly select localStorage or IndexedDB test modes. |
-| 7F — Deployed PWA acceptance | Awaiting Pages source switch | PR [#228](https://github.com/ashutoshchopde/habit-tracker/pull/228) adds the clean-install, transitive ESM precache, persistence, Service Worker update and offline acceptance runner; PR [#229](https://github.com/ashutoshchopde/habit-tracker/pull/229) fixes scope-based cache diagnostics. Generated-artifact acceptance passes in CI. The live Pages gate identified a competing branch-based Jekyll publisher deploying the raw source worker (`habit-tracker-source`, empty `ASSETS`). One-time repository Settings → Pages → Build and deployment → Source must be changed to **GitHub Actions**; then rerun the custom Pages deployment and live acceptance. |
+| 7F — Deployed PWA acceptance | Complete | PR [#231](https://github.com/ashutoshchopde/habit-tracker/pull/231) gates Pages builds on `npm test` and isolates To-Do persistence; PR [#232](https://github.com/ashutoshchopde/habit-tracker/pull/232) releases V7.0.0. The 19 December 2026 Pages run passed clean-browser acceptance: 39 ESM modules precached, habit persistence across reload, update check, offline reload and zero page errors. The live security audit also read version `7.0.0` over HTTPS. |
+
+### Step 8 — Organize feature modules under src/
+
+**Priority:** P2 — maintainability, no runtime behavior change  
+**Status:** Planned after the legacy duplicate cleanup.
+
+The current tree has 63 tracked files at repository root, including feature models, views, controllers, stores and utilities. Group these source modules by responsibility while keeping the browser entrypoints and pre-paint bootstrap obvious.
+
+#### Target layout
+
+| Destination | Module group |
+|---|---|
+| src/models/ | calendar-history-model.mjs, habit-form-model.mjs, settings-model.mjs, stats-model.mjs, today-model.mjs, todo-model.mjs |
+| src/views/ | All feature *-view.mjs modules: backup, calendar, habit detail/form, onboarding, settings, stats, Today, and To-Do |
+| src/controllers/ | Feature controllers and controller-state modules: backup, habit detail, PWA install, stats, Today and To-Do |
+| src/stores/ | Activity, backup and goal stores, storage adapter, and To-Do store |
+| src/utils/ | Shared date, diagnostics, lifecycle, crypto/backup helpers, analytics and other cross-feature utilities |
+
+Keep these files at the root as browser/build boundaries: index.html, app-entry.js, app.js, sw.js, styles.css, manifest.json, icons, and the pre-paint themes.js / theme.js pair. The classic theme bootstrap must remain synchronous and before first paint; do not convert it to a deferred/module script as part of file organization.
+
+#### Migration sequence
+
+1. **8A — Models and shared utilities:** move leaf modules first; update all static imports, direct test imports, security-test source paths, model-coverage globs and documentation.
+2. **8B — Stores:** move persistence modules and update controller/application/test imports.
+3. **8C — Views:** move renderers and form views; update app composition and view unit harnesses.
+4. **8D — Controllers:** move controller and state modules after their dependencies have stable paths.
+5. **8E — Root audit:** remove any empty/duplicate source copies, document the directory contract, and verify every generated path.
+
+Do not run these category migrations in parallel. Each PR must leave the repository fully buildable and mergeable before the next one starts.
+
+#### Required validation
+
+- npm test, npm run lint, browser unit tests and the Chromium/Firefox/WebKit smoke matrix pass after each category PR.
+- npm run build:pwa resolves every nested static import; generated sw.js contains the complete nested ESM graph and uses the updated content fingerprint.
+- Deployed clean-install/update/offline acceptance confirms nested modules are served and cached correctly.
+- Security and module-graph tests assert that moved modules are included at their new paths and are not referenced at stale root paths.
+- No persisted data, backup format, DOM behavior, first-paint theme behavior or offline semantics change.
+
+### Step 9 — Continue reducing app.js as the composition root
+
+The module relocation in Step 8 improves navigation but does not reduce app.js by itself. Keep this as a separate extraction workstream. Inventory the remaining large responsibilities in app.js, identify stable feature boundaries, and extract one dependency-injected module per PR with lifecycle, error-path and browser regression coverage. The end state is a small composition root that wires feature controllers rather than owning feature rendering or orchestration.
 
 ## 5. Pull-request sequence and ownership
 
