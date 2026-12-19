@@ -11,7 +11,6 @@ before(async()=>{
   model=statsModule.StatsModel;
 });
 const plain=value=>JSON.parse(JSON.stringify(value));
-value=>JSON.parse(JSON.stringify(value));
 
 
 test('weekly review calculates per-day and recurring targets with a bounded cutoff',()=>{
