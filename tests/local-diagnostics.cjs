@@ -5,11 +5,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const source = fs.readFileSync(path.join(__dirname, '..', 'local-diagnostics.js'), 'utf8');
 const context = { window:{} };
 vm.runInNewContext(source,context,{filename:'local-diagnostics.js'});
 const {CAPACITY,EVENT_CODES,createLocalDiagnostics} = context.window.HabitDiagnostics;
-
-const source = fs.readFileSync(path.join(__dirname, '..', 'local-diagnostics.js'), 'utf8');
 
 test('diagnostics accept only allow-listed event codes and store timestamp plus code', () => {
   let now = 1800000000000;
@@ -51,8 +50,8 @@ test('diagnostic snapshots are immutable copies and cannot mutate the live buffe
   const snapshot = diagnostics.snapshot();
   assert.ok(Object.isFrozen(snapshot));
   assert.ok(Object.isFrozen(snapshot[0]));
-  assert.throws(() => snapshot.push({ code: 'app-action-failed', timestamp: 43 }), TypeError);
-  assert.throws(() => { snapshot[0].code = 'app-action-failed'; }, TypeError);
+  assert.throws(() => snapshot.push({ code: 'app-action-failed', timestamp: 43 }), error => error && error.name==='TypeError');
+  assert.throws(() => { snapshot[0].code = 'app-action-failed'; }, error => error && error.name==='TypeError');
   assert.deepEqual(diagnostics.snapshot(), [
     { code: 'storage-read-failed', timestamp: 42 }
   ]);
@@ -62,7 +61,7 @@ test('invalid timestamps cannot break diagnostics or store non-finite values', (
   const diagnostics = createLocalDiagnostics(() => Number.NaN);
   assert.equal(diagnostics.record('indexeddb-open-failed'), true);
   assert.deepEqual(diagnostics.snapshot(), [
-    { code: 'storage-open-failed', timestamp: 0 }
+    { code: 'indexeddb-open-failed', timestamp: 0 }
   ]);
 });
 
