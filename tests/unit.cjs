@@ -3725,6 +3725,81 @@ test('IndexedDB version changes close cross-tab listeners and tolerate missing B
     'storage must remain functional when BroadcastChannel is unavailable');
 });
 
+test('IndexedDB record-read failures are classified without exposing the underlying error', async () => {
+  const result = await page.evaluate(async () => {
+    const factory = window.HabitStorageFactory;
+    const nativeIndexedDB = window.indexedDB;
+    const databaseName = 'habit-tracker-read-error-test';
+    const indexedDB = {
+      open(name,version){
+        const request = nativeIndexedDB.open(name,version);
+        const wrapped = {};
+        for (const property of ['onupgradeneeded','onerror','onblocked','onsuccess']){
+          Object.defineProperty(wrapped,property,{
+            get(){ return request[property]; },
+            set(value){ request[property] = value; }
+          });
+        }
+        Object.defineProperty(wrapped,'result',{
+          get(){
+            const database = request.result;
+            return new Proxy(database,{
+              get(target,property){
+                if(property!=='transaction') {
+                  const value=Reflect.get(target,property,target);
+                  return typeof value==='function' ? value.bind(target) : value;
+                }
+                return (...args)=>{
+                  const transaction=target.transaction(...args);
+                  return new Proxy(transaction,{
+                    get(tx,key){
+                      if(key!=='objectStore'){
+                        const value=Reflect.get(tx,key,tx);
+                        return typeof value==='function' ? value.bind(tx) : value;
+                      }
+                      return storeName=>{
+                        const store=tx.objectStore(storeName);
+                        return new Proxy(store,{
+                          get(objectStore,method){
+                            if(method==='getAll'){
+                              return ()=>{ throw new DOMException('private read failure detail','DataError'); };
+                            }
+                            const value=Reflect.get(objectStore,method,objectStore);
+                            return typeof value==='function' ? value.bind(objectStore) : value;
+                          }
+                        });
+                      };
+                    },
+                    set(tx,key,value){ return Reflect.set(tx,key,value,tx); }
+                  });
+                };
+              }
+            });
+          }
+        });
+        return wrapped;
+      }
+    };
+    const storage=factory.createIndexedDBStorage({
+      databaseName,indexedDB,fallback:null,testMode:true
+    });
+    await storage.initialize();
+    const outcome={
+      backend:storage.backend,
+      initializationError:storage.initializationError && storage.initializationError.name,
+      diagnostics:window.HabitDiagnostics.snapshot()
+    };
+    storage.close();
+    return outcome;
+  });
+
+  assert.equal(result.backend,'memory');
+  assert.ok(result.initializationError);
+  assert.ok(result.diagnostics.some(entry=>entry.code==='indexeddb-read-failed'));
+  assert.equal(JSON.stringify(result.diagnostics).includes('private read failure detail'),false);
+  assert.ok(result.diagnostics.every(entry=>Object.keys(entry).length===2));
+});
+
 test('IndexedDB hydration rejects a read whose transaction aborts after request success', async () => {
   const result = await page.evaluate(async () => {
     const factory = window.HabitStorageFactory;
