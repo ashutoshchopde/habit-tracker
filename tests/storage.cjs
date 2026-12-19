@@ -161,7 +161,6 @@ async function main(){
       storage.setItem('integration:protected','private habit data should not be visible in IndexedDB');
       storage.setItem('ht:test:protected-record','sensitive local note');
       await storage.flush();
-      const metaBeforeVault=storage.getItem('ht:meta:v1');
       await storage.enableEncryption('long secure device vault passphrase');
       await storage.flush();
 
@@ -202,7 +201,6 @@ async function main(){
         visibleTodoTitle:JSON.parse(storage.getItem('ht:todo:v1'))[0].title,
         metadataCiphertextUnchanged:afterUpdate.rawMeta.value===beforeUpdate.rawMeta.value,
         todoCiphertextChanged:afterUpdate.rawTodo.value!==beforeUpdate.rawTodo.value,
-        metadataBeforeVault
       };
     });
     assert.equal(encrypted.enabled,true);
