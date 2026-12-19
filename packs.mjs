@@ -1,4 +1,4 @@
-window.HABIT_PACKS = [
+export const HABIT_PACKS = [
   {
     id: 'fitness',
     name: 'Fitness',
