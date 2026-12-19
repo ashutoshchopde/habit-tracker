@@ -4169,7 +4169,7 @@ test('legacy metadata migrates to an empty dedicated To-Do record and persists t
 
 test('To-Do tasks persist in their own record and remain in JSON exports and automatic backups', async () => {
   const result = await page.evaluate(async () => {
-    const {TodoModel} = await import('/todo-model.mjs');
+    const {TodoModel} = await import('/src/models/todo-model.mjs');
     const api = window.__HT_TEST_API__;
     const storage = api.storage;
     const constants = api.constants;
@@ -4241,7 +4241,7 @@ test('To-Do tasks persist in their own record and remain in JSON exports and aut
 
 test('To-Do import sanitization defaults legacy backups and rejects malformed, duplicate or oversized lists', async () => {
   const result = await page.evaluate(async () => {
-    const {TodoModel} = await import('/todo-model.mjs');
+    const {TodoModel} = await import('/src/models/todo-model.mjs');
     const api = window.__HT_TEST_API__;
     const state = JSON.parse(JSON.stringify(api.getState()));
     const base = api.collectExportSnapshot({...state,todos:[]});
@@ -4285,7 +4285,7 @@ test('To-Do import sanitization defaults legacy backups and rejects malformed, d
 
 test('failed To-Do restore leaves the active task list and habit metadata unchanged', async () => {
   const result = await page.evaluate(async () => {
-    const {TodoModel} = await import('/todo-model.mjs');
+    const {TodoModel} = await import('/src/models/todo-model.mjs');
     const api = window.__HT_TEST_API__;
     const storage = window.__HT_TEST_API__.storage;
     const constants = api.constants;
@@ -4355,7 +4355,7 @@ test('failed To-Do restore leaves the active task list and habit metadata unchan
 
 test('Erase all data clears the dedicated To-Do record and resets the in-memory task list', async () => {
   const result = await page.evaluate(async () => {
-    const {TodoModel} = await import('/todo-model.mjs');
+    const {TodoModel} = await import('/src/models/todo-model.mjs');
     const api = window.__HT_TEST_API__;
     const storage = window.__HT_TEST_API__.storage;
     if(storage.isVaultEnabled) return {skipped:true};
