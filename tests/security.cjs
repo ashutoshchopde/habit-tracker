@@ -51,8 +51,8 @@ function cspDirectives(){
 }
 
 function scriptPosition(filename){
-  const match=[...html.matchAll(/<script\\b([^>]*)>/gi)].find(entry=>{
-    const src=entry[1].match(/\\bsrc="([^"]+)"/i);
+  const match=[...html.matchAll(/<script\b([^>]*)>/gi)].find(entry=>{
+    const src=entry[1].match(/\bsrc="([^"]+)"/i);
     return src && src[1]==='./'+filename;
   });
   return match ? match.index : -1;
@@ -88,15 +88,15 @@ test('HTML has no inline JavaScript, inline event handlers, or third-party scrip
     assert.ok(src[1].startsWith('./'), `Script must be served from this origin: ${src[1]}`);
   }
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'Inline event-handler attributes are prohibited');
-  const blockedScheme = ['java','script'].join('') + '\\s*:';
+  const blockedScheme = ['java','script'].join('') + '\s*:';
   assert.doesNotMatch(html, new RegExp(blockedScheme,'i'), 'unsafe script URL is prohibited');
 });
 
 test('ordered application scripts defer parsing while critical theme bootstrap stays synchronous', () => {
-  const scriptTags=[...html.matchAll(/<script\\b([^>]*)>/gi)].map(match=>({
+  const scriptTags=[...html.matchAll(/<script\b([^>]*)>/gi)].map(match=>({
     attrs:match[1],
     index:match.index,
-    src:(match[1].match(/\\bsrc="([^"]+)"/i)||[])[1] || ''
+    src:(match[1].match(/\bsrc="([^"]+)"/i)||[])[1] || ''
   }));
   const bodyStart=html.indexOf('<body');
   assert.ok(bodyStart>=0,'the app shell must declare its body');
@@ -107,9 +107,9 @@ test('ordered application scripts defer parsing while critical theme bootstrap s
   assert.deepEqual(headScripts.map(script=>script.src),['./themes.js','./theme.js'],
     'themes.js and theme.js are the explicit first-paint allowlist');
   for(const script of headScripts){
-    assert.doesNotMatch(script.attrs, /\\b(?:defer|async)\\b/i,
+    assert.doesNotMatch(script.attrs, /\b(?:defer|async)\b/i,
       'critical theme bootstrap must remain synchronous');
-    assert.doesNotMatch(script.attrs, /\\btype=["']module["']/i,
+    assert.doesNotMatch(script.attrs, /\btype=["']module["']/i,
       'theme bootstrap remains a classic script');
   }
 
@@ -123,20 +123,20 @@ test('ordered application scripts defer parsing while critical theme bootstrap s
     'pwa-install-controller.js','onboarding-view.js','settings-model.js','settings-view.js',
     'stats-view.js','release-version.js','floating-action-view.js','app.js'
   ];
-  assert.deepEqual(bodyScripts.map(script=>script.src.replace(/^\\.\\//,'')),expectedBodyOrder,
+  assert.deepEqual(bodyScripts.map(script=>script.src.replace(/^\.\//,'')),expectedBodyOrder,
     'deferred application scripts must keep their exact global dependency order');
   for(const script of bodyScripts){
-    assert.match(script.attrs, /(?:^|\\s)defer(?:\\s|$)/i,
+    assert.match(script.attrs, /(?:^|\s)defer(?:\s|$)/i,
       'ordered application script must use defer: '+script.src);
-    assert.doesNotMatch(script.attrs, /\\basync\\b/i,
+    assert.doesNotMatch(script.attrs, /\basync\b/i,
       'async is unsafe for scripts that depend on ordered window globals');
-    assert.doesNotMatch(script.attrs, /\\btype=["']module["']/i,
+    assert.doesNotMatch(script.attrs, /\btype=["']module["']/i,
       'the global application dependency graph remains classic-script based');
   }
 
   const assets=discoverAssets(root);
   for(const script of scriptTags){
-    const asset='./'+script.src.replace(/^\\.\\//,'');
+    const asset='./'+script.src.replace(/^\.\//,'');
     assert.ok(assets.includes(asset),'PWA build discovery must include '+asset);
     assert.ok(generatedSw.includes(asset),'generated worker precache must include '+asset);
   }
