@@ -407,7 +407,7 @@ test('To-Do Form View is a named ESM dependency and is included in PWA precache'
 });
 
 test('SettingsModel and Settings View are named ESM dependencies included in PWA precache', () => {
-  assert.match(app, /import \{ SettingsModel \} from '\.\/settings-model\.mjs';/);
+  assert.match(app, /import \{ SettingsModel \} from '\.\/src\/models\/settings-model\.mjs';/);
   assert.doesNotMatch(app, /window\.SettingsModel/);
   assert.match(settingsModel, /export const SettingsModel = Object\.freeze/);
   assert.doesNotMatch(settingsModel, /global\.SettingsModel/);
@@ -424,7 +424,7 @@ test('SettingsModel and Settings View are named ESM dependencies included in PWA
 });
 
 test('TodayModel is a named ESM dependency and is included in PWA precache',()=>{
-  assert.match(app,/import \{ TodayModel \} from '\.\/today-model\.mjs';/);
+  assert.match(app,/import \{ TodayModel \} from '\.\/src\/models\/today-model\.mjs';/);
   assert.doesNotMatch(app,/window\.TodayModel/);
   assert.match(todayModel,/export const TodayModel = Object\.freeze/);
   assert.doesNotMatch(todayModel,/global\.TodayModel/);
@@ -919,7 +919,7 @@ test('date-key and StatsModel are consumed through named ESM exports',()=>{
   assert.doesNotMatch(app,/window\.StatsModel|window\.HabitDateKey/);
   assert.match(dateKey,/export function toLocalDateKey\(value\)/);
   assert.doesNotMatch(dateKey,/HabitDateKey|compatibilityGlobal/);
-  assert.ok(statsModel.includes("import { toLocalDateKey } from './date-key.mjs';"));
+  assert.ok(statsModel.includes("import { toLocalDateKey } from '../../date-key.mjs';"));
   assert.ok(statsModel.includes('return toLocalDateKey(cloneLocalDate(date));'));
   assert.ok(statsModel.includes('export const StatsModel = Object.freeze({'));
   assert.doesNotMatch(statsModel,/global\.StatsModel|global\.HabitDateKey/);
@@ -944,7 +944,7 @@ test('To-Do data uses an isolated encrypted record and validated backup compatib
     'The task model must be a direct app ESM dependency');
   assert.ok(app.includes("import { createTodoStore, TODO_STORAGE_KEY } from './todo-store.mjs';"),
     'To-Do persistence must be isolated behind its own ESM store');
-  assert.match(generatedSw,/\.\/todo-model\.mjs/,
+  assert.match(generatedSw,/\.\/src\/models\/todo-model\.mjs/,
     'The task model must be part of the generated offline precache');
   assert.match(generatedSw,/\.\/todo-store\.mjs/,
     'The dedicated persistence store must be part of the generated offline precache');
