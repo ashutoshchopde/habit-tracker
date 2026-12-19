@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { webcrypto } = require('node:crypto');
-const { TextEncoder, TextDecoder } = require('node:util');
+const { TextEncoder } = require('node:util');
 
 let BackupCrypto;
 const cryptoModuleReady=import('../backup-crypto.mjs').then(module=>{
