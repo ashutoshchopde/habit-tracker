@@ -34,8 +34,11 @@ function renderExportSheet(container,context){
   savePlain.onclick=async()=>{
     savePlain.disabled=true;
     try{
-      savedFile=await context.onSavePlain();
-      share.disabled=!savedFile;
+      const nextFile=await context.onSavePlain();
+      if(nextFile){
+        savedFile=nextFile;
+        share.disabled=false;
+      }
     }finally{
       savePlain.disabled=false;
     }
@@ -63,11 +66,14 @@ function renderExportSheet(container,context){
   saveEncrypted.onclick=async()=>{
     saveEncrypted.disabled=true;
     try{
-      savedFile=await context.onSaveEncrypted(password.value,confirmation.value,{
+      const nextFile=await context.onSaveEncrypted(password.value,confirmation.value,{
         password:()=>password.focus(),
         confirmation:()=>confirmation.focus()
       });
-      share.disabled=!savedFile;
+      if(nextFile){
+        savedFile=nextFile;
+        share.disabled=false;
+      }
     }finally{
       saveEncrypted.disabled=false;
     }
