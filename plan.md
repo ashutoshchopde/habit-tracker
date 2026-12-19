@@ -66,7 +66,7 @@ The catch counts above are a working inventory, not an instruction to eliminate 
 | Step 6B — Backup controller | Complete | PR [#182](https://github.com/ashutoshchopde/habit-tracker/pull/182) merged; quality, CodeQL, Chromium/Firefox/WebKit, storage, axe and Pages checks passed. |
 | Step 6C — Habit detail controller | Complete | PR [#183](https://github.com/ashutoshchopde/habit-tracker/pull/183) merged at `7dab665`; post-merge CI and Pages deployment passed. |
 | Step 6D — Composition cleanup | Complete | PR [#184](https://github.com/ashutoshchopde/habit-tracker/pull/184) merged at `b364718`; post-merge CI, Chromium/Firefox/WebKit, axe, storage, demo-assets, deployed security posture and GitHub Pages deployment passed. |
-| Step 7 — ES-module/bundle ADR | Pending | Defer until controller seams stabilize. |
+| Step 7 — ES-module/bundle ADR | Decision complete | [ADR-0001](docs/adr/0001-native-es-modules-without-bundling.md) selects native browser ES modules without a bundler; implementation is sequenced as Steps 7A–7F. |
 
 ---
 
@@ -388,38 +388,44 @@ After the dependency inventory, extract the remaining habit-detail/calendar inte
 
 ---
 
-### Step 7 — Decide whether to introduce ES modules or a single bundle
+### Step 7 — Adopt native ES modules without a bundler
 
-**Priority:** P3 — architecture decision after Steps 5 and 6  
-**Files if approved:** \`index.html\`, \`scripts/build-pwa.cjs\`, \`package.json\`/lockfile, module entry points, build tests and CI workflow.
+**Decision:** [ADR-0001 — Native ES modules without bundling](docs/adr/0001-native-es-modules-without-bundling.md) is accepted.
 
-**Recommended default:** keep the zero-build source workflow during the immediate reliability work. The existing modules communicate through ordered classic scripts and \`window.*\` namespaces; changing that mechanism at the same time as controller extraction increases risk.
+The project will move from ordered classic-script globals to browser-native ES modules with explicit static imports/exports. No bundler or runtime dependency is introduced. Keep `themes.js` and `theme.js` synchronous and classic for pre-paint theme application; keep the generated `sw.js` as a classic Service Worker. This decision is about dependency correctness and maintainability, not an assumed performance improvement.
 
-After the controller boundaries stabilize, write a short ADR comparing:
+**Why this is the selected option**
 
-- **Option A — zero-build ES modules:** explicit \`import\`/\`export\` dependencies and browser-native module loading; no bundler dependency.
-- **Option B — thin bundle:** an ES-module entry point bundled by a pinned build tool from \`scripts/build-pwa.cjs\`; one application bundle copied into \`_site\`.
-- **Option C — retain classic scripts with \`defer\`:** keep the current runtime and explicit load order if measured performance and maintainability are acceptable.
+- Current `index.html` has 40 script tags: two synchronous theme bootstraps and 38 ordered deferred classic scripts.
+- Feature modules are IIFEs which publish `window.*` APIs; the HTML order and many source-level tests encode hidden dependency order.
+- `scripts/build-pwa.cjs` currently discovers HTML, manifest and CSS references but does not traverse static JavaScript imports. Import-graph-aware precaching must land before the runtime entry-point switch.
+- A bundle would add toolchain and deployed-output complexity without current performance evidence. Native ESM keeps the source workflow direct and bundle-free.
 
-Evaluate request count, startup/DOMContentLoaded behavior, cache size, build complexity, debugging, source-level testability, browser support and contributor workflow. Do not choose a bundle only to reduce a script-count metric.
+**Implementation sequence — one focused PR at a time**
 
-If Option B is selected:
+1. **7A — PWA module-graph discovery:** recursively discover static same-origin imports/exports, reject unsupported specifiers and path escapes, include the complete graph in precache and fingerprint tests. Do not change runtime loading in this PR.
+2. **7B — ESM entry-point bridge:** introduce one module entry point and preserve temporary global compatibility while the existing features continue to behave unchanged.
+3. **7C — Leaf utilities and domain modules:** convert modules in dependency order to named exports/imports and add direct source-level tests.
+4. **7D — Feature views and controllers:** migrate feature clusters and remove their compatibility globals as consumers switch.
+5. **7E — Application composition root:** convert `app.js` to explicit imports and remove obsolete feature namespaces; retain only intentional readiness and test-mode bridges.
+6. **7F — Deployed PWA acceptance:** remove legacy script-order assertions, verify deterministic builds and transitive precache, and test fresh install, update activation, offline reload, Chromium/Firefox/WebKit, storage and axe.
 
-1. Add the bundler as a locked development dependency and pin its version.
-2. Create a deterministic application entry point with explicit imports.
-3. Emit the bundle only into the generated site directory; do not commit generated output.
-4. Update \`discoverAssets()\` and the fingerprint process so the generated bundle and all runtime assets are included in the Service Worker precache.
-5. Ensure a source change changes the build fingerprint and cache name.
-6. Test repeated builds for identical output and test the deployed output—not only the source tree.
-7. Keep \`sw.js\` as a separately generated classic worker unless a module Service Worker is explicitly justified and browser-tested.
-8. Update tests to import source modules directly where practical; do not make unit tests depend exclusively on minified bundle internals.
+**Guardrails**
+
+- Keep the two theme bootstrap scripts synchronous; do not defer them or move them into the module graph until a separate pre-paint-safe design is proven.
+- Keep `sw.js` classic and preserve same-origin-only fetch/cache boundaries.
+- Start with static relative imports only. Do not introduce remote imports or dynamic imports until PWA discovery can prove those assets are precached.
+- Preserve strict CSP and test-only API gating. Never add `unsafe-eval` or inline handlers.
+- Measure cold/warm startup before and after; do not claim ESM reduces requests or improves speed without data.
+- Keep source modules directly testable; tests must not rely exclusively on generated output.
 
 **Acceptance criteria**
 
-- An ADR records the chosen option and evidence.
-- Runtime dependencies are explicit; no hidden global ordering remains if ES modules are adopted.
-- Build output is deterministic and the PWA works offline after install/update.
-- Chromium, Firefox, WebKit, accessibility, storage and deployed smoke checks pass.
+- App dependencies are explicit; no application dependency is encoded solely by HTML script order.
+- The build fails on a missing or out-of-root module and precaches every transitive import.
+- Module changes affect the build fingerprint and cache name.
+- Deterministic build, offline/update, unit, security, storage, axe and three-engine browser checks pass against generated output.
+- The deployed PWA remains usable offline after a clean install and upgrade.
 
 ---
 
@@ -438,7 +444,7 @@ Keep these PRs sequential. Do not open competing branches that edit the same hig
 | 6B | Backup controller extraction | \`app.js\`, new controller and tests | PR 6A |
 | 6C | Habit detail/calendar orchestration extraction | \`app.js\`, new controller and tests | PR 6B |
 | 6D | Composition cleanup and controller inventory | \`app.js\`, docs/tests | PR 6C |
-| 7 | ES-module/bundle ADR; implementation only if approved | build pipeline and module entry points | PR 6D |
+| 7A–7F | Native ES-module migration: PWA import graph, entry point, feature modules, composition root and deployed acceptance | `scripts/build-pwa.cjs`, `index.html`, ESM modules and tests | ADR-0001; phases are sequential |
 
 Each PR must have one coherent purpose, a bounded file set and tests that fail before the fix. After merging, verify the protected \`main\` head and post-merge CI before beginning the next branch.
 
