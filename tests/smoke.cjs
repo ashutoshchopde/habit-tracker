@@ -56,6 +56,18 @@ async function waitForActiveTodayWindow(page, expectedIndex = null) {
   }, expectedIndex);
 }
 
+/**
+ * networkidle does not guarantee the asynchronous application/storage bootstrap
+ * has completed. Await the app's explicit readiness promise before inspecting
+ * DOM state after a reload.
+ */
+async function waitForHabitAppReady(page) {
+  await page.waitForFunction(() =>
+    window.HabitAppReady && typeof window.HabitAppReady.then === 'function'
+  );
+  await page.evaluate(() => window.HabitAppReady);
+}
+
 async function activateTodayWindow(page, slot, index) {
   await page.getByRole('button', { name: `View ${slot} habits` }).click();
   await waitForActiveTodayWindow(page, index);
@@ -2812,6 +2824,7 @@ async function main() {
     await timePage.locator('#modal-content').getByRole('button', { name: 'Save' })[activateTimeOption]();
     assert.equal(await storedTime(), 'evening', 'Edit Habit should persist a changed time of day');
     await timePage.reload({ waitUntil: 'networkidle' });
+    await waitForHabitAppReady(timePage);
     assert.equal(await storedTime(), 'evening', 'Edited time of day should survive a reload');
 
     // A pending Morning habit carries into the next populated time window.
@@ -2847,6 +2860,7 @@ async function main() {
       api.saveMeta();
     });
     await timePage.reload({ waitUntil: 'networkidle' });
+    await waitForHabitAppReady(timePage);
     assert.equal(await storedTime(), 'morning');
     assert.equal(await timePage.locator('.today-slide').count(),2,
       'Morning and Evening habits with no Afternoon habits should produce two pages');
