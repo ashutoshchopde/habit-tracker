@@ -1235,10 +1235,20 @@ export function setStorageAdapterForTests(adapter){
     throw new TypeError('Test storage adapter must expose getItem, setItem and applyBatch');
   }
   HabitStorage = adapter;
-  storageGlobal.HabitStorage = adapter;
+  const testApi = storageGlobal.__HT_TEST_API__;
+  if (testApi && typeof testApi === 'object') testApi.storage = adapter;
   return adapter;
 }
-if (storageGlobal.__HT_TEST__ === true || storageGlobal.__HT_TEST_STORAGE_BRIDGE__ === true) {
-  storageGlobal.HabitStorage = HabitStorage;
-  storageGlobal.HabitStorageFactory = Object.freeze({createIndexedDBStorage});
+
+const shouldExposeTestApi = storageGlobal.__HT_TEST__ === true ||
+  (storageGlobal.__HT_TEST_API__ &&
+    storageGlobal.__HT_TEST_API__.exposeStorage === true);
+if (shouldExposeTestApi) {
+  const testApi = storageGlobal.__HT_TEST_API__ ||
+    (storageGlobal.__HT_TEST_API__ = {});
+  Object.assign(testApi,{
+    storage:HabitStorage,
+    storageFactory:Object.freeze({createIndexedDBStorage}),
+    diagnostics:LocalDiagnostics
+  });
 }
