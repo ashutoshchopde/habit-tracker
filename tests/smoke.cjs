@@ -1816,19 +1816,18 @@ async function main() {
     await page.getByText('Last 30 days', { exact:true }).waitFor();
     assert.equal(await page.locator('[data-stats-habit]').count(), 0);
 
-    // The Habits view filters, sorts, and opens an individual habit calendar.
+    // The Habits view searches by habit name or category and opens an individual habit calendar.
     await page.getByRole('tab', { name:'Habits' }).click();
     assert.equal(await page.getByRole('tab', { name:'Habits' }).getAttribute('aria-selected'), 'true');
     assert.equal(await page.locator('[data-stats-habit]').count(), 2);
-    await page.getByRole('searchbox', { name:'Search habits by name or category' }).fill('journaling');
+    const statsHabitSearch = page.getByRole('searchbox', { name:'Search habits by name or category' });
+    await statsHabitSearch.fill('Learning');
+    await page.locator('[data-stats-habit]').filter({hasText:'Evening journaling'}).waitFor();
+    await statsHabitSearch.fill('journaling');
     assert.equal(await page.locator('[data-stats-habit]').count(), 1);
-    await page.getByLabel('Filter habits by category').selectOption('Learning');
-    assert.equal(await page.locator('[data-stats-habit]').count(), 1);
-    await page.getByLabel('Sort habits').selectOption('name');
-    await page.getByRole('searchbox', { name:'Search habits by name or category' }).fill('no-match');
-    await page.getByText('No habits match your search and category filter.', { exact:true }).waitFor();
-    await page.getByRole('searchbox', { name:'Search habits by name or category' }).fill('');
-    await page.getByLabel('Filter habits by category').selectOption('all');
+    await statsHabitSearch.fill('no-match');
+    await page.getByText('No habits match your search.', { exact:true }).waitFor();
+    await statsHabitSearch.fill('');
     await page.locator('[data-stats-habit]').filter({hasText:'Evening journaling'}).click();
     await page.getByText(/Current streak/).waitFor();
     await page.keyboard.press('Escape');
