@@ -216,7 +216,7 @@ PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) completed th
 
 Main after PR #246 is `d37a31c75f6bb858ab067ad3e08b69861dca47a9`; `src/app.js` measures 3,639 lines, 151 top-level function declarations and six module-scoped mutable bindings. PRs #245 and #246 extracted Habit Form and Settings/theme orchestration into their feature controllers while preserving model, view, app-state, store and PWA lifecycle ownership.
 
-The Step 9E branch `refactor/step-9e-stats-controller` reduces `src/app.js` to 3,538 lines and 151 top-level function declarations. `StatsController` takes ownership of Stats presentation orchestration, preference lifecycle and transient navigation state; `StatsModel`/`CalendarHistoryModel` retain calculation rules, `StatsView` retains dashboard markup and renders the reliability overview, and the existing app state and stores remain the only record/persistence owners. The move of `statsPreferences` leaves five module-scoped mutable `let` bindings in the composition root.
+The Step 9E branch `refactor/step-9e-stats-controller` reduces `src/app.js` to 3,537 lines and 151 top-level function declarations. `StatsController` takes ownership of Stats presentation orchestration, preference lifecycle and transient navigation state; `StatsModel`/`CalendarHistoryModel` retain calculation rules, `StatsView` retains dashboard markup and renders the reliability overview, and the existing app state and stores remain the only record/persistence owners. The move of `statsPreferences` leaves five module-scoped mutable `let` bindings in the composition root.
 
 See [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for the current responsibility map, sequence and acceptance tests.
 
