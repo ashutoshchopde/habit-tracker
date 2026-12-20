@@ -1,8 +1,8 @@
 # Step 9 — Decompose `src/app.js` into feature composition modules
 
 **Status:** Step 9A–9D are complete in PRs [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243)–[#246](https://github.com/ashutoshchopde/habit-tracker/pull/246); Step 9E Stats orchestration is under review in [PR #247](https://github.com/ashutoshchopde/habit-tracker/pull/247).  
-**Current main commit:** `d37a31c75f6bb858ab067ad3e08b69861dca47a9`  
-**Main source blob:** `707404f364739da5888053e2e3971a63be289dd7` (`src/app.js`)  
+**Current main commit:** `8959fc1d117aa0ddcda4e68fb3fa540f3cdb0a20`  
+**Main source blob:** `e4f7a7f80678103c2120d0782f84d908961ebf69` (`src/app.js`)  
 **Execution model:** one feature boundary per pull request, sequential merges, full required CI after each change.
 
 ## Objective
@@ -15,17 +15,17 @@ This is a behavior-preserving architecture programme. Do not combine it with new
 
 ## Verified baseline
 
-Measured directly from `src/app.js` on main after PR #246 and before Step 9E:
+Measured directly from `src/app.js` on main after PR #247 and before Step 9F:
 
 | Measure | Baseline |
 |---|---:|
-| Source lines | 3,639 |
-| Top-level function declarations | 151 |
-| Module-scoped mutable `let` bindings | 6 |
+| Source lines | 3,540 |
+| Top-level function declarations | 150 |
+| Module-scoped mutable `let` bindings | 5 |
 | Module imports | Native ESM |
 | Application bundler | None |
 
-The six module-scoped mutable bindings are `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`. Step 9D merged at PR #246. The Step 9E branch reduces `src/app.js` to 3,537 lines and 151 top-level function declarations; `statsPreferences` is now owned by `StatsController`, leaving five module-scoped mutable `let` bindings in the composition root. The app still owns the canonical habit/activity state and composes the controller dependencies. Do not treat every local `let` or every function declaration as an extraction candidate: nested helpers, local algorithms, and stateful callbacks may be correctly scoped.
+The five module-scoped mutable bindings are `state`, `currentView`, `firstRunPending`, `_monthCache`, and `_lastDayKey`. Step 9E merged at PR #247, moving `statsPreferences` to `StatsController`. The Step 9F branch reduces `src/app.js` to 3,400 lines and 146 top-level function declarations; `_lastDayKey` and the app-level vault/startup orchestration are now owned by the startup controllers, leaving four module-scoped mutable `let` bindings in the composition root. Storage remains the sole owner of persistent records, encryption and vault metadata. Do not treat every local `let` or every function declaration as an extraction candidate: nested helpers, local algorithms, and stateful callbacks may be correctly scoped.
 
 ### Existing boundaries to preserve
 
@@ -135,17 +135,22 @@ This map is an ownership guide, not a requirement to move each function mechanic
 
 **Required CI:** full unit/security/PWA/quality suite; generated app-shell precache; Chromium, Firefox and WebKit; axe accessibility, demo-assets and deployment gates.
 
-### Step 9F — Isolate startup and protected-storage lifecycle
+### Step 9F — Extract startup and protected-storage lifecycle orchestration
 
-**Candidate scope:** first-run startup, day rollover and device-vault bootstrap/auto-lock only after the preceding feature extractions settle.
+**Implemented on `refactor/step-9f-bootstrap-storage-lifecycle`:** startup, day rollover and vault bootstrap/auto-lock now have explicit modules. `src/app.js` composes three dependencies and calls `applicationStartupController.start()`; it no longer owns unlock prompting, cross-tab vault listeners, idle/background lock timers or day-rollover timers.
 
-- Keep storage encryption, transactions and vault metadata owned by Storage.
-- Preserve fail-closed startup when protected storage is unavailable or unlock fails.
-- Keep vault passphrases and sensitive storage metadata out of diagnostics.
-- Ensure idle/background auto-lock and reload behavior is deterministic and teardown-safe.
+- `src/views/vault-unlock-view.mjs` owns the unlock and two-step locked-vault recovery UI, focus/inert handling, passphrase entry and listener disposal. It clears the input after submission and never records the passphrase.
+- `src/controllers/protected-storage-controller.mjs` owns protected-storage status checks, initialization, wrong-passphrase retry, fail-closed unavailable/corrupt-storage behavior, cross-tab vault-state listeners, app-owned locked-data erasure, and five-minute idle/background auto-lock. It flushes before lock/reload, and still reloads when flush fails so the next startup enforces the lock.
+- `src/controllers/application-startup-controller.mjs` sequences protected-storage listeners, vault initialization, app initialization and auto-lock startup. It owns day rollover and its interval/listener cleanup.
+- `src/stores/storage.mjs` is unchanged: encryption, IndexedDB transactions, vault metadata, and persisted record ownership remain in Storage.
+- The Settings screen's opt-in enable/change/disable commands remain in `openDeviceDataProtection()`; this extraction moves only startup, unlock/recovery presentation, lifecycle and day-rollover orchestration.
+- The app composition module now has four module-scoped mutable `let` bindings: canonical state, current view, first-run flag and month cache. The rollover key is private to ApplicationStartupController.
 
-**Required tests:** unlock retry, unavailable storage, erase-and-restore recovery, lock timer cleanup, visibility/page lifecycle, cross-tab state change, failed flush, no unprotected fallback, and persistence preservation.
+**Added tests:** `tests/startup-controller.cjs` covers view dependencies and one-pending-prompt behavior, two-action recovery, erase failure, disposal, cross-tab state changes, storage errors, unencrypted initialization, fail-closed unavailable storage, incorrect-passphrase retry, non-retryable vault errors, erase diagnostics, failed flush, background lock timing, startup ordering, startup failure and day-rollover disposal.
 
+**Deployment acceptance fix:** `scripts/test-deployed-pwa.cjs` now waits for the active worker's actual `activated` state instead of asserting immediately after `navigator.serviceWorker.ready`; the post-#247 deployment log showed the worker could still be `activating` at that point.
+
+**Required CI:** unit/security/PWA/quality, generated app-shell precache, Chromium/Firefox/WebKit, axe accessibility, `npm run test:storage`, clean-install/update/offline deployed-PWA acceptance, demo-assets and post-merge Pages/security checks.
 ## Cross-cutting implementation rules
 
 1. **One source of truth:** application state and persisted records have one owner. Controllers may own ephemeral view state only when explicitly documented.

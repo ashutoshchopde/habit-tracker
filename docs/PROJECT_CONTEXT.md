@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 20 December 2026  
-> **Latest main checkpoint:** `d37a31c75f6bb858ab067ad3e08b69861dca47a9`
+> **Latest main checkpoint:** `8959fc1d117aa0ddcda4e68fb3fa540f3cdb0a20`
 
 ## 1. What we are creating
 
@@ -210,16 +210,13 @@ The root intentionally retains browser/PWA/build boundaries, the thin `app-entry
 
 ### Current next engineering work — Step 9
 
-Step 8 is complete. Step 9 is in progress and addresses the responsibilities still concentrated in `src/app.js`; it is not another file-move exercise.
+Step 8 is complete. Step 9A–9E are complete through PRs #243–#247. PR #247 merged Stats orchestration into main at `8959fc1d117aa0ddcda4e68fb3fa540f3cdb0a20`.
 
-PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) completed the 9A responsibility inventory. PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244) extracted Today orchestration into `src/controllers/today-controller.mjs`, reusing `TodayControllerState`, `TodayModel`, the existing Today views, `TodoController` and `HabitDetailController`.
+Main immediately after #247 measured `src/app.js` at 3,540 lines, 150 top-level function declarations and five module-scoped mutable bindings. The Step 9F branch `refactor/step-9f-bootstrap-storage-lifecycle` reduces it to 3,400 lines and 146 top-level function declarations, with four app-level mutable bindings.
 
-Main after PR #246 is `d37a31c75f6bb858ab067ad3e08b69861dca47a9`; `src/app.js` measures 3,639 lines, 151 top-level function declarations and six module-scoped mutable bindings. PRs #245 and #246 extracted Habit Form and Settings/theme orchestration into their feature controllers while preserving model, view, app-state, store and PWA lifecycle ownership.
+Step 9F adds `VaultUnlockView`, `ProtectedStorageController` and `ApplicationStartupController`. They own unlock/recovery presentation, fail-closed vault initialization and retry, cross-tab vault-state listeners, idle/background auto-lock and day rollover. `Storage` remains the sole owner of encryption, transactions, vault metadata and persistent records. The branch also makes deployed-PWA acceptance wait for the Service Worker to reach `activated`, fixing the post-#247 deployment race observed on main.
 
-The Step 9E branch `refactor/step-9e-stats-controller` reduces `src/app.js` to 3,537 lines and 151 top-level function declarations. `StatsController` takes ownership of Stats presentation orchestration, preference lifecycle and transient navigation state; `StatsModel`/`CalendarHistoryModel` retain calculation rules, `StatsView` retains dashboard markup and renders the reliability overview, and the existing app state and stores remain the only record/persistence owners. The move of `statsPreferences` leaves five module-scoped mutable `let` bindings in the composition root.
-
-See [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for the current responsibility map, sequence and acceptance tests.
-
+See [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for the active responsibility map, sequence and acceptance tests.
 ### Outstanding acceptance and hygiene
 
 - **Physical-device acceptance:** [issue #170](https://github.com/ashutoshchopde/habit-tracker/issues/170) covers iPhone/Android browser and installed-PWA behavior, layout, offline/update, backup and core workflows.
@@ -234,7 +231,7 @@ A recurring To-Do has at most one active occurrence. An overdue occurrence retai
 
 1. Read this file, [README.md](../README.md), [CONTRIBUTING.md](../CONTRIBUTING.md), and the active [engineering plan](planning/plan.md).
 2. Refresh the live main SHA, open PRs/issues, required checks and deployment state; this checkpoint is not a substitute for live GitHub state.
-3. Follow [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md); Today orchestration is complete in PR #244, and the next boundary is Habit Form orchestration (Step 9C).
+3. Follow [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md); Steps 9A–9E are merged, and Step 9F startup/protected-storage lifecycle is under review.
 4. Inspect current source and tests before editing; reuse existing model/view/store/controller contracts.
 5. Create each feature branch from current main, keep the file set bounded, and merge only after required checks pass.
 6. Update the current checkpoint and responsibility inventory after each merged extraction.

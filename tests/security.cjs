@@ -22,6 +22,9 @@ const todayControllerStateModule = read('src/controllers/today-controller-state.
 const todayController = read('src/controllers/today-controller.mjs');
 const habitFormController = read('src/controllers/habit-form-controller.mjs');
 const settingsController = read('src/controllers/settings-controller.mjs');
+const applicationStartupController = read('src/controllers/application-startup-controller.mjs');
+const protectedStorageController = read('src/controllers/protected-storage-controller.mjs');
+const vaultUnlockView = read('src/views/vault-unlock-view.mjs');
 const todoControllerStateModule = read('src/controllers/todo-controller-state.mjs');
 const todoController = read('src/controllers/todo-controller.mjs');
 const appEntryImports = [...appEntry.matchAll(/^\s*import\s+['"]([^'"]+)['"]\s*;/gm)].map(match => match[1]);
@@ -60,7 +63,7 @@ for (const storeFile of [
 for (const viewFile of [
   'backup-view.mjs','calendar-view.mjs','floating-action-view.mjs',
   'habit-detail-view.mjs','habit-form-view.mjs','onboarding-view.mjs',
-  'settings-view.mjs','stats-view.mjs','today-view.mjs',
+  'settings-view.mjs','stats-view.mjs','today-view.mjs','vault-unlock-view.mjs',
   'todo-form-view.mjs','todo-view.mjs'
 ]){
   assert.equal(fs.existsSync(path.join(root,viewFile)),false,
@@ -72,7 +75,7 @@ for (const viewFile of [
 for (const controllerFile of [
   'backup-controller.mjs','habit-detail-controller.mjs','pwa-install-controller.mjs',
   'stats-controller-state.mjs','stats-controller.mjs','today-controller-state.mjs','today-controller.mjs',
-  'habit-form-controller.mjs','settings-controller.mjs','todo-controller-state.mjs','todo-controller.mjs'
+  'habit-form-controller.mjs','settings-controller.mjs','application-startup-controller.mjs','protected-storage-controller.mjs','todo-controller-state.mjs','todo-controller.mjs'
 ]){
   assert.equal(fs.existsSync(path.join(root,controllerFile)),false,
     controllerFile + ' must not remain at the repository root after the src/controllers migration');
@@ -700,7 +703,7 @@ test('Application imports IndexedDB storage directly; localStorage is limited to
   const localStorageReadKeys = [...app.matchAll(/(?:window\.)?localStorage\.getItem\(([^)]*)\)/g)]
     .map(match => match[1].trim());
   assert.deepEqual(localStorageReadKeys,['THEME_CACHE_KEY']);
-  assert.match(app,/window\.addEventListener\('habitstorageerror'/);
+  assert.match(protectedStorageController,/addListener\(windowRef,'habitstorageerror',onStorageError\)/);
 });
 
 test('IndexedDB storage and ActivityStore are named ESM dependencies and precached offline', () => {
@@ -782,19 +785,57 @@ test('HabitForgivingAnalytics is a named ESM dependency and is included in PWA p
     'HabitForgivingAnalytics must be loaded through the app static import graph');
 });
  
-test('Locked-vault recovery requires an explicit second action and erases only app-owned records', () => {
+test('Startup and protected-storage lifecycle are composed through named ESM modules and precached',()=>{
+  assert.ok(app.includes("import { createApplicationStartupController } from './controllers/application-startup-controller.mjs';"));
+  assert.ok(app.includes("import { createProtectedStorageController } from './controllers/protected-storage-controller.mjs';"));
+  assert.ok(app.includes("import { createVaultUnlockView } from './views/vault-unlock-view.mjs';"));
+  assert.ok(app.includes('const applicationStartupController=createApplicationStartupController({'));
+  assert.ok(app.includes('const protectedStorageController=createProtectedStorageController({'));
+  assert.match(app,/function bootApplication\(\)\s*\{\s*window\.HabitAppReady=applicationStartupController\.start\(\);\s*\}/);
+  assert.doesNotMatch(app,/function (?:initializeProtectedStorage|setupVaultAutoLock|requestVaultPassphrase|checkDayRollover)\(/);
+  assert.doesNotMatch(app,/let _lastDayKey\s*=/);
+  assert.match(applicationStartupController,/^export function createApplicationStartupController\(/m);
+  assert.match(protectedStorageController,/^export function createProtectedStorageController\(/m);
+  assert.match(vaultUnlockView,/^export function createVaultUnlockView\(/m);
+  for(const modulePath of [
+    './src/controllers/application-startup-controller.mjs',
+    './src/controllers/protected-storage-controller.mjs',
+    './src/views/vault-unlock-view.mjs'
+  ]) assert.ok(generatedSw.includes(modulePath),'PWA precache must include '+modulePath);
+  assert.doesNotMatch(appEntry,/application-startup-controller|protected-storage-controller|vault-unlock-view/,
+    'startup modules must be reached through app.js static imports');
+});
+
+test('Application startup and protected-storage lifecycle controllers are statically imported and precached',()=>{
+  assert.ok(app.includes("import { createApplicationStartupController } from './controllers/application-startup-controller.mjs';"));
+  assert.ok(app.includes("import { createProtectedStorageController } from './controllers/protected-storage-controller.mjs';"));
+  assert.ok(app.includes("import { createVaultUnlockView } from './views/vault-unlock-view.mjs';"));
+  assert.ok(generatedSw.includes('./src/controllers/application-startup-controller.mjs'));
+  assert.ok(generatedSw.includes('./src/controllers/protected-storage-controller.mjs'));
+  assert.ok(generatedSw.includes('./src/views/vault-unlock-view.mjs'));
+  assert.doesNotMatch(appEntry,/application-startup-controller|protected-storage-controller|vault-unlock-view/,
+    'startup and vault modules must be reached through app.js static imports');
+  assert.doesNotMatch(app,/window\.Habit(?:ApplicationStartup|ProtectedStorage|VaultUnlock)/);
+});
+
+test('Locked-vault recovery requires an explicit second action and erases only app-owned records',()=>{
   assert.match(html,/id="vault-reset-trigger"/);
   assert.match(html,/id="vault-reset-confirm"/);
   assert.match(html,/id="vault-reset-confirm-button"/);
-  assert.match(app,/HabitStorage\.discardLockedVaultData\(\)/);
+  assert.ok(app.includes("import { createVaultUnlockView } from './views/vault-unlock-view.mjs';"));
+  assert.ok(app.includes("import { createProtectedStorageController } from './controllers/protected-storage-controller.mjs';"));
+  assert.ok(app.includes('vaultUnlockView.setEraseHandler(()=>protectedStorageController.eraseLockedData());'));
+  assert.ok(vaultUnlockView.includes("trigger.addEventListener('click',openRecovery)"));
+  assert.ok(vaultUnlockView.includes("confirm.addEventListener('click',erase)"));
+  assert.ok(protectedStorageController.includes('discardLockedVaultData()'));
   assert.match(storage,/async function discardLockedVaultData\(/);
-  assert.match(app,/window\.addEventListener\('storage'/);
-  assert.match(app,/event\.key==='ht:__vault_meta:v1'/);
+  assert.ok(protectedStorageController.includes("VAULT_METADATA_KEY='ht:__vault_meta:v1'"));
+  assert.ok(protectedStorageController.includes("addListener(windowRef,'storage',onStorage)"));
   assert.doesNotMatch(app,/window\.confirm\(/,
     'locked-vault recovery must use the accessible in-app confirmation rather than a blocking browser dialog');
 });
 
-test('Encrypted device-vault storage authenticates each record and never persists the passphrase or key', () => {
+test('Encrypted device-vault storage authenticates each record and never persists the passphrase or key',()=>{
   assert.match(storage,/VAULT_ITERATIONS = 600000/);
   assert.match(storage,/PBKDF2-HMAC-SHA-256/);
   assert.match(storage,/name:'AES-GCM'/);
@@ -812,9 +853,13 @@ test('Encrypted device-vault storage authenticates each record and never persist
   assert.match(storage,/The app will not open an unprotected fallback copy/);
   assert.doesNotMatch(storage,/localStorage\.setItem\([^\n]*passphrase/i);
   assert.doesNotMatch(storage,/localStorage\.setItem\([^\n]*vaultKey/i);
-  assert.match(app,/function initializeProtectedStorage\(/);
-  assert.match(app,/function setupVaultAutoLock\(/);
-  assert.match(app,/const idleTimeout=5\*60\*1000/);
+  assert.match(protectedStorageController,/async function initialize\(/);
+  assert.match(protectedStorageController,/VAULT_UNLOCK_FAILED/);
+  assert.match(protectedStorageController,/const IDLE_TIMEOUT_MS=5\*60\*1000/);
+  assert.match(protectedStorageController,/await requireStorage\(\)\.flush\(\)/);
+  assert.match(protectedStorageController,/reloadWindow\(\)/);
+  assert.match(applicationStartupController,/await protectedStorageController\.initialize\(\)/);
+  assert.match(applicationStartupController,/protectedStorageController\.startAutoLock\(\)/);
   assert.match(app,/HabitStorage\.enableEncryption\(value\)/);
   assert.match(app,/HabitStorage\.changeVaultPassphrase\(value\)/);
   assert.match(app,/HabitStorage\.disableEncryption\(\)/);
@@ -835,6 +880,8 @@ test('Deployed PWA acceptance verifies production install, module precache, upda
   assert.ok(deployedPwaAcceptance.includes('cachedPathSample'));
   assert.ok(deployedPwaAcceptance.includes('Start with an empty tracker'));
   assert.ok(deployedPwaAcceptance.includes('navigator.serviceWorker.controller'));
+  assert.ok(deployedPwaAcceptance.includes("active.state==='activated'"),
+    'deployed PWA acceptance must wait for the service worker to finish activating before asserting its state');
   assert.ok(deployedPwaAcceptance.includes('registration.update()'));
   assert.ok(deployedPwaAcceptance.includes('setOffline(true)'));
   assert.ok(deployedPwaAcceptance.includes('persistedHabitAcrossReload'));
@@ -875,11 +922,13 @@ test('Fallback rollback and clear operations cannot erase unrelated same-origin 
   assert.match(storage,/localStorage is shared across every application on this origin/);
 });
 
-test('Browser unlock screen isolates background controls and keeps passphrases bounded', () => {
+test('Browser unlock screen isolates background controls and keeps passphrases bounded',()=>{
   assert.match(html,/id="vault-unlock-form"/);
-  assert.match(app,/setAttribute\('inert',''\)/);
-  assert.match(app,/removeAttribute\('inert'\)/);
-  assert.match(app,/maxLength:256/);
+  assert.match(html,/maxlength="256"/);
+  assert.match(vaultUnlockView,/function setBackgroundInert\(inert\)/);
+  assert.match(vaultUnlockView,/setAttribute\('inert',''\)/);
+  assert.match(vaultUnlockView,/removeAttribute\('inert'\)/);
+  assert.match(vaultUnlockView,/input\.value=''/);
   assert.match(storage,/1,024 UTF-8 bytes or fewer/);
 });
 
