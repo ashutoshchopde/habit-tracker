@@ -222,11 +222,12 @@ test('bottom sheet sizing follows visualViewport and scrolls focused controls in
   assert.match(read('assets/css/styles.css'),/max-height:\s*min\(90dvh,\s*calc\(var\(--vv-height/);
 });
 
-test('theme-color is synchronized to the active computed theme surface', () => {
+test('theme-color remains synchronized through the Settings Controller', () => {
   const app = read('src/app.js');
-  assert.match(app,/function syncThemeColor\(/);
-  assert.match(app,/getComputedStyle\(document\.documentElement\)/);
-  assert.match(app,/applyThemePreset\(presetId\)[\s\S]{0,600}syncThemeColor\(/);
+  const controller = read('src/controllers/settings-controller.mjs');
+  assert.match(app,/function syncThemeColor\(\)\s*\{\s*return settingsController\.syncThemeColor\(\);\s*\}/);
+  assert.match(controller,/function themeSurfaceColor\(mode\)[\s\S]{0,500}getComputedStyleFn\(root\)/);
+  assert.match(controller,/function applyThemePreset\(presetId\)[\s\S]{0,1200}syncThemeColor\(\)/);
 });
 
 test('navigation and dialog controls keep a single accessible name', () => {
