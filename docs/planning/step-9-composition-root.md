@@ -1,6 +1,6 @@
 # Step 9 — Decompose `src/app.js` into feature composition modules
 
-**Status:** Step 9A–9D are complete in PRs [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243)–[#246](https://github.com/ashutoshchopde/habit-tracker/pull/246); Step 9E Stats orchestration is implemented on `refactor/step-9e-stats-controller` and is being validated.  
+**Status:** Step 9A–9D are complete in PRs [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243)–[#246](https://github.com/ashutoshchopde/habit-tracker/pull/246); Step 9E Stats orchestration is under review in [PR #247](https://github.com/ashutoshchopde/habit-tracker/pull/247).  
 **Current main commit:** `d37a31c75f6bb858ab067ad3e08b69861dca47a9`  
 **Main source blob:** `707404f364739da5888053e2e3971a63be289dd7` (`src/app.js`)  
 **Execution model:** one feature boundary per pull request, sequential merges, full required CI after each change.
