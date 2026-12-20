@@ -2,14 +2,14 @@
 
 ## Current execution checkpoint — 20 December 2026
 
-**Verified main:** `ab3fcb12019eb076227b102570ff2389b09551a1` (PR #245 merge).  
+**Verified main:** `d37a31c75f6bb858ab067ad3e08b69861dca47a9` (PR #246 merge).  
 **Application version:** `7.0.0`.  
-**Open pull requests:** [#246](https://github.com/ashutoshchopde/habit-tracker/pull/246) (Step 9D Settings controller). **Open issues:** #58 and #170.  
-**Latest main validation after PR #245:** [CI 50574894197](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50574894197), [required analysis 50574893739](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50574893739), [Pages deployment 50574894181](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50574894181), and [deployed security posture 50574894203](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50574894203) completed successfully.
+**Open pull requests:** Step 9E Stats controller is being prepared on `refactor/step-9e-stats-controller`. **Open issues:** #58 and #170.  
+**Latest main validation after PR #246:** [CI 50576941398](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50576941398), [required analysis 50576941514](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50576941514), [Pages deployment 50576941384](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50576941384), and [deployed security posture 50576941371](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50576941371) completed successfully.
 
 **Step 8:** Complete through PR #242. The application source, bootstrap scripts, styles, icons and active plan are organized under their dedicated directories.
 
-**Step 9:** In progress. PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) completed the architecture roadmap; PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244) extracted Today orchestration into `TodayController`; PR [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245) completed Step 9C by moving Habit Form interaction/session ownership into `HabitFormController`. PR [#246](https://github.com/ashutoshchopde/habit-tracker/pull/246) implements Step 9D by moving Settings preference and theme orchestration into `SettingsController`, while keeping `SettingsModel`, `SettingsView`, the pre-paint theme bootstrap and `PwaInstallController` as their respective owners.
+**Step 9:** In progress. PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) completed the architecture roadmap; PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244) extracted Today orchestration into `TodayController`; PR [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245) completed Step 9C by moving Habit Form interaction/session ownership into `HabitFormController`. PR [#246](https://github.com/ashutoshchopde/habit-tracker/pull/246) completed Step 9D by moving Settings preference and theme orchestration into `SettingsController`. Step 9E Stats extraction is being implemented on `refactor/step-9e-stats-controller`.
 
 **Release acceptance still pending:** physical-device iPhone/Android PWA validation and VoiceOver/TalkBack evidence remain tracked by [#170](https://github.com/ashutoshchopde/habit-tracker/issues/170) and [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58). Automated browser checks do not close these issues.
 
@@ -18,7 +18,7 @@
 
 **Planning date:** 20 December 2026  
 **Baseline branch:** \`main\`  
-**Current execution baseline:** `ab3fcb12019eb076227b102570ff2389b09551a1` (PR #245 merge)
+**Current execution baseline:** `d37a31c75f6bb858ab067ad3e08b69861dca47a9` (PR #246 merge)
 **Execution model:** test-first, small sequential pull requests, full CI before each merge  
 **Scope:** service-worker correctness, error visibility, cryptographic hardening, lint coverage, script loading and application-controller decomposition.
 
