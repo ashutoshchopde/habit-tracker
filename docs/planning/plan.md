@@ -1,5 +1,21 @@
 # Runtime Reliability and Architecture Remediation Plan
 
+## Current execution checkpoint — 20 December 2026
+
+**Verified main:** `3e18b4f275a4f7b882655255cc57d326b748d248` (PR #242 merge).  
+**Application version:** `7.0.0`.  
+**Open pull requests:** 0. **Open issues:** #58 and #170.  
+**Latest validation:** CI [50539549596](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50539549596), Pages deployment [50539549620](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50539549620), and deployed security posture [50539549586](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50539549586) all completed successfully.
+
+**Step 8:** Complete. PR #241 moved remaining shared modules into `src/utils/` and the starter catalogue into `src/data/`; PR #242 moved application composition to `src/app.js`, bootstrap scripts to `src/bootstrap/`, styles to `assets/css/`, icons to `assets/icons/`, and the active plan to `docs/planning/`. The root entry shim and PWA/build boundaries remain intentional.
+
+**Step 9:** Next engineering workstream. Current inventory and migration design are in [Step 9 — Decompose src/app.js](step-9-composition-root.md). Start with the Today orchestration boundary, preserving existing model, view, store, To-Do, Habit Detail and TodayControllerState contracts.
+
+**Release acceptance still pending:** physical-device iPhone/Android PWA validation and VoiceOver/TalkBack evidence remain tracked by [#170](https://github.com/ashutoshchopde/habit-tracker/issues/170) and [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58). Automated browser checks do not close these issues.
+
+**Repository hygiene:** 239 remote branches were observed during the audit; branch comparison and deletion must be completed conservatively. Do not delete any branch solely because its name looks historical or because a PR was closed.
+
+
 **Planning date:** 20 December 2026  
 **Baseline branch:** \`main\`  
 **Current execution baseline:** `9c627a12cc8ee28205a8dc4f17ede05a76f3dee0` (PR #240 merge)
@@ -443,7 +459,7 @@ The project will move from ordered classic-script globals to browser-native ES m
 ### Step 8 — Organize feature modules under src/
 
 **Priority:** P2 — maintainability, no runtime behavior change  
-**Status:** 8A Models (PR #234), 8B Stores (PR #235), 8C Views (PR #237), and 8D Controllers (PR #240) are complete. 8E Root audit is implemented in PR #241.
+**Status:** Complete through PR #242. Steps 8A Models (#234), 8B Stores (#235), 8C Views (#237), 8D Controllers (#240), 8E shared utilities/data (#241), and 8F remaining root-file organization (#242) are merged.
 
 All application modules are now grouped by responsibility under `src/`: models, stores, views, controllers, shared utilities/lifecycle modules, and static data. Step 8E completes the remaining shared-module placement and the final root/documentation audit.
 
@@ -466,11 +482,11 @@ Keep the root intentionally small and limited to browser/build and repository bo
 2. **8B — Stores:** complete in PR #235; Activity, Backup, Goal, Storage and To-Do stores are under `src/stores/`, with app imports, storage-relative dependencies, direct Node/browser tests, security assertions and offline-cache expectations updated.
 3. **8C — Views:** complete in PR #237 (`a6707bb`); all eleven view/form modules are under `src/views/`, with app imports, direct view-test imports, security assertions and PWA precache expectations updated.
 4. **8D — Controllers:** complete in PR #240; all seven feature-controller and controller-state modules are under `src/controllers/`, with app imports, direct tests, security assertions and offline-cache expectations updated.
-5. **8E — Root audit:** move the seven remaining shared utility/lifecycle/backup modules into `src/utils/` and the starter-pack catalogue into `src/data/`; update every static import, direct test, security/precache assertion, deployed-module requirement and documentation index. Keep `release-version.mjs` at the root because the PWA build generates it there; keep application entrypoints and pre-paint theme scripts at the root.
+5. **8E — Shared modules and static data:** complete in PR #241. Shared utility/lifecycle/backup modules are under `src/utils/`; the starter-pack catalogue is under `src/data/`; imports, tests, security/precache assertions, deployed-module requirements and documentation are updated.
 
-Do not run these category migrations in parallel. Each PR must leave the repository fully buildable and mergeable before the next one starts.
+6. **8F — Remaining root-file cleanup:** complete in PR #242. Application composition is `src/app.js`; synchronous classic theme scripts are in `src/bootstrap/` with their original head order; stylesheets and icons are under `assets/`; the active plan is `docs/planning/plan.md`. The thin root entry shim, PWA boundaries, generated version artifact, package/tooling files and conventional repository documents remain intentionally at the root.
 
-6. **8F — Remaining root-file cleanup:** move the large composition source to `src/app.js`; move the synchronous classic theme scripts to `src/bootstrap/` without changing their head order; group stylesheets in `assets/css/` and icons in `assets/icons/`; move the active plan to `docs/planning/plan.md`. Keep the root module shim, browser/PWA boundaries, generated version artifact, package/tooling files, and standard repository documents at the root. This is a path-only change; it must not change UI behavior, storage, theme timing, manifest scope, or offline semantics.
+Steps 8A–8F are complete. The full module graph, generated precache, clean-install/update/offline behavior, and theme bootstrap ordering remain required regression gates.
 
 #### Required validation
 
@@ -480,9 +496,9 @@ Do not run these category migrations in parallel. Each PR must leave the reposit
 - Security and module-graph tests assert that moved modules are included at their new paths and are not referenced at stale root paths.
 - No persisted data, backup format, DOM behavior, first-paint theme behavior or offline semantics change.
 
-### Step 9 — Continue reducing app.js as the composition root
+### Step 9 — Decompose src/app.js into feature composition modules
 
-The module relocation in Step 8 improves navigation but does not reduce app.js by itself. Keep this as a separate extraction workstream. Inventory the remaining large responsibilities in app.js, identify stable feature boundaries, and extract one dependency-injected module per PR with lifecycle, error-path and browser regression coverage. The end state is a small composition root that wires feature controllers rather than owning feature rendering or orchestration.
+**Status:** Planned; Step 9A inventory and migration design are prepared in [step-9-composition-root.md](step-9-composition-root.md). The Step 8 file moves did not, by themselves, reduce the responsibilities concentrated in `src/app.js`. The current baseline is 4,757 lines, 176 top-level function declarations and six module-scoped mutable bindings. Proceed sequentially: 9A inventory; 9B Today orchestration; 9C Habit Form orchestration; 9D Settings/theme orchestration; 9E Stats/shared UI ownership; 9F startup and protected-storage lifecycle. Extract only stable responsibility boundaries with dependency injection, lifecycle disposal and regression coverage. Do not target line count or duplicate models, views, stores or canonical state.
 
 ## 5. Pull-request sequence and ownership
 
@@ -499,7 +515,14 @@ Keep these PRs sequential. Do not open competing branches that edit the same hig
 | 6B | Backup controller extraction | \`app.js\`, new controller and tests | PR 6A |
 | 6C | Habit detail/calendar orchestration extraction | \`app.js\`, new controller and tests | PR 6B |
 | 6D | Composition cleanup and controller inventory | \`app.js\`, docs/tests | PR 6C |
-| 7A–7F | Native ES-module migration: PWA import graph, entry point, feature modules, composition root and deployed acceptance | `scripts/build-pwa.cjs`, `index.html`, ESM modules and tests | ADR-0001; phases are sequential |
+| 7A–7F | Native ES-module migration: PWA import graph, entry point, feature modules, composition root and deployed acceptance | `scripts/build-pwa.cjs`, `index.html`, ESM modules and tests | ADR-0001; complete |
+| 8A–8F | Organize models, stores, views, controllers, utilities, data, app composition, bootstrap and assets | `src/`, `assets/`, `docs/planning/`, tests and docs | Complete in PRs #234–#242 |
+| 9A | Current composition-root responsibility inventory and migration design | `docs/planning/step-9-composition-root.md`, inventory and continuity docs | Step 8 complete |
+| 9B | Today orchestration controller | `src/app.js`, new controller and focused tests | 9A review |
+| 9C | Habit Form orchestration controller | `src/app.js`, new controller and focused tests | 9B |
+| 9D | Settings/theme orchestration | `src/app.js`, new controller and focused tests | 9C |
+| 9E | Stats/shared UI ownership review and justified extraction | `src/app.js`, models/views/controllers and tests | 9D |
+| 9F | Startup and protected-storage lifecycle review/extraction | `src/app.js`, bootstrap/controller and tests | 9E; separate high-risk review |
 
 Each PR must have one coherent purpose, a bounded file set and tests that fail before the fix. After merging, verify the protected \`main\` head and post-merge CI before beginning the next branch.
 
@@ -555,5 +578,6 @@ This remediation is complete when:
 - To-Do, backup and habit-detail orchestration are extracted behind tested controller contracts; \`app.js\` acts primarily as the composition root.
 - The module/bundle decision is evidence-based and documented; no bundler is introduced by default.
 - All required PR checks, post-merge main CI and applicable deployed-PWA checks pass.
+- Step 8A–8F layout migration is complete and documented; Step 9 responsibility boundaries are extracted or explicitly retained with a risk-based rationale.
 
 **Release discipline:** keep this work separate from the physical-device acceptance tracked in issues #170 and #58. Passing automated browser/axe tests does not mark VoiceOver, TalkBack or real-device PWA acceptance complete.
