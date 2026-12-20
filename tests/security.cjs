@@ -20,6 +20,7 @@ const statsControllerState = read('src/controllers/stats-controller-state.mjs');
 const todayControllerStateModule = read('src/controllers/today-controller-state.mjs');
 const todayController = read('src/controllers/today-controller.mjs');
 const habitFormController = read('src/controllers/habit-form-controller.mjs');
+const settingsController = read('src/controllers/settings-controller.mjs');
 const todoControllerStateModule = read('src/controllers/todo-controller-state.mjs');
 const todoController = read('src/controllers/todo-controller.mjs');
 const appEntryImports = [...appEntry.matchAll(/^\s*import\s+['"]([^'"]+)['"]\s*;/gm)].map(match => match[1]);
@@ -70,7 +71,7 @@ for (const viewFile of [
 for (const controllerFile of [
   'backup-controller.mjs','habit-detail-controller.mjs','pwa-install-controller.mjs',
   'stats-controller-state.mjs','today-controller-state.mjs','today-controller.mjs',
-  'habit-form-controller.mjs','todo-controller-state.mjs','todo-controller.mjs'
+  'habit-form-controller.mjs','settings-controller.mjs','todo-controller-state.mjs','todo-controller.mjs'
 ]){
   assert.equal(fs.existsSync(path.join(root,controllerFile)),false,
     controllerFile + ' must not remain at the repository root after the src/controllers migration');
@@ -297,7 +298,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['src/data/packs.mjs',packs],['src/utils/local-diagnostics.mjs',localDiagnostics],['src/utils/modal-lifecycle.mjs',modalLifecycle],['src/utils/view-scroll-lifecycle.mjs',viewScrollLifecycle],['src/controllers/pwa-install-controller.mjs',pwaInstallController],['src/views/onboarding-view.mjs',onboardingView],['src/views/floating-action-view.mjs',floatingActionView],['src/controllers/stats-controller-state.mjs',statsControllerState],['src/controllers/today-controller-state.mjs',todayControllerStateModule],['src/controllers/today-controller.mjs',todayController],['src/controllers/habit-form-controller.mjs',habitFormController],['src/controllers/todo-controller-state.mjs',todoControllerStateModule],['src/controllers/todo-controller.mjs',todoController],['src/app.js',app],['src/views/today-view.mjs',todayViewModule],['src/views/habit-form-view.mjs',habitFormViewModule],['src/views/settings-view.mjs',settingsView],['src/views/todo-view.mjs',todoViewModule],['src/views/todo-form-view.mjs',todoFormViewModule],['src/views/calendar-view.mjs',calendarView],['src/views/stats-view.mjs',statsView],['backup-store.mjs',backupStore],['src/utils/backup-inspector.mjs',backupInspector],['src/utils/backup-crypto.mjs',backupCrypto],['src/views/backup-view.mjs',backupView],['src/controllers/backup-controller.mjs',backupController],['src/views/habit-detail-view.mjs',habitDetailView],['src/controllers/habit-detail-controller.mjs',habitDetailController],['storage.mjs',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['src/utils/forgiving-analytics.mjs',forgivingAnalytics],['src/bootstrap/theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['src/data/packs.mjs',packs],['src/utils/local-diagnostics.mjs',localDiagnostics],['src/utils/modal-lifecycle.mjs',modalLifecycle],['src/utils/view-scroll-lifecycle.mjs',viewScrollLifecycle],['src/controllers/pwa-install-controller.mjs',pwaInstallController],['src/views/onboarding-view.mjs',onboardingView],['src/views/floating-action-view.mjs',floatingActionView],['src/controllers/stats-controller-state.mjs',statsControllerState],['src/controllers/today-controller-state.mjs',todayControllerStateModule],['src/controllers/today-controller.mjs',todayController],['src/controllers/habit-form-controller.mjs',habitFormController],['src/controllers/settings-controller.mjs',settingsController],['src/controllers/todo-controller-state.mjs',todoControllerStateModule],['src/controllers/todo-controller.mjs',todoController],['src/app.js',app],['src/views/today-view.mjs',todayViewModule],['src/views/habit-form-view.mjs',habitFormViewModule],['src/views/settings-view.mjs',settingsView],['src/views/todo-view.mjs',todoViewModule],['src/views/todo-form-view.mjs',todoFormViewModule],['src/views/calendar-view.mjs',calendarView],['src/views/stats-view.mjs',statsView],['backup-store.mjs',backupStore],['src/utils/backup-inspector.mjs',backupInspector],['src/utils/backup-crypto.mjs',backupCrypto],['src/views/backup-view.mjs',backupView],['src/controllers/backup-controller.mjs',backupController],['src/views/habit-detail-view.mjs',habitDetailView],['src/controllers/habit-detail-controller.mjs',habitDetailController],['storage.mjs',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['src/utils/forgiving-analytics.mjs',forgivingAnalytics],['src/bootstrap/theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -517,21 +518,34 @@ test('To-Do Form View is a named ESM dependency and is included in PWA precache'
   assert.doesNotMatch(appEntry, /todo-form-view\.js|todo-form-view\.mjs/);
 });
 
-test('SettingsModel and Settings View are named ESM dependencies included in PWA precache', () => {
-  assert.match(app, /import \{ SettingsModel \} from '\.\/models\/settings-model\.mjs';/);
-  assert.doesNotMatch(app, /window\.SettingsModel/);
-  assert.match(settingsModel, /export const SettingsModel = Object\.freeze/);
-  assert.doesNotMatch(settingsModel, /global\.SettingsModel/);
+test('SettingsModel, SettingsView and SettingsController are named ESM dependencies in PWA precache',()=>{
+  assert.match(app,/import \{ SettingsModel \} from '\.\/models\/settings-model\.mjs';/);
+  assert.doesNotMatch(app,/window\.SettingsModel/);
+  assert.match(settingsModel,/export const SettingsModel = Object\.freeze/);
+  assert.doesNotMatch(settingsModel,/global\.SettingsModel/);
   assert.ok(generatedSw.includes('./src/models/settings-model.mjs'));
-  assert.doesNotMatch(appEntry, /settings-model\.js|settings-model\.mjs/,
+  assert.doesNotMatch(appEntry,/settings-model\.js|settings-model\.mjs/,
     'SettingsModel is a direct application dependency, not a legacy entrypoint side effect');
-  assert.match(app, /^import \{ renderSettingsView \} from '\.\/views\/settings-view\.mjs';/m);
-  assert.doesNotMatch(app, /window\.HabitSettingsView/);
-  assert.match(settingsView, /^export function renderSettingsView\(/m);
-  assert.doesNotMatch(settingsView, /window\.HabitSettingsView|globalThis\.HabitSettingsView/);
+  assert.match(app,/renderSettingsView,[\s\S]*renderIOSInstallGuide as renderSettingsIOSInstallGuide[\s\S]*from '\.\/views\/settings-view\.mjs';/);
+  assert.match(app,/^import \{ createSettingsController \} from '\.\/controllers\/settings-controller\.mjs';/m);
+  assert.match(app,/const settingsController=createSettingsController\(\{/);
+  assert.doesNotMatch(app,/window\.HabitSettingsView/);
+  assert.match(settingsView,/^export function renderSettingsView\(/m);
+  assert.match(settingsView,/^export function renderTextSizePicker\(/m);
+  assert.doesNotMatch(settingsView,/window\.HabitSettingsView|globalThis\.HabitSettingsView/);
+  assert.match(settingsController,/^export function createSettingsController\(/m);
+  assert.doesNotMatch(settingsController,/window\.HabitSettingsController|globalThis\.HabitSettingsController/);
   assert.ok(generatedSw.includes('./src/views/settings-view.mjs'));
+  assert.ok(generatedSw.includes('./src/controllers/settings-controller.mjs'));
   assert.ok(!generatedSw.includes('./settings-view.js'));
-  assert.doesNotMatch(appEntry, /settings-view\.js|settings-view\.mjs/);
+  assert.doesNotMatch(appEntry,/settings-view\.js|settings-view\.mjs|settings-controller\.mjs/);
+  assert.match(app,/function renderSettings\(view\)\s*\{\s*return settingsController\.renderSettings\(view\);\s*\}/);
+  assert.doesNotMatch(app,/function openTextSizePicker\(\)\s*\{\s*modalLifecycle\.captureFocusRestore/);
+  assert.doesNotMatch(app,/function openThemePresetPicker\(\)\s*\{\s*modalLifecycle\.captureFocusRestore/);
+  assert.doesNotMatch(app,/function openAccentPicker\(\)\s*\{\s*modalLifecycle\.captureFocusRestore/);
+  assert.match(settingsController,/setWeekStart/);
+  assert.match(settingsController,/setHapticsEnabled/);
+  assert.match(settingsController,/setGraceEnabled/);
 });
 
 test('TodayModel is a named ESM dependency and is included in PWA precache',()=>{
