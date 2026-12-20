@@ -2524,8 +2524,9 @@ function renderLargeTitle(view,title){
   view.appendChild(heading);
   view.appendChild(sentinel);
   const scrollRoot = document.getElementById('view');
-  const updateScrollNavigation = () => {
-    tabbar.classList.remove('is-minimized');
+  const updateScrollNavigation = direction => {
+    if (direction > 0) tabbar.classList.add('is-minimized');
+    else if (direction < 0 || scrollRoot.scrollTop <= 0) tabbar.classList.remove('is-minimized');
   };
   viewScrollLifecycle.start({
     scrollRoot,
