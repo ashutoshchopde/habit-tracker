@@ -2657,7 +2657,7 @@ function renderStats(view) {
     completedInMonth,
     daysInMonth,
     expectedForMonth,
-    filterTodayHabits,
+    filterTodayHabits:todayController.filterHabits,
     formatDate,
     formatForgivingUnits,
     formatLocalDate,
