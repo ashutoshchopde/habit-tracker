@@ -770,7 +770,8 @@ test('Today habit row delegates measured progress and log actions without using 
   const row=view.renderHabitRow(habit,today,2026,11,{},context);
   const log=walk(row,node=>node.attributes.class==='check tracking-check')[0];
   assert.ok(log);
-  assert.equal(walk(row,node=>node.attributes.class==='check').length,1);
+  assert.equal(walk(row,node=>node.attributes.class==='check').length,0,
+    'quantitative progress must use its dedicated tracking action, not the binary completion toggle');
   log.onclick({stopPropagation(){}});
   assert.deepEqual(calls,[['tracking','water',today]]);
 });
