@@ -148,10 +148,10 @@ function createHarness(options={}){
     render:()=>{calls.render++;},
     showToast:message=>calls.toasts.push(message),
     showAppAlert:async(message,config)=>{calls.alerts.push({message,config});},
-    readThemeFile:async file=>{
+    readThemeFile:options.readThemeFile || (async file=>{
       if(options.readThemeError) throw new Error('read failed');
       return file.content;
-    },
+    }),
     getTextSizeOption:value=>SettingsModel.textSizeOption(value),
     supportsSystemTextSize:()=>true,
     supportsHaptics:()=>true,
@@ -353,8 +353,7 @@ test('valid custom theme import commits once and replaces any accent override',a
 test('iOS install guide uses view renderer; dispose invalidates delayed theme imports and future UI actions',async()=>{
   await modulesReady;
   let resolveRead;
-  const h=createHarness();
-  h.dependencies.readThemeFile=()=>new Promise(resolve=>{resolveRead=resolve;});
+  const h=createHarness({readThemeFile:()=>new Promise(resolve=>{resolveRead=resolve;})});
   h.controller.openIOSInstallGuide();
   assert.equal(h.viewCalls.ios.context.installShareSvg instanceof Function,true);
   const pending=h.controller.importThemeFile({size:10});
