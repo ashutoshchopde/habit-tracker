@@ -183,7 +183,7 @@ test('Stats View is composed through StatsController and preserves Settings View
   const controller=read('src/controllers/stats-controller.mjs');
   assert.ok(app.includes('renderSettingsView,') && app.includes("from './views/settings-view.mjs';"));
   assert.match(app,/createSettingsController/);
-  assert.match(app,/renderStatsView, renderSreReliabilityOverview/);
+  assert.match(app,/renderStatsView,[\s\S]*renderSreReliabilityOverview as renderStatsViewReliabilityOverview[\s\S]*from '\.\/views\/stats-view\.mjs';/);
   assert.match(app,/^import \{ createStatsController \} from '\.\/controllers\/stats-controller\.mjs';/m);
   assert.match(app,/const statsController=createStatsController\(\{/);
   assert.doesNotMatch(app,/window\.HabitSettingsView|window\.HabitStatsView/);
@@ -267,7 +267,7 @@ test('Stats controller state normalizes invalid tabs, month values and future re
 test('Stats controller state is imported by app.js without absorbing persisted preferences', () => {
   const app = read('src/app.js');
   const entry = read('app-entry.js');
-  assert.ok(app.includes("import { renderStatsView, renderSreReliabilityOverview } from './views/stats-view.mjs';"));
+  assert.match(app,/renderStatsView,[\s\S]*renderSreReliabilityOverview as renderStatsViewReliabilityOverview[\s\S]*from '\.\/views\/stats-view\.mjs';/);
   assert.doesNotMatch(app, /window\.HabitStatsView/);
   assert.ok(app.includes('renderSettingsView,') && app.includes("from './views/settings-view.mjs';"));
   assert.match(app, /createSettingsController/);
