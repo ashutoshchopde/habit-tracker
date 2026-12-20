@@ -1,6 +1,6 @@
 # Application controller and mutable-state inventory
 
-> **Current status after PR #244:** the live application composition module is `src/app.js`; Today orchestration is owned by `src/controllers/today-controller.mjs`. The detailed function/line lists below are historical baselines and must not be treated as current line references. Step 9C is being implemented on `refactor/step-9c-habit-form-controller`; see [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for current metrics and ownership.
+> **Current status after PR #244:** the live application composition module is `src/app.js`; Today orchestration is owned by `src/controllers/today-controller.mjs`. The detailed function/line lists below are historical baselines and must not be treated as current line references. Step 9C is under review in [PR #245](https://github.com/ashutoshchopde/habit-tracker/pull/245); see [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for current metrics and ownership.
 
 **Baseline commit:** `cb99145ffd676c6193cc4b36d4b5e9cc3c43502f`  
 **Baseline file:** `app.js` (5157 lines)  
@@ -454,7 +454,7 @@ The root remains the browser/build boundary: `index.html`, the small `app-entry.
 
 Step 8A–8F is complete through PR #242. Step 9A inventory and roadmap are complete in PR #243, and Step 9B Today orchestration is complete in PR #244.
 
-Main after PR #244 is `46947eea942e4c3ed1f2ebf2e4251ad33b98060b`. Its `src/app.js` measured 4,399 lines, 154 top-level function declarations and six module-scoped mutable bindings. The Step 9C branch `refactor/step-9c-habit-form-controller` reduces the composition module to 3,987 lines and adds `src/controllers/habit-form-controller.mjs`.
+Main after PR #244 is `46947eea942e4c3ed1f2ebf2e4251ad33b98060b`. Its `src/app.js` measured 4,399 lines, 154 top-level function declarations and six module-scoped mutable bindings. PR [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245) reduces the composition module to 3,987 lines and adds `src/controllers/habit-form-controller.mjs`.
 
 HabitFormController owns the Habit Form session, panel event wiring, SLO preview presentation, save/validation feedback, and edit-action orchestration. `HabitFormModel` remains the draft/validation owner; `HabitFormView` remains the DOM/panel owner; `state.habits`, stores and `saveMeta()` remain the authoritative persistence path. Tracking history read failures conservatively lock tracking configuration changes. The app injects history, commit/status/reorder/delete and modal lifecycle adapters.
 
