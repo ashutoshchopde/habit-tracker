@@ -1,0 +1,227 @@
+'use strict';
+
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+
+let createStatsController;
+let SettingsModel;
+let CalendarHistoryModel;
+const modulesReady=Promise.all([
+  import('../src/controllers/stats-controller.mjs'),
+  import('../src/models/settings-model.mjs'),
+  import('../src/models/calendar-history-model.mjs')
+]).then(([controllerModule,settingsModule,calendarModule])=>{
+  createStatsController=controllerModule.createStatsController;
+  SettingsModel=settingsModule.SettingsModel;
+  CalendarHistoryModel=calendarModule.CalendarHistoryModel;
+});
+
+function fakeNode(){
+  return {
+    children:[],
+    attributes:Object.create(null),
+    appendChild(child){this.children.push(child);return child;},
+    setAttribute(name,value){this.attributes[name]=String(value);},
+    getAttribute(name){return this.attributes[name]??null;}
+  };
+}
+
+function createHarness(options={}){
+  const state={habits:[{id:'h1',name:'Read',goalDirection:'build'}],weekStart:1};
+  const calls={writes:[],diagnostics:[],renders:[],reliability:[]};
+  const values=new Map();
+  const storage={
+    getItem:key=>values.get(key)??null,
+    setItem:(key,value)=>{
+      calls.writes.push([key,value]);
+      if(options.storageError) throw new Error('storage unavailable');
+      values.set(key,value);
+    }
+  };
+  const statsView={
+    renderStatsView:(mount,context)=>{
+      calls.renders.push({mount,context});
+      return true;
+    },
+    renderSreReliabilityOverview:(mount,habits,today,context)=>{
+      const result={mount,habits,today,context};
+      calls.reliability.push(result);
+      return result;
+    }
+  };
+  const model={
+    computeWeekReview:(active,weekStart,today,selectors)=>({active,weekStart,today,selectors,kind:'review'}),
+    getReducePeriodStart:(date,period,weekStart)=>({date,period,weekStart}),
+    summarizeReduceUsage:(habit,date,events,weekStart)=>({habit,date,events,weekStart,total:2}),
+    computeReliabilityMetrics:(habit,today,context)=>({habit,today,context,direction:'build',attainment:90}),
+    rankHabits:()=>[]
+  };
+  const calendarHistoryModel={
+    summarizeHistoryRange:(active,start,end,today,selectors,optionsArg)=>({
+      active,start,end,today,selectors,options:optionsArg,completedDays:4
+    })
+  };
+  const goalStore={
+    listForHabit:id=>[{id:'event-1',habitId:id,kind:'occurrence'}]
+  };
+  const functions={
+    todayDate:()=>new Date(2026,11,20),
+    rerender:()=>{},
+    recordDiagnostic:code=>calls.diagnostics.push(code),
+    getWeekStart:date=>new Date(date.getFullYear(),date.getMonth(),date.getDate()),
+    getWeekdayLabels:()=>[],
+    isScheduledOn:()=>true,
+    isCompletedOnDate:()=>true,
+    isRestDay:()=>false,
+    expectedForWeek:()=>7,
+    countDoneInRange:()=>7,
+    sanitizeCategory:value=>value||'Personal',
+    computeBestDayOfWeek:()=>null,
+    computeForgivingSummary:()=>null,
+    computeMostConsistent:()=>null,
+    completedInMonth:()=>0,
+    daysInMonth:()=>31,
+    expectedForMonth:()=>0,
+    formatDate:()=> 'Dec 20',
+    formatForgivingUnits:()=> '1 day',
+    formatLocalDate:()=> '2026-12-20',
+    getTrackingProgress:()=>0,
+    isSameDay:()=>false,
+    makeAvatar:()=>fakeNode(),
+    openCalendar:()=>true,
+    pctFor:()=>0,
+    statusFor:()=> 'done',
+    filterTodayHabits:habits=>habits,
+    computeStreaks:()=>({current:3,best:5})
+  };
+  const dependencies={
+    model,
+    calendarHistoryModel,
+    settingsModel:SettingsModel,
+    view:statsView,
+    getAppState:()=>state,
+    getStorage:()=>storage,
+    getGoalStore:()=>goalStore,
+    goalStore,
+    documentRef:{getElementById:()=>null},
+    el:()=>fakeNode(),
+    icon:()=>fakeNode(),
+    HABIT_CATEGORIES:['Personal','Work'],
+    storageKey:'ht:stats_preferences:v1',
+    ...functions
+  };
+  const controller=createStatsController(dependencies);
+  return {controller,state,calls,values,storage,statsView,model,calendarHistoryModel,goalStore,dependencies};
+}
+
+test('StatsController validates model, view and dependency contracts',async()=>{
+  await modulesReady;
+  assert.throws(()=>createStatsController(),/dependencies are required/);
+  const h=createHarness();
+  assert.throws(()=>createStatsController({...h.dependencies,model:{}}),/Stats model/);
+  assert.throws(()=>createStatsController({...h.dependencies,view:{}}),/Stats view renderers/);
+  assert.throws(()=>createStatsController({...h.dependencies,calendarHistoryModel:{}}),/Calendar History model/);
+});
+
+test('Stats preferences load, sanitize, save and reset without leaking mutable references',async()=>{
+  await modulesReady;
+  const h=createHarness();
+  const preferences=SettingsModel.defaultStatsPreferences();
+  preferences.sort='name';
+  preferences.monthlyCollapsed=false;
+  h.values.set('ht:stats_preferences:v1',JSON.stringify(preferences));
+  const loaded=h.controller.loadPreferences();
+  assert.equal(loaded.sort,'name');
+  assert.equal(loaded.monthlyCollapsed,false);
+  const exported=h.controller.getPreferences();
+  exported.sort='invalid';
+  assert.equal(h.controller.getPreferences().sort,'name');
+  assert.equal(h.controller.savePreferences(),true);
+  assert.deepEqual(JSON.parse(h.values.get('ht:stats_preferences:v1')),h.controller.getPreferences());
+  h.controller.setPreferences({sort:'attention',yearlyCollapsed:false});
+  assert.equal(h.controller.getPreferences().sort,'attention');
+  h.controller.resetPreferences();
+  assert.deepEqual(h.controller.getPreferences(),SettingsModel.defaultStatsPreferences());
+});
+
+test('failed Stats preference storage reads and writes report diagnostics and keep defaults',async()=>{
+  await modulesReady;
+  const h=createHarness({storageError:true});
+  h.controller.loadPreferences();
+  assert.deepEqual(h.calls.diagnostics,['app-preferences-read-failed']);
+  assert.deepEqual(h.controller.getPreferences(),SettingsModel.defaultStatsPreferences());
+  assert.equal(h.controller.savePreferences(),false);
+  assert.deepEqual(h.calls.diagnostics,[
+    'app-preferences-read-failed','app-preferences-write-failed'
+  ]);
+});
+
+test('Stats rendering is orchestrated by the controller with canonical app state and callbacks',async()=>{
+  await modulesReady;
+  const h=createHarness();
+  const mount=fakeNode();
+  assert.equal(h.controller.render(mount),true);
+  assert.equal(h.calls.renders.length,1);
+  const context=h.calls.renders[0].context;
+  assert.equal(context.state,h.state);
+  assert.equal(context.viewState.statsTab,'overview');
+  assert.deepEqual(context.viewState.heatmapState,{y:0,m:0});
+  assert.equal(context.viewState.statsPreferences,h.controller.getPreferences());
+  assert.equal(typeof context.computeWeekReview,'function');
+  assert.equal(typeof context.computeYearActivity,'function');
+  assert.equal(typeof context.saveStatsPreferences,'function');
+  assert.equal(context.computeWeekReview(h.state.habits,new Date(2026,11,14),new Date(2026,11,20)).kind,'review');
+  assert.equal(context.computeYearActivity(h.state.habits,2026,new Date(2026,11,20)).completedDays,4);
+  assert.equal(context.saveStatsPreferences(),true);
+});
+
+test('Stats aggregation and reduce/reliability helpers use injected models and stores',async()=>{
+  await modulesReady;
+  const h=createHarness();
+  const week=h.controller.computeWeekReview(h.state.habits,'week-start','today');
+  assert.equal(week.weekStart,'week-start');
+  assert.equal(week.selectors.isScheduledOn instanceof Function,true);
+  const year=h.controller.computeYearActivity(h.state.habits,2026,new Date(2026,11,20));
+  assert.equal(year.year,2026);
+  assert.equal(year.completedDays,4);
+  const period=h.controller.getReducePeriodStart(new Date(2026,11,20),'weekly');
+  assert.equal(period.weekStart,1);
+  const usage=h.controller.getReduceUsage({id:'h1'},new Date(2026,11,20));
+  assert.equal(usage.events.length,1);
+  assert.equal(usage.total,2);
+  const reliability=h.controller.getSreReliabilityMetrics({id:'h1'},new Date(2026,11,20));
+  assert.equal(reliability.direction,'build');
+  assert.equal(reliability.context.weekStart,1);
+});
+
+test('SLO reliability markup is delegated to Stats View with injected metrics and streak helpers',async()=>{
+  await modulesReady;
+  const h=createHarness();
+  const mount=fakeNode();
+  const result=h.controller.renderSreReliabilityOverview(
+    mount,h.state.habits,new Date(2026,11,20)
+  );
+  assert.equal(result.mount,mount);
+  assert.equal(result.habits,h.state.habits);
+  assert.equal(typeof result.context.getSreReliabilityMetrics,'function');
+  assert.equal(typeof result.context.computeStreaks,'function');
+});
+
+test('Stats view state is isolated, resettable and invalidated after disposal',async()=>{
+  await modulesReady;
+  const first=createHarness();
+  const second=createHarness();
+  const viewState=first.controller.viewState;
+  viewState.statsTab='trends';
+  viewState.heatmapState={y:2025,m:8};
+  viewState.weekReviewOffset=-2;
+  assert.equal(second.controller.viewState.statsTab,'overview');
+  assert.deepEqual(second.controller.viewState.heatmapState,{y:0,m:0});
+  assert.equal(first.controller.resetViewState(),true);
+  assert.equal(viewState.statsTab,'overview');
+  assert.deepEqual(viewState.heatmapState,{y:0,m:0});
+  assert.equal(first.controller.dispose(),true);
+  assert.equal(first.controller.render(fakeNode()),false);
+  assert.equal(first.controller.savePreferences(),false);
+  assert.equal(first.controller.isDisposed,true);
+});
