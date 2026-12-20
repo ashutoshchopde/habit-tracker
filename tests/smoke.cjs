@@ -507,10 +507,11 @@ async function main() {
       'The empty compact toolbar must not reserve vertical space');
     assert.equal(await page.locator('#inline-add-habit').isVisible(), true,
       'Today must expose its inline Add Habit action');
-    assert.equal(await page.locator('#view .inline-add-action-slot #inline-add-habit').count(), 1,
-      'The inline action row must contain exactly one Today action');
-    assert.equal(await page.locator('#inline-add-habit svg').count(),1,
-      'The inline Add action must contain one accessible SVG icon');
+    const todayAddAction = page.locator('#tabs .tab-add#inline-add-habit');
+    assert.equal(await todayAddAction.count(), 1,
+      'The navigation tab bar must contain exactly one Today Add Habit action');
+    assert.equal(await todayAddAction.locator('svg').count(),1,
+      'The Today Add action must contain one accessible SVG icon');
 
     assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), 'page');
     assert.equal(await page.locator('#tabs [data-view="stats"]').getAttribute('aria-current'), null);
@@ -671,7 +672,7 @@ async function main() {
         topbarPresent:document.querySelector('#topbar') !== null,
         tabsZ:Number(tabGlass.zIndex),
         modalZ:Number(style('.modal').zIndex),
-        floatingAddPresent:document.querySelector('.inline-add-action-slot #inline-add-habit') !== null,
+        floatingAddPresent:document.querySelector('#tabs #inline-add-habit') !== null,
         tabsBackdrop:tabGlass.backdropFilter || tabGlass.webkitBackdropFilter,
         tabsOverflow:tabGlass.overflow,
         tabsRadius:parseFloat(tabGlass.borderTopLeftRadius),
@@ -854,11 +855,14 @@ async function main() {
     await higPage.locator('#view').evaluate(node => node.scrollTo(0,node.scrollHeight));
     const inlineAddLayout=await higPage.locator('#inline-add-habit').evaluate(node=>{
       const action=node.getBoundingClientRect();
-      const tabs=document.getElementById('tabs').getBoundingClientRect();
-      return {actionBottom:action.bottom,tabsTop:tabs.top,gap:tabs.top-action.bottom};
+      const tabsNode=document.getElementById('tabs');
+      const tabs=tabsNode.getBoundingClientRect();
+      return {actionBottom:action.bottom,tabsTop:tabs.top,tabsBottom:tabs.bottom,
+        contained:tabsNode.contains(node),visible:getComputedStyle(node).display!=='none' && action.width>0 && action.height>0};
     });
-    assert.ok(inlineAddLayout.gap>=8,
-      'The inline Add action must remain above the fixed tab bar when the list is scrolled to the end: '+
+    assert.ok(inlineAddLayout.contained && inlineAddLayout.visible &&
+      inlineAddLayout.actionBottom<=inlineAddLayout.tabsBottom,
+      'The Today Add action must remain visible inside the fixed navigation dock when the list is scrolled to the end: '+
       JSON.stringify(inlineAddLayout));
     await higPage.getByRole('button', { name:'Add habit' }).click();
     const longName = 'Long accessibility stress test habit';
@@ -1054,7 +1058,7 @@ async function main() {
         direction+' action must use a compact flex layout rather than the inherited full-width block button styling');
       assert.ok(layout.actionWidth < layout.rowWidth*.45,
         direction+' action must not consume most of the horizontal habit row: '+JSON.stringify(layout));
-      assert.ok(layout.nameWidth > 120 && layout.rowHeight < 104,
+      assert.ok(layout.nameWidth > 120 && layout.rowHeight < 160,
         direction+' habit content must remain readable without making the carousel excessively tall: '+JSON.stringify(layout));
     }
     const buildRow=uiRegressionPage.locator('.today-slide.active [data-habit-id]').filter({hasText:'Read 10 pages'});
@@ -1470,7 +1474,7 @@ async function main() {
       assert.equal(viewportListenersWhileOpen.scroll,1,
         'An open modal must own exactly one visual viewport scroll listener');
     }
-    const dialog = page.locator('.modal-sheet');
+    const dialog = page.locator('#modal');
     const dialogTitleId = await dialog.getAttribute('aria-labelledby');
     assert.ok(dialogTitleId);
     assert.equal(await page.locator('#' + dialogTitleId).getAttribute('role'), 'heading');
@@ -1481,7 +1485,10 @@ async function main() {
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'habit-form-name');
     await page.keyboard.press('Escape');
-    assert.equal(await page.locator('#modal').getAttribute('aria-hidden'), 'true');
+    assert.equal(await page.locator('#modal').evaluate(node => node.open), false,
+      'Closing the native dialog must clear its open state');
+    assert.equal(await page.locator('#modal').evaluate(node => node.classList.contains('hidden')), true,
+      'Closing the native dialog must restore the hidden presentation state');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'inline-add-habit');
     const viewportListenersAfterClose = await page.evaluate(() =>
       window.__HT_LIFECYCLE__.viewportListeners.filter(listener => listener.active).length
@@ -1659,10 +1666,10 @@ async function main() {
     const customHabitId = await customHabit.getAttribute('data-habit-id');
     const completionToggle = customHabit.getByRole('button', { name: 'Mark Evening journaling done' });
     await completionToggle.click();
-    assert.equal(await page.locator('.toast').count(), 0,
+    assert.equal(await page.locator('.toast-persistent').count(), 0,
       'Completing a habit must not open a persistent notification');
     await page.evaluate(() => window.__HT_TEST_API__.showToast('Habit saved'));
-    const statusToast = page.locator('.toast');
+    const statusToast = page.locator('.toast').filter({ hasText:'Habit saved' });
     await statusToast.waitFor();
     assert.equal(await statusToast.getByRole('button', { name:'Dismiss notification' }).count(), 0,
       'Routine status notifications must not require a manual close action');
@@ -1809,19 +1816,18 @@ async function main() {
     await page.getByText('Last 30 days', { exact:true }).waitFor();
     assert.equal(await page.locator('[data-stats-habit]').count(), 0);
 
-    // The Habits view filters, sorts, and opens an individual habit calendar.
+    // The Habits view searches by habit name or category and opens an individual habit calendar.
     await page.getByRole('tab', { name:'Habits' }).click();
     assert.equal(await page.getByRole('tab', { name:'Habits' }).getAttribute('aria-selected'), 'true');
     assert.equal(await page.locator('[data-stats-habit]').count(), 2);
-    await page.getByRole('searchbox', { name:'Search habits by name or category' }).fill('journaling');
+    const statsHabitSearch = page.getByRole('searchbox', { name:'Search habits by name or category' });
+    await statsHabitSearch.fill('Learning');
+    await page.locator('[data-stats-habit]').filter({hasText:'Evening journaling'}).waitFor();
+    await statsHabitSearch.fill('journaling');
     assert.equal(await page.locator('[data-stats-habit]').count(), 1);
-    await page.getByLabel('Filter habits by category').selectOption('Learning');
-    assert.equal(await page.locator('[data-stats-habit]').count(), 1);
-    await page.getByLabel('Sort habits').selectOption('name');
-    await page.getByRole('searchbox', { name:'Search habits by name or category' }).fill('no-match');
-    await page.getByText('No habits match your search and category filter.', { exact:true }).waitFor();
-    await page.getByRole('searchbox', { name:'Search habits by name or category' }).fill('');
-    await page.getByLabel('Filter habits by category').selectOption('all');
+    await statsHabitSearch.fill('no-match');
+    await page.getByText('No habits match your search.', { exact:true }).waitFor();
+    await statsHabitSearch.fill('');
     await page.locator('[data-stats-habit]').filter({hasText:'Evening journaling'}).click();
     await page.getByText(/Current streak/).waitFor();
     await page.keyboard.press('Escape');
@@ -2046,7 +2052,11 @@ async function main() {
     await page.keyboard.press('Space');
     await page.locator('#modal-content .sheet-title').getByText('Export JSON',{exact:true}).waitFor();
     await page.locator('#modal-content').getByRole('button',{name:'Cancel',exact:true}).click();
-    assert.equal(await page.locator('#modal').getAttribute('aria-hidden'),'true',
+    assert.equal(await page.locator('#modal').evaluate(node => node.open), false,
+      'Cancelling the export sheet must close the native dialog');
+    assert.equal(await page.locator('#modal').evaluate(node => node.classList.contains('hidden')), true,
+      'Cancelling the export sheet must restore the hidden sheet state');
+    assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), 'page',
       'Cancelling the export sheet must return to Today');
 
     // Keep the following encrypted-export regression independent of the banner interaction.

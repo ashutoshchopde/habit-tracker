@@ -2516,11 +2516,6 @@ function openStreakCardModal(h){
   showModal();
 }
 /* ---------- large-title navigation ---------- */
-function updateScrollEdgeIndicators(scrollRoot){
-  if(!scrollRoot) return;
-  scrollRoot.classList.remove('has-scroll-after');
-}
-
 function renderLargeTitle(view,title){
   const tabbar = document.getElementById('tabs');
   tabbar.classList.remove('is-minimized');
@@ -2529,15 +2524,14 @@ function renderLargeTitle(view,title){
   view.appendChild(heading);
   view.appendChild(sentinel);
   const scrollRoot = document.getElementById('view');
-  const updateScrollNavigation = () => {
-    updateScrollEdgeIndicators(scrollRoot);
-    tabbar.classList.remove('is-minimized');
+  const updateScrollNavigation = direction => {
+    if (direction > 0) tabbar.classList.add('is-minimized');
+    else if (direction < 0 || scrollRoot.scrollTop <= 0) tabbar.classList.remove('is-minimized');
   };
   viewScrollLifecycle.start({
     scrollRoot,
     sentinel,
-    onScroll:updateScrollNavigation,
-    updateScrollEdgeIndicators
+    onScroll:updateScrollNavigation
   });
 }
 
@@ -2635,7 +2629,14 @@ function createInlineAddAction(action){
 function updateDockAddAction(){
   const button = document.querySelector('#tabs .tab-add');
   if (!button) return;
+  const isToday = currentView === 'today';
   const isTodo = currentView === 'todo';
+  const isAddView = isToday || isTodo;
+  button.hidden = !isAddView;
+  if (!isAddView) {
+    button.removeAttribute('id');
+    return;
+  }
   const label = isTodo ? 'Add task' : 'Add habit';
   button.id = isTodo ? 'inline-add-task' : 'inline-add-habit';
   button.setAttribute('aria-label', label);

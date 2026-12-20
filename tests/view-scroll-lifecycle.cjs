@@ -177,6 +177,13 @@ test('cleanup prevents a queued animation frame from executing stale work',()=>{
   assert.deepEqual(h.scrollCalls,[]);
 });
 
+test('view lifecycle remains functional when scroll-edge updates are not needed',()=>{
+  const h=createHarness();
+  const {updateScrollEdgeIndicators,...options}=h.options;
+  h.lifecycle.start(options);
+  assert.equal(h.lifecycle.dispose(),true);
+});
+
 test('view lifecycle remains functional without observer APIs',()=>{
   const h=createHarness({observers:false});
   h.lifecycle.start(h.options);

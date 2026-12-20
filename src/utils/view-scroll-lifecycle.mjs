@@ -20,11 +20,13 @@ export function createViewScrollLifecycle(dependencies = {}) {
 
   function start(options = {}) {
     const {
-      scrollRoot,sentinel,onScroll,updateScrollEdgeIndicators
+      scrollRoot,sentinel,onScroll
     } = options;
+    const updateScrollEdgeIndicators = typeof options.updateScrollEdgeIndicators === 'function'
+      ? options.updateScrollEdgeIndicators
+      : () => {};
     if (!scrollRoot || typeof scrollRoot.addEventListener !== 'function' ||
-        !sentinel || typeof onScroll !== 'function' ||
-        typeof updateScrollEdgeIndicators !== 'function') {
+        !sentinel || typeof onScroll !== 'function') {
       throw new TypeError('View scroll lifecycle requires a scroll root, sentinel and callbacks');
     }
     dispose();
