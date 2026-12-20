@@ -1474,7 +1474,7 @@ async function main() {
       assert.equal(viewportListenersWhileOpen.scroll,1,
         'An open modal must own exactly one visual viewport scroll listener');
     }
-    const dialog = page.locator('.modal-sheet');
+    const dialog = page.locator('#modal');
     const dialogTitleId = await dialog.getAttribute('aria-labelledby');
     assert.ok(dialogTitleId);
     assert.equal(await page.locator('#' + dialogTitleId).getAttribute('role'), 'heading');
