@@ -66,11 +66,11 @@ function createHarness(options={}){
   const habits=(options.habits || []).map(habit=>({...habit,specificDays:[...(habit.specificDays || [])]}));
   const view={
     renderSheetChrome(_container,context){
-      contexts.sheet=context;
       const saveButton=node('button');
       const nameInput=node('input');
       nameInput.value=context.draft.name;
       const actionFooter=node('footer');
+      contexts.sheet={...context,saveButton,nameInput,actionFooter};
       return {saveButton,nameInput,actionFooter};
     },
     renderSummary(_container,context){
