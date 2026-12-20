@@ -454,7 +454,7 @@ The root remains the browser/build boundary: `index.html`, the small `app-entry.
 
 Step 8A–8F is complete through PR #242. Step 9A–9C are complete through PRs #243–#245. Step 9D Settings/theme orchestration is under review in [PR #246](https://github.com/ashutoshchopde/habit-tracker/pull/246).
 
-Main after PR #245 is `ab3fcb12019eb076227b102570ff2389b09551a1`. Its `src/app.js` measured 3,987 lines, 157 top-level function declarations and six module-scoped mutable bindings. The Step 9D branch reduces the composition module to 3,654 lines and 156 top-level function declarations, with the same six mutable bindings.
+Main after PR #245 is `ab3fcb12019eb076227b102570ff2389b09551a1`. Its `src/app.js` measured 3,987 lines, 157 top-level function declarations and six module-scoped mutable bindings. The Step 9D branch reduces the composition module to 3,639 lines and 156 top-level function declarations, with the same six mutable bindings.
 
 `SettingsController` owns runtime preference commands, theme preset/import orchestration, picker workflows, and theme-color synchronization. `SettingsModel` remains the pure owner for theme validation/sanitization and CSS generation; `SettingsView` owns Settings and picker markup; `PwaInstallController` retains install prompt lifecycle. The pre-paint scripts in `src/bootstrap/theme.js` and `src/bootstrap/themes.js` are unchanged, and the existing app state/stores remain authoritative.
 
