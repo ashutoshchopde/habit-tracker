@@ -644,7 +644,6 @@ const statsController=createStatsController({
   getAppState:()=>state,
   getStorage:()=>HabitStorage,
   getGoalStore:()=>goalStore,
-  goalStore,
   documentRef:document,
   el,
   icon,
