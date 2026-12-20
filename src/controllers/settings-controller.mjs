@@ -315,7 +315,7 @@ export function createSettingsController(dependencies){
     applyTextSize(value,mode);
     try{
       saveMeta();
-    }catch(error){
+    }catch(_error){
       state.textSize=previous.textSize;
       state.textSizeMode=previous.textSizeMode;
       documentRef.documentElement.setAttribute('data-text-size',model.sanitizeTextSize(previous.textSize));
@@ -423,7 +423,7 @@ export function createSettingsController(dependencies){
       render();
       showToast('Theme "'+clean.name+'" applied');
       return true;
-    }catch(error){
+    }catch(_error){
       if(!ensureActive() || sequence!==importSequence) return false;
       recordDiagnostic('app-preferences-read-failed');
       await showAppAlert(
