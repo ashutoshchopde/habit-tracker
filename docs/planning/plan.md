@@ -4,12 +4,12 @@
 
 **Verified main:** `46947eea942e4c3ed1f2ebf2e4251ad33b98060b` (PR #244 merge).  
 **Application version:** `7.0.0`.  
-**Open pull requests:** Step 9C implementation branch is being prepared as PR #245. **Open issues:** #58 and #170.  
+**Open pull requests:** [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245) (Step 9C Habit Form controller). **Open issues:** #58 and #170.  
 **Latest main validation:** [CI 50573618837](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50573618837), [required analysis 50573618127](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50573618127), [Pages deployment 50573618752](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50573618752), and [deployed security posture 50573618753](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50573618753) completed successfully.
 
 **Step 8:** Complete through PR #242. The application source, bootstrap scripts, styles, icons and active plan are organized under their dedicated directories.
 
-**Step 9:** In progress. PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) completed the architecture roadmap; PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244) extracted Today orchestration into `TodayController`; Step 9C is being implemented on `refactor/step-9c-habit-form-controller` to move Habit Form interaction/session ownership into `HabitFormController`, while retaining `HabitFormModel`, the existing form views, app state and stores as authoritative owners.
+**Step 9:** In progress. PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) completed the architecture roadmap; PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244) extracted Today orchestration into `TodayController`; PR [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245) implements Step 9C by moving Habit Form interaction/session ownership into `HabitFormController`, while retaining `HabitFormModel`, the existing form views, app state and stores as authoritative owners.
 
 **Release acceptance still pending:** physical-device iPhone/Android PWA validation and VoiceOver/TalkBack evidence remain tracked by [#170](https://github.com/ashutoshchopde/habit-tracker/issues/170) and [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58). Automated browser checks do not close these issues.
 
