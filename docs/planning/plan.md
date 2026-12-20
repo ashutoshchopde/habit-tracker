@@ -2,14 +2,14 @@
 
 ## Current execution checkpoint — 20 December 2026
 
-**Verified main:** `46947eea942e4c3ed1f2ebf2e4251ad33b98060b` (PR #244 merge).  
+**Verified main:** `ab3fcb12019eb076227b102570ff2389b09551a1` (PR #245 merge).  
 **Application version:** `7.0.0`.  
-**Open pull requests:** [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245) (Step 9C Habit Form controller). **Open issues:** #58 and #170.  
-**Latest main validation:** [CI 50573618837](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50573618837), [required analysis 50573618127](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50573618127), [Pages deployment 50573618752](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50573618752), and [deployed security posture 50573618753](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50573618753) completed successfully.
+**Open pull requests:** [#246](https://github.com/ashutoshchopde/habit-tracker/pull/246) (Step 9D Settings controller). **Open issues:** #58 and #170.  
+**Latest main validation after PR #245:** [CI 50574894197](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50574894197), [required analysis 50574893739](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50574893739), [Pages deployment 50574894181](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50574894181), and [deployed security posture 50574894203](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50574894203) completed successfully.
 
 **Step 8:** Complete through PR #242. The application source, bootstrap scripts, styles, icons and active plan are organized under their dedicated directories.
 
-**Step 9:** In progress. PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) completed the architecture roadmap; PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244) extracted Today orchestration into `TodayController`; PR [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245) implements Step 9C by moving Habit Form interaction/session ownership into `HabitFormController`, while retaining `HabitFormModel`, the existing form views, app state and stores as authoritative owners.
+**Step 9:** In progress. PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) completed the architecture roadmap; PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244) extracted Today orchestration into `TodayController`; PR [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245) completed Step 9C by moving Habit Form interaction/session ownership into `HabitFormController`. PR [#246](https://github.com/ashutoshchopde/habit-tracker/pull/246) implements Step 9D by moving Settings preference and theme orchestration into `SettingsController`, while keeping `SettingsModel`, `SettingsView`, the pre-paint theme bootstrap and `PwaInstallController` as their respective owners.
 
 **Release acceptance still pending:** physical-device iPhone/Android PWA validation and VoiceOver/TalkBack evidence remain tracked by [#170](https://github.com/ashutoshchopde/habit-tracker/issues/170) and [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58). Automated browser checks do not close these issues.
 
@@ -18,7 +18,7 @@
 
 **Planning date:** 20 December 2026  
 **Baseline branch:** \`main\`  
-**Current execution baseline:** `46947eea942e4c3ed1f2ebf2e4251ad33b98060b` (PR #244 merge)
+**Current execution baseline:** `ab3fcb12019eb076227b102570ff2389b09551a1` (PR #245 merge)
 **Execution model:** test-first, small sequential pull requests, full CI before each merge  
 **Scope:** service-worker correctness, error visibility, cryptographic hardening, lint coverage, script loading and application-controller decomposition.
 
@@ -498,7 +498,7 @@ Steps 8A–8F are complete. The full module graph, generated precache, clean-ins
 
 ### Step 9 — Decompose src/app.js into feature composition modules
 
-**Status:** In progress. Step 9A is complete (#243 merged), and Step 9B Today orchestration is complete (#244 merged). The Step 9C Habit Form controller is implemented on the current PR branch. Main immediately after #244 measured 4,399 lines, 154 top-level function declarations and six module-scoped mutable bindings; the Step 9C branch reduces `src/app.js` to 3,987 lines while retaining those six bindings in the composition root. Proceed sequentially: 9A inventory; 9B Today orchestration; 9C Habit Form orchestration; 9D Settings/theme orchestration; 9E Stats/shared UI ownership; 9F startup and protected-storage lifecycle. Extract only stable responsibility boundaries with dependency injection, lifecycle disposal and regression coverage. Do not target line count or duplicate models, views, stores or canonical state.
+**Status:** In progress. Step 9A–9C are complete (#243–#245 merged); Step 9D Settings/theme orchestration is under review in PR #246. Main after #245 is `ab3fcb12019eb076227b102570ff2389b09551a1`; its `src/app.js` measures 3,987 lines, 157 top-level function declarations and six module-scoped mutable bindings. The Step 9D branch reduces `src/app.js` to 3,654 lines (156 top-level functions) while retaining those six bindings in the composition root. Proceed sequentially: 9A inventory; 9B Today orchestration; 9C Habit Form orchestration; 9D Settings/theme orchestration; 9E Stats/shared UI ownership; 9F startup and protected-storage lifecycle. Extract only stable responsibility boundaries with dependency injection, lifecycle disposal and regression coverage. Do not target line count or duplicate models, views, stores or canonical state.
 
 ## 5. Pull-request sequence and ownership
 
