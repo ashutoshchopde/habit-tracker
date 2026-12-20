@@ -83,12 +83,15 @@ test('StatsControllerState instances keep their state independent', () => {
   assert.equal(second.weekReviewOffset, 0);
 });
 
-test('app imports StatsControllerState directly and does not consume the legacy global', () => {
-  const app = read('src/app.js');
-  const moduleSource = read('src/controllers/stats-controller-state.mjs');
-  assert.match(app, /^import \{ createStatsControllerState \} from '\.\/controllers\/stats-controller-state\.mjs';/m);
-  assert.doesNotMatch(app, /window\.StatsControllerState/);
-  assert.match(app, /const statsControllerState = createStatsControllerState\(\);/);
-  assert.match(moduleSource, /^export function createStatsControllerState\(/m);
-  assert.doesNotMatch(moduleSource, /window\.StatsControllerState|globalThis\.StatsControllerState/);
+test('StatsController owns StatsControllerState without exposing a legacy global',()=>{
+  const app=read('src/app.js');
+  const controller=read('src/controllers/stats-controller.mjs');
+  const moduleSource=read('src/controllers/stats-controller-state.mjs');
+  assert.match(app,/^import \{ createStatsController \} from '\.\/controllers\/stats-controller\.mjs';/m);
+  assert.match(app,/const statsController=createStatsController\(\{/);
+  assert.doesNotMatch(app,/createStatsControllerState/);
+  assert.match(controller,/import \{ createStatsControllerState \} from '\.\/stats-controller-state\.mjs';/);
+  assert.match(controller,/const controllerState=createStatsControllerState\(\);/);
+  assert.match(moduleSource,/^export function createStatsControllerState\(/m);
+  assert.doesNotMatch(moduleSource,/window\.StatsControllerState|globalThis\.StatsControllerState/);
 });
