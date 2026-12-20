@@ -2657,7 +2657,7 @@ function createInlineAddAction(action){
 /* ---------- main render dispatcher ---------- */
 function render(){
   _monthCache = new Map();
-  _lastDayKey = dayKey(todayDate());
+  applicationStartupController.markRendered();
   const view = document.getElementById('view');
   view.innerHTML = '';
   if(firstRunPending){
