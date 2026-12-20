@@ -5,15 +5,12 @@ const assert=require('node:assert/strict');
 
 let createStatsController;
 let SettingsModel;
-let CalendarHistoryModel;
 const modulesReady=Promise.all([
   import('../src/controllers/stats-controller.mjs'),
-  import('../src/models/settings-model.mjs'),
-  import('../src/models/calendar-history-model.mjs')
-]).then(([controllerModule,settingsModule,calendarModule])=>{
+  import('../src/models/settings-model.mjs')
+]).then(([controllerModule,settingsModule])=>{
   createStatsController=controllerModule.createStatsController;
   SettingsModel=settingsModule.SettingsModel;
-  CalendarHistoryModel=calendarModule.CalendarHistoryModel;
 });
 
 function fakeNode(){
