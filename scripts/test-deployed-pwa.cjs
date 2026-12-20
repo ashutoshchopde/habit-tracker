@@ -145,27 +145,46 @@ async function waitForReady(page){
   await page.getByRole('heading',{name:'Today'}).waitFor({timeout:20000});
 }
 async function ensureServiceWorkerControlsPage(page,pageErrors){
-  const registration = await page.evaluate(async(timeoutMs)=>{
-    if(!('serviceWorker' in navigator)) return {supported:false};
-    const ready = navigator.serviceWorker.ready.then(value=>({
-      supported:true,
-      scope:value.scope,
-      activeState:value.active && value.active.state,
-      waiting:Boolean(value.waiting),
-      installing:Boolean(value.installing),
-      controlled:Boolean(navigator.serviceWorker.controller)
-    }));
-    const timeout = new Promise(resolve=>setTimeout(()=>resolve({timedOut:true}),timeoutMs));
-    return Promise.race([ready,timeout]);
-  },60000);
-
-  assert.equal(registration.supported,true,
+  const supported=await page.evaluate(()=>'serviceWorker' in navigator);
+  assert.equal(supported,true,
     'The deployed browser must support Service Workers');
-  assert.notEqual(registration.timedOut,true,
-    'The deployed Service Worker did not become active within 60 seconds; state='+
-      JSON.stringify({registration,pageErrors}));
+
+  // navigator.serviceWorker.ready can resolve in the small interval where the
+  // registration has an active worker object but its state is still activating.
+  // Poll for the actual activated state before asserting or proceeding to reload.
+  try{
+    await page.waitForFunction(async()=>{
+      const current=await navigator.serviceWorker.getRegistration();
+      return Boolean(current && current.active && current.active.state==='activated');
+    },null,{timeout:60000});
+  }catch(error){
+    const finalState=await page.evaluate(async()=>{
+      const current=await navigator.serviceWorker.getRegistration();
+      return {
+        scope:current && current.scope,
+        activeState:current && current.active && current.active.state,
+        waiting:Boolean(current && current.waiting),
+        installing:Boolean(current && current.installing),
+        controlled:Boolean(navigator.serviceWorker.controller)
+      };
+    });
+    throw new Error('The deployed Service Worker did not become active within 60 seconds: '+
+      JSON.stringify({finalState,pageErrors})+'; '+error.message);
+  }
+
+  const registration=await page.evaluate(async()=>{
+    const current=await navigator.serviceWorker.getRegistration();
+    return {
+      supported:true,
+      scope:current && current.scope,
+      activeState:current && current.active && current.active.state,
+      waiting:Boolean(current && current.waiting),
+      installing:Boolean(current && current.installing),
+      controlled:Boolean(navigator.serviceWorker.controller)
+    };
+  });
   assert.equal(registration.activeState,'activated',
-    'The deployed Service Worker must be active before the app is tested');
+    'The deployed Service Worker must be activated before the app is tested');
 
   let reloadedForControl=false;
   // The navigation that starts a first-time registration is not guaranteed
