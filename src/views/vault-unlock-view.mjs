@@ -157,6 +157,7 @@ export function createVaultUnlockView(dependencies){
     if(disposed) return false;
     disposed=true;
     settlePending(new Error('Vault unlock view has been disposed.'));
+    closeUnlockScreen();
     if(recoveryHandlers){
       const {trigger,cancel,confirm,openRecovery,closeRecovery,erase}=recoveryHandlers;
       trigger.removeEventListener('click',openRecovery);
