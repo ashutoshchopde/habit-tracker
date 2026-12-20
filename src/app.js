@@ -2720,9 +2720,6 @@ function computeWeekReview(active,weekStart,today){
 function loadStatsPreferences(){
   return statsController.loadPreferences();
 }
-function saveStatsPreferences(){
-  return statsController.savePreferences();
-}
 function renderStats(view){
   return statsController.render(view);
 }
