@@ -76,6 +76,9 @@ import {
   renderSreReliabilityOverview as renderStatsViewReliabilityOverview
 } from './views/stats-view.mjs';
 import { createStatsController } from './controllers/stats-controller.mjs';
+import { createVaultUnlockView } from './views/vault-unlock-view.mjs';
+import { createProtectedStorageController } from './controllers/protected-storage-controller.mjs';
+import { createApplicationStartupController } from './controllers/application-startup-controller.mjs';
 
 const META_KEY = 'ht:meta:v1';
 const DATA_PREFIX = 'ht:d:';
@@ -205,7 +208,6 @@ const backupInspector = createBackupInspector(
 let currentView = 'today';
 let firstRunPending = false;
 let _monthCache = new Map();
-let _lastDayKey = '';
 const todayControllerState = createTodayControllerState();
 const todoControllerState = createTodoControllerState(formatLocalDate(todayDate()));
 const modalLifecycle = createModalLifecycle({ document, window });
@@ -3122,16 +3124,6 @@ function runSelfTest(){
   document.body.appendChild(overlay);
 }
 
-/* ---------- day rollover ---------- */
-function checkDayRollover(){
-  if (document.visibilityState !== 'visible') return;
-  if (dayKey(todayDate()) !== _lastDayKey){
-    _lastDayKey = dayKey(todayDate());
-    void backupController.createSnapshot();
-    render();
-  }
-}
-
 /* ---------- init ---------- */
 async function init(){
   console.log(`Habit Tracker v${HabitTrackerBuild.version} loaded`);
@@ -3166,9 +3158,6 @@ async function init(){
   });
   document.querySelector('#modal .modal-backdrop').onclick = hideModal;
   document.addEventListener('keydown', handleModalKeydown);
-
-  document.addEventListener('visibilitychange', checkDayRollover);
-  setInterval(checkDayRollover, 60000);
 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { /* Persistent-storage grants are browser-controlled and optional. */ });
 
@@ -3269,153 +3258,6 @@ if (window.__HT_TEST__ === true) {
   };
 }
 
-function setupVaultUnlockRecovery(screen){
-  const trigger=document.getElementById('vault-reset-trigger');
-  const panel=document.getElementById('vault-reset-confirm');
-  const cancel=document.getElementById('vault-reset-cancel');
-  const confirm=document.getElementById('vault-reset-confirm-button');
-  const error=document.getElementById('vault-reset-error');
-  if(!trigger || !panel || !cancel || !confirm || !error) return;
-  trigger.hidden=false;
-  panel.hidden=true;
-  error.textContent='';
-  trigger.onclick=()=>{
-    trigger.hidden=true;
-    panel.hidden=false;
-    cancel.focus();
-  };
-  cancel.onclick=()=>{
-    panel.hidden=true;
-    trigger.hidden=false;
-    trigger.focus();
-  };
-  confirm.onclick=async()=>{
-    confirm.disabled=true;
-    error.textContent='Erasing protected app data…';
-    try{
-      await HabitStorage.discardLockedVaultData();
-      screen.hidden=true;
-      document.getElementById('app')?.removeAttribute('inert');
-      document.getElementById('modal')?.removeAttribute('inert');
-      document.getElementById('system-dialog')?.removeAttribute('inert');
-      window.location.reload();
-    }catch{
-      recordAppDiagnostic('app-erasure-failed');
-      error.textContent='Protected data could not be erased. Retry or use your browser site-data controls. The app has not opened an unprotected copy.';
-      confirm.disabled=false;
-    }
-  };
-}
-
-function requestVaultPassphrase(errorMessage=''){
-  const screen=document.getElementById('vault-unlock');
-  const form=document.getElementById('vault-unlock-form');
-  const input=document.getElementById('vault-unlock-passphrase');
-  const error=document.getElementById('vault-unlock-error');
-  if(!screen || !form || !input || !error){
-    return Promise.reject(new Error('The device-vault unlock interface is unavailable.'));
-  }
-  setupVaultUnlockRecovery(screen);
-  screen.hidden=false;
-  document.getElementById('app')?.setAttribute('inert','');
-  document.getElementById('modal')?.setAttribute('inert','');
-  document.getElementById('system-dialog')?.setAttribute('inert','');
-  error.textContent=errorMessage;
-  input.value='';
-  return new Promise(resolve=>{
-    form.addEventListener('submit',event=>{
-      event.preventDefault();
-      const passphrase=input.value;
-      screen.hidden=true;
-      document.getElementById('app')?.removeAttribute('inert');
-      document.getElementById('modal')?.removeAttribute('inert');
-      document.getElementById('system-dialog')?.removeAttribute('inert');
-      resolve(passphrase);
-    },{once:true});
-    requestAnimationFrame(()=>input.focus());
-  });
-}
-
-async function initializeProtectedStorage(){
-  const vault=await HabitStorage.getVaultStatus();
-  if(vault.unavailable){
-    throw new Error('This device contains protected data, but its original browser storage is unavailable. The app has not opened an unprotected fallback copy. Restore your encrypted backup in a browser profile where the original storage is available.');
-  }
-  if(!vault.enabled){
-    await HabitStorage.initialize();
-    return;
-  }
-  let errorMessage='';
-  while(true){
-    const passphrase=await requestVaultPassphrase(errorMessage);
-    try{
-      await HabitStorage.initialize({passphrase});
-      return;
-    }catch(error){
-      if(error && error.code==='VAULT_UNLOCK_FAILED'){
-        errorMessage='Incorrect passphrase. Your protected data was not changed. Try again.';
-        continue;
-      }
-      if(error && typeof error.code==='string' && error.code.startsWith('VAULT_')){
-        const screen=document.getElementById('vault-unlock');
-        const unlockError=document.getElementById('vault-unlock-error');
-        if(screen) screen.hidden=false;
-        if(unlockError) unlockError.textContent=error.message || 'Protected data could not be unlocked.';
-        document.getElementById('app')?.setAttribute('inert','');
-        document.getElementById('modal')?.setAttribute('inert','');
-        document.getElementById('system-dialog')?.setAttribute('inert','');
-      }
-      throw error;
-    }
-  }
-}
-
-function setupVaultAutoLock(){
-  if(!HabitStorage.isVaultEnabled) return;
-  const idleTimeout=5*60*1000;
-  let timer=null;
-  let hiddenAt=null;
-  let locking=false;
-  const lock=()=>{
-    if(locking) return;
-    locking=true;
-    if(timer) clearTimeout(timer);
-    HabitStorage.flush().catch(()=>{ /* Storage records the failure locally; reload still enforces the vault lock. */ }).finally(()=>window.location.reload());
-  };
-  const reset=()=>{
-    if(locking) return;
-    if(timer) clearTimeout(timer);
-    timer=setTimeout(lock,idleTimeout);
-  };
-  ['pointerdown','keydown','touchstart','wheel'].forEach(eventName=>{
-    document.addEventListener(eventName,reset,{passive:true});
-  });
-  document.addEventListener('visibilitychange',()=>{
-    if(document.visibilityState==='hidden'){
-      hiddenAt=Date.now();
-      return;
-    }
-    if(hiddenAt!==null){
-      const elapsed=Date.now()-hiddenAt;
-      hiddenAt=null;
-      if(elapsed>=idleTimeout){
-        lock();
-        return;
-      }
-    }
-    reset();
-  });
-  window.addEventListener('pageshow',()=>{
-    if(hiddenAt!==null && Date.now()-hiddenAt>=idleTimeout){
-      lock();
-      return;
-    }
-    reset();
-  });
-  window.addEventListener('pagehide',()=>{if(timer) clearTimeout(timer);});
-  reset();
-}
-
 function openDeviceDataProtection(){
   modalLifecycle.captureFocusRestore();
   const c=document.getElementById('modal-content');
@@ -3507,30 +3349,48 @@ function openDeviceDataProtection(){
   showModal('#device-vault-passphrase');
 }
 
-function bootApplication(){
-  window.addEventListener('habitvaultstatechange',()=>window.location.reload());
-  window.addEventListener('storage',event=>{
-    if(event && event.key==='ht:__vault_meta:v1') window.location.reload();
-  });
-  window.addEventListener('habitstorageerror',() => {
-    showToast('Could not save changes. Check available device storage and retry.');
-  });
-  const start = async () => {
-    await initializeProtectedStorage();
-    await init();
-    setupVaultAutoLock();
-  };
-  window.HabitAppReady = start().catch(error => {
+const vaultUnlockView=createVaultUnlockView({
+  documentRef:document,
+  windowRef:window
+});
+const protectedStorageController=createProtectedStorageController({
+  getStorage:()=>HabitStorage,
+  view:vaultUnlockView,
+  documentRef:document,
+  windowRef:window,
+  recordDiagnostic:recordAppDiagnostic,
+  showToast,
+  reloadWindow:()=>window.location.reload(),
+  setTimeoutFn:(callback,delay)=>window.setTimeout(callback,delay),
+  clearTimeoutFn:handle=>window.clearTimeout(handle),
+  now:()=>Date.now()
+});
+vaultUnlockView.setEraseHandler(()=>protectedStorageController.eraseLockedData());
+
+const applicationStartupController=createApplicationStartupController({
+  protectedStorageController,
+  documentRef:document,
+  initApplication:init,
+  todayDate,
+  dayKey,
+  createBackupSnapshot:backupController.createSnapshot,
+  render,
+  showStartupError:error=>{
     console.error('Habit Tracker could not initialize persistent storage.');
-    const view = document.getElementById('view');
-    if (view){
-      view.textContent = error && error.message
+    const view=document.getElementById('view');
+    if(view){
+      view.textContent=error && error.message
         ? error.message
         : 'This browser could not open local app storage. Please enable site storage and reload.';
       view.setAttribute('role','alert');
     }
-    throw error;
-  });
+  },
+  setIntervalFn:(callback,delay)=>window.setInterval(callback,delay),
+  clearIntervalFn:handle=>window.clearInterval(handle)
+});
+
+function bootApplication(){
+  window.HabitAppReady=applicationStartupController.start();
 }
 if (document.readyState === 'loading'){
   document.addEventListener('DOMContentLoaded',bootApplication,{once:true});
