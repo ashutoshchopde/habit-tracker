@@ -9,7 +9,7 @@ function validate(dependencies){
     'el','icon',
     'captureModalFocusRestore','showModal','hideModal','saveMeta','render',
     'showToast','showAppAlert','readThemeFile','getTextSizeOption',
-    'supportsSystemTextSize','supportsHaptics','installShareSvg','sanitizeName',
+    'supportsSystemTextSize','installShareSvg','sanitizeName',
     'currentThemeSurfaceColors','contrastSafeColor','contrastTextColor','getComputedStyleFn',
     'recordDiagnostic'
   ];
@@ -53,7 +53,7 @@ export function createSettingsController(dependencies){
     documentRef,windowRef,getComputedStyleFn,
     captureModalFocusRestore,showModal,hideModal,saveMeta,render,showToast,
     showAppAlert,readThemeFile,getTextSizeOption,supportsSystemTextSize,
-    supportsHaptics,installShareSvg,sanitizeName,currentThemeSurfaceColors,
+    installShareSvg,sanitizeName,currentThemeSurfaceColors,
     contrastSafeColor,contrastTextColor,recordDiagnostic,textSizeOptions,accentColors
   }=dependencies;
 
