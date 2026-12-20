@@ -443,7 +443,8 @@ The historical function and mutable-state line inventory above refers to its exp
 - `src/models/`: domain models for Calendar History, Habit Form, Settings, Stats, Today and To-Do.
 - `src/stores/`: Activity, Backup, Goal, Storage and To-Do persistence modules.
 - `src/views/`: all feature views and form/presentation modules.
-- `src/controllers/`: Backup, Habit Detail, Habit Form, PWA Install, Settings, Stats (Step 9E branch), Today and To-Do controllers plus controller-state modules.
+- `src/controllers/`: Application Startup, Backup, Habit Detail, Habit Form, Protected Storage, PWA Install, Settings, Stats, Today and To-Do controllers plus controller-state modules.
+- `src/views/`: includes the new `vault-unlock-view.mjs` for unlock and recovery presentation.
 - `src/utils/`: `backup-crypto.mjs`, `backup-inspector.mjs`, `date-key.mjs`, `forgiving-analytics.mjs`, `local-diagnostics.mjs`, `modal-lifecycle.mjs` and `view-scroll-lifecycle.mjs`.
 - `src/data/`: `packs.mjs`, the static starter habit-pack catalogue.
 
@@ -452,10 +453,12 @@ The root remains the browser/build boundary: `index.html`, the small `app-entry.
 
 ## Current Step 9 handoff — 20 December 2026
 
-Step 8A–8F is complete through PR #242. Step 9A–9D are complete through PRs #243–#246. Step 9E Stats orchestration is being validated on `refactor/step-9e-stats-controller`.
+Step 8A–8F is complete through PR #242. Step 9A–9E are complete through PRs #243–#247. Step 9F startup and protected-storage lifecycle is being validated on `refactor/step-9f-bootstrap-storage-lifecycle`.
 
-Main after PR #246 is `d37a31c75f6bb858ab067ad3e08b69861dca47a9`; its `src/app.js` measures 3,639 lines, 151 top-level function declarations and six module-scoped mutable bindings. The Step 9E branch reduces the composition module to 3,537 lines and 151 top-level function declarations; the `statsPreferences` binding has moved into `StatsController`, leaving five module-scoped mutable `let` bindings.
+Main after PR #247 is `8959fc1d117aa0ddcda4e68fb3fa540f3cdb0a20`; its `src/app.js` measures 3,540 lines, 150 top-level function declarations and five module-scoped mutable bindings. The Step 9F branch reduces the composition module to 3,400 lines and 146 top-level function declarations; the day-rollover key and vault/startup workflow are no longer app-level state/logic, leaving four mutable bindings.
 
-`StatsController` owns Stats rendering orchestration, preference lifecycle and ephemeral navigation state. `StatsModel` and `CalendarHistoryModel` retain calculations, `StatsView` retains visual composition and renders the reliability overview, and the canonical app state and stores remain the only owners of habit/activity/goal records and persistence. `StatsControllerState` is created internally by the feature controller.
+`ApplicationStartupController` sequences vault setup and application init, and owns day rollover. `ProtectedStorageController` owns vault status, fail-closed initialization/retry, cross-tab vault listeners, erase recovery action and auto-lock lifecycle. `VaultUnlockView` owns unlock/recovery markup interaction, input clearing and focus/inert lifecycle. `Storage` remains unchanged and solely owns encryption, transactions, vault metadata and persisted records.
 
-The historical line numbers above refer to earlier inventory baselines and are not current references. Use [step-9-composition-root.md](planning/step-9-composition-root.md) for the active responsibility map, sequence and validation gates.
+The Step 9F branch also fixes the deployed-PWA acceptance race by waiting for the worker to reach `activated`. The post-#247 Pages run had failed because the test asserted while the worker was still `activating`; quality, browser matrix, CodeQL and deployed security had passed.
+
+Use [step-9-composition-root.md](planning/step-9-composition-root.md) for the current responsibility map, test gates and remaining handoff.
