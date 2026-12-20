@@ -2969,9 +2969,6 @@ function updateHabitStatus(habitId,field,value){
 }
 
 /* ---------- settings ---------- */
-function openTextSizePicker(){
-  return settingsController.openTextSizePicker();
-}
 function renderSettings(view){
   return settingsController.renderSettings(view);
 }
@@ -3017,12 +3014,6 @@ function injectThemeStyle(presetId){
 }
 function applyThemePreset(presetId){
   return settingsController.applyThemePreset(presetId);
-}
-function openThemePresetPicker(){
-  return settingsController.openThemePresetPicker();
-}
-function importThemeJSON(){
-  return settingsController.importThemeJSON();
 }
 
 /* ---------- habit pack picker ---------- */
@@ -3092,17 +3083,11 @@ function openPackPicker(){
 }
 
 /* ---------- settings pickers ---------- */
-function openNameForm(){
-  return settingsController.openNameForm();
-}
 function openThemePicker(){
   return settingsController.openAppearancePicker();
 }
 function openWeekStartPicker(){
   return settingsController.openWeekStartPicker();
-}
-function openAccentPicker(){
-  return settingsController.openAccentPicker();
 }
 
 function openPrivacy(){
