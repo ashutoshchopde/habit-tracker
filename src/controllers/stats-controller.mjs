@@ -48,8 +48,6 @@ function validate(dependencies){
       typeof dependencies.el!=='function' ||
       typeof dependencies.icon!=='function' ||
       typeof dependencies.HABIT_CATEGORIES!=='object' ||
-      !dependencies.goalStore ||
-      typeof dependencies.goalStore.listForHabit!=='function' ||
       typeof dependencies.storageKey!=='string' ||
       !dependencies.storageKey){
     throw new TypeError('Stats controller requires valid rendering and storage services');
@@ -145,6 +143,14 @@ export function createStatsController(dependencies){
     return true;
   }
 
+  function requireGoalStore(){
+    const store=getGoalStore();
+    if(!store || typeof store.listForHabit!=='function'){
+      throw new TypeError('Stats controller goal history store is unavailable');
+    }
+    return store;
+  }
+
   function computeYearActivity(active,year,today){
     const summary=calendarHistoryModel.summarizeHistoryRange(
       active,
@@ -175,9 +181,9 @@ export function createStatsController(dependencies){
 
   function getReduceUsage(habit,date){
     const state=getAppState();
-    const goalStore=getGoalStore();
+    const store=requireGoalStore();
     return model.summarizeReduceUsage(
-      habit,date,goalStore.listForHabit(habit.id),state.weekStart
+      habit,date,store.listForHabit(habit.id),state.weekStart
     );
   }
 
@@ -193,7 +199,7 @@ export function createStatsController(dependencies){
       getWeekStart
     };
     if(direction==='break' || direction==='reduce'){
-      context.events=getGoalStore().listForHabit(habit.id);
+      context.events=requireGoalStore().listForHabit(habit.id);
     }
     return model.computeReliabilityMetrics(habit,today,context);
   }
