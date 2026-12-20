@@ -62,7 +62,6 @@ function createHarness(options={}){
   const darkMeta=fakeNode('meta');
   darkMeta.setAttribute('media','(prefers-color-scheme: dark)');
   const styleHost=fakeNode('head');
-  const styleElement=fakeNode('style');
   const createdInputs=[];
   const documentRef={
     documentElement:root,
