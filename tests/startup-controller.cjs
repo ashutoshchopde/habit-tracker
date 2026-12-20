@@ -185,7 +185,7 @@ test('Vault Unlock View recovery requires two explicit actions and delegates era
   const fixture=createUnlockFixture();
   const calls=[];
   fixture.view.setEraseHandler(async()=>{calls.push('erase');});
-  fixture.view.requestPassphrase();
+  const pending=fixture.view.requestPassphrase();
   fixture.nodes.get('vault-reset-trigger').dispatch('click');
   assert.equal(fixture.nodes.get('vault-reset-confirm').hidden,false);
   fixture.nodes.get('vault-reset-cancel').dispatch('click');
@@ -198,6 +198,9 @@ test('Vault Unlock View recovery requires two explicit actions and delegates era
   assert.deepEqual(calls,['erase']);
   assert.equal(fixture.nodes.get('vault-reset-error').textContent,'Erasing protected app data…');
   assert.equal(fixture.nodes.get('vault-reset-confirm-button').disabled,true);
+  fixture.nodes.get('vault-unlock-passphrase').value='valid recovery test phrase';
+  fixture.nodes.get('vault-unlock-form').dispatch('submit');
+  assert.equal(await pending,'valid recovery test phrase');
   fixture.view.dispose();
 });
 
