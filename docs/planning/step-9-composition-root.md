@@ -25,7 +25,7 @@ Measured directly from `src/app.js` on main after PR #245 and before Step 9D:
 | Module imports | Native ESM |
 | Application bundler | None |
 
-The six module-scoped mutable bindings are `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`. The Step 9D branch reduces `src/app.js` to 3,654 lines and 156 top-level function declarations while leaving those six bindings in the composition root. Step 9C added three narrow app-level commit/status/history adapters; Step 9D adds only controller composition and dependency wrappers. Do not treat every local `let` or every function declaration as an extraction candidate: nested helpers, local algorithms, and stateful callbacks may be correctly scoped.
+The six module-scoped mutable bindings are `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`. The Step 9D branch reduces `src/app.js` to 3,639 lines and 156 top-level function declarations while leaving those six bindings in the composition root. Step 9C added three narrow app-level commit/status/history adapters; Step 9D adds only controller composition and dependency wrappers. Do not treat every local `let` or every function declaration as an extraction candidate: nested helpers, local algorithms, and stateful callbacks may be correctly scoped.
 
 ### Existing boundaries to preserve
 
