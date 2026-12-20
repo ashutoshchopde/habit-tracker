@@ -2628,7 +2628,14 @@ function createInlineAddAction(action){
 function updateDockAddAction(){
   const button = document.querySelector('#tabs .tab-add');
   if (!button) return;
+  const isToday = currentView === 'today';
   const isTodo = currentView === 'todo';
+  const isAddView = isToday || isTodo;
+  button.hidden = !isAddView;
+  if (!isAddView) {
+    button.removeAttribute('id');
+    return;
+  }
   const label = isTodo ? 'Add task' : 'Add habit';
   button.id = isTodo ? 'inline-add-task' : 'inline-add-habit';
   button.setAttribute('aria-label', label);
