@@ -12,6 +12,10 @@ const WCAG_TAGS = Object.freeze(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wc
 // list exact: newly discovered selectors remain merge-blocking.
 const INCOMPLETE_CONTRAST_ALLOWLIST = new Set([
   '.active > span',
+  // The floating Add caption is intentionally aria-hidden because its parent
+  // button already has an explicit accessible name. Its inherited tab colour
+  // is reviewed in both themes; axe cannot resolve the translucent dock layer.
+  '.tab-add > span[aria-hidden="true"]',
   // The selected Overview tab has an explicit opaque card surface; axe reports
   // this exact target as incomplete when it sees the selected-tab shadow layer.
   '#stats-tab-overview',
@@ -72,6 +76,9 @@ async function waitForActiveTodayWindow(page) {
 const auditFailures = [];
 
 async function audit(page, label) {
+  // Remove transient notifications from the previous interaction so they do
+  // not overlap the surface under audit or create false incomplete contrasts.
+  await page.evaluate(() => document.querySelector('#toast-stack')?.remove());
   // Audit stable, fully rendered UI. Wait for finite CSS transitions as well
   // as entry animations so axe never measures interpolated colours mid-change.
   await page.evaluate(async () => {
