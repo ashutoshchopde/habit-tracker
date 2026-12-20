@@ -460,7 +460,7 @@ test('Today Controller owns Today page orchestration and is included in PWA prec
     'function renderHabitRow('
   ]) assert.equal(app.includes(legacy),false,legacy+' must be owned outside app.js');
   assert.match(todayViewModule,/function renderHabitRow\(/);
-  assert.match(todayViewModule,/renderHabitRow,/);
+  assert.match(todayViewModule,/renderHabitRow\s*\n\};/);
 });
 
 test('TodayControllerState is a named ESM dependency and is included in PWA precache', () => {
