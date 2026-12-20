@@ -1,0 +1,404 @@
+'use strict';
+
+function validate(dependencies){
+  if(!dependencies||typeof dependencies!=='object'||Array.isArray(dependencies)){
+    throw new TypeError('Today controller dependencies are required');
+  }
+  const requiredFunctions=[
+    'getHabits','getUserName','getLastBackupAt','todayDate','getNow',
+    'formatLocalDate','formatDate','currentTimeSlot','sanitizeCategory',
+    'isScheduledOn','isRestDay','isCompletedOnDate','getActivityRecordForDate',
+    'getTrackingProgress','getHabitActivityMap','loadMonth','getBit',
+    'formatTrackingAmount','isSameDay','completedInMonth','expectedForMonth',
+    'pctFor','statusFor','makeAvatar','checkmarkSvg','contrastTextColor',
+    'openHabitCalendar','toggleHabitDay','openTrackingEntry',
+    'logBreakOccurrence','logReduceMeasurement','addStarterTemplate',
+    'createInlineAddAction','getTodayDueTasks','renderTodayReminderRow',
+    'openExportSheet','rerender','openQuickBackfill'
+  ];
+  for(const name of requiredFunctions){
+    if(typeof dependencies[name]!=='function'){
+      throw new TypeError('Today controller requires '+name);
+    }
+  }
+  if(!dependencies.model||typeof dependencies.model!=='object'){
+    throw new TypeError('Today controller requires a Today model');
+  }
+  for(const name of ['getViewDate','filterHabits','buildCarouselSlides','summarizeProgress']){
+    if(typeof dependencies.model[name]!=='function'){
+      throw new TypeError('Today controller model requires '+name);
+    }
+  }
+  if(!dependencies.state||typeof dependencies.state!=='object'){
+    throw new TypeError('Today controller requires TodayControllerState');
+  }
+  for(const name of [
+    'moveToPreviousDay','moveToNextDay','toggleFilters','clearFilters',
+    'setCarouselSlotKey','resetCarouselSlot','showArchivedSection','hideArchivedSection'
+  ]){
+    if(typeof dependencies.state[name]!=='function'){
+      throw new TypeError('Today controller state requires '+name);
+    }
+  }
+  if(!dependencies.view||typeof dependencies.view!=='object'){
+    throw new TypeError('Today controller requires a Today view');
+  }
+  for(const name of [
+    'renderHeader','renderProgress','renderFilters','renderCarousel',
+    'renderBackupBanner','renderEmptyState','renderArchivedSection','renderHabitRow'
+  ]){
+    if(typeof dependencies.view[name]!=='function'){
+      throw new TypeError('Today view requires '+name);
+    }
+  }
+  if(typeof dependencies.el!=='function'){
+    throw new TypeError('Today controller requires an element factory');
+  }
+  if(!dependencies.document||typeof dependencies.document.getElementById!=='function'){
+    throw new TypeError('Today controller requires the document for focus and backfill actions');
+  }
+  if(!Array.isArray(dependencies.slotOrder)||dependencies.slotOrder.length!==4){
+    throw new TypeError('Today controller requires the four time-of-day slots');
+  }
+  if(!dependencies.timeOfDayByValue||typeof dependencies.timeOfDayByValue!=='object'){
+    throw new TypeError('Today controller requires time-of-day labels');
+  }
+  if(!Array.isArray(dependencies.starterTemplates)){
+    throw new TypeError('Today controller requires the starter templates');
+  }
+  if(!dependencies.typeLabels||typeof dependencies.typeLabels!=='object'){
+    throw new TypeError('Today controller requires habit type labels');
+  }
+}
+
+/**
+ * Owns Today-page orchestration and transient interaction callbacks.
+ *
+ * Canonical habits and persistence remain in the application/storage layer.
+ * Domain rules remain in TodayModel and the injected selectors. The Today
+ * view owns DOM markup, while TodoController and HabitDetailController remain
+ * the owners of their respective task and habit transitions.
+ */
+export function createTodayController(dependencies){
+  validate(dependencies);
+  const {
+    state,model,view,
+    getHabits,getUserName,getLastBackupAt,todayDate,getNow,
+    formatLocalDate,formatDate,currentTimeSlot,sanitizeCategory,
+    isScheduledOn,isRestDay,isCompletedOnDate,getActivityRecordForDate,
+    getTrackingProgress,getHabitActivityMap,loadMonth,getBit,
+    formatTrackingAmount,isSameDay,completedInMonth,expectedForMonth,
+    pctFor,statusFor,makeAvatar,checkmarkSvg,contrastTextColor,
+    openHabitCalendar,toggleHabitDay,openTrackingEntry,
+    logBreakOccurrence,logReduceMeasurement,addStarterTemplate,
+    createInlineAddAction,getTodayDueTasks,renderTodayReminderRow,
+    openExportSheet,rerender,openQuickBackfill,el,icon,document,
+    slotOrder,timeOfDayByValue,starterTemplates,typeLabels,
+    requestAnimationFrame,ResizeObserver,matchMedia
+  }=dependencies;
+  let disposed=false;
+
+  function isActive(){
+    return !disposed;
+  }
+
+  function getViewDate(){
+    if(!isActive()) return null;
+    return model.getViewDate(todayDate(),state.dateOffset);
+  }
+
+  function filterHabits(habits,query=state.searchQuery,category=state.categoryFilter){
+    return model.filterHabits(habits,query,category,sanitizeCategory);
+  }
+
+  function buildCarouselSlides(bySlot,isPending,completedInSlotFor,dueTasks=[]){
+    return model.buildCarouselSlides(
+      bySlot,
+      isPending,
+      completedInSlotFor,
+      timeOfDayByValue,
+      dueTasks
+    );
+  }
+
+  function focusControl(id,cursorPosition){
+    if(!isActive()) return;
+    const control=document.getElementById(id);
+    if(!control) return;
+    if(typeof control.focus==='function') control.focus();
+    if(id==='today-habit-search'&&Number.isInteger(cursorPosition)&&
+      typeof control.setSelectionRange==='function'){
+      try{
+        control.setSelectionRange(cursorPosition,cursorPosition);
+      }catch(_error){
+        // Selection restoration is optional on unsupported controls.
+      }
+    }
+  }
+
+  function rerenderFilters(focusId,cursorPosition){
+    if(!isActive()) return;
+    rerender();
+    focusControl(focusId,cursorPosition);
+  }
+
+  function renderHabitRow(habit,date,year,month,options={}){
+    return view.renderHabitRow(habit,date,year,month,options,{
+      el,
+      typeLabels,
+      sanitizeCategory,
+      isCompletedOnDate,
+      isScheduledOn,
+      completedInMonth,
+      expectedForMonth,
+      pctFor,
+      statusFor,
+      getTrackingProgress,
+      formatTrackingAmount,
+      getHabitActivityMap,
+      getActivityRecordForDate,
+      loadMonth,
+      getBit,
+      todayDate,
+      formatLocalDate,
+      formatDate,
+      isSameDay,
+      makeAvatar,
+      checkmarkSvg,
+      contrastTextColor,
+      openHabitCalendar,
+      toggleHabitDay,
+      openTrackingEntry,
+      logBreakOccurrence,
+      logReduceMeasurement
+    });
+  }
+
+  function renderCarousel(container,slideDefinitions,viewDate){
+    return view.renderCarousel(container,slideDefinitions,{
+      el,
+      timeOfDayByValue,
+      currentTimeSlot,
+      carouselSlotKey:state.carouselSlotKey,
+      viewDate,
+      year:viewDate.getFullYear(),
+      month:viewDate.getMonth(),
+      renderHabitRow,
+      renderTaskRow:task=>isActive()?renderTodayReminderRow(task):null,
+      onCarouselStateChange:(_index,key)=>{
+        if(isActive()) state.setCarouselSlotKey(key);
+      },
+      onCarouselEmpty:()=>{
+        if(isActive()) state.resetCarouselSlot();
+      },
+      requestAnimationFrame,
+      ResizeObserver,
+      matchMedia
+    });
+  }
+
+  function renderHeader(viewDate,now,habits){
+    return view.renderHeader(viewDate,{
+      hour:now.getHours(),
+      userName:getUserName(),
+      dateOffset:state.dateOffset,
+      filtersOpen:state.filtersOpen,
+      hasHabits:habits.length>0,
+      el,
+      icon,
+      formatDate,
+      onPreviousDay:()=>{
+        if(!isActive()) return;
+        state.moveToPreviousDay();
+        rerender();
+      },
+      onNextDay:()=>{
+        if(!isActive()) return;
+        if(state.moveToNextDay()) rerender();
+      },
+      onToggleFilters:()=>{
+        if(!isActive()) return;
+        state.toggleFilters();
+        rerender();
+        if(state.filtersOpen) focusControl('today-habit-search');
+      }
+    });
+  }
+
+  function renderProgress(active,viewDate){
+    return view.renderProgress(active,viewDate,{
+      dateOffset:state.dateOffset,
+      el,
+      summarizeProgress:(habits,date)=>model.summarizeProgress(
+        habits,date,isScheduledOn,isRestDay,isCompletedOnDate
+      )
+    });
+  }
+
+  function syncBackfillButton(active,today){
+    const scheduled=active.filter(habit=>
+      isScheduledOn(habit,today)&&!isRestDay(habit,today)
+    );
+    const completed=scheduled.filter(habit=>isCompletedOnDate(habit,today));
+    const yesterday=new Date(today);
+    yesterday.setDate(yesterday.getDate()-1);
+    const scheduledYesterday=active.filter(habit=>
+      isScheduledOn(habit,yesterday)&&!isRestDay(habit,yesterday)
+    );
+    const shouldShow=scheduled.length>0&&
+      completed.length===scheduled.length&&scheduledYesterday.length>0;
+    const slot=document.getElementById('backfill-slot');
+    if(!slot) return;
+    const button=slot.querySelector('#backfill-btn');
+    if(shouldShow&&!button){
+      const action=el('button',{
+        class:'btn secondary',
+        type:'button',
+        style:'margin-top:12px; padding:10px; font-size:0.875rem'
+      },'↺ Log yesterday');
+      action.id='backfill-btn';
+      action.onclick=()=>{if(isActive()) openQuickBackfill(active,yesterday);};
+      slot.appendChild(action);
+    }else if(!shouldShow&&button){
+      button.remove();
+    }
+  }
+
+  function render(container){
+    if(!isActive()) return null;
+    const today=todayDate();
+    const now=getNow();
+    const viewDate=getViewDate();
+    const year=viewDate.getFullYear();
+    const month=viewDate.getMonth();
+    const sourceHabits=getHabits();
+    const habits=Array.isArray(sourceHabits)?sourceHabits:[];
+    const active=habits.filter(habit=>!habit.archived)
+      .sort((first,second)=>first.order-second.order);
+    const archived=habits.filter(habit=>habit.archived)
+      .sort((first,second)=>first.order-second.order);
+    const filteredActive=filterHabits(active,state.searchQuery,state.categoryFilter);
+    const filteredArchived=filterHabits(archived,state.searchQuery,state.categoryFilter);
+
+    container.appendChild(renderHeader(viewDate,now,habits));
+    view.renderBackupBanner(container,{
+      el,
+      icon,
+      show:active.length>0&&(!getLastBackupAt()||
+        (now.getTime()-getLastBackupAt()>7*86400000)),
+      onExport:()=>{if(isActive()) openExportSheet();}
+    });
+
+    if(!active.length&&!archived.length){
+      view.renderEmptyState(container,starterTemplates,{
+        el,
+        onSelectTemplate:template=>{
+          if(isActive()) addStarterTemplate(template);
+        }
+      });
+      const dueTasks=getTodayDueTasks();
+      if(dueTasks.length){
+        const taskOnlySlides=buildCarouselSlides({
+          morning:[],afternoon:[],evening:[],anytime:[]
+        },()=>true,()=>null,dueTasks);
+        renderCarousel(container,taskOnlySlides,viewDate);
+      }
+      container.appendChild(createInlineAddAction('habit'));
+      return container;
+    }
+
+    container.appendChild(renderProgress(active,viewDate));
+    view.renderFilters(container,{
+      el,
+      habits,
+      filteredActive,
+      filteredArchived,
+      activeCount:active.length,
+      query:state.searchQuery,
+      categoryFilter:state.categoryFilter,
+      filtersOpen:state.filtersOpen,
+      viewDate,
+      sanitizeCategory,
+      isScheduledOn,
+      isRestDay,
+      onSearchInput:(value,cursorPosition)=>{
+        if(!isActive()) return;
+        state.searchQuery=value;
+        rerenderFilters('today-habit-search',cursorPosition);
+      },
+      onCategoryChange:value=>{
+        if(!isActive()) return;
+        state.categoryFilter=value;
+        rerenderFilters('today-habit-category');
+      },
+      onClearFilters:()=>{
+        if(!isActive()) return;
+        state.clearFilters();
+        rerenderFilters('today-habit-search',0);
+      }
+    });
+
+    if(state.dateOffset===0){
+      container.appendChild(el('div',{id:'backfill-slot'}));
+      syncBackfillButton(active,today);
+    }
+
+    const scheduled=filteredActive.filter(habit=>
+      isScheduledOn(habit,viewDate)&&!isRestDay(habit,viewDate)
+    );
+    const bySlot={morning:[],afternoon:[],evening:[],anytime:[]};
+    for(const habit of scheduled){
+      const slot=slotOrder.includes(habit.timeOfDay)?habit.timeOfDay:'anytime';
+      bySlot[slot].push(habit);
+    }
+
+    const isPending=habit=>!isCompletedOnDate(habit,viewDate);
+    const slideDefinitions=buildCarouselSlides(
+      bySlot,
+      isPending,
+      habit=>{
+        const record=getActivityRecordForDate(habit,viewDate);
+        return record&&record.completedInSlot;
+      },
+      getTodayDueTasks()
+    );
+    renderCarousel(container,slideDefinitions,viewDate);
+
+    view.renderArchivedSection(container,filteredArchived,{
+      el,
+      showArchived:state.archivedSectionVisible,
+      viewDate,
+      year,
+      month,
+      renderHabitRow,
+      onShowArchived:()=>{
+        if(!isActive()) return;
+        state.showArchivedSection();
+        rerender();
+      },
+      onHideArchived:()=>{
+        if(!isActive()) return;
+        state.hideArchivedSection();
+        rerender();
+      }
+    });
+    container.appendChild(createInlineAddAction('habit'));
+    return container;
+  }
+
+  function dispose(){
+    if(disposed) return false;
+    disposed=true;
+    return true;
+  }
+
+  return Object.freeze({
+    render,
+    getViewDate,
+    filterHabits,
+    buildCarouselSlides,
+    syncBackfillButton,
+    dispose,
+    get isDisposed(){return disposed;}
+  });
+}
