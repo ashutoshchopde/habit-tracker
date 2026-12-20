@@ -37,6 +37,9 @@ function createNode(tag, attributes = {}, ...children) {
     set textContent(value) { this.children = [String(value)]; },
     getAttribute(name) { return this.attributes[name] ?? null; }
   };
+  for (const [name,value] of Object.entries(attributes)) {
+    if (name.startsWith('on') && typeof value === 'function') node[name] = value;
+  }
   for (const child of children) node.appendChild(child);
   return node;
 }
