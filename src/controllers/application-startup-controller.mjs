@@ -51,8 +51,15 @@ export function createApplicationStartupController(dependencies){
     return true;
   }
 
+  function markRendered(){
+    if(disposed) return false;
+    lastDayKey=dayKey(todayDate());
+    return true;
+  }
+
   function startDayRollover(){
     if(disposed || dayRolloverStarted) return false;
+    if(!lastDayKey) markRendered();
     documentRef.addEventListener('visibilitychange',checkDayRollover);
     dayRolloverTimer=setIntervalFn(checkDayRollover,60000);
     dayRolloverStarted=true;
@@ -98,6 +105,7 @@ export function createApplicationStartupController(dependencies){
   return Object.freeze({
     start,
     checkDayRollover,
+    markRendered,
     startDayRollover,
     dispose,
     get isDisposed(){return disposed;},
