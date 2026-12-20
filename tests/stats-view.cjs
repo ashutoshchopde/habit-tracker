@@ -14,6 +14,7 @@ let SettingsModel;
 let CalendarHistoryModel;
 let createStatsControllerState;
 let renderStatsView;
+let renderSreReliabilityOverview;
 before(async()=>{
   const [statsModule,settingsModule,calendarModule,stateModule,viewModule]=await Promise.all([
     import(pathToFileURL(path.join(root,'src','models','stats-model.mjs')).href),
@@ -27,6 +28,7 @@ before(async()=>{
   CalendarHistoryModel=calendarModule.CalendarHistoryModel;
   createStatsControllerState=stateModule.createStatsControllerState;
   renderStatsView=viewModule.renderStatsView;
+  renderSreReliabilityOverview=viewModule.renderSreReliabilityOverview;
 });
 
 function createHarness(initialTab = 'habits') {
@@ -174,21 +176,25 @@ test('Stats tablist supports ArrowRight wraparound and Enter-equivalent activati
   assert.equal(harness.nodes.get('stats-tab-overview').focused, true);
 });
 
-test('app imports Stats View directly and preserves Settings View ESM composition', () => {
-  const app = read('src/app.js');
-  const entry = read('app-entry.js');
-  const statsView = read('src/views/stats-view.mjs');
+test('Stats View is composed through StatsController and preserves Settings View ESM composition',()=>{
+  const app=read('src/app.js');
+  const entry=read('app-entry.js');
+  const statsView=read('src/views/stats-view.mjs');
+  const controller=read('src/controllers/stats-controller.mjs');
   assert.ok(app.includes('renderSettingsView,') && app.includes("from './views/settings-view.mjs';"));
-  assert.match(app, /createSettingsController/);
-  assert.match(app, /^import \{ renderStatsView \} from '\.\/views\/stats-view\.mjs';/m);
-  assert.doesNotMatch(app, /window\.HabitSettingsView|window\.HabitStatsView/);
-  assert.match(app, /return renderStatsView\(view,\s*\{/);
-  assert.doesNotMatch(entry, /stats-view\.js|stats-view\.mjs/,
-    'Stats View must be reached through the app static import graph');
-  assert.doesNotMatch(entry, /settings-view\.js|settings-view\.mjs/,
-    'Settings View must be reached through app.js rather than entrypoint side effects');
-  assert.match(statsView, /^export function renderStatsView\(/m);
-  assert.doesNotMatch(statsView, /window\.HabitStatsView|global\.HabitStatsView|globalThis\.HabitStatsView/);
+  assert.match(app,/createSettingsController/);
+  assert.match(app,/renderStatsView, renderSreReliabilityOverview/);
+  assert.match(app,/^import \{ createStatsController \} from '\.\/controllers\/stats-controller\.mjs';/m);
+  assert.match(app,/const statsController=createStatsController\(\{/);
+  assert.doesNotMatch(app,/window\.HabitSettingsView|window\.HabitStatsView/);
+  assert.match(app,/function renderStats\(view\)\s*\{\s*return statsController\.render\(view\);\s*\}/);
+  assert.doesNotMatch(entry,/stats-view\.js|stats-view\.mjs|stats-controller\.mjs/,
+    'Stats modules must be reached through the app static import graph');
+  assert.doesNotMatch(entry,/settings-view\.js|settings-view\.mjs/);
+  assert.match(statsView,/^export function renderStatsView\(/m);
+  assert.match(statsView,/^export function renderSreReliabilityOverview\(/m);
+  assert.match(controller,/renderStatsView\(mount,\{/);
+  assert.doesNotMatch(statsView,/window\.HabitStatsView|global\.HabitStatsView|globalThis\.HabitStatsView/);
   assert.ok(app.includes("import { SettingsModel } from './models/settings-model.mjs';"));
   assert.ok(app.includes("import { StatsModel } from './models/stats-model.mjs';"));
 });
@@ -267,15 +273,34 @@ test('Stats controller state is imported by app.js without absorbing persisted p
   assert.match(app, /createSettingsController/);
   assert.doesNotMatch(app, /window\.HabitSettingsView/);
   assert.doesNotMatch(entry, /settings-view\.js|settings-view\.mjs/);
-  assert.match(app, /^import \{ createStatsControllerState \} from '\.\/controllers\/stats-controller-state\.mjs';/m);
-  assert.doesNotMatch(app, /window\.StatsControllerState/);
-  assert.match(app, /const statsControllerState = createStatsControllerState\(\);/);
-  assert.match(app, /import \{ StatsModel \} from '\.\/models\/stats-model\.mjs';/);
-  for (const name of ['statsTab','heatmapState','weekReviewOffset','yearHeatmapOffset']) {
-    assert.doesNotMatch(app, new RegExp('^let\\s+' + name + '\\b', 'm'),
-      name + ' must be owned by StatsControllerState');
+  const controller=read('src/controllers/stats-controller.mjs');
+  assert.match(app,/const statsController=createStatsController\(\{/);
+  assert.match(controller,/const controllerState=createStatsControllerState\(\);/);
+  assert.match(controller,/let statsPreferences=settingsModel\.defaultStatsPreferences\(\)/);
+  assert.doesNotMatch(app,/let statsPreferences\s*=/);
+  assert.match(app,/const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1'/);
+  for(const name of ['statsTab','heatmapState','weekReviewOffset','yearHeatmapOffset']){
+    assert.doesNotMatch(app,new RegExp('^let\\s+'+name+'\\b','m'),
+      name+' must be owned by StatsController');
   }
-  assert.match(app, /let statsPreferences =/);
-  assert.match(app, /const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1'/);
-  assert.match(app, /get statsPreferences\(\) \{ return statsPreferences; \}/);
 });
+
+
+test('Stats SLO reliability overview is rendered by Stats View with injected metrics',()=>{
+  const harness=createHarness('overview');
+  const habit={id:'h1',name:'Read',goalDirection:'build',sloTarget:80};
+  const result=renderSreReliabilityOverview(harness.view,[habit],new Date(2026,5,15),{
+    el:harness.context.el,
+    getSreReliabilityMetrics:()=>({
+      direction:'build',attainment:90,sloTarget:80,eligible:7,
+      errorBudgetRemaining:1,allowedFailures:2
+    }),
+    computeStreaks:()=>({current:3,best:5})
+  });
+  assert.equal(result,harness.view.children.at(-1));
+  assert.match(harness.view.textContent,/Personal reliability overview/);
+  assert.match(harness.view.textContent,/SLO attainment/);
+  assert.match(harness.view.textContent,/Error budget/);
+  assert.match(harness.view.textContent,/3 current · 5 best/);
+});
+
