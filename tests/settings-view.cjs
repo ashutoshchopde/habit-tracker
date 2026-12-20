@@ -8,8 +8,10 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 
+let settingsViewModule;
 let renderSettingsView;
 const moduleReady = import('../src/views/settings-view.mjs').then(module => {
+  settingsViewModule = module;
   ({ renderSettingsView } = module);
 });
 const test = (name, callback) => nodeTest(name, async () => {
@@ -25,13 +27,19 @@ function createNode(tag, attributes = {}, ...children) {
     listeners: Object.create(null),
     appendChild(child) { this.children.push(child); return child; },
     addEventListener(name, callback) { this.listeners[name] = callback; },
-    get textContent() {
-      return this.children.map(child =>
-        typeof child === 'string' ? child : child.textContent || ''
-      ).join('');
+    setAttribute(name, value) { this.attributes[name] = String(value); },
+    querySelector(selector) {
+      return walk(this, child => selector === 'strong' && child.tag === 'strong')[0] || null;
     },
+    get value() { return this._value ?? this.attributes.value ?? ''; },
+    set value(next) { this._value = String(next); },
+    get textContent() { return this.children.map(child => typeof child === 'string' ? child : child.textContent || '').join(''); },
+    set textContent(value) { this.children = [String(value)]; },
     getAttribute(name) { return this.attributes[name] ?? null; }
   };
+  for (const [name,value] of Object.entries(attributes)) {
+    if (name.startsWith('on') && typeof value === 'function') node[name] = value;
+  }
   for (const child of children) node.appendChild(child);
   return node;
 }
@@ -71,7 +79,9 @@ function createHarness(overrides = {}) {
     openTextSizePicker: () => calls.push(['openTextSizePicker']),
     textSizeOption: value => ({ label: 'Text ' + value }),
     supportsHaptics: () => true,
-    saveMeta: () => calls.push(['saveMeta']),
+    setWeekStart: value => { state.weekStart = Number(value); calls.push(['setWeekStart', value]); },
+    setHapticsEnabled: value => { state.hapticsEnabled = Boolean(value); calls.push(['setHapticsEnabled', value]); },
+    setGraceEnabled: value => { state.graceEnabled = Boolean(value); calls.push(['setGraceEnabled', value]); },
     openAccentPicker: () => calls.push(['openAccentPicker']),
     getBackupHealth: () => ({
       latestBackupAt: 0,
@@ -135,7 +145,19 @@ test('Settings controls call injected commands and persist preference changes', 
   graceRow.checked = false;
   graceRow.listeners.change();
   assert.equal(state.graceEnabled, false);
-  assert.deepEqual(calls.slice(-2), [['saveMeta'], ['render']]);
+  assert.deepEqual(calls.slice(-1), [['setGraceEnabled', false]]);
+
+  const weekStart = walk(view, node => node.tag === 'select' && node.getAttribute('aria-label') === 'Week starts on')[0];
+  weekStart.value = '0';
+  weekStart.listeners.change();
+  assert.equal(state.weekStart, 0);
+  assert.deepEqual(calls.slice(-1), [['setWeekStart', '0']]);
+
+  const haptics = walk(view, node => node.tag === 'input' && node.getAttribute('aria-label') === 'Haptic feedback')[0];
+  haptics.checked = false;
+  haptics.listeners.change();
+  assert.equal(state.hapticsEnabled, false);
+  assert.deepEqual(calls.slice(-1), [['setHapticsEnabled', false]]);
 
   const nameRow = walk(view, node =>
     node.tag === 'button' && node.textContent.includes('Your Name')
@@ -154,16 +176,23 @@ test('Settings view reflects protected-vault and install capability state', () =
   assert.ok(view.textContent.includes('Encrypted local records'));
   assert.ok(!view.textContent.includes('Home Screen'));
 });
-test('app imports Settings View directly and supplies explicit application commands', () => {
+test('Settings View is composed through the Settings Controller with explicit services', () => {
   const app = read('src/app.js');
   const entry = read('app-entry.js');
   const moduleSource = read('src/views/settings-view.mjs');
-  assert.match(app, /^import \{ renderSettingsView \} from '\.\/views\/settings-view\.mjs';/m);
+  const controller = read('src/controllers/settings-controller.mjs');
+  assert.match(app, /renderSettingsView,\s*renderTextSizePicker as renderSettingsTextSizePicker/);
+  assert.match(app, /^import \{ createSettingsController \} from '\.\/controllers\/settings-controller\.mjs';/m);
+  assert.match(app, /const settingsController=createSettingsController\(\{/);
+  assert.match(app, /function renderSettings\(view\)\s*\{\s*return settingsController\.renderSettings\(view\);\s*\}/);
   assert.doesNotMatch(app, /window\.HabitSettingsView/);
-  assert.match(app, /renderSettingsView\(view,\s*\{/);
-  assert.doesNotMatch(entry, /settings-view\.js|settings-view\.mjs/);
+  assert.doesNotMatch(entry, /settings-view\.js|settings-view\.mjs|settings-controller\.mjs/);
   assert.match(moduleSource, /^export function renderSettingsView\(/m);
+  assert.match(moduleSource, /^export function renderTextSizePicker\(/m);
+  assert.match(moduleSource, /^export function renderThemePresetPicker\(/m);
   assert.doesNotMatch(moduleSource, /window\.HabitSettingsView|globalThis\.HabitSettingsView/);
+  assert.match(controller, /^export function createSettingsController\(/m);
+  assert.match(controller, /renderSettingsView\(mount,\{/);
   assert.match(app, /habitThemes:window\.HABIT_THEMES/);
   assert.match(app, /vaultEnabled:HabitStorage\.isVaultEnabled/);
   assert.match(app, /^import \{ HabitStorage, setStorageAdapterForTests, createIndexedDBStorage \} from '\.\/stores\/storage\.mjs';/m);
@@ -172,6 +201,7 @@ test('app imports Settings View directly and supplies explicit application comma
   assert.match(app, /^import \{ HabitTrackerBuild \} from '\.\.\/release-version\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitTrackerBuild/);
 });
+
 
 test('Text size Settings action is delegated to the application controller',()=>{
   const { view, calls } = createHarness();
@@ -220,4 +250,107 @@ test('Settings view fails fast when the application context is incomplete', () =
     () => renderSettingsView(createNode('main'), { state: {} }),
     /Settings view requires the el command/
   );
+});
+
+test('Settings view delegates all preference mutations to the Settings Controller',()=>{
+  const moduleSource=read('src/views/settings-view.mjs');
+  assert.match(moduleSource,/setWeekStart\(value\)/);
+  assert.match(moduleSource,/setHapticsEnabled\(value\)/);
+  assert.match(moduleSource,/setGraceEnabled\(value\)/);
+  assert.doesNotMatch(moduleSource,/state\.(?:weekStart|hapticsEnabled|graceEnabled)\s*=(?!=)/);
+  assert.doesNotMatch(moduleSource,/saveMeta\s*\(/);
+});
+
+test('Settings picker views preserve selection semantics and route actions to injected commands',()=>{
+  const host=createNode('div');
+  const selected=[];
+  settingsViewModule.renderThemePresetPicker(host,{
+    el:createNode,
+    icon:name=>createNode('svg',{'data-icon':name}),
+    themes:{ocean:{name:'Ocean',light:{bg:'#FFFFFF',blue:'#0066CC',green:'#00AA66'}}},
+    themePreset:'default',
+    customTheme:null,
+    onClose:()=>selected.push('close'),
+    onSelect:value=>selected.push(value),
+    onImport:()=>selected.push('import'),
+    onRemove:()=>selected.push('remove')
+  });
+  const choices=walk(host,node=>node.tag==='button' && node.getAttribute('aria-pressed')!==null);
+  assert.equal(choices.length,2);
+  assert.equal(choices[0].getAttribute('aria-pressed'),'true');
+  choices[1].listeners.click();
+  assert.deepEqual(selected,['ocean']);
+
+  const nameHost=createNode('div');
+  const nameInput=settingsViewModule.renderNameForm(nameHost,{
+    el:createNode,value:'Ashu',
+    onCancel:()=>selected.push('cancel'),
+    onSave:value=>selected.push(value)
+  });
+  assert.equal(nameInput.value,'Ashu');
+  nameInput.value='Updated';
+  const saveButton=walk(nameHost,node=>node.tag==='button' && node.textContent==='Save')[0];
+  saveButton.onclick();
+  assert.equal(selected.at(-1),'Updated');
+
+  const appearanceHost=createNode('div');
+  settingsViewModule.renderAppearancePicker(appearanceHost,{
+    el:createNode,icon:name=>createNode('svg',{'data-icon':name}),
+    value:'system',onClose:()=>selected.push('close'),
+    onSelect:value=>selected.push('appearance:'+value)
+  });
+  walk(appearanceHost,node=>node.tag==='button' && node.textContent.includes('Dark'))[0].onclick();
+  assert.equal(selected.at(-1),'appearance:dark');
+
+  const weekHost=createNode('div');
+  settingsViewModule.renderWeekStartPicker(weekHost,{
+    el:createNode,icon:name=>createNode('svg',{'data-icon':name}),
+    value:1,onClose:()=>selected.push('close'),
+    onSelect:value=>selected.push('week:'+value)
+  });
+  walk(weekHost,node=>node.tag==='button' && node.textContent==='Sunday')[0].onclick();
+  assert.equal(selected.at(-1),'week:0');
+});
+
+test('Accent, text-size and iOS install guide renderers expose functional controls',()=>{
+  const selected=[];
+  const accentHost=createNode('div');
+  const accent=settingsViewModule.renderAccentPicker(accentHost,{
+    el:createNode,colors:['#007AFF','#34C759'],currentColor:'#007AFF',
+    onClose:()=>selected.push('close'),
+    onApply:value=>selected.push('accent:'+value),
+    onReset:()=>selected.push('reset')
+  });
+  const swatches=walk(accentHost,node=>node.tag==='button' && node.getAttribute('aria-label')?.startsWith('Accent'));
+  assert.equal(swatches.length,2);
+  swatches[1].onclick();
+  assert.equal(selected.at(-1),'accent:#34C759');
+  accent.input.value='#ABCDEF';
+  walk(accentHost,node=>node.tag==='button' && node.textContent==='Apply')[0].onclick();
+  assert.equal(selected.at(-1),'accent:#ABCDEF');
+
+  const textHost=createNode('div');
+  const textSize=settingsViewModule.renderTextSizePicker(textHost,{
+    el:createNode,
+    options:[{value:'standard',label:'Standard'},{value:'large',label:'Large'}],
+    systemSupported:true,
+    textSizeOption:value=>({label:value==='large'?'Large':'Standard'}),
+    getSelection:()=>({textSize:'standard',textSizeMode:'manual'}),
+    onSelectSystem:()=>selected.push('system'),
+    onSelectSize:value=>selected.push('size:'+value),
+    onDone:()=>selected.push('done')
+  });
+  assert.ok(textSize);
+  walk(textHost,node=>node.tag==='button' && node.getAttribute('data-text-size-option')==='large')[0].onclick();
+  assert.equal(selected.at(-1),'size:large');
+  walk(textHost,node=>node.tag==='button' && node.textContent==='Done')[0].onclick();
+  assert.equal(selected.at(-1),'done');
+
+  const iosHost=createNode('div');
+  settingsViewModule.renderIOSInstallGuide(iosHost,{
+    el:createNode,installShareSvg:()=>createNode('svg'),
+    onClose:()=>selected.push('ios-close')
+  });
+  assert.ok(iosHost.textContent.includes('Tap the Share button in Safari'));
+  assert.ok(iosHost.textContent.includes('Tap "Add" in the top right'));
 });

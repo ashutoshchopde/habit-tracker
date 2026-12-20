@@ -1,8 +1,8 @@
 # Step 9 — Decompose `src/app.js` into feature composition modules
 
-**Status:** Step 9A is complete in PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243); Step 9B Today orchestration is complete in PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244); Step 9C Habit Form orchestration is under review in [PR #245](https://github.com/ashutoshchopde/habit-tracker/pull/245).  
-**Current main commit:** `46947eea942e4c3ed1f2ebf2e4251ad33b98060b`  
-**Main source blob:** `2e2188178397543f6e2848685179a53655cabca8` (`src/app.js`)  
+**Status:** Step 9A–9C are complete in PRs [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243)–[#245](https://github.com/ashutoshchopde/habit-tracker/pull/245); Step 9D Settings/theme orchestration is under review in [PR #246](https://github.com/ashutoshchopde/habit-tracker/pull/246).  
+**Current main commit:** `ab3fcb12019eb076227b102570ff2389b09551a1`  
+**Main source blob:** `6c8b7317cef77d0dc82b5a6f60618e17fb6343df` (`src/app.js`)  
 **Execution model:** one feature boundary per pull request, sequential merges, full required CI after each change.
 
 ## Objective
@@ -15,17 +15,17 @@ This is a behavior-preserving architecture programme. Do not combine it with new
 
 ## Verified baseline
 
-Measured directly from `src/app.js` on main after PR #244 and before Step 9C:
+Measured directly from `src/app.js` on main after PR #245 and before Step 9D:
 
 | Measure | Baseline |
 |---|---:|
-| Source lines | 4,399 |
-| Top-level function declarations | 154 |
+| Source lines | 3,987 |
+| Top-level function declarations | 157 |
 | Module-scoped mutable `let` bindings | 6 |
 | Module imports | Native ESM |
 | Application bundler | None |
 
-The six module-scoped mutable bindings are `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`. The Step 9C branch reduces `src/app.js` to 3,987 lines while leaving those six bindings in the composition root; the controller adds three small app-level commit/status/history adapters. Do not treat every local `let` or every function declaration as an extraction candidate: nested helpers, local algorithms, and stateful callbacks may be correctly scoped.
+The six module-scoped mutable bindings are `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`. The Step 9D branch reduces `src/app.js` to 3,639 lines and 156 top-level function declarations while leaving those six bindings in the composition root. Step 9C added three narrow app-level commit/status/history adapters; Step 9D adds only controller composition and dependency wrappers. Do not treat every local `let` or every function declaration as an extraction candidate: nested helpers, local algorithms, and stateful callbacks may be correctly scoped.
 
 ### Existing boundaries to preserve
 
@@ -38,6 +38,7 @@ The six module-scoped mutable bindings are `state`, `currentView`, `firstRunPend
 | Backup workflow | `BackupController` | Keep import/restore safety gates and backup workflow ownership there. |
 | Habit detail/tracking/calendar | `HabitDetailController` | Continue delegating completion, measured progress, favourites and calendar interactions. |
 | PWA installation | `PwaInstallController` | Do not reintroduce install-prompt state into the composition root. |
+| Settings and theme policy | `SettingsModel`, `SettingsView`, and `PwaInstallController` | Keep pure theme normalization/style generation in the model, dialogs in the view, and install-prompt state in the PWA controller. |
 | Today transient state | `TodayControllerState` | Reuse the single instance; do not create a second filter/date/carousel state store. |
 | Stats transient state | `StatsControllerState` | Reuse the existing instance and preserve user preference persistence. |
 | Modal and scroll lifecycle | `src/utils/modal-lifecycle.mjs`, `view-scroll-lifecycle.mjs` | Keep listener/observer ownership and idempotent disposal in the lifecycle modules. |
@@ -55,7 +56,8 @@ This map is an ownership guide, not a requirement to move each function mechanic
 | Import/export and data erasure | `sanitizeImport`, `applyImport`, `collectExportSnapshot`, erasure helpers, CSV and ICS exports | Backup controller already owns workflow orchestration. Review remaining app-owned data transformations separately. |
 | Today page composition and interactions | `todayController.render(view)` delegates to `src/controllers/today-controller.mjs`; habit-row markup lives in `src/views/today-view.mjs`. | Extracted in PR #244; preserve `TodayControllerState`, `TodayModel`, To-Do and Habit Detail delegation. |
 | Stats computation and interaction orchestration | Weekly/yearly summary helpers, preference persistence, reliability metrics and `renderStats` | Compare current code with `StatsModel`, `StatsView` and `StatsControllerState` before extracting. |
-| Habit form flow | `openHabitForm` is now a thin delegate to `src/controllers/habit-form-controller.mjs`; panel markup stays in `src/views/habit-form-view.mjs`. | Implemented on Step 9C branch; keep `HabitFormModel` as validation/draft owner and app state/stores as the only persistence owner. |
+| Habit form flow | `openHabitForm` delegates to `src/controllers/habit-form-controller.mjs`; panel markup stays in `src/views/habit-form-view.mjs`. | Complete in PR #245; `HabitFormModel` remains the draft/validation owner and app state/stores remain the only persistence owner. |
+| Settings and theme flow | Settings wrappers in `src/app.js` delegate to `src/controllers/settings-controller.mjs`; dialogs are rendered by `src/views/settings-view.mjs`. | Under review in PR #246; preserve `SettingsModel` as the pure theme/preference rules owner, pre-paint theme bootstrap and `PwaInstallController`. |
 | Settings and theme workflows | Theme validation/import/preset functions, preference pickers and `renderSettings` composition | Extract only orchestration not already owned by SettingsModel, SettingsView or PWA install controller. |
 | App startup, vault and first-run lifecycle | `init`, `bootApplication`, vault unlock/auto-lock functions, rollover and onboarding | High-risk boundary; defer until feature boundaries are stable and lifecycle tests exist. |
 
@@ -107,15 +109,18 @@ This map is an ownership guide, not a requirement to move each function mechanic
 
 ### Step 9D — Extract Settings and theme orchestration
 
-**Candidate scope:** theme preset/import/picker flows and settings-specific command orchestration not already owned by SettingsModel, SettingsView or PwaInstallController.
+**Implemented in PR [#246](https://github.com/ashutoshchopde/habit-tracker/pull/246):** `createSettingsController` now owns runtime Settings preference commands, theme preset selection/removal, custom-theme import, accent/text-size/name/appearance/week-start dialogs, preference persistence, and theme-color synchronization.
 
-- Keep theme sanitization/validation pure where possible.
-- Keep SettingsView responsible for markup.
-- Preserve synchronous pre-paint bootstrap ordering in `src/bootstrap/`.
-- Keep PWA installation in `PwaInstallController`.
-- Preserve current local-only preference persistence and validated custom-theme import behavior.
+- Keep theme sanitization/validation and CSS generation in `SettingsModel`.
+- Keep main Settings and picker/dialog markup in `SettingsView`.
+- Delegate week-start, haptics and Streak Grace writes through controller commands; the view must not call `saveMeta()` or mutate these settings directly.
+- Preserve synchronous pre-paint bootstrap ordering in `src/bootstrap/theme.js`; this extraction does not change the bootstrap scripts.
+- Keep install-prompt lifecycle in `PwaInstallController`; only the iOS guide presentation is rendered through SettingsView.
+- Preserve local-only preference persistence, validated custom-theme import and rollback when persistence fails.
 
-**Required tests:** built-in/custom theme selection; malformed theme rejection; preference persistence; focus restoration; import cancellation/failure; install-controller contract; first-paint theme regression.
+**Added tests:** `tests/settings-controller.cjs` covers dependency contracts, controller-to-view command injection, theme/accent/text-size changes, system theme-color metadata, preset CSS generation, failed-save rollback, picker callbacks, import size/schema validation, and disposal with a pending import. `tests/settings-view.cjs` covers the Settings commands and picker markup/selection semantics. Static ESM/PWA ownership checks are extended in `tests/security.cjs`.
+
+**Required CI:** full unit/security/PWA/quality suite; generated app-shell precache; Chromium, Firefox and WebKit; accessibility and deployment gates.
 
 ### Step 9E — Review Stats and shared UI ownership
 

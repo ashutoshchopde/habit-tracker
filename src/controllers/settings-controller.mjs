@@ -1,0 +1,596 @@
+'use strict';
+
+function validate(dependencies){
+  if(!dependencies || typeof dependencies!=='object' || Array.isArray(dependencies)){
+    throw new TypeError('Settings controller dependencies are required');
+  }
+  const functions=[
+    'getState','getSettingsServices','getThemeCatalog','getModalHost','scheduleFocus',
+    'el','icon',
+    'captureModalFocusRestore','showModal','hideModal','saveMeta','render',
+    'showToast','showAppAlert','readThemeFile','getTextSizeOption',
+    'supportsSystemTextSize','installShareSvg','sanitizeName',
+    'currentThemeSurfaceColors','contrastSafeColor','contrastTextColor','getComputedStyleFn',
+    'recordDiagnostic'
+  ];
+  for(const name of functions){
+    if(typeof dependencies[name]!=='function'){
+      throw new TypeError('Settings controller requires '+name);
+    }
+  }
+  if(!dependencies.model ||
+      typeof dependencies.model.sanitizeThemeSettings!=='function' ||
+      typeof dependencies.model.validateTheme!=='function' ||
+      typeof dependencies.model.buildThemeStyle!=='function' ||
+      typeof dependencies.model.sanitizeTextSize!=='function' ||
+      typeof dependencies.model.sanitizeTextSizeMode!=='function' ||
+      typeof dependencies.model.migrateAccent!=='function' ||
+      typeof dependencies.model.resolveTheme!=='function'){
+    throw new TypeError('Settings controller requires the Settings model');
+  }
+  const viewNames=[
+    'renderSettingsView','renderTextSizePicker','renderThemePresetPicker',
+    'renderAccentPicker','renderNameForm','renderAppearancePicker',
+    'renderWeekStartPicker','renderIOSInstallGuide'
+  ];
+  if(!dependencies.view || viewNames.some(name=>typeof dependencies.view[name]!=='function')){
+    throw new TypeError('Settings controller requires all Settings view renderers');
+  }
+  if(!dependencies.documentRef || typeof dependencies.documentRef.createElement!=='function' ||
+      !dependencies.documentRef.documentElement || !dependencies.windowRef){
+    throw new TypeError('Settings controller requires browser document and window references');
+  }
+  if(!Array.isArray(dependencies.textSizeOptions) ||
+      !Array.isArray(dependencies.accentColors)){
+    throw new TypeError('Settings controller requires valid setting option arrays');
+  }
+}
+
+export function createSettingsController(dependencies){
+  validate(dependencies);
+  const {
+    model,view,getState,getSettingsServices,getThemeCatalog,getModalHost,
+    documentRef,windowRef,getComputedStyleFn,
+    captureModalFocusRestore,showModal,hideModal,saveMeta,render,showToast,
+    showAppAlert,readThemeFile,getTextSizeOption,supportsSystemTextSize,
+    installShareSvg,sanitizeName,currentThemeSurfaceColors,
+    contrastSafeColor,contrastTextColor,recordDiagnostic,textSizeOptions,accentColors
+  }=dependencies;
+
+  let disposed=false;
+  let importSequence=0;
+
+  function ensureActive(){
+    return !disposed;
+  }
+
+  function requireState(){
+    const state=getState();
+    if(!state || typeof state!=='object' || Array.isArray(state)){
+      throw new TypeError('Settings controller state is unavailable');
+    }
+    return state;
+  }
+
+  function requireHost(){
+    const host=getModalHost();
+    if(!host || typeof host.appendChild!=='function'){
+      throw new TypeError('Settings controller modal host is unavailable');
+    }
+    host.innerHTML='';
+    return host;
+  }
+
+  function openSheet(renderer,context,initialFocus){
+    if(!ensureActive()) return false;
+    captureModalFocusRestore();
+    const host=requireHost();
+    const result=renderer(host,context);
+    showModal(initialFocus);
+    return result===undefined ? true : result;
+  }
+
+  function closeAndRender(){
+    if(!ensureActive()) return false;
+    hideModal();
+    render();
+    return true;
+  }
+
+  function resolveTheme(preference){
+    const prefersDark=Boolean(windowRef.matchMedia &&
+      windowRef.matchMedia('(prefers-color-scheme: dark)').matches);
+    return model.resolveTheme(preference,prefersDark);
+  }
+
+  function applyTextSize(value,mode=requireState().textSizeMode){
+    if(!ensureActive()) return false;
+    const state=requireState();
+    const selected=model.sanitizeTextSize(value);
+    const selectedMode=model.sanitizeTextSizeMode(mode);
+    state.textSize=selected;
+    state.textSizeMode=selectedMode;
+    documentRef.documentElement.setAttribute('data-text-size',selected);
+    documentRef.documentElement.setAttribute('data-text-size-mode',selectedMode);
+    return selected;
+  }
+
+  function refreshAccessibleAccent(){
+    if(!ensureActive()) return false;
+    const state=requireState();
+    const root=documentRef.documentElement;
+    const presetIsDefault=(state.themePreset || 'default')==='default';
+    const cleaned=presetIsDefault ? model.migrateAccent(state.accentColor) : '';
+    if(cleaned){
+      const visibleAccent=contrastSafeColor(cleaned,currentThemeSurfaceColors(),4.6);
+      root.style.setProperty('--blue',visibleAccent);
+      root.style.setProperty('--blue-foreground',contrastTextColor(visibleAccent));
+    }else{
+      root.style.removeProperty('--blue');
+      root.style.removeProperty('--blue-foreground');
+    }
+    return true;
+  }
+
+  function themeSurfaceColor(mode){
+    const root=documentRef.documentElement;
+    const previous=root.getAttribute('data-theme');
+    root.setAttribute('data-theme',mode);
+    let color='';
+    try{
+      color=getComputedStyleFn(root).getPropertyValue('--bg').trim();
+    }finally{
+      if(previous===null) root.removeAttribute('data-theme');
+      else root.setAttribute('data-theme',previous);
+    }
+    return color || (mode==='dark' ? '#000000' : '#F2F2F7');
+  }
+
+  function syncThemeColor(){
+    if(!ensureActive()) return false;
+    const tags=Array.from(documentRef.querySelectorAll('meta[name="theme-color"]'));
+    if(!tags.length) return false;
+    const state=requireState();
+    const lightMeta=tags.find(tag=>(tag.getAttribute('media') || '').includes('light')) || tags[0];
+    const darkMeta=tags.find(tag=>(tag.getAttribute('media') || '').includes('dark')) || tags[1] || tags[0];
+    const preference=state.theme || 'system';
+    if(preference==='system' && lightMeta!==darkMeta){
+      lightMeta.setAttribute('content',themeSurfaceColor('light'));
+      lightMeta.setAttribute('media','(prefers-color-scheme: light)');
+      darkMeta.setAttribute('content',themeSurfaceColor('dark'));
+      darkMeta.setAttribute('media','(prefers-color-scheme: dark)');
+      return true;
+    }
+    const resolved=resolveTheme(preference);
+    const activeMeta=resolved==='dark' ? darkMeta : lightMeta;
+    const inactiveMeta=resolved==='dark' ? lightMeta : darkMeta;
+    activeMeta.setAttribute('content',themeSurfaceColor(resolved));
+    activeMeta.removeAttribute('media');
+    if(inactiveMeta!==activeMeta) inactiveMeta.setAttribute('media','not all');
+    return true;
+  }
+
+  function applyTheme(preference){
+    if(!ensureActive()) return false;
+    const state=requireState();
+    const previous=state.theme;
+    state.theme=preference || 'system';
+    try{
+      saveMeta();
+    }catch(error){
+      state.theme=previous;
+      throw error;
+    }
+    documentRef.documentElement.setAttribute('data-theme',resolveTheme(state.theme));
+    refreshAccessibleAccent();
+    syncThemeColor();
+    return state.theme;
+  }
+
+  function applyAccent(color){
+    if(!ensureActive()) return false;
+    const state=requireState();
+    const previous=state.accentColor;
+    state.accentColor=model.migrateAccent(color);
+    try{
+      saveMeta();
+    }catch(error){
+      state.accentColor=previous;
+      throw error;
+    }
+    refreshAccessibleAccent();
+    return state.accentColor;
+  }
+
+  function validateTheme(raw){
+    return model.validateTheme(raw);
+  }
+
+  function buildThemeStyle(theme){
+    return model.buildThemeStyle(theme,{
+      contrastSafeColor,
+      contrastTextColor
+    });
+  }
+
+  function sanitizeThemeSettings(presetId,customTheme){
+    return model.sanitizeThemeSettings(presetId,customTheme,getThemeCatalog());
+  }
+
+  function injectThemeStyle(presetId){
+    if(!ensureActive()) return false;
+    let style=documentRef.getElementById('theme-override');
+    if(!style){
+      style=documentRef.createElement('style');
+      style.id='theme-override';
+      documentRef.head.appendChild(style);
+    }
+    if(presetId==='default'){
+      style.textContent='';
+      return true;
+    }
+    let theme=null;
+    if(presetId==='custom') theme=validateTheme(requireState().customTheme);
+    else{
+      const catalog=getThemeCatalog();
+      if(catalog && Object.prototype.hasOwnProperty.call(catalog,presetId)){
+        theme=catalog[presetId];
+      }
+    }
+    if(!theme){
+      style.textContent='';
+      return false;
+    }
+    style.textContent=buildThemeStyle(theme);
+    return true;
+  }
+
+  function applyThemePreset(presetId){
+    if(!ensureActive()) return false;
+    const state=requireState();
+    const previous={
+      themePreset:state.themePreset,
+      customTheme:state.customTheme,
+      accentColor:state.accentColor
+    };
+    const settings=sanitizeThemeSettings(presetId,state.customTheme);
+    state.themePreset=settings.themePreset;
+    state.customTheme=settings.customTheme;
+    if(state.themePreset!=='default'){
+      state.accentColor='';
+      documentRef.documentElement.style.removeProperty('--blue');
+    }
+    try{
+      saveMeta();
+    }catch(error){
+      state.themePreset=previous.themePreset;
+      state.customTheme=previous.customTheme;
+      state.accentColor=previous.accentColor;
+      refreshAccessibleAccent();
+      throw error;
+    }
+    injectThemeStyle(state.themePreset);
+    syncThemeColor();
+    render();
+    return state.themePreset;
+  }
+
+  function setPreference(field,value,shouldRender=true){
+    if(!ensureActive()) return false;
+    const state=requireState();
+    const previous=state[field];
+    state[field]=value;
+    try{
+      saveMeta();
+    }catch(error){
+      state[field]=previous;
+      throw error;
+    }
+    if(shouldRender) render();
+    return true;
+  }
+
+  function setWeekStart(value){
+    const number=Number(value);
+    if(number!==0 && number!==1) return false;
+    return setPreference('weekStart',number);
+  }
+
+  function setHapticsEnabled(value){
+    return setPreference('hapticsEnabled',Boolean(value));
+  }
+
+  function setGraceEnabled(value){
+    return setPreference('graceEnabled',Boolean(value));
+  }
+
+  function setUserName(value){
+    return setPreference('userName',sanitizeName(value),false);
+  }
+
+  function setTextSize(value,mode){
+    if(!ensureActive()) return false;
+    const state=requireState();
+    const previous={textSize:state.textSize,textSizeMode:state.textSizeMode};
+    applyTextSize(value,mode);
+    try{
+      saveMeta();
+    }catch(_error){
+      state.textSize=previous.textSize;
+      state.textSizeMode=previous.textSizeMode;
+      documentRef.documentElement.setAttribute('data-text-size',model.sanitizeTextSize(previous.textSize));
+      documentRef.documentElement.setAttribute('data-text-size-mode',model.sanitizeTextSizeMode(previous.textSizeMode));
+      showToast('Text size could not be saved. Your previous setting was restored.');
+      return false;
+    }
+    return true;
+  }
+
+  function openTextSizePicker(){
+    if(!ensureActive()) return false;
+    const context={
+      el:dependencies.el,
+      options:textSizeOptions,
+      systemSupported:supportsSystemTextSize(),
+      textSizeOption:getTextSizeOption,
+      getSelection:()=>{
+        const state=requireState();
+        return {textSize:state.textSize,textSizeMode:state.textSizeMode};
+      },
+      onSelectSystem:()=>setTextSize(requireState().textSize,'system'),
+      onSelectSize:value=>setTextSize(value,'manual'),
+      onDone:()=>{
+        closeAndRender();
+        const row=documentRef.getElementById('setting-text-size');
+        if(row) row.focus();
+      }
+    };
+    return openSheet(view.renderTextSizePicker,context);
+  }
+
+  function openThemePresetPicker(){
+    const state=requireState();
+    return openSheet(view.renderThemePresetPicker,{
+      el:dependencies.el,
+      icon:dependencies.icon,
+      themes:getThemeCatalog() || {},
+      themePreset:state.themePreset,
+      customTheme:state.customTheme,
+      onClose:hideModal,
+      onSelect:presetId=>{
+        if(!ensureActive()) return;
+        applyThemePreset(presetId);
+        hideModal();
+      },
+      onImport:importThemeJSON,
+      onRemove:removeCustomTheme
+    });
+  }
+
+  function removeCustomTheme(){
+    if(!ensureActive()) return false;
+    const state=requireState();
+    const previous={customTheme:state.customTheme,themePreset:state.themePreset};
+    state.customTheme=null;
+    if(state.themePreset==='custom') state.themePreset='default';
+    try{
+      saveMeta();
+    }catch(error){
+      state.customTheme=previous.customTheme;
+      state.themePreset=previous.themePreset;
+      throw error;
+    }
+    injectThemeStyle(state.themePreset);
+    hideModal();
+    render();
+    showToast('Custom theme removed');
+    return true;
+  }
+
+  async function importThemeFile(file){
+    if(!ensureActive() || !file) return false;
+    if(Number(file.size)>50*1024){
+      await showAppAlert('Theme file too large (max 50KB).',{title:'Theme file too large'});
+      return false;
+    }
+    const sequence=++importSequence;
+    let parsed;
+    try{
+      const source=await readThemeFile(file);
+      if(!ensureActive() || sequence!==importSequence) return false;
+      parsed=JSON.parse(String(source));
+      const clean=validateTheme(parsed);
+      if(!clean) throw new Error('Invalid theme schema');
+      const state=requireState();
+      const previous={
+        customTheme:state.customTheme,
+        themePreset:state.themePreset,
+        accentColor:state.accentColor
+      };
+      state.customTheme=clean;
+      state.themePreset='custom';
+      state.accentColor='';
+      try{
+        saveMeta();
+      }catch(error){
+        state.customTheme=previous.customTheme;
+        state.themePreset=previous.themePreset;
+        state.accentColor=previous.accentColor;
+        throw error;
+      }
+      injectThemeStyle('custom');
+      hideModal();
+      render();
+      showToast('Theme "'+clean.name+'" applied');
+      return true;
+    }catch(_error){
+      if(!ensureActive() || sequence!==importSequence) return false;
+      recordDiagnostic('app-preferences-read-failed');
+      await showAppAlert(
+        'The theme file could not be imported. Your current theme was not changed.',
+        {title:'Theme import failed'}
+      );
+      return false;
+    }
+  }
+
+  function importThemeJSON(){
+    if(!ensureActive()) return false;
+    const input=documentRef.createElement('input');
+    input.type='file';
+    input.accept='application/json';
+    input.addEventListener('change',()=>{
+      const file=input.files && input.files[0];
+      if(file) void importThemeFile(file);
+    });
+    input.click();
+    return true;
+  }
+
+  function openAccentPicker(){
+    if(!ensureActive()) return false;
+    const state=requireState();
+    return openSheet(view.renderAccentPicker,{
+      el:dependencies.el,
+      colors:accentColors,
+      currentColor:state.accentColor,
+      onClose:hideModal,
+      onApply:async value=>{
+        if(!ensureActive()) return false;
+        if(typeof value!=='string' || !/^#[0-9A-Fa-f]{6}$/.test(value)){
+          await showAppAlert('Use #RRGGBB',{title:'Invalid accent color'});
+          return false;
+        }
+        applyAccent(value);
+        hideModal();
+        render();
+        return true;
+      },
+      onReset:()=>{
+        applyAccent('');
+        hideModal();
+        render();
+      }
+    });
+  }
+
+  function openNameForm(){
+    if(!ensureActive()) return false;
+    const state=requireState();
+    const input=openSheet(view.renderNameForm,{
+      el:dependencies.el,
+      value:state.userName,
+      onCancel:hideModal,
+      onSave:value=>{
+        setPreference('userName',sanitizeName(value),false);
+        hideModal();
+        render();
+      }
+    });
+    if(input && typeof input.focus==='function'){
+      dependencies.scheduleFocus(()=>input.focus(),60);
+    }
+    return Boolean(input);
+  }
+
+  function openAppearancePicker(){
+    if(!ensureActive()) return false;
+    return openSheet(view.renderAppearancePicker,{
+      el:dependencies.el,
+      icon:dependencies.icon,
+      value:requireState().theme,
+      onClose:hideModal,
+      onSelect:value=>{
+        applyTheme(value);
+        hideModal();
+        render();
+      }
+    });
+  }
+
+  function openWeekStartPicker(){
+    if(!ensureActive()) return false;
+    return openSheet(view.renderWeekStartPicker,{
+      el:dependencies.el,
+      icon:dependencies.icon,
+      value:requireState().weekStart,
+      onClose:hideModal,
+      onSelect:value=>{
+        setWeekStart(value);
+        hideModal();
+      }
+    });
+  }
+
+  function openIOSInstallGuide(){
+    if(!ensureActive()) return false;
+    return openSheet(view.renderIOSInstallGuide,{
+      el:dependencies.el,
+      installShareSvg,
+      onClose:hideModal
+    });
+  }
+
+  function renderSettings(mount){
+    if(!ensureActive()) return false;
+    if(!mount || typeof mount.appendChild!=='function'){
+      throw new TypeError('Settings controller requires a view mount');
+    }
+    const services=getSettingsServices();
+    if(!services || typeof services!=='object' || Array.isArray(services)){
+      throw new TypeError('Settings controller requires Settings view services');
+    }
+    return view.renderSettingsView(mount,{
+      ...services,
+      state:requireState(),
+      openNameForm,
+      applyTheme,
+      rerender:render,
+      openThemePresetPicker,
+      openTextSizePicker,
+      textSizeOption:getTextSizeOption,
+      setWeekStart,
+      setHapticsEnabled,
+      setGraceEnabled,
+      openAccentPicker
+    });
+  }
+
+  function dispose(){
+    if(disposed) return false;
+    disposed=true;
+    importSequence++;
+    return true;
+  }
+
+  return Object.freeze({
+    renderSettings,
+    applyTheme,
+    applyAccent,
+    applyTextSize,
+    refreshAccessibleAccent,
+    syncThemeColor,
+    resolveTheme,
+    validateTheme,
+    buildThemeStyle,
+    sanitizeThemeSettings,
+    injectThemeStyle,
+    applyThemePreset,
+    openTextSizePicker,
+    openThemePresetPicker,
+    importThemeJSON,
+    importThemeFile,
+    removeCustomTheme,
+    openNameForm,
+    openAccentPicker,
+    openAppearancePicker,
+    openWeekStartPicker,
+    openIOSInstallGuide,
+    setWeekStart,
+    setHapticsEnabled,
+    setGraceEnabled,
+    setUserName,
+    dispose,
+    get isDisposed(){return disposed;}
+  });
+}
