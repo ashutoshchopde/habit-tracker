@@ -60,7 +60,17 @@ import { createViewScrollLifecycle } from './utils/view-scroll-lifecycle.mjs';
 import { createPwaInstallController } from './controllers/pwa-install-controller.mjs';
 import { renderOnboardingView } from './views/onboarding-view.mjs';
 import { renderFloatingActionView } from './views/floating-action-view.mjs';
-import { renderSettingsView } from './views/settings-view.mjs';
+import {
+  renderSettingsView,
+  renderTextSizePicker as renderSettingsTextSizePicker,
+  renderThemePresetPicker as renderSettingsThemePresetPicker,
+  renderAccentPicker as renderSettingsAccentPicker,
+  renderNameForm as renderSettingsNameForm,
+  renderAppearancePicker as renderSettingsAppearancePicker,
+  renderWeekStartPicker as renderSettingsWeekStartPicker,
+  renderIOSInstallGuide as renderSettingsIOSInstallGuide
+} from './views/settings-view.mjs';
+import { createSettingsController } from './controllers/settings-controller.mjs';
 import { renderStatsView } from './views/stats-view.mjs';
 import { createStatsControllerState } from './controllers/stats-controller-state.mjs';
 
@@ -562,6 +572,75 @@ const todayController = createTodayController({
   requestAnimationFrame:callback=>window.requestAnimationFrame(callback),
   ResizeObserver:window.ResizeObserver,
   matchMedia:query=>window.matchMedia?window.matchMedia(query):null
+});
+
+const settingsController=createSettingsController({
+  model:SettingsModel,
+  view:Object.freeze({
+    renderSettingsView,
+    renderTextSizePicker:renderSettingsTextSizePicker,
+    renderThemePresetPicker:renderSettingsThemePresetPicker,
+    renderAccentPicker:renderSettingsAccentPicker,
+    renderNameForm:renderSettingsNameForm,
+    renderAppearancePicker:renderSettingsAppearancePicker,
+    renderWeekStartPicker:renderSettingsWeekStartPicker,
+    renderIOSInstallGuide:renderSettingsIOSInstallGuide
+  }),
+  getState:()=>state,
+  getSettingsServices:()=>({
+    el,
+    icon,
+    supportsHaptics,
+    getBackupHealth:backupController.getBackupHealth,
+    formatDateTime,
+    formatBackupSize:backupController.formatBackupSize,
+    openExportSheet:backupController.openExportSheet,
+    importData:backupController.importFromFile,
+    exportCSV,
+    restoreAutoBackup:backupController.openRestoreCenter,
+    openDeviceDataProtection,
+    eraseAllDataOnThisDevice:backupController.eraseAll,
+    loadSampleData,
+    openPackPicker,
+    installState,
+    triggerInstall,
+    openPrivacy,
+    habitThemes:window.HABIT_THEMES,
+    vaultEnabled:HabitStorage.isVaultEnabled,
+    appVersion:HabitTrackerBuild.version
+  }),
+  getThemeCatalog:()=>window.HABIT_THEMES || {},
+  getModalHost:()=>document.getElementById('modal-content'),
+  documentRef:document,
+  windowRef:window,
+  getComputedStyleFn:getComputedStyle,
+  captureModalFocusRestore:()=>modalLifecycle.captureFocusRestore(),
+  showModal,
+  hideModal,
+  saveMeta,
+  render,
+  showToast,
+  showAppAlert,
+  readThemeFile:file=>new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result);
+    reader.onerror=()=>reject(reader.error || new Error('Theme file could not be read'));
+    reader.readAsText(file);
+  }),
+  getTextSizeOption:textSizeOption,
+  supportsSystemTextSize,
+  supportsHaptics,
+  installShareSvg,
+  sanitizeName,
+  currentThemeSurfaceColors,
+  contrastSafeColor,
+  contrastTextColor,
+  recordDiagnostic:recordAppDiagnostic,
+  textSizeOptions:TEXT_SIZE_OPTIONS,
+  accentColors:ACCENT_COLORS,
+  el,
+  icon,
+  scheduleFocus:(callback,delay)=>setTimeout(callback,delay)
 });
 
 function getWeekStart(date){
