@@ -12,7 +12,7 @@ export function renderSettingsView(view, context) {
   const requiredCommands = [
     'el', 'icon', 'openNameForm', 'applyTheme', 'rerender',
     'openThemePresetPicker', 'openTextSizePicker', 'textSizeOption',
-    'supportsHaptics', 'saveMeta', 'openAccentPicker', 'getBackupHealth',
+    'supportsHaptics', 'setWeekStart', 'setHapticsEnabled', 'setGraceEnabled', 'openAccentPicker', 'getBackupHealth',
     'formatDateTime', 'formatBackupSize', 'openExportSheet', 'importData',
     'exportCSV', 'restoreAutoBackup', 'openDeviceDataProtection',
     'eraseAllDataOnThisDevice', 'loadSampleData', 'openPackPicker',
@@ -34,7 +34,9 @@ export function renderSettingsView(view, context) {
     openTextSizePicker,
     textSizeOption,
     supportsHaptics,
-    saveMeta,
+    setWeekStart,
+    setHapticsEnabled,
+    setGraceEnabled,
     openAccentPicker,
     getBackupHealth,
     formatDateTime,
@@ -133,9 +135,7 @@ export function renderSettingsView(view, context) {
     { value: '0', label: 'Sunday' },
     { value: '1', label: 'Monday' }
   ], state.weekStart === 1 ? '1' : '0', value => {
-    state.weekStart = Number(value);
-    saveMeta();
-    rerender();
+    setWeekStart(value);
   }));
 
   const textSizeLabel = state.textSizeMode === 'system'
@@ -147,9 +147,7 @@ export function renderSettingsView(view, context) {
   gp.appendChild(mkSwitchRow('Haptic feedback', state.hapticsEnabled !== false,
     hapticsSupported ? 'Where supported by this device' : 'Not supported in this browser',
     value => {
-      state.hapticsEnabled = value;
-      saveMeta();
-      rerender();
+      setHapticsEnabled(value);
     }, !hapticsSupported));
   gp.appendChild(mkRow('Accent color',
     state.themePreset !== 'default' ? 'Using theme default' : (state.accentColor || 'Default'),
@@ -157,9 +155,7 @@ export function renderSettingsView(view, context) {
   gp.appendChild(mkSwitchRow('Streak Grace', state.graceEnabled,
     'Forgive one missed opportunity each week',
     value => {
-      state.graceEnabled = value;
-      saveMeta();
-      rerender();
+      setGraceEnabled(value);
     }));
   view.appendChild(gp);
 
