@@ -14,8 +14,8 @@ const INCOMPLETE_CONTRAST_ALLOWLIST = new Set([
   '.active > span',
   // The floating Add caption is intentionally aria-hidden because its parent
   // button already has an explicit accessible name. Its inherited tab colour
-  // is reviewed in both themes; axe cannot resolve the translucent dock layer.
-  '.tab-add > span[aria-hidden="true"]',
+  // is reviewed across built-in themes; axe cannot resolve the translucent dock.
+  '#tab-add-caption',
   // The selected Overview tab has an explicit opaque card surface; axe reports
   // this exact target as incomplete when it sees the selected-tab shadow layer.
   '#stats-tab-overview',
