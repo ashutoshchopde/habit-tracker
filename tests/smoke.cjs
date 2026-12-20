@@ -672,7 +672,7 @@ async function main() {
         topbarPresent:document.querySelector('#topbar') !== null,
         tabsZ:Number(tabGlass.zIndex),
         modalZ:Number(style('.modal').zIndex),
-        floatingAddPresent:document.querySelector('.inline-add-action-slot #inline-add-habit') !== null,
+        floatingAddPresent:document.querySelector('#tabs #inline-add-habit') !== null,
         tabsBackdrop:tabGlass.backdropFilter || tabGlass.webkitBackdropFilter,
         tabsOverflow:tabGlass.overflow,
         tabsRadius:parseFloat(tabGlass.borderTopLeftRadius),
