@@ -28,7 +28,10 @@ function createHarness(options={}){
   const calls={writes:[],diagnostics:[],renders:[],reliability:[]};
   const values=new Map();
   const storage={
-    getItem:key=>values.get(key)??null,
+    getItem:key=>{
+      if(options.storageError) throw new Error('storage unavailable');
+      return values.get(key)??null;
+    },
     setItem:(key,value)=>{
       calls.writes.push([key,value]);
       if(options.storageError) throw new Error('storage unavailable');
