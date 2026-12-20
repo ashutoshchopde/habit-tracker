@@ -2,8 +2,8 @@
 
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
-> **Last reviewed:** 19 December 2026  
-> **Latest main checkpoint:** `fbc71c0fd2e80d906cf530e468545b9b60d0df52`
+> **Last reviewed:** 20 December 2026  
+> **Latest main checkpoint:** `46947eea942e4c3ed1f2ebf2e4251ad33b98060b`
 
 ## 1. What we are creating
 
@@ -210,11 +210,13 @@ The root intentionally retains browser/PWA/build boundaries, the thin `app-entry
 
 ### Current next engineering work — Step 9
 
-Step 8 is complete. Step 9 addresses the responsibilities still concentrated in `src/app.js`; it is not another file-move exercise.
+Step 8 is complete. Step 9 is in progress and addresses the responsibilities still concentrated in `src/app.js`; it is not another file-move exercise.
 
-The current baseline from the PR #242 tree is 4,757 lines, 176 top-level function declarations and six module-scoped mutable bindings. See [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for the verified responsibility map, proposed controller boundaries, sequence and acceptance tests.
+PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) completed the 9A responsibility inventory. PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244) extracted Today orchestration into `src/controllers/today-controller.mjs`, reusing `TodayControllerState`, `TodayModel`, the existing Today views, `TodoController` and `HabitDetailController`.
 
-The first implementation candidate is Today orchestration. It must reuse the existing `TodayControllerState`, `TodayModel`, Today view modules, `TodoController` and `HabitDetailController`. The application state and stores must remain authoritative; no duplicate habit/task collection or persistence path is allowed.
+Main after PR #244 measured 4,399 lines, 154 top-level function declarations and six module-scoped mutable bindings. The Step 9C branch `refactor/step-9c-habit-form-controller` extracts Habit Form session, event and save orchestration into `src/controllers/habit-form-controller.mjs`; the branch version of `src/app.js` is 3,987 lines. `HabitFormModel` retains draft/validation logic, `HabitFormView` retains panel markup, and the app's existing `state.habits` and stores remain the only persistence owners.
+
+See [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for the current responsibility map, sequence and acceptance tests.
 
 ### Outstanding acceptance and hygiene
 
@@ -230,7 +232,7 @@ A recurring To-Do has at most one active occurrence. An overdue occurrence retai
 
 1. Read this file, [README.md](../README.md), [CONTRIBUTING.md](../CONTRIBUTING.md), and the active [engineering plan](planning/plan.md).
 2. Refresh the live main SHA, open PRs/issues, required checks and deployment state; this checkpoint is not a substitute for live GitHub state.
-3. Follow [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md), starting with the Today controller boundary.
+3. Follow [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md); Today orchestration is complete in PR #244, and the next boundary is Habit Form orchestration (Step 9C).
 4. Inspect current source and tests before editing; reuse existing model/view/store/controller contracts.
 5. Create each feature branch from current main, keep the file set bounded, and merge only after required checks pass.
 6. Update the current checkpoint and responsibility inventory after each merged extraction.
