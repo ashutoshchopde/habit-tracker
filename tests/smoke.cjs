@@ -507,10 +507,11 @@ async function main() {
       'The empty compact toolbar must not reserve vertical space');
     assert.equal(await page.locator('#inline-add-habit').isVisible(), true,
       'Today must expose its inline Add Habit action');
-    assert.equal(await page.locator('#view .inline-add-action-slot #inline-add-habit').count(), 1,
-      'The inline action row must contain exactly one Today action');
-    assert.equal(await page.locator('#inline-add-habit svg').count(),1,
-      'The inline Add action must contain one accessible SVG icon');
+    const todayAddAction = page.locator('#tabs .tab-add#inline-add-habit');
+    assert.equal(await todayAddAction.count(), 1,
+      'The navigation tab bar must contain exactly one Today Add Habit action');
+    assert.equal(await todayAddAction.locator('svg').count(),1,
+      'The Today Add action must contain one accessible SVG icon');
 
     assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), 'page');
     assert.equal(await page.locator('#tabs [data-view="stats"]').getAttribute('aria-current'), null);
