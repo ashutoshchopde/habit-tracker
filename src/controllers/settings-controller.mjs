@@ -5,11 +5,12 @@ function validate(dependencies){
     throw new TypeError('Settings controller dependencies are required');
   }
   const functions=[
-    'getState','getSettingsServices','getThemeCatalog','getModalHost',
+    'getState','getSettingsServices','getThemeCatalog','getModalHost','scheduleFocus',
+    'el','icon',
     'captureModalFocusRestore','showModal','hideModal','saveMeta','render',
     'showToast','showAppAlert','readThemeFile','getTextSizeOption',
     'supportsSystemTextSize','supportsHaptics','installShareSvg','sanitizeName',
-    'currentThemeSurfaceColors','contrastSafeColor','contrastTextColor',
+    'currentThemeSurfaceColors','contrastSafeColor','contrastTextColor','getComputedStyleFn',
     'recordDiagnostic'
   ];
   for(const name of functions){
@@ -84,9 +85,9 @@ export function createSettingsController(dependencies){
     if(!ensureActive()) return false;
     captureModalFocusRestore();
     const host=requireHost();
-    renderer(host,context);
+    const result=renderer(host,context);
     showModal(initialFocus);
-    return true;
+    return result===undefined ? true : result;
   }
 
   function closeAndRender(){
@@ -172,8 +173,14 @@ export function createSettingsController(dependencies){
   function applyTheme(preference){
     if(!ensureActive()) return false;
     const state=requireState();
+    const previous=state.theme;
     state.theme=preference || 'system';
-    saveMeta();
+    try{
+      saveMeta();
+    }catch(error){
+      state.theme=previous;
+      throw error;
+    }
     documentRef.documentElement.setAttribute('data-theme',resolveTheme(state.theme));
     refreshAccessibleAccent();
     syncThemeColor();
@@ -183,8 +190,14 @@ export function createSettingsController(dependencies){
   function applyAccent(color){
     if(!ensureActive()) return false;
     const state=requireState();
+    const previous=state.accentColor;
     state.accentColor=model.migrateAccent(color);
-    saveMeta();
+    try{
+      saveMeta();
+    }catch(error){
+      state.accentColor=previous;
+      throw error;
+    }
     refreshAccessibleAccent();
     return state.accentColor;
   }
@@ -235,6 +248,11 @@ export function createSettingsController(dependencies){
   function applyThemePreset(presetId){
     if(!ensureActive()) return false;
     const state=requireState();
+    const previous={
+      themePreset:state.themePreset,
+      customTheme:state.customTheme,
+      accentColor:state.accentColor
+    };
     const settings=sanitizeThemeSettings(presetId,state.customTheme);
     state.themePreset=settings.themePreset;
     state.customTheme=settings.customTheme;
@@ -242,14 +260,22 @@ export function createSettingsController(dependencies){
       state.accentColor='';
       documentRef.documentElement.style.removeProperty('--blue');
     }
-    saveMeta();
+    try{
+      saveMeta();
+    }catch(error){
+      state.themePreset=previous.themePreset;
+      state.customTheme=previous.customTheme;
+      state.accentColor=previous.accentColor;
+      refreshAccessibleAccent();
+      throw error;
+    }
     injectThemeStyle(state.themePreset);
     syncThemeColor();
     render();
     return state.themePreset;
   }
 
-  function setPreference(field,value){
+  function setPreference(field,value,shouldRender=true){
     if(!ensureActive()) return false;
     const state=requireState();
     const previous=state[field];
@@ -260,7 +286,7 @@ export function createSettingsController(dependencies){
       state[field]=previous;
       throw error;
     }
-    render();
+    if(shouldRender) render();
     return true;
   }
 
@@ -279,7 +305,7 @@ export function createSettingsController(dependencies){
   }
 
   function setUserName(value){
-    return setPreference('userName',sanitizeName(value));
+    return setPreference('userName',sanitizeName(value),false);
   }
 
   function setTextSize(value,mode){
@@ -456,8 +482,9 @@ export function createSettingsController(dependencies){
       value:state.userName,
       onCancel:hideModal,
       onSave:value=>{
-        setUserName(value);
+        setPreference('userName',sanitizeName(value),false);
         hideModal();
+        render();
       }
     });
     if(input && typeof input.focus==='function'){
