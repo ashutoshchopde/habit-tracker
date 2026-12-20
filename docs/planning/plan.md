@@ -2,14 +2,14 @@
 
 ## Current execution checkpoint — 20 December 2026
 
-**Verified main:** `3e18b4f275a4f7b882655255cc57d326b748d248` (PR #242 merge).  
+**Verified main:** `46947eea942e4c3ed1f2ebf2e4251ad33b98060b` (PR #244 merge).  
 **Application version:** `7.0.0`.  
-**Open pull requests:** 0. **Open issues:** #58 and #170.  
-**Latest validation:** CI [50539549596](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50539549596), Pages deployment [50539549620](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50539549620), and deployed security posture [50539549586](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50539549586) all completed successfully.
+**Open pull requests:** Step 9C implementation branch is being prepared as PR #245. **Open issues:** #58 and #170.  
+**Latest main validation:** [CI 50573618837](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50573618837), [required analysis 50573618127](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50573618127), [Pages deployment 50573618752](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50573618752), and [deployed security posture 50573618753](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50573618753) completed successfully.
 
-**Step 8:** Complete. PR #241 moved remaining shared modules into `src/utils/` and the starter catalogue into `src/data/`; PR #242 moved application composition to `src/app.js`, bootstrap scripts to `src/bootstrap/`, styles to `assets/css/`, icons to `assets/icons/`, and the active plan to `docs/planning/`. The root entry shim and PWA/build boundaries remain intentional.
+**Step 8:** Complete through PR #242. The application source, bootstrap scripts, styles, icons and active plan are organized under their dedicated directories.
 
-**Step 9:** Next engineering workstream. Current inventory and migration design are in [Step 9 — Decompose src/app.js](step-9-composition-root.md). Start with the Today orchestration boundary, preserving existing model, view, store, To-Do, Habit Detail and TodayControllerState contracts.
+**Step 9:** In progress. PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) completed the architecture roadmap; PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244) extracted Today orchestration into `TodayController`; Step 9C is being implemented on `refactor/step-9c-habit-form-controller` to move Habit Form interaction/session ownership into `HabitFormController`, while retaining `HabitFormModel`, the existing form views, app state and stores as authoritative owners.
 
 **Release acceptance still pending:** physical-device iPhone/Android PWA validation and VoiceOver/TalkBack evidence remain tracked by [#170](https://github.com/ashutoshchopde/habit-tracker/issues/170) and [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58). Automated browser checks do not close these issues.
 
@@ -498,7 +498,7 @@ Steps 8A–8F are complete. The full module graph, generated precache, clean-ins
 
 ### Step 9 — Decompose src/app.js into feature composition modules
 
-**Status:** Planned; Step 9A inventory and migration design are prepared in [step-9-composition-root.md](step-9-composition-root.md). The Step 8 file moves did not, by themselves, reduce the responsibilities concentrated in `src/app.js`. The current baseline is 4,757 lines, 176 top-level function declarations and six module-scoped mutable bindings. Proceed sequentially: 9A inventory; 9B Today orchestration; 9C Habit Form orchestration; 9D Settings/theme orchestration; 9E Stats/shared UI ownership; 9F startup and protected-storage lifecycle. Extract only stable responsibility boundaries with dependency injection, lifecycle disposal and regression coverage. Do not target line count or duplicate models, views, stores or canonical state.
+**Status:** In progress. Step 9A is complete (#243 merged), and Step 9B Today orchestration is complete (#244 merged). The Step 9C Habit Form controller is implemented on the current PR branch. Main immediately after #244 measured 4,399 lines, 154 top-level function declarations and six module-scoped mutable bindings; the Step 9C branch reduces `src/app.js` to 3,987 lines while retaining those six bindings in the composition root. Proceed sequentially: 9A inventory; 9B Today orchestration; 9C Habit Form orchestration; 9D Settings/theme orchestration; 9E Stats/shared UI ownership; 9F startup and protected-storage lifecycle. Extract only stable responsibility boundaries with dependency injection, lifecycle disposal and regression coverage. Do not target line count or duplicate models, views, stores or canonical state.
 
 ## 5. Pull-request sequence and ownership
 
@@ -517,9 +517,9 @@ Keep these PRs sequential. Do not open competing branches that edit the same hig
 | 6D | Composition cleanup and controller inventory | \`app.js\`, docs/tests | PR 6C |
 | 7A–7F | Native ES-module migration: PWA import graph, entry point, feature modules, composition root and deployed acceptance | `scripts/build-pwa.cjs`, `index.html`, ESM modules and tests | ADR-0001; complete |
 | 8A–8F | Organize models, stores, views, controllers, utilities, data, app composition, bootstrap and assets | `src/`, `assets/`, `docs/planning/`, tests and docs | Complete in PRs #234–#242 |
-| 9A | Current composition-root responsibility inventory and migration design | `docs/planning/step-9-composition-root.md`, inventory and continuity docs | Step 8 complete |
-| 9B | Today orchestration controller | `src/app.js`, new controller and focused tests | 9A review |
-| 9C | Habit Form orchestration controller | `src/app.js`, new controller and focused tests | 9B |
+| 9A | Composition-root responsibility inventory and migration design — complete in [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) | `docs/planning/step-9-composition-root.md`, inventory and continuity docs | Step 8 complete |
+| 9B | Today orchestration controller — complete in [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244) | `src/app.js`, `src/controllers/today-controller.mjs`, Today view and tests | 9A review |
+| 9C | Habit Form orchestration controller — implementation in progress on `refactor/step-9c-habit-form-controller` | `src/app.js`, `src/controllers/habit-form-controller.mjs`, tests and checkpoint docs | 9B merged |
 | 9D | Settings/theme orchestration | `src/app.js`, new controller and focused tests | 9C |
 | 9E | Stats/shared UI ownership review and justified extraction | `src/app.js`, models/views/controllers and tests | 9D |
 | 9F | Startup and protected-storage lifecycle review/extraction | `src/app.js`, bootstrap/controller and tests | 9E; separate high-risk review |
