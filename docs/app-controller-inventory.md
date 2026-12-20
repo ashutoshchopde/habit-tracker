@@ -1,10 +1,12 @@
-# app.js controller and mutable-state inventory
+# Application controller and mutable-state inventory
+
+> **Current status after PR #242:** the live application composition module is `src/app.js`. The detailed function/line lists below are historical baselines from earlier controller-extraction checkpoints and must not be treated as current line references. For the verified post-Step-8 responsibility map, current metrics, and Step 9 sequence, use [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md).
 
 **Baseline commit:** `cb99145ffd676c6193cc4b36d4b5e9cc3c43502f`  
 **Baseline file:** `app.js` (5157 lines)  
 **Inventory method:** top-level function declarations anchored at column zero; top-level `let` bindings anchored at column zero. Line references below are for this baseline commit only.
 
-## Current post-6C / Step 6D composition snapshot
+## Historical post-6C / Step 6D composition snapshot
 
 **Starting commit for Step 6D:** `7dab665710ac8210e642448d41d5be03ec3bf869`  
 **Starting app.js size:** 4,698 lines; 175 top-level function declarations.  
@@ -92,7 +94,7 @@ The habit detail interaction boundary is extracted into `src/controllers/habit-d
 - `tests/habit-detail-view.cjs` covers measured-progress and backfill markup/callback contracts.
 - Existing browser smoke coverage continues to exercise habit calendar, tracked progress, custom favourites, quick presets, completion, focus and persistence.
 
-## Executive inventory
+## Historical executive inventory
 
 - **193 top-level function declarations** are present in `app.js`. This count excludes arrow functions, function expressions, class methods and nested functions.
 - **26 top-level mutable `let` bindings** are present. `state` is the primary domain-state object; the remaining 25 are controller, preference, cache or lifecycle state.
@@ -434,7 +436,7 @@ For each follow-on extraction:
 - **Required one-time repository setting:** Settings → Pages → Build and deployment → Source → **GitHub Actions**. This stops branch-based publishing so the custom PWA build is the sole publisher. After switching, rerun `Deploy Habit Tracker to GitHub Pages`; require the post-deploy `test:deployed-pwa` gate to pass before marking Step 7F complete.
 
 
-## Current module layout after Step 8E
+## Module layout after Step 8E and 8F
 
 The historical function and mutable-state line inventory above refers to its explicitly identified baseline commit. The current module organization is:
 
@@ -446,3 +448,12 @@ The historical function and mutable-state line inventory above refers to its exp
 - `src/data/`: `packs.mjs`, the static starter habit-pack catalogue.
 
 The root remains the browser/build boundary: `index.html`, the small `app-entry.js` module shim, `sw.js`, `manifest.json`, generated `release-version.mjs`, package/tooling configuration, and conventional repository guidance. Application composition is in `src/app.js`; pre-paint classic scripts are in `src/bootstrap/`; CSS is in `assets/css/`; icons are in `assets/icons/`; and the active plan is `docs/planning/plan.md`. The moves do not change runtime behavior, persisted records, backup formats, or pre-paint theme ordering. See the [README project structure](../README.md#project-structure) and the [engineering plan](planning/plan.md) for the directory contract and migration evidence.
+
+
+## Current Step 9 handoff — 20 December 2026
+
+Step 8A–8F is complete through PR #242. The application source is grouped under `src/`, static resources under `assets/`, and the active plan under `docs/planning/`.
+
+The current `src/app.js` baseline is 4,757 lines, 176 top-level function declarations and six module-scoped mutable bindings. The source blob at the audited baseline is `a3bde8c09051967ac93b720968be8f985ea4edf8`.
+
+Do not reuse the historical line numbers above for current work. Use the current responsibility map and Step 9A–9F extraction sequence in [step-9-composition-root.md](planning/step-9-composition-root.md). The first candidate is Today orchestration; the existing Today model, view, state, To-Do controller, Habit Detail controller, and stores remain the behavior owners.
