@@ -143,8 +143,11 @@ body{
   68%{transform:scale(1.06);opacity:1}
   100%{transform:scale(1);opacity:1}
 }
+#tabs .tab-add{
+  animation:floatingActionPop .24s cubic-bezier(.2,.8,.2,1) both;
+}
 @media(prefers-reduced-motion:reduce){
-  .floating-action{animation:none;transition:none}
+  .floating-action,#tabs .tab-add{animation:none;transition:none}
   .floating-action:active{transform:none}
 }
 #view{
