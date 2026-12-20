@@ -74,6 +74,8 @@ export function createHabitFormController(dependencies){
 
   function open(habit){
     if(disposed) return false;
+    const currentHabits = getHabits();
+    if(!Array.isArray(currentHabits)) throw new TypeError('Habit source must return an array');
     if(currentSession) finish(currentSession);
 
     captureModalFocusRestore();
@@ -474,7 +476,6 @@ export function createHabitFormController(dependencies){
 
     function updateSummaryAfterNameInput(){
       if(!active()) return;
-      draft.name = nameInput.value;
       updateSummary();
     }
 
@@ -616,10 +617,16 @@ export function createHabitFormController(dependencies){
       const del = el('button',{class:'btn danger',type:'button'},'Delete');
       del.onclick = async () => {
         if(!active() || session.deleting) return;
-        const shouldDelete = await showAppConfirm(
-          'Delete this habit and its history, including all copies in the local automatic restore points?',
-          {title:'Delete habit and history?',confirmLabel:'Delete',cancelLabel:'Keep habit',destructive:true}
-        );
+        let shouldDelete = false;
+        try{
+          shouldDelete = await showAppConfirm(
+            'Delete this habit and its history, including all copies in the local automatic restore points?',
+            {title:'Delete habit and history?',confirmLabel:'Delete',cancelLabel:'Keep habit',destructive:true}
+          );
+        }catch{
+          if(active()) showToast('The delete confirmation could not be opened. Please retry.');
+          return;
+        }
         if(!active() || !shouldDelete) return;
         session.deleting = true;
         del.disabled = true;
