@@ -13,7 +13,7 @@ function validate(dependencies){
     'sanitizeCategory','computeBestDayOfWeek','computeForgivingSummary',
     'computeMostConsistent','completedInMonth','daysInMonth','expectedForMonth',
     'formatDate','formatForgivingUnits','formatLocalDate','getTrackingProgress',
-    'isSameDay','makeAvatar','openCalendar','pctFor','statusFor','filterTodayHabits'
+    'isSameDay','makeAvatar','openCalendar','pctFor','statusFor','filterTodayHabits','computeStreaks'
   ];
   for(const name of functions){
     if(typeof dependencies[name]!=='function'){
