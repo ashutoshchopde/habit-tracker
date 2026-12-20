@@ -454,7 +454,7 @@ The root remains the browser/build boundary: `index.html`, the small `app-entry.
 
 Step 8A–8F is complete through PR #242. Step 9A–9D are complete through PRs #243–#246. Step 9E Stats orchestration is being validated on `refactor/step-9e-stats-controller`.
 
-Main after PR #246 is `d37a31c75f6bb858ab067ad3e08b69861dca47a9`; its `src/app.js` measures 3,639 lines, 151 top-level function declarations and six module-scoped mutable bindings. The Step 9E branch reduces the composition module to 3,538 lines and 151 top-level function declarations; the `statsPreferences` binding has moved into `StatsController`, leaving five module-scoped mutable `let` bindings.
+Main after PR #246 is `d37a31c75f6bb858ab067ad3e08b69861dca47a9`; its `src/app.js` measures 3,639 lines, 151 top-level function declarations and six module-scoped mutable bindings. The Step 9E branch reduces the composition module to 3,537 lines and 151 top-level function declarations; the `statsPreferences` binding has moved into `StatsController`, leaving five module-scoped mutable `let` bindings.
 
 `StatsController` owns Stats rendering orchestration, preference lifecycle and ephemeral navigation state. `StatsModel` and `CalendarHistoryModel` retain calculations, `StatsView` retains visual composition and renders the reliability overview, and the canonical app state and stores remain the only owners of habit/activity/goal records and persistence. `StatsControllerState` is created internally by the feature controller.
 
