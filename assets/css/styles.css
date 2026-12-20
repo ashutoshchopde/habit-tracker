@@ -477,6 +477,13 @@ button.picker-choice-row > .habit-main{display:flex;flex-direction:column;gap:2p
   isolation:isolate;overflow:visible;
   transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .18s ease;
 }
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  #tabs{
+    background:color-mix(in srgb,var(--card) 72%,transparent);
+    backdrop-filter:blur(24px) saturate(1.6);
+    -webkit-backdrop-filter:blur(24px) saturate(1.6);
+  }
+}
 #tabs[hidden]{display:none!important}
 #tabs.is-minimized{transform:translateY(calc(100% + 16px));opacity:0;pointer-events:none}
 #tabs:focus-within{transform:none;opacity:1;pointer-events:auto}
