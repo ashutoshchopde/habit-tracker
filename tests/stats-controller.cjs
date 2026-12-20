@@ -102,7 +102,6 @@ function createHarness(options={}){
     getAppState:()=>state,
     getStorage:()=>storage,
     getGoalStore:()=>goalStore,
-    goalStore,
     documentRef:{getElementById:()=>null},
     el:()=>fakeNode(),
     icon:()=>fakeNode(),
