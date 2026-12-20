@@ -703,7 +703,7 @@ test('Application imports IndexedDB storage directly; localStorage is limited to
   const localStorageReadKeys = [...app.matchAll(/(?:window\.)?localStorage\.getItem\(([^)]*)\)/g)]
     .map(match => match[1].trim());
   assert.deepEqual(localStorageReadKeys,['THEME_CACHE_KEY']);
-  assert.match(app,/window\.addEventListener\('habitstorageerror'/);
+  assert.match(protectedStorageController,/addListener\(windowRef,'habitstorageerror',onStorageError\)/);
 });
 
 test('IndexedDB storage and ActivityStore are named ESM dependencies and precached offline', () => {
