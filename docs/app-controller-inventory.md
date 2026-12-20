@@ -1,6 +1,6 @@
 # Application controller and mutable-state inventory
 
-> **Current status after PR #245:** the live application composition module is `src/app.js`; Today, Habit Form and Settings/theme orchestration are owned by their feature controllers. The detailed function/line lists below are historical baselines and must not be treated as current line references. Step 9D is under review in [PR #246](https://github.com/ashutoshchopde/habit-tracker/pull/246); see [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for current metrics and ownership.
+> **Current status after PR #246:** the live application composition module is `src/app.js`; Today, Habit Form and Settings/theme orchestration are owned by their feature controllers. The detailed function/line lists below are historical baselines and must not be treated as current line references. Step 9E Stats orchestration is under implementation on `refactor/step-9e-stats-controller`; see [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for current metrics and ownership.
 
 **Baseline commit:** `cb99145ffd676c6193cc4b36d4b5e9cc3c43502f`  
 **Baseline file:** `app.js` (5157 lines)  
@@ -443,7 +443,7 @@ The historical function and mutable-state line inventory above refers to its exp
 - `src/models/`: domain models for Calendar History, Habit Form, Settings, Stats, Today and To-Do.
 - `src/stores/`: Activity, Backup, Goal, Storage and To-Do persistence modules.
 - `src/views/`: all feature views and form/presentation modules.
-- `src/controllers/`: Backup, Habit Detail, Habit Form, PWA Install, Settings (Step 9D), Stats, Today and To-Do controllers plus controller-state modules.
+- `src/controllers/`: Backup, Habit Detail, Habit Form, PWA Install, Settings, Stats (Step 9E branch), Today and To-Do controllers plus controller-state modules.
 - `src/utils/`: `backup-crypto.mjs`, `backup-inspector.mjs`, `date-key.mjs`, `forgiving-analytics.mjs`, `local-diagnostics.mjs`, `modal-lifecycle.mjs` and `view-scroll-lifecycle.mjs`.
 - `src/data/`: `packs.mjs`, the static starter habit-pack catalogue.
 
@@ -452,10 +452,10 @@ The root remains the browser/build boundary: `index.html`, the small `app-entry.
 
 ## Current Step 9 handoff — 20 December 2026
 
-Step 8A–8F is complete through PR #242. Step 9A–9C are complete through PRs #243–#245. Step 9D Settings/theme orchestration is under review in [PR #246](https://github.com/ashutoshchopde/habit-tracker/pull/246).
+Step 8A–8F is complete through PR #242. Step 9A–9D are complete through PRs #243–#246. Step 9E Stats orchestration is being validated on `refactor/step-9e-stats-controller`.
 
-Main after PR #245 is `ab3fcb12019eb076227b102570ff2389b09551a1`. Its `src/app.js` measured 3,987 lines, 157 top-level function declarations and six module-scoped mutable bindings. The Step 9D branch reduces the composition module to 3,639 lines and 156 top-level function declarations, with the same six mutable bindings.
+Main after PR #246 is `d37a31c75f6bb858ab067ad3e08b69861dca47a9`; its `src/app.js` measures 3,639 lines, 151 top-level function declarations and six module-scoped mutable bindings. The Step 9E branch reduces the composition module to 3,538 lines and 151 top-level function declarations; the `statsPreferences` binding has moved into `StatsController`, leaving five module-scoped mutable `let` bindings.
 
-`SettingsController` owns runtime preference commands, theme preset/import orchestration, picker workflows, and theme-color synchronization. `SettingsModel` remains the pure owner for theme validation/sanitization and CSS generation; `SettingsView` owns Settings and picker markup; `PwaInstallController` retains install prompt lifecycle. The pre-paint scripts in `src/bootstrap/theme.js` and `src/bootstrap/themes.js` are unchanged, and the existing app state/stores remain authoritative.
+`StatsController` owns Stats rendering orchestration, preference lifecycle and ephemeral navigation state. `StatsModel` and `CalendarHistoryModel` retain calculations, `StatsView` retains visual composition and renders the reliability overview, and the canonical app state and stores remain the only owners of habit/activity/goal records and persistence. `StatsControllerState` is created internally by the feature controller.
 
 The historical line numbers above refer to earlier inventory baselines and are not current references. Use [step-9-composition-root.md](planning/step-9-composition-root.md) for the active responsibility map, sequence and validation gates.
