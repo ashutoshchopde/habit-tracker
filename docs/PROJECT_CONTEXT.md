@@ -179,87 +179,60 @@ http://localhost:4173/?selftest=1
 
 The CI workflow also performs JavaScript syntax checks, ESLint security linting, critical-function checks, Gitleaks history/secret scanning, Chromium unit/smoke/axe checks and WebKit (Safari-engine) smoke tests, CodeQL, and genuine screenshot/demo generation. `axe-core` and Playwright are test-only tools; the app has no runtime dependency installation or bundling step. The automated axe audit does not emulate VoiceOver or TalkBack speech, gestures, rotor, or installed-PWA screen-reader behavior.
 
-## 8. Current development checkpoint — 19 December 2026
 
-**Verified main:** `fbc71c0fd2e80d906cf530e468545b9b60d0df52` (PR #167 merge).  
-**Last merged PR:** #167 — demo screenshot capture fixture and PR validation gate.  
-**Release target:** v7.0.0. **Current package version:** `6.0.0`; release cutover has not happened.  
-**Main `src/app.js`:** 5,182 lines and 6 top-level mutable `let` bindings, down from 6,244 lines and 26 bindings at the original baseline. Remaining bindings: `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`.  
-**Open pull requests:** 0.
+## 8. Current verified development checkpoint — 20 December 2026
 
-### Merged progress since the original plan
+**Verified main:** `3e18b4f275a4f7b882655255cc57d326b748d248` (PR #242 merge).  
+**Application version:** `7.0.0`.  
+**Open pull requests:** 0. **Open issues:** #58 and #170.  
+**Last merged PR:** #242 — organize remaining root files.
 
-- PR #162 — Today Add Habit moved to a reusable floating action.
-- PR #163 — pure To-Do recurrence domain model and isolated month-navigation state.
-- PR #164 — bounded To-Do persistence in app metadata, strict backup import/export, encrypted-storage compatibility, restore completeness and erase handling.
-- PR #165 — first-class To-Do tab, month planner, overdue carryovers, Add Task floating action, accessible create/edit form, and complete/stop controls.
-- PR #166 — accessible Today `Anytime` reminders for active due/overdue tasks, with completion delegated through the shared recurrence transition. Added browser smoke, focus-restoration, and layout/accessibility regression coverage.
-- PR #167 — fixed demo screenshot capture to use the app's date-aware scheduled sample data, aligned desktop/iPhone-emulation timezones, and made the demo-assets job run and pass on pull requests.
+### Verified CI and deployment
 
-### Verified post-merge validation for PR #167
+The latest main-push runs completed successfully:
 
-On merge commit `fbc71c0fd2e80d906cf530e468545b9b60d0df52`, main CI [50374041469](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50374041469) completed successfully. Quality, Chromium (smoke, browser-backed unit, IndexedDB/storage and axe), Firefox, WebKit, aggregate lint, and the `demo-assets` job all passed. GitHub Actions uploaded 8 screenshot files plus the 12-frame product tour GIF as [artifact 17260119170](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50374041469/artifacts/17260119170). Deployed security posture [50374041430](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50374041430) also passed.
+- [CI — 50539549596](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50539549596): quality, Chromium, Firefox, WebKit, aggregate lint and demo-assets passed.
+- [GitHub Pages — 50539549620](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50539549620): build and deploy passed.
+- [Deployed security posture — 50539549586](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50539549586): passed.
 
-The workflow now runs `demo-assets` on pull requests and makes it merge-blocking there; on pushes to `main` it remains non-blocking so a screenshot-only issue cannot fail otherwise-green application CI. The capture harness reads the Settings sample-data records through the test-only API, filters them with the app's local-date `isScheduledOn()` selector, and asserts desktop and iPhone-emulation contexts use the same Asia/Kolkata date and scheduled set.
+These are automated checks. They do not establish physical iOS/Android behavior or native screen-reader acceptance.
 
-No new GitHub Pages deployment was triggered by PR #167 because the merge changed only CI, tests and documentation—not the app/runtime or Pages build inputs. The latest deployed application remains the successful Pages deployment #31 from PR #166. Physical-device validation, VoiceOver/TalkBack evidence and the v7.0.0 release gates remain outstanding.
+### Merged architecture work
 
-### Confirmed To-Do behavior
+- PR #234 — domain models under `src/models/`.
+- PR #235 — stores under `src/stores/`.
+- PR #237 — views under `src/views/`.
+- PR #240 — controllers under `src/controllers/`.
+- PR #241 — shared utilities under `src/utils/` and static catalogue under `src/data/`.
+- PR #242 — application composition at `src/app.js`, synchronous bootstrap scripts under `src/bootstrap/`, styles under `assets/css/`, icons under `assets/icons/`, and the active plan under `docs/planning/`.
 
-A recurring To-Do has at most one active occurrence. An overdue occurrence retains its original due date and stays visible in Today’s `Anytime` section until completed. Completion through either Today or the planner calls the same `TodoModel.completeTask()` transition and persists through the existing metadata/encrypted-storage path. Late completion skips missed slots and schedules one next due date. Future tasks do not appear in Today before their local due date, and historical Today navigation does not replay current-day task reminders. To-Do records remain separate from habit history, streaks, SLOs and Stats.
+The root intentionally retains browser/PWA/build boundaries, the thin `app-entry.js` module shim, generated `release-version.mjs`, package/tooling files and conventional project documents. The pre-paint theme scripts remain synchronous and retain their order.
 
-## 9. Recommended next priorities
+### Current next engineering work — Step 9
 
-1. **Complete physical-device evidence.** Test iPhone Safari/Home Screen PWA with VoiceOver, Android Chrome/installed PWA with TalkBack, install prompts, service-worker update, offline launch, safe areas and large text.
-2. **Finish repository hygiene.** Inventory remote refs; delete only branches proven merged or superseded; review the auto-delete-head-branch setting.
-3. **Finish v7 release readiness.** Complete release notes, final deployed-site smoke, any remaining accessibility/security review, then cut the v7.0.0 version and tag only after every release gate passes.
+Step 8 is complete. Step 9 addresses the responsibilities still concentrated in `src/app.js`; it is not another file-move exercise.
 
-### Release blockers that automation cannot close
+The current baseline from the PR #242 tree is 4,757 lines, 176 top-level function declarations and six module-scoped mutable bindings. See [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for the verified responsibility map, proposed controller boundaries, sequence and acceptance tests.
 
-- Physical iPhone/Android browser and installed-PWA validation.
-- VoiceOver and TalkBack acceptance evidence.
-- Privacy/legal review before making legal-compliance or regulatory claims.
-- Final deployed-site smoke test for the release candidate.
-- Branch hygiene and repository-setting review.
+The first implementation candidate is Today orchestration. It must reuse the existing `TodayControllerState`, `TodayModel`, Today view modules, `TodoController` and `HabitDetailController`. The application state and stores must remain authoritative; no duplicate habit/task collection or persistence path is allowed.
 
-## 10. How to resume in a future session
+### Outstanding acceptance and hygiene
 
-At the start of a new development session:
+- **Physical-device acceptance:** [issue #170](https://github.com/ashutoshchopde/habit-tracker/issues/170) covers iPhone/Android browser and installed-PWA behavior, layout, offline/update, backup and core workflows.
+- **Native screen readers:** [issue #58](https://github.com/ashutoshchopde/habit-tracker/issues/58) covers VoiceOver and TalkBack on actual devices. Keep it linked to the broader #170 acceptance.
+- **Remote branches:** 239 branches were visible during the audit. Review branch ancestry and unique commits before deletion. A historical-looking name or closed PR is not sufficient evidence that a branch is disposable.
 
-1. Open this file, [README.md](../README.md), and [CONTRIBUTING.md](../CONTRIBUTING.md).
-2. Inspect the live repository's latest `main` SHA, open PRs, open issues, branch state, and required checks. This file is a checkpoint, not a substitute for live GitHub state.
-3. Identify the highest-priority unfinished item from section 9 or the current open issues.
-4. Read the relevant implementation and tests before proposing a change.
-5. Make one focused branch/PR, run the required validation, and merge only when all required checks pass.
-6. Update the checkpoint date, baseline SHA, merged work, open PRs, and next actions before ending the session.
+### Product behavior to preserve
 
-**Non-negotiable:** do not lose user data, do not weaken security/accessibility to ship faster, and do not change the privacy-first/offline-first product promise by accident.
+A recurring To-Do has at most one active occurrence. An overdue occurrence retains its original due date and stays visible in Today’s Anytime section until completed. Completion from Today or the planner uses the same `TodoModel.completeTask()` transition. Late completion skips missed slots and schedules one next due date. Future tasks do not appear in Today before their local due date, and To-Do records remain separate from habit history, streaks, reliability metrics and Stats.
 
+## 9. How to resume development
 
-## 11. Updated development checkpoint — 20 December 2026
+1. Read this file, [README.md](../README.md), [CONTRIBUTING.md](../CONTRIBUTING.md), and the active [engineering plan](planning/plan.md).
+2. Refresh the live main SHA, open PRs/issues, required checks and deployment state; this checkpoint is not a substitute for live GitHub state.
+3. Follow [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md), starting with the Today controller boundary.
+4. Inspect current source and tests before editing; reuse existing model/view/store/controller contracts.
+5. Create each feature branch from current main, keep the file set bounded, and merge only after required checks pass.
+6. Update the current checkpoint and responsibility inventory after each merged extraction.
 
-**Verified main:** `9c627a12cc8ee28205a8dc4f17ede05a76f3dee0` (PR #240 merge). **Open PRs at the start of Step 8E:** 0.
-
-**Baseline validation:** main CI [50534415152](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50534415152), Pages deployment [50534415013](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50534415013), and deployed security posture [50534415096](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50534415096) all completed successfully.
-
-**Step 8 module migrations:** Models PR #234, Stores PR #235, Views PR #237 and Controllers PR #240 are merged. Step 8E (PR #241) completes the root audit by placing the shared utility/lifecycle/backup modules in `src/utils/` and the starter-pack catalogue in `src/data/`, updating app and nested-module imports, direct test paths, security/precache expectations, deployed-PWA required modules and documentation. `release-version.mjs` remains at the root because the PWA build generates it there. The root retains only the browser/PWA/build boundaries, package/tooling configuration, and conventional repository documents; application code, bootstrap scripts, styles, icons, and the active plan are grouped under `src/`, `assets/`, and `docs/planning/`.
-
-**Behavioral scope:** organization only. No habit/To-Do data schema, backup format, runtime behavior, UI behavior, offline caching strategy, or theme bootstrap order is intentionally changed. The generated module graph and deployed-PWA checks remain required merge gates.
-
-
-## 13. Source and asset layout cleanup — 20 December 2026
-
-The repository layout cleanup groups the remaining application code and static resources without changing behavior:
-
-- `src/app.js` is the application composition module; root `app-entry.js` remains a minimal browser entry shim.
-- `src/bootstrap/theme.js` and `src/bootstrap/themes.js` retain synchronous classic-script loading before first paint.
-- `assets/css/` contains the main stylesheet and accessibility contrast overrides.
-- `assets/icons/` contains all PWA and iOS icons referenced by the HTML shell and manifest.
-- `docs/planning/plan.md` contains the active engineering plan.
-
-The root is reserved for the HTML/PWA boundaries, generated version module, package/tool configuration, and conventional project documents. PR verification must continue to cover module-graph discovery, generated precache, clean-install/update/offline behavior, and the unchanged theme bootstrap ordering.
-
-
-## 13. Root layout cleanup — 20 December 2026
-
-The repository's remaining application code and static resources are grouped by responsibility. `src/app.js` is the composition module and root `app-entry.js` is a small browser-entry shim. The classic pre-paint scripts remain synchronous and ordered at `src/bootstrap/themes.js` then `src/bootstrap/theme.js`. Styles are under `assets/css/`, icons under `assets/icons/`, and the active plan under `docs/planning/plan.md`. Root files are intentionally limited to HTML/PWA build boundaries, generated version metadata, package/tooling files, and conventional project documents.
+**Non-negotiable:** preserve user data, backup compatibility, privacy, offline operation, accessibility and fail-closed protected-storage behavior.
