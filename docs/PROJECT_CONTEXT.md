@@ -216,7 +216,7 @@ PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) completed th
 
 Main after PR #245 measured 3,987 lines, 157 top-level function declarations and six module-scoped mutable bindings in `src/app.js`. PR [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245) extracts Habit Form session, event and save orchestration into `src/controllers/habit-form-controller.mjs`; `HabitFormModel` retains draft/validation logic, `HabitFormView` retains panel markup, and the app's existing `state.habits` and stores remain the only persistence owners.
 
-PR [#246](https://github.com/ashutoshchopde/habit-tracker/pull/246) extracts Settings preference and theme orchestration into `src/controllers/settings-controller.mjs`. The branch composition root is 3,654 lines; theme sanitization/CSS generation remain in `SettingsModel`, Settings dialog markup remains in `SettingsView`, the pre-paint bootstrap is unchanged, and `PwaInstallController` still owns install-prompt lifecycle.
+PR [#246](https://github.com/ashutoshchopde/habit-tracker/pull/246) extracts Settings preference and theme orchestration into `src/controllers/settings-controller.mjs`. The branch composition root is 3,639 lines; theme sanitization/CSS generation remain in `SettingsModel`, Settings dialog markup remains in `SettingsView`, the pre-paint bootstrap is unchanged, and `PwaInstallController` still owns install-prompt lifecycle.
 
 See [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for the current responsibility map, sequence and acceptance tests.
 
