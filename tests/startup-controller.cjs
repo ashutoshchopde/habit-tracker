@@ -378,12 +378,12 @@ test('Application Startup sequences vault, app initialization, auto-lock and day
   const interval=[...intervals.values()][0];
   assert.equal(interval.delay,60000);
   documentRef.dispatch('visibilitychange');
+  assert.equal(calls.filter(item=>item==='backup').length,0);
+  day='2026-12-21';
+  interval.callback();
   assert.deepEqual(calls.slice(-2),['backup','render']);
   documentRef.dispatch('visibilitychange');
   assert.equal(calls.filter(item=>item==='backup').length,1);
-  day='2026-12-21';
-  interval.callback();
-  assert.equal(calls.filter(item=>item==='backup').length,2);
   startup.dispose();
   assert.equal(intervals.size,0);
   assert.equal(startup.isDisposed,true);
@@ -445,11 +445,13 @@ test('Application Startup day rollover is visibility-aware and disposal removes 
     clearIntervalFn:id=>intervals.delete(id)
   });
   await startup.start();
-  const check=[...intervals.values()][0];
   documentRef.visibilityState='hidden';
   documentRef.dispatch('visibilitychange');
   assert.deepEqual(calls,[]);
   documentRef.visibilityState='visible';
+  documentRef.dispatch('visibilitychange');
+  assert.deepEqual(calls,[]);
+  day='2026-12-21';
   documentRef.dispatch('visibilitychange');
   assert.deepEqual(calls,['backup','render']);
   startup.dispose();
