@@ -25,7 +25,7 @@ Measured directly from `src/app.js` on main after PR #246 and before Step 9E:
 | Module imports | Native ESM |
 | Application bundler | None |
 
-The six module-scoped mutable bindings are `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`. Step 9D merged at PR #246. The Step 9E branch reduces `src/app.js` to 3,538 lines and 151 top-level function declarations; `statsPreferences` is now owned by `StatsController`, leaving five module-scoped mutable `let` bindings in the composition root. The app still owns the canonical habit/activity state and composes the controller dependencies. Do not treat every local `let` or every function declaration as an extraction candidate: nested helpers, local algorithms, and stateful callbacks may be correctly scoped.
+The six module-scoped mutable bindings are `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`. Step 9D merged at PR #246. The Step 9E branch reduces `src/app.js` to 3,537 lines and 151 top-level function declarations; `statsPreferences` is now owned by `StatsController`, leaving five module-scoped mutable `let` bindings in the composition root. The app still owns the canonical habit/activity state and composes the controller dependencies. Do not treat every local `let` or every function declaration as an extraction candidate: nested helpers, local algorithms, and stateful callbacks may be correctly scoped.
 
 ### Existing boundaries to preserve
 
