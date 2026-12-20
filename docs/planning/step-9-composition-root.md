@@ -74,7 +74,7 @@ This map is an ownership guide, not a requirement to move each function mechanic
 
 ### Step 9B — Extract Today orchestration
 
-<badge>Completed — PR #244</badge>
+**Status: Complete — PR #244.**
 
 **Implemented:** `createTodayController` now owns Today filtering, date navigation, carousel composition, row/action wiring and render orchestration. `src/app.js` delegates the Today tab to the controller; Today row/mini-week DOM remains in `src/views/today-view.mjs`.
 
