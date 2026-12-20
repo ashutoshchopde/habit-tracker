@@ -875,77 +875,24 @@ function syncActivityCompletion(habit, date, completed, completionSlot){
   }
 }
 
-/* ---------- theme ---------- */
-function resolveTheme(pref){
-  const prefersDark = Boolean(window.matchMedia &&
-    window.matchMedia('(prefers-color-scheme: dark)').matches);
-  return SettingsModel.resolveTheme(pref,prefersDark);
+/* ---------- theme preferences (SettingsController) ---------- */
+function resolveTheme(preference){
+  return settingsController.resolveTheme(preference);
 }
-function applyTextSize(value, mode = state.textSizeMode){
-  const selected = sanitizeTextSize(value);
-  const selectedMode = sanitizeTextSizeMode(mode);
-  state.textSize = selected;
-  state.textSizeMode = selectedMode;
-  document.documentElement.setAttribute('data-text-size', selected);
-  document.documentElement.setAttribute('data-text-size-mode', selectedMode);
-  return selected;
+function applyTextSize(value,mode){
+  return settingsController.applyTextSize(value,mode);
 }
 function refreshAccessibleAccent(){
-  const root = document.documentElement;
-  const presetIsDefault = (state.themePreset || 'default') === 'default';
-  const cleaned = presetIsDefault ? migrateAccent(state.accentColor) : '';
-  if (cleaned){
-    // Preserve the saved user choice, but render the closest accessible shade
-    // for foreground uses against the active theme's background and card.
-    const visibleAccent = contrastSafeColor(cleaned, currentThemeSurfaceColors(), 4.6);
-    root.style.setProperty('--blue', visibleAccent);
-    root.style.setProperty('--blue-foreground', contrastTextColor(visibleAccent));
-  } else {
-    root.style.removeProperty('--blue');
-    root.style.removeProperty('--blue-foreground');
-  }
-}
-function themeSurfaceColor(mode){
-  const root = document.documentElement;
-  const previous = root.getAttribute('data-theme');
-  root.setAttribute('data-theme', mode);
-  const color = getComputedStyle(root).getPropertyValue('--bg').trim();
-  if (previous === null) root.removeAttribute('data-theme');
-  else root.setAttribute('data-theme', previous);
-  return color || (mode === 'dark' ? '#000000' : '#F2F2F7');
+  return settingsController.refreshAccessibleAccent();
 }
 function syncThemeColor(){
-  const tags = Array.from(document.querySelectorAll('meta[name="theme-color"]'));
-  if (!tags.length) return;
-  const lightMeta = tags.find(tag => (tag.getAttribute('media') || '').includes('light')) || tags[0];
-  const darkMeta = tags.find(tag => (tag.getAttribute('media') || '').includes('dark')) || tags[1] || tags[0];
-  const preference = state.theme || 'system';
-  if (preference === 'system' && lightMeta !== darkMeta){
-    lightMeta.setAttribute('content', themeSurfaceColor('light'));
-    lightMeta.setAttribute('media', '(prefers-color-scheme: light)');
-    darkMeta.setAttribute('content', themeSurfaceColor('dark'));
-    darkMeta.setAttribute('media', '(prefers-color-scheme: dark)');
-    return;
-  }
-  const resolved = resolveTheme(preference);
-  const activeMeta = resolved === 'dark' ? darkMeta : lightMeta;
-  const inactiveMeta = resolved === 'dark' ? lightMeta : darkMeta;
-  activeMeta.setAttribute('content', themeSurfaceColor(resolved));
-  activeMeta.removeAttribute('media');
-  if (inactiveMeta !== activeMeta) inactiveMeta.setAttribute('media', 'not all');
+  return settingsController.syncThemeColor();
 }
-function applyTheme(pref){
-  state.theme = pref || 'system';
-  saveMeta();
-  const resolved = resolveTheme(state.theme);
-  document.documentElement.setAttribute('data-theme', resolved);
-  refreshAccessibleAccent();
-  syncThemeColor();
+function applyTheme(preference){
+  return settingsController.applyTheme(preference);
 }
 function applyAccent(color){
-  state.accentColor = migrateAccent(color);
-  saveMeta();
-  refreshAccessibleAccent();
+  return settingsController.applyAccent(color);
 }
 
 /* ---------- schedule logic ---------- */
@@ -3023,108 +2970,13 @@ function updateHabitStatus(habitId,field,value){
 
 /* ---------- settings ---------- */
 function openTextSizePicker(){
-  modalLifecycle.captureFocusRestore();
-  const c = document.getElementById('modal-content');
-  c.innerHTML = '';
-  c.appendChild(el('div', { class:'sheet-header' },
-    el('div', { class:'sheet-title' }, 'Text size'),
-    el('button', { class:'sheet-btn primary', type:'button', onclick:() => {
-      hideModal();
-      render();
-      const row = document.getElementById('setting-text-size');
-      if (row) row.focus();
-    } }, 'Done')));
-  c.appendChild(el('p', { class:'text-size-description' },
-    'Choose a comfortable reading size. Larger settings also rearrange dense layouts. Browser zoom remains available.'));
-  const options = el('div', { class:'text-size-options', role:'group', 'aria-label':'Text size options' });
-  const preview = el('div', { class:'text-size-preview', 'aria-live':'polite' },
-    el('strong', {}, 'Preview'),
-    el('span', {}, 'Your habits and progress stay easy to read.'));
-  const systemSupported = supportsSystemTextSize();
-  const systemOption = el('button', {
-    class:'text-size-option',
-    type:'button',
-    'data-text-size-mode':'system',
-    'aria-pressed':String(sanitizeTextSizeMode(state.textSizeMode) === 'system')
-  }, 'Match System (Apple)');
-  systemOption.disabled = !systemSupported;
-  systemOption.title = systemSupported
-    ? 'Use the Apple system text size setting'
-    : 'Available in browsers that support Apple system text styles';
-  systemOption.onclick = () => {
-    if (!supportsSystemTextSize()) return;
-    applyTextSize(state.textSize,'system');
-    saveMeta();
-    updateSelection();
-  };
-  options.appendChild(systemOption);
-  const updateSelection = () => {
-    options.querySelectorAll('button[data-text-size-option]').forEach(button => {
-      const selected = state.textSizeMode === 'manual' &&
-        button.dataset.textSizeOption === state.textSize;
-      button.setAttribute('aria-pressed', String(selected));
-    });
-    systemOption.setAttribute('aria-pressed',String(state.textSizeMode === 'system'));
-    const option = textSizeOption(state.textSize);
-    preview.querySelector('strong').textContent =
-      state.textSizeMode === 'system' ? 'Match System (Apple)' : option.label;
-  };
-  for (const option of TEXT_SIZE_OPTIONS){
-    const button = el('button', {
-      class:'text-size-option',
-      type:'button',
-      'data-text-size-option':option.value,
-      'aria-pressed':String(state.textSizeMode === 'manual' &&
-        sanitizeTextSize(state.textSize) === option.value)
-    }, option.label);
-    button.onclick = () => {
-      applyTextSize(option.value,'manual');
-      saveMeta();
-      updateSelection();
-    };
-    options.appendChild(button);
-  }
-  c.appendChild(options);
-  c.appendChild(el('p',{class:'text-size-system-note'},
-    systemSupported
-      ? 'Uses your Apple system text size. Reopen the app after changing the system text size if the change is not reflected.'
-      : 'System text matching is available in Safari on supported Apple devices. Manual text sizes work in every browser.'));
-  c.appendChild(preview);
-  showModal();
+  return settingsController.openTextSizePicker();
 }
 function renderSettings(view){
-  renderSettingsView(view,{
-    state,
-    el,
-    icon,
-    openNameForm,
-    applyTheme,
-    rerender:render,
-    openThemePresetPicker,
-    openTextSizePicker,
-    textSizeOption,
-    supportsHaptics,
-    saveMeta,
-    openAccentPicker,
-    getBackupHealth:backupController.getBackupHealth,
-    formatDateTime,
-    formatBackupSize:backupController.formatBackupSize,
-    openExportSheet:backupController.openExportSheet,
-    importData:backupController.importFromFile,
-    exportCSV,
-    restoreAutoBackup:backupController.openRestoreCenter,
-    openDeviceDataProtection,
-    eraseAllDataOnThisDevice:backupController.eraseAll,
-    loadSampleData,
-    openPackPicker,
-    installState,
-    triggerInstall,
-    openPrivacy,
-    habitThemes:window.HABIT_THEMES,
-    vaultEnabled:HabitStorage.isVaultEnabled,
-    appVersion:HabitTrackerBuild.version
-  });
+  return settingsController.renderSettings(view);
 }
+
+/* ---------- install prompt ---------- */
 /* ---------- install prompt ---------- */
 function isStandaloneMode(){
   return pwaInstallController.isStandaloneMode();
@@ -3147,172 +2999,33 @@ async function triggerInstall(){
   }
 }
 function openIOSInstallGuide(){
-  modalLifecycle.captureFocusRestore();
-  const c = document.getElementById('modal-content'); c.innerHTML = '';
-  c.appendChild(el('div', { class: 'sheet-header' },
-    el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Done'),
-    el('div', { class: 'sheet-title' }, 'Install Habit Tracker')));
-  const iconDiv = el('div', { class: 'ios-share-icon', 'aria-hidden': 'true' }, installShareSvg());
-  c.appendChild(iconDiv);
-  const steps = el('div', { class: 'ios-steps' });
-  ['Tap the Share button in Safari', 'Scroll and tap "Add to Home Screen"', 'Tap "Add" in the top right'].forEach((txt, i) => {
-    steps.appendChild(el('div', { class: 'step' },
-      el('div', { class: 'step-num' }, String(i + 1)),
-      el('div', {}, txt)));
-  });
-  c.appendChild(steps);
-  c.appendChild(el('div', { class: 'habit-meta', style: 'text-align:center;padding:10px 4px' },
-    'Your habit data will already be waiting.'));
-  showModal();
+  return settingsController.openIOSInstallGuide();
 }
 
-/* ---------- theme preset picker + validation + import ---------- */
+/* ---------- theme preferences ---------- */
 function sanitizeThemeSettings(presetId,customTheme){
-  return SettingsModel.sanitizeThemeSettings(
-    presetId,customTheme,window.HABIT_THEMES
-  );
+  return settingsController.sanitizeThemeSettings(presetId,customTheme);
 }
 function validateTheme(raw){
-  return SettingsModel.validateTheme(raw);
+  return settingsController.validateTheme(raw);
 }
 function buildThemeStyle(theme){
-  return SettingsModel.buildThemeStyle(theme,{
-    contrastSafeColor,
-    contrastTextColor
-  });
+  return settingsController.buildThemeStyle(theme);
 }
-
 function injectThemeStyle(presetId){
-  let style = document.getElementById('theme-override');
-  if (!style){
-    style = document.createElement('style');
-    style.id = 'theme-override';
-    document.head.appendChild(style);
-  }
-  if (presetId === 'default'){ style.textContent = ''; return; }
-  let theme = null;
-  if (presetId === 'custom') theme = validateTheme(state.customTheme);
-  else if (window.HABIT_THEMES && Object.prototype.hasOwnProperty.call(window.HABIT_THEMES, presetId)) {
-    theme = window.HABIT_THEMES[presetId];
-  }
-  if (!theme){ style.textContent = ''; return; }
-  style.textContent = buildThemeStyle(theme);
+  return settingsController.injectThemeStyle(presetId);
 }
 function applyThemePreset(presetId){
-  const themeSettings = sanitizeThemeSettings(presetId, state.customTheme);
-  state.themePreset = themeSettings.themePreset;
-  state.customTheme = themeSettings.customTheme;
-  presetId = state.themePreset;
-  if (presetId !== 'default'){
-    state.accentColor = '';
-    document.documentElement.style.removeProperty('--blue');
-  }
-  saveMeta();
-  injectThemeStyle(presetId);
-  syncThemeColor();
-  render();
+  return settingsController.applyThemePreset(presetId);
 }
 function openThemePresetPicker(){
-  modalLifecycle.captureFocusRestore();
-  const c = document.getElementById('modal-content'); c.innerHTML = '';
-  c.appendChild(el('div', { class: 'sheet-header' },
-    el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Cancel'),
-    el('div', { class: 'sheet-title' }, 'Theme'),
-    el('button', { class: 'sheet-btn primary', type: 'button', onclick: hideModal }, 'Done')));
-
-  const g = el('div', {
-    class:'grouped picker-choice-group',
-    role:'group',
-    'aria-label':'Theme choices',
-    style:'margin:0'
-  });
-  const makeThemeChoice = (label, selected, onSelect) => {
-    const row = el('button',{
-      class:'grouped-row picker-choice-row',
-      type:'button',
-      'aria-pressed':String(selected)
-    },el('span',{class:'habit-main'},el('span',{class:'habit-name'},label)));
-    if (selected) row.appendChild(icon('check'));
-    row.addEventListener('click',onSelect);
-    return row;
-  };
-
-  g.appendChild(makeThemeChoice(
-    'Default',
-    state.themePreset === 'default' || !state.themePreset,
-    () => { applyThemePreset('default'); hideModal(); }
-  ));
-
-  const themes = window.HABIT_THEMES || {};
-  for (const [id, theme] of Object.entries(themes)){
-    const row = makeThemeChoice(theme.name,state.themePreset === id,
-      () => { applyThemePreset(id); hideModal(); });
-    const dots = el('span', { class:'theme-dots', 'aria-hidden':'true' });
-    const lp = theme.light;
-    if (lp.bg) dots.appendChild(el('span', { class:'theme-dot', style:`background:${lp.bg};border:1px solid var(--sep)` }));
-    if (lp.blue) dots.appendChild(el('span', { class:'theme-dot', style:`background:${lp.blue}` }));
-    if (lp.green) dots.appendChild(el('span', { class:'theme-dot', style:`background:${lp.green}` }));
-    row.querySelector('.habit-main').appendChild(dots);
-    g.appendChild(row);
-  }
-
-  if (state.customTheme){
-    g.appendChild(makeThemeChoice(
-      state.customTheme.name || 'Custom',
-      state.themePreset === 'custom',
-      () => { applyThemePreset('custom'); hideModal(); }
-    ));
-  }
-  c.appendChild(g);
-
-  const importBtn = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:16px' }, 'Import theme JSON…');
-  importBtn.onclick = importThemeJSON;
-  c.appendChild(importBtn);
-
-  if (state.customTheme){
-    const rmBtn = el('button', { class: 'btn danger', type: 'button', style: 'margin-top:10px' }, 'Remove custom theme');
-    rmBtn.onclick = () => {
-      state.customTheme = null;
-      if (state.themePreset === 'custom') state.themePreset = 'default';
-      saveMeta(); injectThemeStyle(state.themePreset); hideModal(); render();
-      showToast('Custom theme removed');
-    };
-    c.appendChild(rmBtn);
-  }
-  showModal();
+  return settingsController.openThemePresetPicker();
 }
 function importThemeJSON(){
-  const input = document.createElement('input');
-  input.type = 'file'; input.accept = 'application/json';
-  input.addEventListener('change', async () => {
-    const file = input.files[0]; if (!file) return;
-    if (file.size > 50 * 1024){
-      await showAppAlert('Theme file too large (max 50KB).',{title:'Theme file too large'});
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = async () => {
-      try {
-        const parsed = JSON.parse(reader.result);
-        const clean = validateTheme(parsed);
-        if (!clean) throw new Error('Invalid theme schema');
-        state.customTheme = clean;
-        state.themePreset = 'custom';
-        state.accentColor = '';
-        saveMeta();
-        injectThemeStyle('custom');
-        hideModal(); render();
-        showToast(`Theme "${clean.name}" applied`);
-      } catch {
-        recordAppDiagnostic('app-preferences-read-failed');
-        await showAppAlert('The theme file could not be imported. Your current theme was not changed.',{title:'Theme import failed'});
-      }
-    };
-    reader.readAsText(file);
-  });
-  input.click();
+  return settingsController.importThemeJSON();
 }
 
+/* ---------- habit pack picker ---------- */
 /* ---------- habit pack picker ---------- */
 function openPackPicker(){
   modalLifecycle.captureFocusRestore();
@@ -3378,143 +3091,18 @@ function openPackPicker(){
   showModal();
 }
 
-/* ---------- existing pickers ---------- */
+/* ---------- settings pickers ---------- */
 function openNameForm(){
-  modalLifecycle.captureFocusRestore();
-  const c = document.getElementById('modal-content'); c.innerHTML = '';
-  c.appendChild(el('div', { class: 'sheet-header' },
-    el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Cancel'),
-    el('div', { class: 'sheet-title' }, 'Your Name'),
-    el('button', { class: 'sheet-btn primary', type: 'button', onclick: () => {
-      state.userName = sanitizeName(input.value);
-      saveMeta(); hideModal(); render();
-    }}, 'Save')));
-  c.appendChild(el('label', {}, 'What should we call you?'));
-  const input = el('input', { type: 'text', value: state.userName, maxlength: '30', placeholder: 'Your name' });
-  c.appendChild(input);
-  showModal();
-  setTimeout(() => input.focus(), 60);
+  return settingsController.openNameForm();
 }
-
 function openThemePicker(){
-  modalLifecycle.captureFocusRestore();
-  const c = document.getElementById('modal-content'); c.innerHTML = '';
-  c.appendChild(el('div', { class: 'sheet-header' },
-    el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Cancel'),
-    el('div', { class: 'sheet-title' }, 'Appearance'),
-    el('button', { class: 'sheet-btn primary', type: 'button', onclick: hideModal }, 'Done')));
-  const opts = [
-    { v:'system', l:'System', s:'Follow phone setting' },
-    { v:'light', l:'Light', s:'Always light' },
-    { v:'dark', l:'Dark', s:'Always dark' }
-  ];
-  const g = el('div',{
-    class:'grouped picker-choice-group',
-    role:'group',
-    'aria-label':'Appearance choices',
-    style:'margin:0'
-  });
-  for (const o of opts){
-    const selected = (state.theme || 'system') === o.v;
-    const row = el('button',{
-      class:'grouped-row picker-choice-row',
-      type:'button',
-      'aria-pressed':String(selected)
-    },el('span',{class:'habit-main'},
-      el('span',{class:'habit-name'},o.l),
-      el('span',{class:'habit-meta'},o.s)));
-    if (selected) row.appendChild(icon('check'));
-    row.onclick = () => { applyTheme(o.v); hideModal(); render(); };
-    g.appendChild(row);
-  }
-  c.appendChild(g);
-  showModal();
+  return settingsController.openAppearancePicker();
 }
-
 function openWeekStartPicker(){
-  modalLifecycle.captureFocusRestore();
-  const c = document.getElementById('modal-content'); c.innerHTML = '';
-  c.appendChild(el('div', { class: 'sheet-header' },
-    el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Cancel'),
-    el('div', { class: 'sheet-title' }, 'Week starts on'),
-    el('button', { class: 'sheet-btn primary', type: 'button', onclick: hideModal }, 'Done')));
-  const opts = [{ v: 1, l: 'Monday' }, { v: 0, l: 'Sunday' }];
-  const g = el('div', {
-    class:'grouped picker-choice-group',
-    role:'group',
-    'aria-label':'Week start options',
-    style:'margin:0'
-  });
-  for (const o of opts){
-    const row = el('button', {
-      class:'grouped-row picker-choice-row',
-      type:'button',
-      'aria-pressed':String(state.weekStart === o.v)
-    },el('span',{class:'habit-main'},el('span',{class:'habit-name'},o.l)));
-    if (state.weekStart === o.v) row.appendChild(icon('check'));
-    row.onclick = () => { state.weekStart = o.v; saveMeta(); hideModal(); render(); };
-    g.appendChild(row);
-  }
-  c.appendChild(g);
-  showModal();
+  return settingsController.openWeekStartPicker();
 }
-
 function openAccentPicker(){
-  modalLifecycle.captureFocusRestore();
-  const c = document.getElementById('modal-content'); c.innerHTML = '';
-  c.appendChild(el('div', { class: 'sheet-header' },
-    el('button', { class: 'sheet-btn', type: 'button', onclick: hideModal }, 'Cancel'),
-    el('div', { class: 'sheet-title' }, 'Accent Color'),
-    el('button', { class: 'sheet-btn primary', type: 'button', onclick: hideModal }, 'Done')));
-  c.appendChild(el('div', { class:'section-header' }, 'Preset'));
-  const grid = el('div', {
-    class:'accent-grid',
-    role:'group',
-    'aria-label':'Accent color presets'
-  });
-  const displayed = state.accentColor || '#007AFF';
-  ACCENT_COLORS.forEach(col => {
-    const isSel = col.toLowerCase() === displayed.toLowerCase();
-    const b = el('button', {
-      type:'button',
-      class:'accent-swatch' + (isSel ? ' sel' : ''),
-      style:`background:${col}`,
-      'aria-label':`Accent ${col}`,
-      'aria-pressed':String(isSel)
-    });
-    b.onclick = () => { applyAccent(col); hideModal(); render(); };
-    grid.appendChild(b);
-  });
-  c.appendChild(grid);
-  const custom = el('div', { class:'accent-custom' });
-  const label = el('label',{for:'accent-custom-input'},'Custom hex');
-  const input = el('input', {
-    id:'accent-custom-input',
-    type:'text',
-    placeholder:'#007AFF',
-    value:displayed,
-    maxlength:'7',
-    autocomplete:'off',
-    'aria-describedby':'accent-custom-help'
-  });
-  const inputHelp = el('span',{id:'accent-custom-help',class:'accent-custom-help'},'Enter a six-digit hexadecimal color such as #007AFF.');
-  const apply = el('button', { class: 'btn', type: 'button', style: 'width:auto;margin:0;padding:10px 20px' }, 'Apply');
-  apply.onclick = async () => {
-    if (!/^#[0-9A-Fa-f]{6}$/.test(input.value)){
-      await showAppAlert('Use #RRGGBB',{title:'Invalid accent color'});
-      return;
-    }
-    applyAccent(input.value); hideModal(); render();
-  };
-  custom.appendChild(label);
-  custom.appendChild(input);
-  custom.appendChild(inputHelp);
-  custom.appendChild(apply);
-  c.appendChild(custom);
-  const reset = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:12px' }, 'Use default');
-  reset.onclick = () => { applyAccent(''); hideModal(); render(); };
-  c.appendChild(reset);
-  showModal();
+  return settingsController.openAccentPicker();
 }
 
 function openPrivacy(){
