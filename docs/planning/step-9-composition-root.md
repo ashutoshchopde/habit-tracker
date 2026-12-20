@@ -1,8 +1,8 @@
 # Step 9 — Decompose `src/app.js` into feature composition modules
 
-**Status:** Step 9A inventory and migration design prepared against the merged PR #242 baseline. Runtime extraction has not started.  
-**Baseline main commit:** `3e18b4f275a4f7b882655255cc57d326b748d248`  
-**Baseline source blob:** `a3bde8c09051967ac93b720968be8f985ea4edf8` (`src/app.js`)  
+**Status:** Step 9A is complete in PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243); Step 9B Today orchestration is complete in PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244); Step 9C Habit Form orchestration is under review in [PR #245](https://github.com/ashutoshchopde/habit-tracker/pull/245).  
+**Current main commit:** `46947eea942e4c3ed1f2ebf2e4251ad33b98060b`  
+**Main source blob:** `2e2188178397543f6e2848685179a53655cabca8` (`src/app.js`)  
 **Execution model:** one feature boundary per pull request, sequential merges, full required CI after each change.
 
 ## Objective
@@ -15,17 +15,17 @@ This is a behavior-preserving architecture programme. Do not combine it with new
 
 ## Verified baseline
 
-Measured directly from `src/app.js` on the Step 8 merge baseline:
+Measured directly from `src/app.js` on main after PR #244 and before Step 9C:
 
 | Measure | Baseline |
 |---|---:|
-| Source lines | 4,757 |
-| Top-level function declarations | 176 |
+| Source lines | 4,399 |
+| Top-level function declarations | 154 |
 | Module-scoped mutable `let` bindings | 6 |
 | Module imports | Native ESM |
 | Application bundler | None |
 
-The six module-scoped mutable bindings are `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`. Do not treat every local `let` or every function declaration as an extraction candidate: nested helpers, local algorithms, and stateful callbacks may be correctly scoped.
+The six module-scoped mutable bindings are `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`. The Step 9C branch reduces `src/app.js` to 3,987 lines while leaving those six bindings in the composition root; the controller adds three small app-level commit/status/history adapters. Do not treat every local `let` or every function declaration as an extraction candidate: nested helpers, local algorithms, and stateful callbacks may be correctly scoped.
 
 ### Existing boundaries to preserve
 
@@ -53,9 +53,9 @@ This map is an ownership guide, not a requirement to move each function mechanic
 | Habit activity and reliability calculations | `isScheduledOn`, `expectedForMonth`, `expectedForWeek`, `getHabitActivityMap`, `recordTrackedProgress`, forgiving-progress and streak helpers | Audit for reuse of existing models/utilities first; extract only pure, cohesive gaps without duplicating domain rules. |
 | Shared UI primitives and feedback | `el`, SVG/icon helpers, contrast helpers, `showToast`, `showAppDialog` and related functions | Separate shared UI infrastructure from feature controllers; avoid changing modal behavior while moving it. |
 | Import/export and data erasure | `sanitizeImport`, `applyImport`, `collectExportSnapshot`, erasure helpers, CSV and ICS exports | Backup controller already owns workflow orchestration. Review remaining app-owned data transformations separately. |
-| Today page composition and interactions | `filterTodayHabits`, `rerenderTodayFilters`, `getTodayViewDate`, `buildTodayCarouselSlides`, `renderToday`, `renderHabitRow`, backfill actions | Strong candidate for the first new feature controller. |
+| Today page composition and interactions | `todayController.render(view)` delegates to `src/controllers/today-controller.mjs`; habit-row markup lives in `src/views/today-view.mjs`. | Extracted in PR #244; preserve `TodayControllerState`, `TodayModel`, To-Do and Habit Detail delegation. |
 | Stats computation and interaction orchestration | Weekly/yearly summary helpers, preference persistence, reliability metrics and `renderStats` | Compare current code with `StatsModel`, `StatsView` and `StatsControllerState` before extracting. |
-| Habit form flow | `openHabitForm` and its draft/validation/save orchestration | Strong candidate after Today; model and view already exist. |
+| Habit form flow | `openHabitForm` is now a thin delegate to `src/controllers/habit-form-controller.mjs`; panel markup stays in `src/views/habit-form-view.mjs`. | Implemented on Step 9C branch; keep `HabitFormModel` as validation/draft owner and app state/stores as the only persistence owner. |
 | Settings and theme workflows | Theme validation/import/preset functions, preference pickers and `renderSettings` composition | Extract only orchestration not already owned by SettingsModel, SettingsView or PWA install controller. |
 | App startup, vault and first-run lifecycle | `init`, `bootApplication`, vault unlock/auto-lock functions, rollover and onboarding | High-risk boundary; defer until feature boundaries are stable and lifecycle tests exist. |
 
@@ -63,7 +63,7 @@ This map is an ownership guide, not a requirement to move each function mechanic
 
 ### Step 9A — Verified inventory and migration design
 
-**Deliverable:** this document, the refreshed controller inventory and synchronized project checkpoints.
+**Deliverable:** this document, the refreshed controller inventory and synchronized project checkpoints. Completed in PR #243.
 
 - Record the current main commit, source size, top-level declaration count and module-scoped mutable state.
 - Map responsibilities to existing models, stores, views, controllers and lifecycle utilities.
@@ -74,7 +74,9 @@ This map is an ownership guide, not a requirement to move each function mechanic
 
 ### Step 9B — Extract Today orchestration
 
-**Candidate scope:** the Today-specific filtering, date navigation, carousel composition, row/action wiring and render orchestration currently coordinated by `src/app.js`.
+**Status: Complete — PR #244.**
+
+**Implemented:** `createTodayController` now owns Today filtering, date navigation, carousel composition, row/action wiring and render orchestration. `src/app.js` delegates the Today tab to the controller; Today row/mini-week DOM remains in `src/views/today-view.mjs`.
 
 - Introduce a dependency-injected `createTodayController` only after the exact responsibilities and dependency contract are documented in the implementation PR.
 - Reuse the existing `TodayControllerState` instance.
@@ -89,15 +91,19 @@ This map is an ownership guide, not a requirement to move each function mechanic
 
 ### Step 9C — Extract Habit Form orchestration
 
-**Candidate scope:** the `openHabitForm` workflow after the existing HabitFormModel and modular HabitFormView panels.
+**Implemented in PR [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245):** `createHabitFormController` now owns the `openHabitForm` workflow after the existing `HabitFormModel` and modular `HabitFormView` panels.
 
 - Separate draft/session orchestration from application composition.
 - Keep validation and schedule/tracking domain rules in `HabitFormModel`.
 - Keep panel markup in `HabitFormView`.
-- Inject ID generation, current habit lookup, save/commit, modal/focus, notifications and rerender dependencies.
+- Inject draft defaults/ID generation, modal host and focus lifecycle, history reads, commit/status/reorder/delete operations, notifications and rerender dependencies.
+- Keep `commitHabitDraft` as a narrow adapter: it updates the authoritative `state.habits` array and rolls the array back if `saveMeta()` fails. No second habit collection or persistence path is introduced.
+- Keep tracking-history reads fail-closed: if goal/activity/legacy completion history cannot be read, measurement type/unit remain locked.
 - Preserve create/edit parity, immutable measurement type/unit rules after activity exists, and cancellation without partial writes.
 
-**Required tests:** create/edit flows; all schedule types; tracking configuration; validation errors; draft preservation; cancellation; save failure; focus restoration; duplicate submission; instance isolation and disposal.
+**Added tests:** `tests/habit-form-controller.cjs` covers dependency contracts, create/edit draft isolation, history locks, schedule/SLO updates, invalid input focus, save failure without partial commit, pause/archive/reorder/delete delegation, cancellation, duplicate-submit protection, instance isolation and disposal. Existing HabitFormModel coverage and browser smoke tests continue covering schedule/tracking validation and full UI behavior.
+
+**Required CI:** unit/model, security and PWA tests; generated app-shell precache; Chromium, Firefox and WebKit; accessibility and deployment gates.
 
 ### Step 9D — Extract Settings and theme orchestration
 

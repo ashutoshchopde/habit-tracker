@@ -203,7 +203,10 @@ test('Habit Form View is imported through named ESM exports and app preserves it
   assert.doesNotMatch(source,/window\.HabitFormView|globalThis\.HabitFormView/);
   assert.doesNotMatch(entry,/habit-form-view\.js|habit-form-view\.mjs/,
     'Habit Form View must be reached through the app static import graph');
-  assert.ok(app.includes('el,isEdit'));
+  assert.match(app,/const habitFormController = createHabitFormController\(\{/);
+  assert.ok(app.includes('view:Object.freeze({'));
+  assert.ok(app.includes('renderSheetChrome:renderHabitFormSheetChrome'),
+    'app.js must inject its existing named Habit Form view renderers into HabitFormController');
 });
 
 

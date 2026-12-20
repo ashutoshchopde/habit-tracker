@@ -8,6 +8,7 @@ import { HabitTrackerBuild } from '../release-version.mjs';
 import { StatsModel } from './models/stats-model.mjs';
 import { SettingsModel } from './models/settings-model.mjs';
 import { HabitFormModel } from './models/habit-form-model.mjs';
+import { createHabitFormController } from './controllers/habit-form-controller.mjs';
 import {
   renderSheetChrome as renderHabitFormSheetChrome,
   renderSummary as renderHabitFormSummary,
@@ -428,6 +429,62 @@ const habitDetailController = createHabitDetailController({
   checkMilestone,
   fireConfetti,
   recordDiagnostic:recordAppDiagnostic
+});
+
+
+const habitFormController = createHabitFormController({
+  model:HabitFormModel,
+  view:Object.freeze({
+    renderSheetChrome:renderHabitFormSheetChrome,
+    renderSummary:renderHabitFormSummary,
+    renderSchedulePanel:renderHabitFormSchedulePanel,
+    renderTimePanel:renderHabitFormTimePanel,
+    renderCategoryPanel:renderHabitFormCategoryPanel,
+    renderTrackingPanel:renderHabitFormTrackingPanel,
+    renderIconPanel:renderHabitFormIconPanel,
+    renderColorPanel:renderHabitFormColorPanel,
+    renderStartDatePanel:renderHabitFormStartDatePanel
+  }),
+  getHabits:()=>state.habits,
+  createDraftDefaults:()=>({
+    id:newId(),
+    color:COLORS[state.habits.length % COLORS.length],
+    order:state.habits.reduce((maximum,habit)=>Math.max(maximum,habit.order),-1)+1,
+    startDate:formatLocalDate(new Date())
+  }),
+  getModalHost:()=>document.getElementById('modal-content'),
+  getModalSheet:()=>document.querySelector('#modal .modal-sheet'),
+  el,
+  captureModalFocusRestore:()=>modalLifecycle.captureFocusRestore(),
+  showModal,
+  hideModal,
+  render,
+  showToast,
+  getHistoryLocks:getHabitFormHistoryLocks,
+  commitHabitDraft,
+  moveHabit,
+  updateHabitStatus,
+  showAppConfirm,
+  deleteHabitAndHistory,
+  todayDate,
+  getWeekStart,
+  expectedForWeek,
+  getWeekdayLabels,
+  formatLocalDate,
+  formatDate,
+  formatTrackingAmount,
+  summarizeSloObjective:StatsModel.summarizeSloObjective,
+  sanitizeName,
+  sanitizeCategory,
+  types:TYPES,
+  typeLabels:TYPE_LABELS,
+  trackingTypes:TRACKING_TYPES,
+  timeOfDayOptions:TIME_OF_DAY_OPTIONS,
+  timeOfDayByValue:TIME_OF_DAY_BY_VALUE,
+  quickIcons:Object.freeze(['📚','💪','💧','🧘','🏃','🍎','📝','🌱']),
+  categories:HABIT_CATEGORIES,
+  colors:COLORS,
+  colorNames:COLOR_NAMES
 });
 
 const todayController = createTodayController({
@@ -2813,536 +2870,7 @@ async function logBreakOccurrence(habit){
 
 /* ---------- habit form ---------- */
 function openHabitForm(habit){
-  modalLifecycle.captureFocusRestore();
-  const isEdit = !!habit;
-  const draft = HabitFormModel.createDraft(habit,{
-    id:newId(),
-    color:COLORS[state.habits.length % COLORS.length],
-    order:state.habits.reduce((mx,h) => Math.max(mx,h.order),-1) + 1,
-    startDate:formatLocalDate(new Date())
-  });
-
-  const QUICK_ICONS = ['📚','💪','💧','🧘','🏃','🍎','📝','🌱'];
-  const c = document.getElementById('modal-content');
-  c.innerHTML = '';
-  const modalSheet=document.querySelector('#modal .modal-sheet');
-  const {saveButton:saveBtn,nameInput,actionFooter} = renderHabitFormSheetChrome(c,{
-    el,
-    isEdit,
-    draft,
-    modalSheet,
-    onCancel:hideModal
-  });
-
-  const {
-    iconChip,
-    iconPreview,
-    trackingChip,
-    scheduleChip,
-    timeChip,
-    categoryChip,
-    colorChip,
-    colorDot,
-    startChip
-  } = renderHabitFormSummary(c,{el,isEdit});
-
-  const {
-    schedulePanel,
-    select,
-    targetLabel,
-    targetInput,
-    daysLabel,
-    daysWrap,
-    dayButtons:dayBtns
-  } = renderHabitFormSchedulePanel(c,{
-    el,
-    draft,
-    types:TYPES,
-    typeLabels:TYPE_LABELS,
-    dayLabels:getWeekdayLabels(1,'short'),
-    dayNames:getWeekdayLabels(1,'long')
-  });
-  dayBtns.forEach(button => {
-    const value = button._day;
-    button.onclick = () => {
-      let selectedDays = draft.specificDays || [];
-      selectedDays = selectedDays.includes(value)
-        ? selectedDays.filter(day => day !== value)
-        : [...selectedDays,value];
-      draft.specificDays = selectedDays;
-      dayBtns.forEach(dayButton => {
-        const isSelected = selectedDays.includes(dayButton._day);
-        dayButton.classList.toggle('sel',isSelected);
-        dayButton.setAttribute('aria-pressed',String(isSelected));
-      });
-      updateSummary();
-      updateSloExplanation();
-    };
-  });
-
-
-  function updateScheduleUI(){
-    draft.type = select.value;
-    const isCustom = select.value === 'custom_week';
-    const isSpecific = select.value === 'specific_days';
-    targetLabel.hidden = !isCustom;
-    targetInput.hidden = !isCustom;
-    daysLabel.hidden = !isSpecific;
-    daysWrap.hidden = !isSpecific;
-    updateSummary();
-    updateSloExplanation();
-  }
-  select.onchange = updateScheduleUI;
-  targetInput.oninput = () => {
-    draft.customTarget = Math.max(1, Math.min(7, parseInt(targetInput.value, 10) || 1));
-    updateSummary();
-    updateSloExplanation();
-  };
-
-
-  const goalHistoryLocked = isEdit ? (() => {
-    try { return goalStore.listForHabit(draft.id).length > 0; }
-    catch (_) { /* Unknown goal history must conservatively prevent changing a tracked configuration. */ return true; }
-  })() : false;
-  const trackingHistoryLocked = isEdit ? (() => {
-    try {
-      const hasActivityRecords = activityStore.listForHabit(draft.id).length > 0;
-      const hasLegacyCompletions = HabitStorage.keys().some(key => {
-        if (!key.startsWith(DATA_PREFIX + draft.id + ':')) return false;
-        const mask = parseInt(HabitStorage.getItem(key),36);
-        return Number.isFinite(mask) && mask !== 0;
-      });
-      return hasActivityRecords || hasLegacyCompletions || goalHistoryLocked;
-    } catch {
-      // When history cannot be read safely, do not permit a measurement change.
-      return true;
-    }
-  })() : false;
-
-  const {
-    trackingPanel,
-    goalDirectionSelect,goalDirectionHelp,
-    sloTargetLabel,sloTargetInput,sloHelp,sloExample,
-    limitPeriodLabel,limitPeriodSelect,limitValueLabel,limitValueInput,
-    trackingTypeSelect,trackingTargetLabel,trackingTargetInput,
-    trackingUnitLabel,trackingUnitInput,trackingHelp
-  } = renderHabitFormTrackingPanel(c,{
-    el,
-    goalHistoryLocked,
-    trackingHistoryLocked,
-    goalDirection:['build','break','reduce'].includes(draft.goalDirection) ? draft.goalDirection : 'build',
-    sloTarget:Number.isFinite(draft.sloTarget) ? String(draft.sloTarget) : '80',
-    limitPeriod:draft.limitPeriod === 'weekly' ? 'weekly' : 'daily',
-    limitValue:Number.isFinite(draft.limitValue) ? String(draft.limitValue) : '',
-    trackingType:TRACKING_TYPES.includes(draft.trackingType) ? draft.trackingType : 'binary',
-    trackingTarget:draft.trackingType === 'timer' && Number.isFinite(draft.targetValue)
-      ? String(draft.targetValue / 60)
-      : Number.isFinite(draft.targetValue) ? String(draft.targetValue) : '',
-    trackingUnit:draft.trackingType === 'quantitative' ? draft.unit : ''
-  });
-  function updateSloExplanation(){
-    if (goalDirectionSelect.value !== 'build') return;
-    const target=Number(sloTargetInput.value);
-    if (!Number.isFinite(target) || target<50 || target>100){
-      sloExample.textContent='Enter an objective between 50% and 100% to preview the permitted misses.';
-      return;
-    }
-    let eligible=7;
-    switch(select.value){
-      case 'weekdays': eligible=5; break;
-      case 'weekend': eligible=2; break;
-      case 'weekly': eligible=1; break;
-      case 'biweekly': eligible=2; break;
-      case 'triweekly': eligible=3; break;
-      case 'fortnightly': {
-        const yesterday=todayDate();
-        yesterday.setDate(yesterday.getDate()-1);
-        const windowStart=new Date(yesterday);
-        windowStart.setDate(windowStart.getDate()-6);
-        const midpoint=new Date(windowStart);
-        midpoint.setDate(midpoint.getDate()+3);
-        eligible=expectedForWeek(draft,getWeekStart(midpoint));
-        break;
-      }
-      case 'custom_week': eligible=Math.max(1,Math.min(7,parseInt(targetInput.value,10)||1)); break;
-      case 'specific_days': eligible=(draft.specificDays||[]).length; break;
-      default: eligible=7; break;
-    }
-    if (!eligible){
-      sloExample.textContent=select.value==='fortnightly'
-        ? 'No fortnightly opportunity falls in the last seven complete days (today excluded), so this objective is not evaluated in this window.'
-        : 'Choose at least one scheduled opportunity to preview this objective.';
-      return;
-    }
-    const budget=StatsModel.summarizeSloObjective(eligible,target);
-    const schedule=select.value==='fortnightly' ? 'an active fortnightly week' : scheduleSummary();
-    const opportunityLabel=eligible===1 ? 'opportunity' : 'opportunities';
-    const budgetOpportunityLabel=budget.allowedFailures===1 ? 'opportunity' : 'opportunities';
-    sloExample.textContent='For '+schedule+', complete at least '+
-      budget.requiredCompletions+' of '+eligible+' scheduled '+opportunityLabel+
-      ' in the last seven complete days (today excluded). This leaves an error budget of '+
-      budget.allowedFailures+' missed '+budgetOpportunityLabel+'. Recorded rest days and unscheduled dates are excluded.';
-    if(select.value==='fortnightly'){
-      sloExample.textContent+=' Fortnightly targets are evaluated only when an opportunity falls inside the rolling window.';
-    }
-  }
-
-  function updateGoalDirectionUI(){
-    const isReduce = goalDirectionSelect.value === 'reduce';
-    const isBuild = goalDirectionSelect.value === 'build';
-    sloTargetLabel.hidden = !isBuild;
-    sloTargetInput.hidden = !isBuild;
-    sloHelp.hidden = !isBuild;
-    sloExample.hidden = !isBuild;
-    limitPeriodLabel.hidden = !isReduce;
-    limitPeriodSelect.hidden = !isReduce;
-    limitValueLabel.hidden = !isReduce;
-    limitValueInput.hidden = !isReduce;
-    goalDirectionHelp.textContent = goalDirectionSelect.value === 'break'
-      ? 'Log each occurrence with an optional trigger and reason. A lapse is data, not a failure.'
-      : goalDirectionSelect.value === 'reduce'
-        ? 'Set a daily or weekly maximum. Progress is measured against the limit, not a completion streak.'
-        : 'Build consistency against your existing schedule and tracking target.';
-    updateSummary();
-  }
-  goalDirectionSelect.addEventListener('change',updateGoalDirectionUI);
-  function updateTrackingUI(){
-    const type = trackingTypeSelect.value;
-    const isQuantity = type === 'quantitative';
-    const isTimer = type === 'timer';
-    trackingTargetLabel.textContent = isTimer ? 'Daily target (minutes)' : 'Daily target';
-    trackingTargetInput.max = isTimer ? '1440' : '1000000000';
-    trackingTargetInput.step = isTimer ? '0.1' : '0.01';
-    trackingTargetLabel.hidden = !isQuantity && !isTimer;
-    trackingTargetInput.hidden = !isQuantity && !isTimer;
-    trackingUnitLabel.hidden = !isQuantity;
-    trackingUnitInput.hidden = !isQuantity;
-    trackingHelp.textContent = type === 'binary'
-      ? 'Tap once when this habit is complete.'
-      : isTimer
-        ? 'Log elapsed time in minutes. The saved activity is stored in seconds.'
-        : 'Log amounts toward a daily target. Use a short unit such as ml, pages or steps.';
-    if (trackingHistoryLocked){
-      trackingHelp.textContent += isQuantity || isTimer
-        ? ' Measurement type and unit are locked because this habit has activity history. You can still change its daily target.'
-        : ' Tracking mode is locked because this habit already has activity history. Create a new habit to use a different measurement.';
-    }
-    trackingHelp.hidden = type === 'binary' && !trackingHistoryLocked;
-    updateSummary();
-  }
-  trackingTypeSelect.addEventListener('change',updateTrackingUI);
-  trackingTargetInput.addEventListener('input',updateSummary);
-  trackingUnitInput.addEventListener('input',updateSummary);
-  sloTargetInput.addEventListener('input',updateSloExplanation);
-  const {
-    timePanel,
-    timeButtons:timeBtns
-  } = renderHabitFormTimePanel(c,{
-    el,
-    draft,
-    options:TIME_OF_DAY_OPTIONS
-  });
-  timeBtns.forEach(button => {
-    const value = button._slot;
-    button.onclick = () => {
-      draft.timeOfDay = value;
-      timeBtns.forEach(timeButton => {
-        const isSelected = timeButton._slot === value;
-        timeButton.classList.toggle('sel',isSelected);
-        timeButton.setAttribute('aria-pressed',String(isSelected));
-      });
-      updateSummary();
-    };
-  });
-
-  const {categoryPanel,categorySelect} = renderHabitFormCategoryPanel(c,{
-    el,
-    categories:HABIT_CATEGORIES,
-    selectedCategory:sanitizeCategory(draft.category)
-  });
-  categorySelect.onchange = () => {
-    draft.category = sanitizeCategory(categorySelect.value);
-    updateSummary();
-  };
-
-  const {
-    iconPanel,
-    iconOptions:iconOpts,
-    customInput
-  } = renderHabitFormIconPanel(c,{
-    el,
-    draft,
-    quickIcons:QUICK_ICONS,
-    initial:currentInitial()
-  });
-
-  function currentInitial(){
-    return (draft.name.trim().charAt(0) || 'A').toLocaleUpperCase();
-  }
-  function setIcon(value){
-    draft.icon = value;
-    iconOpts.forEach(option => {
-      const selected = option.val === value;
-      option.el.classList.toggle('sel',selected);
-      option.el.setAttribute('aria-pressed',String(selected));
-    });
-    customInput.value = value && !QUICK_ICONS.includes(value) ? value : '';
-    updateSummary();
-  }
-  iconOpts.forEach(option => {
-    option.el.onclick = () => setIcon(option.val);
-  });
-  customInput.oninput = () => setIcon(customInput.value.trim());
-
-  const {colorPanel,colorButtons} = renderHabitFormColorPanel(c,{
-    el,
-    colors:COLORS,
-    colorNames:COLOR_NAMES,
-    selectedColor:draft.color
-  });
-  colorButtons.forEach(option => {
-    option.button.onclick = () => {
-      draft.color = option.color;
-      colorButtons.forEach(colorOption => {
-        const isSelected = colorOption.color === option.color;
-        colorOption.button.classList.toggle('sel',isSelected);
-        colorOption.button.setAttribute('aria-pressed',String(isSelected));
-      });
-      updateSummary();
-    };
-  });
-
-  let startPanel = null;
-  let startInput = null;
-  if (isEdit){
-    const startDatePanel = renderHabitFormStartDatePanel(c,{
-      el,
-      startDate:draft.startDate
-    });
-    startPanel = startDatePanel.startPanel;
-    startInput = startDatePanel.startInput;
-    startInput.onchange = () => {
-      draft.startDate = startInput.value;
-      updateSummary();
-    };
-  }
-
-  const panels = {
-    schedule: schedulePanel,
-    tracking: trackingPanel,
-    time: timePanel,
-    category: categoryPanel,
-    icon: iconPanel,
-    color: colorPanel
-  };
-  const chips = {
-    schedule: scheduleChip,
-    tracking: trackingChip,
-    time: timeChip,
-    category: categoryChip,
-    icon: iconChip,
-    color: colorChip
-  };
-  if (isEdit){
-    panels.start = startPanel;
-    chips.start = startChip;
-  }
-  let activePanel = null;
-  function togglePanel(key){
-    activePanel = activePanel === key ? null : key;
-    Object.keys(panels).forEach(panelKey => {
-      const isOpen = panelKey === activePanel;
-      panels[panelKey].hidden = !isOpen;
-      chips[panelKey].setAttribute('aria-expanded', String(isOpen));
-    });
-  }
-  Object.keys(chips).forEach(key => {
-    chips[key].onclick = () => togglePanel(key);
-  });
-
-  function scheduleSummary(){
-    if (draft.type === 'specific_days'){
-      const names = getWeekdayLabels(1,'short');
-      const selected = (draft.specificDays || []).map(day => day === 0 ? 6 : day - 1).sort((a,b) => a - b);
-      if (selected.join(',') === '0,1,2,3,4') return 'Mon–Fri';
-      if (selected.join(',') === '5,6') return 'Sat–Sun';
-      return selected.map(index => names[index]).join(', ') || 'Choose days';
-    }
-    if (draft.type === 'custom_week') return (draft.customTarget || 4) + '×/week';
-    if (draft.type === 'weekend') return 'Sat–Sun';
-    return TYPE_LABELS[draft.type] || 'Daily';
-  }
-  function summaryTime(){
-    return TIME_OF_DAY_BY_VALUE[draft.timeOfDay || 'anytime']?.label || 'Anytime';
-  }
-  function summaryDate(){
-    if (!draft.startDate) return 'Start date';
-    const parts = draft.startDate.split('-').map(Number);
-    if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return 'Start date';
-    return formatDate(new Date(parts[0],parts[1]-1,parts[2]),{
-      month:'short',
-      day:'numeric'
-    });
-  }
-  function updateSummary(){
-    const letter = currentInitial();
-    iconPreview.textContent = draft.icon || letter;
-    iconChip.setAttribute('aria-label', draft.icon ? 'Icon: ' + draft.icon : 'Icon: Initials (' + letter + ')');
-    iconOpts.forEach(option => {
-      if (option.val === '') {
-        option.el.textContent = letter;
-        option.el.setAttribute('aria-label', 'Initials (' + letter + ')');
-      }
-    });
-    const scheduleText = scheduleSummary();
-    const timeText = summaryTime();
-    const trackingType = trackingTypeSelect.value;
-    const trackingTarget = Number(trackingTargetInput.value);
-    const trackingText = trackingType === 'binary' ? 'Binary' :
-      trackingType === 'timer'
-        ? 'Duration' + (trackingTarget > 0 ? ' · ' + formatTrackingAmount(trackingTarget * 60,'timer') + ' min' : '')
-        : 'Quantity' + (trackingTarget > 0 ? ' · ' + formatTrackingAmount(trackingTarget,'quantitative') +
-          ' ' + trackingUnitInput.value.trim() : '');
-    const categoryText = draft.category || 'Personal';
-    const colorIndex = COLORS.indexOf(draft.color);
-    const colorText = colorIndex >= 0 ? COLOR_NAMES[colorIndex] : 'Custom';
-    scheduleChip.textContent = scheduleText;
-    scheduleChip.setAttribute('aria-label', 'Schedule: ' + scheduleText);
-    trackingChip.textContent = trackingText;
-    trackingChip.setAttribute('aria-label','Tracking: ' + trackingText);
-    timeChip.textContent = timeText;
-    timeChip.setAttribute('aria-label', 'Time of day: ' + timeText);
-    categoryChip.textContent = categoryText;
-    categoryChip.setAttribute('aria-label', 'Category: ' + categoryText);
-    colorChip.setAttribute('aria-label', 'Color: ' + colorText);
-    colorDot.style.backgroundColor = draft.color;
-    if (startChip) {
-      startChip.textContent = 'Start: ' + summaryDate();
-      startChip.setAttribute('aria-label', 'Start date: ' + summaryDate());
-    }
-    updateSloExplanation();
-  }
-
-  c.appendChild(schedulePanel);
-  c.appendChild(trackingPanel);
-  c.appendChild(timePanel);
-  c.appendChild(categoryPanel);
-  c.appendChild(iconPanel);
-  c.appendChild(colorPanel);
-  if (startPanel) c.appendChild(startPanel);
-
-  function saveHabit(){
-    const prepared = HabitFormModel.prepareSave({
-      draft,
-      name:nameInput.value,
-      category:categorySelect.value,
-      scheduleType:select.value,
-      isEdit,
-      startDate:startInput ? startInput.value : '',
-      today:formatLocalDate(new Date()),
-      customTarget:targetInput.value,
-      goalDirection:goalDirectionSelect.value,
-      sloTarget:sloTargetInput.value,
-      limitPeriod:limitPeriodSelect.value,
-      limitValue:limitValueInput.value,
-      trackingType:trackingTypeSelect.value,
-      trackingTarget:trackingTargetInput.value,
-      trackingUnit:trackingUnitInput.value
-    },{sanitizeName,sanitizeCategory});
-
-    if (!prepared.valid){
-      if (prepared.error === 'invalid-slo'){
-        showToast('Set an SLO objective between 50% and 100%');
-        sloTargetInput.focus();
-      } else if (prepared.error === 'invalid-limit'){
-        showToast('Enter a valid daily or weekly maximum');
-        limitValueInput.focus();
-      } else if (prepared.error === 'invalid-tracking-target'){
-        showToast(trackingTypeSelect.value === 'timer'
-          ? 'Enter a duration target between 0.1 and 1,440 minutes'
-          : 'Enter a quantity target greater than zero');
-        trackingTargetInput.focus();
-      } else if (prepared.error === 'invalid-tracking-unit'){
-        showToast('Enter a valid unit, such as ml, pages or steps');
-        trackingUnitInput.focus();
-      } else if (prepared.error === 'no-specific-days'){
-        showToast('Pick at least one day');
-      } else if (prepared.error === 'invalid-tracking-type'){
-        showToast('Select a valid tracking type');
-        trackingTypeSelect.focus();
-      }
-      return;
-    }
-
-    const savedDraft = prepared.draft;
-    if (isEdit) state.habits[state.habits.findIndex(x => x.id === savedDraft.id)] = savedDraft;
-    else state.habits.push(savedDraft);
-    saveMeta();
-    hideModal();
-    render();
-  }
-  saveBtn.onclick = saveHabit;
-  nameInput.oninput = updateSummary;
-
-  if (isEdit){
-    const actions = el('div', { class: 'habit-edit-actions' });
-    const reorder = el('div', { class: 'row-actions' });
-    const up = el('button', { class: 'btn secondary', type: 'button' }, '↑ Move up');
-    up.onclick = () => { moveHabit(draft.id, -1); hideModal(); render(); };
-    const down = el('button', { class: 'btn secondary', type: 'button' }, '↓ Move down');
-    down.onclick = () => { moveHabit(draft.id, 1); hideModal(); render(); };
-    reorder.appendChild(up);
-    reorder.appendChild(down);
-    actions.appendChild(reorder);
-
-    const pause = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:10px' }, draft.paused ? 'Resume' : 'Pause');
-    pause.onclick = () => {
-      const saved = state.habits.find(x => x.id === draft.id);
-      if (!saved) return;
-      saved.paused = !saved.paused;
-      saveMeta(); hideModal(); render();
-    };
-    actions.appendChild(pause);
-
-    const archive = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:10px' }, draft.archived ? 'Unarchive' : 'Archive');
-    archive.onclick = () => {
-      const saved = state.habits.find(x => x.id === draft.id);
-      if (!saved) return;
-      saved.archived = !saved.archived;
-      saveMeta(); hideModal(); render();
-    };
-    actions.appendChild(archive);
-
-    const del = el('button', { class: 'btn danger', type: 'button' }, 'Delete');
-    del.onclick = async () => {
-      const shouldDelete = await showAppConfirm('Delete this habit and its history, including all copies in the local automatic restore points?',{
-        title:'Delete habit and history?',confirmLabel:'Delete',cancelLabel:'Keep habit',destructive:true
-      });
-      if (!shouldDelete) return;
-      del.disabled=true;
-      const result=await deleteHabitAndHistory(draft.id);
-      del.disabled=false;
-      if(!result.deleted){
-        showToast('Habit and history could not be fully deleted. Please retry.');
-        return;
-      }
-      hideModal(); render();
-      showToast(result.legacyCleanupFailed
-        ? 'Habit removed from active data, but an older browser-storage copy could not be cleared; use Erase all data or browser site-data settings'
-        : result.backupSaved
-          ? 'Habit deleted and local restore points refreshed'
-          : 'Habit deleted; old restore points were cleared, but a new backup could not be created');
-    };
-    actions.appendChild(del);
-    c.appendChild(actions);
-  }
-
-  c.appendChild(actionFooter);
-  updateScheduleUI();
-  updateTrackingUI();
-  updateGoalDirectionUI();
-  updateSummary();
-  showModal('#habit-form-name');
+  return habitFormController.open(habit);
 }
 function moveHabit(id, dir){
   const sorted = state.habits.slice().sort((a, b) => a.order - b.order);
@@ -3352,6 +2880,66 @@ function moveHabit(id, dir){
   const tmp = sorted[i].order; sorted[i].order = sorted[j].order; sorted[j].order = tmp;
   sorted.forEach((h, k) => { h.order = k; });
   saveMeta(); render();
+}
+
+
+function getHabitFormHistoryLocks(habitId){
+  let goalHistoryLocked = false;
+  try{
+    goalHistoryLocked = goalStore.listForHabit(habitId).length > 0;
+  }catch{
+    // Unknown goal history must conservatively prevent changing tracked settings.
+    goalHistoryLocked = true;
+  }
+
+  let trackingHistoryLocked = false;
+  try{
+    const hasActivityRecords = activityStore.listForHabit(habitId).length > 0;
+    const hasLegacyCompletions = HabitStorage.keys().some(key=>{
+      if(!key.startsWith(DATA_PREFIX+habitId+':')) return false;
+      const mask = parseInt(HabitStorage.getItem(key),36);
+      return Number.isFinite(mask) && mask !== 0;
+    });
+    trackingHistoryLocked = hasActivityRecords || hasLegacyCompletions || goalHistoryLocked;
+  }catch{
+    // When history cannot be read safely, do not permit a measurement change.
+    trackingHistoryLocked = true;
+  }
+  return {goalHistoryLocked,trackingHistoryLocked};
+}
+
+function commitHabitDraft(draft,isEdit){
+  const habits = state.habits;
+  if(!Array.isArray(habits)) throw new TypeError('Habit state is unavailable');
+  const previous = habits.slice();
+  const index = isEdit ? habits.findIndex(habit=>habit && habit.id===draft.id) : -1;
+  if(isEdit && index < 0) return false;
+  try{
+    if(isEdit) habits[index] = draft;
+    else habits.push(draft);
+    saveMeta();
+    return true;
+  }catch(error){
+    habits.splice(0,habits.length,...previous);
+    throw error;
+  }
+}
+
+function updateHabitStatus(habitId,field,value){
+  if(!['paused','archived'].includes(field)){
+    throw new TypeError('Unsupported habit status field');
+  }
+  const habit = state.habits.find(item=>item && item.id===habitId);
+  if(!habit) return false;
+  const previous = habit[field];
+  habit[field] = Boolean(value);
+  try{
+    saveMeta();
+    return true;
+  }catch(error){
+    habit[field] = previous;
+    throw error;
+  }
 }
 
 /* ---------- settings ---------- */
