@@ -287,20 +287,36 @@ test('Stats controller state is imported by app.js without absorbing persisted p
 
 
 test('Stats SLO reliability overview is rendered by Stats View with injected metrics',()=>{
-  const harness=createHarness('overview');
+  const node=(tag,attributes={})=>({
+    tag,
+    attributes,
+    children:[],
+    appendChild(child){this.children.push(child);return child;}
+  });
+  const el=(tag,attributes={},...children)=>{
+    const item=node(tag,attributes);
+    for(const child of children){
+      if(child!==undefined && child!==null) item.appendChild(child);
+    }
+    return item;
+  };
+  const textOf=item=>typeof item==='string'
+    ? item
+    : (item.children || []).map(textOf).join(' ');
+  const mount=node('main');
   const habit={id:'h1',name:'Read',goalDirection:'build',sloTarget:80};
-  const result=renderSreReliabilityOverview(harness.view,[habit],new Date(2026,5,15),{
-    el:harness.context.el,
+  const result=renderSreReliabilityOverview(mount,[habit],new Date(2026,5,15),{
+    el,
     getSreReliabilityMetrics:()=>({
       direction:'build',attainment:90,sloTarget:80,eligible:7,
       errorBudgetRemaining:1,allowedFailures:2
     }),
     computeStreaks:()=>({current:3,best:5})
   });
-  assert.equal(result,harness.view.children.at(-1));
-  assert.match(harness.view.textContent,/Personal reliability overview/);
-  assert.match(harness.view.textContent,/SLO attainment/);
-  assert.match(harness.view.textContent,/Error budget/);
-  assert.match(harness.view.textContent,/3 current · 5 best/);
+  assert.equal(result,mount.children[0]);
+  const rendered=textOf(mount);
+  assert.match(rendered,/Personal reliability overview/);
+  assert.match(rendered,/SLO attainment/);
+  assert.match(rendered,/Error budget/);
+  assert.match(rendered,/3 current · 5 best/);
 });
-
