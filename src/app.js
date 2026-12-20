@@ -2549,11 +2549,9 @@ function renderLargeTitle(view,title){
   view.appendChild(heading);
   view.appendChild(sentinel);
   const scrollRoot = document.getElementById('view');
-  const updateScrollNavigation = direction => {
-    const currentScrollTop = scrollRoot.scrollTop;
+  const updateScrollNavigation = () => {
     updateScrollEdgeIndicators(scrollRoot);
-    if (currentScrollTop <= 8 || direction < 0) tabbar.classList.remove('is-minimized');
-    else if (direction > 0 && currentScrollTop > 8) tabbar.classList.add('is-minimized');
+    tabbar.classList.remove('is-minimized');
   };
   viewScrollLifecycle.start({
     scrollRoot,
@@ -2654,6 +2652,18 @@ function createInlineAddAction(action){
   return host;
 }
 
+function updateDockAddAction(){
+  const button = document.querySelector('#tabs .tab-add');
+  if (!button) return;
+  const isTodo = currentView === 'todo';
+  const label = isTodo ? 'Add task' : 'Add habit';
+  button.id = isTodo ? 'inline-add-task' : 'inline-add-habit';
+  button.setAttribute('aria-label', label);
+  button.setAttribute('title', label);
+  button.setAttribute('data-floating-action', isTodo ? 'todo' : 'habit');
+  button.onclick = isTodo ? () => todoController.openForm() : () => openHabitForm(null);
+}
+
 /* ---------- main render dispatcher ---------- */
 function render(){
   _monthCache = new Map();
@@ -2673,7 +2683,9 @@ function render(){
   else if (currentView === 'todo') todoController.render(view);
   else if (currentView === 'stats') renderStats(view);
   else renderSettings(view);
-  document.querySelectorAll('#tabs .tab').forEach(t => {
+  view.querySelectorAll('.inline-add-action-slot').forEach(slot => slot.remove());
+  updateDockAddAction();
+  document.querySelectorAll('#tabs .tab[data-view]').forEach(t => {
     const active = t.dataset.view === currentView;
     t.classList.toggle('active', active);
     if (active) t.setAttribute('aria-current', 'page');
@@ -3150,7 +3162,7 @@ async function init(){
     else if (mq.addListener) mq.addListener(onChange);
   } catch { /* System-colour preference monitoring is optional. */ }
 
-  document.querySelectorAll('#tabs .tab').forEach(t => {
+  document.querySelectorAll('#tabs .tab[data-view]').forEach(t => {
     t.onclick = () => {
       currentView = t.dataset.view;
       render();

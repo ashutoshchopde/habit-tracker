@@ -81,5 +81,16 @@ module.exports = [
       }
     },
     rules: sharedRules
+  },
+  {
+    files: ['server.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'commonjs',
+      globals: {
+        ...globals.node
+      }
+    },
+    rules: sharedRules
   }
 ];

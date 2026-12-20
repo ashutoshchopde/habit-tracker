@@ -1537,7 +1537,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
   :root,:root[data-theme="light"],:root[data-theme="dark"]{--content-inset:20px}
   #tabs{
     inset-inline-start:50%;inset-inline-end:auto;
-    width:min(520px,calc(100vw - 40px));
+    width:min(560px,calc(100vw - 40px));
     transform:translateX(-50%);
   }
   #tabs.is-minimized{transform:translate(-50%,calc(100% + 16px))}
@@ -1553,6 +1553,7 @@ button[aria-label],button[title],.carousel-dot,[role="button"][aria-label]{
   min-width:44px;
 }
 @media(max-width:360px){
+  #tabs{inset-inline:10px;gap:2px;padding:6px 4px}
   .today-header{gap:6px}
   .today-greeting{font-size:1.25rem}
   .today-date-nav{gap:2px;font-size:0.6875rem}
