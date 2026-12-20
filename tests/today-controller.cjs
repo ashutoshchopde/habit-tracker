@@ -102,7 +102,7 @@ function createHarness(options={}){
       for(const definition of definitions){
         for(const item of definition.rows){
           if(item.habit) context.renderHabitRow(item.habit,definitions.length);
-          if(item.task) calls.taskRows.push(context.renderTaskRow(item.task));
+          if(item.task) context.renderTaskRow(item.task);
         }
       }
     },
@@ -327,14 +327,25 @@ test('Today controller does not create a backfill action when the selected date 
 });
 
 test('Today controller backfill action keeps the existing scheduled/completed gate',()=>{
-  const habits=[
+  const incomplete=createHarness({habits:[
     {id:'done',name:'Done',order:1,type:'daily',timeOfDay:'morning',completed:true},
     {id:'pending',name:'Pending',order:2,type:'daily',timeOfDay:'evening',completed:false}
-  ];
-  const harness=createHarness({habits});
-  harness.controller.render(createNode('main'));
-  assert.equal(harness.backfillSlot.children.length,0,
+  ]});
+  incomplete.controller.render(createNode('main'));
+  assert.equal(incomplete.backfillSlot.children.length,0,
     'backfill is hidden until all scheduled habits are complete');
+
+  const complete=createHarness({habits:[
+    {id:'one',name:'One',order:1,type:'daily',timeOfDay:'morning',completed:true},
+    {id:'two',name:'Two',order:2,type:'daily',timeOfDay:'evening',completed:true}
+  ]});
+  complete.controller.render(createNode('main'));
+  assert.equal(complete.backfillSlot.children.length,1,
+    'backfill becomes available after all scheduled habits are complete');
+  complete.backfillSlot.children[0].onclick();
+  assert.equal(complete.calls.quickBackfill.length,1);
+  assert.deepEqual(complete.calls.quickBackfill[0].active.map(habit=>habit.id),['one','two']);
+  assert.equal(complete.calls.quickBackfill[0].yesterday.getDate(),19);
 });
 test('Today controller disposal makes retained view callbacks inert',()=>{
   const harness=createHarness();
