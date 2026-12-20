@@ -687,6 +687,94 @@ test('Today archived section handles no results, collapsed CTA and expanded rows
 });
 
 
+
+test('Today habit row keeps completion, tracking and calendar actions accessible and delegated',()=>{
+  const {view} = createHarness();
+  const calls=[];
+  const today=new Date(2026,11,20);
+  const context={
+    el:createNode,
+    typeLabels:{daily:'Daily'},
+    sanitizeCategory:value=>value||'Personal',
+    isCompletedOnDate:()=>true,
+    isScheduledOn:()=>true,
+    completedInMonth:()=>4,
+    expectedForMonth:()=>7,
+    pctFor:()=>57,
+    statusFor:()=>'good',
+    getTrackingProgress:()=>null,
+    formatTrackingAmount:value=>String(value),
+    makeAvatar:()=>createNode('avatar'),
+    checkmarkSvg:()=>createNode('checkmark'),
+    contrastTextColor:()=> 'white',
+    openHabitCalendar:id=>calls.push(['calendar',id]),
+    toggleHabitDay:(...args)=>calls.push(['toggle',...args]),
+    openTrackingEntry:(...args)=>calls.push(['tracking',...args]),
+    logBreakOccurrence:habit=>calls.push(['break',habit.id]),
+    logReduceMeasurement:habit=>calls.push(['reduce',habit.id]),
+    getHabitActivityMap:()=>new Map(),
+    formatLocalDate:date=>date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0'),
+    getActivityRecordForDate:()=>null,
+    todayDate:()=>new Date(today),
+    formatDate:date=>date.getDate()+' Dec',
+    getBit:()=>0,
+    loadMonth:()=>0,
+    isSameDay:(a,b)=>a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate()
+  };
+  const habit={id:'read',name:'Read',type:'daily',timeOfDay:'morning',color:'#AABBCC'};
+  const row=view.renderHabitRow(habit,today,2026,11,{},context);
+  const opener=walk(row,node=>node.attributes.class==='habit-open')[0];
+  const toggle=walk(row,node=>node.attributes.class==='check on')[0];
+  assert.ok(opener);
+  assert.ok(toggle);
+  assert.equal(toggle.getAttribute('aria-pressed'),'true');
+  opener.onclick({preventDefault(){},stopPropagation(){}});
+  toggle.onclick({stopPropagation(){}});
+  assert.deepEqual(calls,[['calendar','read'],['toggle','read',today,undefined]]);
+});
+
+test('Today habit row delegates measured progress and log actions without using the binary toggle',()=>{
+  const {view}=createHarness();
+  const calls=[];
+  const today=new Date(2026,11,20);
+  const context={
+    el:createNode,
+    typeLabels:{daily:'Daily'},
+    sanitizeCategory:value=>value||'Personal',
+    isCompletedOnDate:()=>false,
+    isScheduledOn:()=>true,
+    completedInMonth:()=>0,
+    expectedForMonth:()=>7,
+    pctFor:()=>0,
+    statusFor:()=>'neutral',
+    getTrackingProgress:()=>({current:2,target:5,ratio:0.4,complete:false}),
+    formatTrackingAmount:value=>String(value),
+    makeAvatar:()=>createNode('avatar'),
+    checkmarkSvg:()=>createNode('checkmark'),
+    contrastTextColor:()=> 'white',
+    openHabitCalendar:id=>calls.push(['calendar',id]),
+    toggleHabitDay:(...args)=>calls.push(['toggle',...args]),
+    openTrackingEntry:(...args)=>calls.push(['tracking',...args]),
+    logBreakOccurrence:habit=>calls.push(['break',habit.id]),
+    logReduceMeasurement:habit=>calls.push(['reduce',habit.id]),
+    getHabitActivityMap:()=>new Map(),
+    formatLocalDate:date=>date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0'),
+    getActivityRecordForDate:()=>null,
+    todayDate:()=>new Date(today),
+    formatDate:date=>date.getDate()+' Dec',
+    getBit:()=>0,
+    loadMonth:()=>0,
+    isSameDay:(a,b)=>a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate()
+  };
+  const habit={id:'water',name:'Water',type:'daily',trackingType:'quantitative',unit:'glasses',color:'#AABBCC'};
+  const row=view.renderHabitRow(habit,today,2026,11,{},context);
+  const log=walk(row,node=>node.attributes.class==='check tracking-check')[0];
+  assert.ok(log);
+  assert.equal(walk(row,node=>node.attributes.class==='check').length,1);
+  log.onclick({stopPropagation(){}});
+  assert.deepEqual(calls,[['tracking','water',today]]);
+});
+
 test('Today controller state owns isolated query, category, date and carousel defaults',()=>{
   const first = createTodayControllerState();
   const second = createTodayControllerState();
@@ -711,13 +799,16 @@ test('Today controller state owns isolated query, category, date and carousel de
 test('app delegates Today To-Do reminders and completion to the extracted controller',()=>{
   const app=read('src/app.js');
   const controller=read('src/controllers/todo-controller.mjs');
+  const todayController=read('src/controllers/today-controller.mjs');
   const view=read('src/views/todo-view.mjs');
   assert.match(app,/^import \{ createTodoController \} from '\.\/controllers\/todo-controller\.mjs';/m);
+  assert.match(app,/^import \{ createTodayController \} from '\.\/controllers\/today-controller\.mjs';/m);
+  assert.match(app,/const todayController = createTodayController\(\{/);
   assert.match(app,/const todoController = createTodoController\(\{/);
   assert.match(app,/import \{ renderTodoView, renderTodayReminderRow \} from '\.\/views\/todo-view\.mjs';/);
   assert.doesNotMatch(app,/window\.TodoController|window\.TodoView/);
-  assert.match(app,/todoController\.getTodayDueTasks\(\)/);
-  assert.match(app,/renderTaskRow:task=>todoController\.renderTodayReminderRow\(task\)/);
+  assert.match(todayController,/getTodayDueTasks\(\)/);
+  assert.match(todayController,/renderTaskRow:task=>isActive\(\)\?renderTodayReminderRow\(task\):null/);
   assert.match(controller,/^export function createTodoController\(/m);
   assert.match(controller,/function getTodayDueTasks\(\)/);
   assert.match(controller,/model\.selectDueTasks\(tasks\(\),getTodayDate\(\)\)/);
@@ -783,6 +874,7 @@ test('Today controller state normalizes invalid external values at its boundary'
 
 test('Today Controller State is a named ESM dependency and owns its five bindings',()=>{
   const app = read('src/app.js');
+  const todayController = read('src/controllers/today-controller.mjs');
   const entry = read('app-entry.js');
   const source = read('src/controllers/today-controller-state.mjs');
   assert.match(app,/^import \{ createTodayControllerState \} from '\.\/controllers\/today-controller-state\.mjs';/m);
@@ -792,7 +884,8 @@ test('Today Controller State is a named ESM dependency and owns its five binding
   assert.doesNotMatch(source,/window\.TodayControllerState|globalThis\.TodayControllerState/);
   assert.doesNotMatch(entry,/today-controller-state\.js|today-controller-state\.mjs/);
   assert.ok(app.includes("import { TodayModel } from './models/today-model.mjs';"),
-    'TodayModel remains a direct ESM dependency of app.js');
+    'TodayModel remains available to app-owned habit-detail behavior');
+  assert.match(todayController,/^import \{ TodayModel \} from '\.\/\.\.\/models\/today-model\.mjs';/m);
   assert.ok(app.includes("from './views/today-view.mjs';"),
     'Today View remains an explicit ESM dependency of app.js');
   for (const name of [
@@ -802,8 +895,9 @@ test('Today Controller State is a named ESM dependency and owns its five binding
     assert.doesNotMatch(app,new RegExp('^let\\s+' + name + '\\b','m'),
       name + ' must be owned by TodayControllerState rather than app.js');
   }
-  assert.match(app,/todayControllerState\.moveToPreviousDay\(\)/);
-  assert.match(app,/todayControllerState\.moveToNextDay\(\)/);
-  assert.match(app,/todayControllerState\.clearFilters\(\)/);
-  assert.match(app,/todayControllerState\.setCarouselSlotKey\(key\)/);
+  assert.match(app,/const todayController = createTodayController\(\{/);
+  assert.match(todayController,/state\.moveToPreviousDay\(\)/);
+  assert.match(todayController,/state\.moveToNextDay\(\)/);
+  assert.match(todayController,/state\.clearFilters\(\)/);
+  assert.match(todayController,/state\.setCarouselSlotKey\(key\)/);
 });
