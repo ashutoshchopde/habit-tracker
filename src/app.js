@@ -71,7 +71,10 @@ import {
   renderIOSInstallGuide as renderSettingsIOSInstallGuide
 } from './views/settings-view.mjs';
 import { createSettingsController } from './controllers/settings-controller.mjs';
-import { renderStatsView, renderSreReliabilityOverview } from './views/stats-view.mjs';
+import {
+  renderStatsView,
+  renderSreReliabilityOverview as renderStatsViewReliabilityOverview
+} from './views/stats-view.mjs';
 import { createStatsController } from './controllers/stats-controller.mjs';
 
 const META_KEY = 'ht:meta:v1';
@@ -640,7 +643,10 @@ const statsController=createStatsController({
   model:StatsModel,
   calendarHistoryModel:CalendarHistoryModel,
   settingsModel:SettingsModel,
-  view:Object.freeze({renderStatsView,renderSreReliabilityOverview}),
+  view:Object.freeze({
+    renderStatsView,
+    renderSreReliabilityOverview:renderStatsViewReliabilityOverview
+  }),
   getAppState:()=>state,
   getStorage:()=>HabitStorage,
   getGoalStore:()=>goalStore,
