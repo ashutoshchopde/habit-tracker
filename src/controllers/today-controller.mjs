@@ -14,7 +14,7 @@ function validate(dependencies){
     'openHabitCalendar','toggleHabitDay','openTrackingEntry',
     'logBreakOccurrence','logReduceMeasurement','addStarterTemplate',
     'createInlineAddAction','getTodayDueTasks','renderTodayReminderRow',
-    'openExportSheet','rerender','openQuickBackfill'
+    'openExportSheet','rerender','openQuickBackfill','requestAnimationFrame','matchMedia'
   ];
   for(const name of requiredFunctions){
     if(typeof dependencies[name]!=='function'){
