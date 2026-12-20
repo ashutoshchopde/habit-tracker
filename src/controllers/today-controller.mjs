@@ -166,11 +166,11 @@ export function createTodayController(dependencies){
       makeAvatar,
       checkmarkSvg,
       contrastTextColor,
-      openHabitCalendar,
-      toggleHabitDay,
-      openTrackingEntry,
-      logBreakOccurrence,
-      logReduceMeasurement
+      openHabitCalendar:habitId=>{if(isActive()) openHabitCalendar(habitId);},
+      toggleHabitDay:(...args)=>{if(isActive()) toggleHabitDay(...args);},
+      openTrackingEntry:(...args)=>{if(isActive()) openTrackingEntry(...args);},
+      logBreakOccurrence:habit=>isActive()?logBreakOccurrence(habit):undefined,
+      logReduceMeasurement:habit=>isActive()?logReduceMeasurement(habit):undefined
     });
   }
 
@@ -281,11 +281,12 @@ export function createTodayController(dependencies){
     const filteredArchived=filterHabits(archived,state.searchQuery,state.categoryFilter);
 
     container.appendChild(renderHeader(viewDate,now,habits));
+    const lastBackupAt=getLastBackupAt();
     view.renderBackupBanner(container,{
       el,
       icon,
-      show:active.length>0&&(!getLastBackupAt()||
-        (now.getTime()-getLastBackupAt()>7*86400000)),
+      show:active.length>0&&(!lastBackupAt||
+        (now.getTime()-lastBackupAt>7*86400000)),
       onExport:()=>{if(isActive()) openExportSheet();}
     });
 
