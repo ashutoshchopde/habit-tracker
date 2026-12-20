@@ -423,6 +423,7 @@ test('Application Startup day rollover is visibility-aware and disposal removes 
   const calls=[];
   const intervals=new Map();
   let nextId=1;
+  let day='2026-12-20';
   const startup=createApplicationStartupController({
     protectedStorageController:{
       start:()=>{},
@@ -432,7 +433,7 @@ test('Application Startup day rollover is visibility-aware and disposal removes 
     },
     documentRef,
     initApplication:async()=>{},
-    todayDate:()=>new Date(2026,11,20),
+    todayDate:()=>new Date(day+'T12:00:00Z'),
     dayKey:date=>date.toISOString().slice(0,10),
     createBackupSnapshot:()=>calls.push('backup'),
     render:()=>calls.push('render'),
