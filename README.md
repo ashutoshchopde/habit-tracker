@@ -303,12 +303,12 @@ Discussion templates for the **Ideas** and **Q&A** categories live in `.github/D
 
 ## Roadmap
 
-Ideas being considered:
-- More detailed long-term habit analytics.
-- Yearly progress visualizations.
-- Improved accessibility and keyboard navigation.
-- More comprehensive browser automation tests.
-- Improved onboarding and documentation.
+The core habit, yearly history, To-Do, backup, offline-PWA, cross-browser and automated accessibility foundations are already implemented. Remaining work is focused on:
+
+- Completing the application composition-root decomposition documented in [the active engineering plan](docs/planning/plan.md).
+- Completing physical iPhone and Android browser/installed-PWA validation, including VoiceOver and TalkBack evidence ([#170](https://github.com/ashutoshchopde/habit-tracker/issues/170), [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58)).
+- Refining accessibility and usability based on real-device findings.
+- Considering additional habit insights, localization and onboarding improvements based on user feedback.
 
 Have an idea? Open a [feature request](https://github.com/ashutoshchopde/habit-tracker/issues).
 
