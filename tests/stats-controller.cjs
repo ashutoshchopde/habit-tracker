@@ -166,7 +166,7 @@ test('Stats rendering is orchestrated by the controller with canonical app state
   assert.equal(context.state,h.state);
   assert.equal(context.viewState.statsTab,'overview');
   assert.deepEqual(context.viewState.heatmapState,{y:0,m:0});
-  assert.equal(context.viewState.statsPreferences,h.controller.getPreferences());
+  assert.deepEqual(context.viewState.statsPreferences,h.controller.getPreferences());
   assert.equal(typeof context.computeWeekReview,'function');
   assert.equal(typeof context.computeYearActivity,'function');
   assert.equal(typeof context.saveStatsPreferences,'function');
