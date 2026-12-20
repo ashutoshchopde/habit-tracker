@@ -276,3 +276,23 @@ test('SLO objective summary converts percentages into whole scheduled opportunit
   });
 });
 
+test('weekly review excludes vacation days when isVacationDay selector is provided',()=>{
+  const active=[{id:'daily',name:'Daily',category:'Health',type:'daily',startDate:'2025-01-01'}];
+  const vacationDates=new Set(['2025-01-07','2025-01-08']);
+  const completedDates=new Set(['2025-01-06']);
+  const formatKey=date=>date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
+  const review=model.computeWeekReview(active,new Date(2025,0,6),new Date(2025,0,8),{
+    isScheduledOn:()=>true,
+    isVacationDay:(_habit,date)=>vacationDates.has(formatKey(date)),
+    expectedForWeek:()=>1,
+    countDoneInRange:()=>1,
+    isCompletedOnDate:(_habit,date)=>completedDates.has(formatKey(date)),
+    sanitizeCategory:()=>'Health',
+    getWeekStart:()=>new Date(2025,0,6)
+  });
+  assert.equal(review.totalExpected,1);
+  assert.equal(review.totalCompleted,1);
+  assert.equal(review.completionRate,100);
+});
+
+

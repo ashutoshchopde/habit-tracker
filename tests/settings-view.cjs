@@ -354,3 +354,59 @@ test('Accent, text-size and iOS install guide renderers expose functional contro
   assert.ok(iosHost.textContent.includes('Tap the Share button in Safari'));
   assert.ok(iosHost.textContent.includes('Tap "Add" in the top right'));
 });
+
+test('Settings view shows Vacation disclosure row and renders habit selection sheet without tasks',()=>{
+  const {view,calls}=createHarness({
+    state:{
+      vacation:{active:true,startDate:'2026-12-19',endDate:'2026-12-22',habitIds:['h1'],history:[]}
+    },
+    context:{
+      openVacationSheet:()=>calls.push(['openVacationSheet'])
+    }
+  });
+  const row=walk(view,node=>node.id==='setting-vacation')[0];
+  assert.ok(row,'Settings must expose a Vacation mode row');
+  assert.match(row.textContent,/On · 1 habit/);
+  row.onclick();
+  assert.deepEqual(calls.at(-1),['openVacationSheet']);
+
+  const saved=[];
+  let ended=0;
+  const sheetHost=createNode('div');
+  const refs=settingsViewModule.renderVacationSheet(sheetHost,{
+    el:createNode,
+    todayKey:'2026-12-19',
+    typeLabels:{daily:'Daily'},
+    habits:[
+      {id:'h1',name:'Meditate',type:'daily',archived:false,color:'#34C759'},
+      {id:'h2',name:'Journal',type:'daily',archived:false,color:'#007AFF'},
+      {id:'h3',name:'Archived',type:'daily',archived:true,color:'#999999'}
+    ],
+    vacation:{active:true,startDate:'2026-12-19',endDate:'2026-12-22',habitIds:['h1'],history:[]},
+    getStreak:habit=>habit.id==='h1'?9:0,
+    onSave:payload=>saved.push(payload),
+    onEnd:()=>{ended++;},
+    onCancel:()=>{}
+  });
+  assert.equal(refs.checkboxes.length,2,'only active habits appear in vacation picker');
+  assert.equal(refs.checkboxes[0].input.checked,true);
+  assert.equal(refs.checkboxes[1].input.checked,false);
+  assert.ok(sheetHost.textContent.includes('9d streak'));
+  assert.ok(sheetHost.textContent.includes('To-Do tasks are not affected'));
+
+  const selectNone=walk(sheetHost,node=>node.getAttribute('id')==='vacation-select-none')[0];
+  const saveBtn=walk(sheetHost,node=>node.tag==='button'&&node.textContent==='Save')[0];
+  selectNone.onclick();
+  saveBtn.onclick();
+  assert.equal(saved.length,0);
+  assert.match(refs.errorBox.textContent,/Select at least one habit/);
+
+  refs.checkboxes[1].input.checked=true;
+  refs.checkboxes[1].input.listeners.change();
+  saveBtn.onclick();
+  assert.deepEqual(saved,[{startDate:'2026-12-19',endDate:'2026-12-22',habitIds:['h2']}]);
+
+  walk(sheetHost,node=>node.getAttribute('id')==='vacation-end-btn')[0].onclick();
+  assert.equal(ended,1);
+});
+

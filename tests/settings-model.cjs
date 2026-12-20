@@ -220,3 +220,63 @@ test('preference normalization handles malformed input without mutating caller-o
   assert.equal(JSON.stringify(custom),before);
   assert.deepEqual(parsed.graceUsed,{'2026-12-01':true});
 });
+
+test('vacation mode sanitizes, freezes selected habits across dates, and preserves past ranges in history on end',()=>{
+  const validIds=new Set(['h1','h2']);
+  assert.deepEqual(plain(model.defaultVacation()),{
+    active:false,startDate:null,endDate:null,habitIds:[],history:[]
+  });
+
+  const dirty=model.sanitizeVacation({
+    active:true,
+    startDate:'2026-12-19',
+    endDate:'2026-02-30',
+    habitIds:['h1','h1','missing','bad id!'],
+    history:[
+      {startDate:'2026-11-01',endDate:'2026-11-04',habitIds:['h2','missing']},
+      {startDate:'2026-11-10',endDate:'2026-11-08',habitIds:['h1']}
+    ]
+  },validIds);
+  assert.deepEqual(plain(dirty),{
+    active:true,
+    startDate:'2026-12-19',
+    endDate:null,
+    habitIds:['h1'],
+    history:[{startDate:'2026-11-01',endDate:'2026-11-04',habitIds:['h2']}]
+  });
+
+  const activeVacation=model.startOrUpdateVacation(dirty,{
+    startDate:'2026-12-19',
+    endDate:'2026-12-22',
+    habitIds:['h1']
+  },validIds);
+  const h1={id:'h1',archived:false};
+  const h2={id:'h2',archived:false};
+  const archivedH1={id:'h1',archived:true};
+  assert.equal(model.isVacationActiveOnDate(activeVacation,'2026-12-19'),true);
+  assert.equal(model.isVacationActiveOnDate(activeVacation,'2026-12-23'),false);
+  assert.equal(model.isHabitOnVacation(activeVacation,h1,'2026-12-20','2026-12-20'),true);
+  assert.equal(model.isHabitOnVacation(activeVacation,h2,'2026-12-20','2026-12-20'),false);
+  assert.equal(model.isHabitOnVacation(activeVacation,archivedH1,'2026-12-20','2026-12-20'),false);
+  assert.equal(model.isHabitOnVacation(activeVacation,h2,'2026-11-02','2026-12-20'),true);
+
+  const endedEarly=model.endVacation(activeVacation,'2026-12-21','2026-12-20',validIds);
+  assert.equal(endedEarly.changed,true);
+  assert.equal(endedEarly.vacation.active,false);
+  assert.equal(endedEarly.vacation.history.length,2);
+  assert.deepEqual(plain(endedEarly.vacation.history[1]),{
+    startDate:'2026-12-19',endDate:'2026-12-20',habitIds:['h1']
+  });
+  assert.equal(model.isHabitOnVacation(endedEarly.vacation,h1,'2026-12-20','2026-12-21'),true,
+    'past vacation days must remain frozen in history so streaks do not retroactively break');
+  assert.equal(model.isHabitOnVacation(endedEarly.vacation,h1,'2026-12-21','2026-12-21'),false,
+    'today is unpaused immediately upon ending vacation');
+
+  const expired=model.reconcileExpiredVacation(activeVacation,'2026-12-23',validIds);
+  assert.equal(expired.changed,true);
+  assert.equal(expired.vacation.active,false);
+  assert.deepEqual(plain(expired.vacation.history.at(-1)),{
+    startDate:'2026-12-19',endDate:'2026-12-22',habitIds:['h1']
+  });
+});
+

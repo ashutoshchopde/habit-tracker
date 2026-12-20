@@ -78,8 +78,10 @@
     const percent = Number.isFinite(rawPercent) ? Math.max(0,Math.min(100,rawPercent)) : 0;
     const dateOffset = Number.isInteger(context.dateOffset) ? context.dateOffset : 0;
     const title = dateOffset === 0 ? "Today's progress" : 'Daily progress';
-    const subtitle = total === 0 ? 'No habits scheduled for this day' :
-      remaining === 0 ? 'All scheduled habits completed!' :
+    const vacationPausedCount = Number.isInteger(context.vacationPausedCount) ? context.vacationPausedCount : 0;
+    const subtitle = total === 0
+      ? (vacationPausedCount > 0 ? 'Habits paused for vacation' : 'No habits scheduled for this day')
+      : remaining === 0 ? 'All scheduled habits completed!' :
       remaining + ' habit' + (remaining === 1 ? '' : 's') + ' remaining';
 
     return context.el('section',{
@@ -199,8 +201,10 @@
     const el = context.el;
     if (!definitions.length){
       context.onCarouselEmpty();
-      view.appendChild(el('div',{class:'today-slide-empty'},
-        'No matching habits or tasks are scheduled for this day.'));
+      const emptyMessage = typeof context.emptyMessage === 'string' && context.emptyMessage
+        ? context.emptyMessage
+        : 'No matching habits or tasks are scheduled for this day.';
+      view.appendChild(el('div',{class:'today-slide-empty'},emptyMessage));
       return null;
     }
 
@@ -370,6 +374,45 @@
     return true;
   }
 
+  function renderVacationBanner(view,context){
+    requireContext(context,['el','onManage','onEnd']);
+    if (context.show !== true) return false;
+    const el = context.el;
+    const count = Number.isInteger(context.habitCount) ? context.habitCount : 0;
+    const rangeLabel = typeof context.rangeLabel === 'string' ? context.rangeLabel : '';
+    const detailParts = [
+      count + ' habit' + (count === 1 ? '' : 's') + ' paused',
+      ...(rangeLabel ? [rangeLabel] : []),
+      'Streaks frozen · Tasks still shown'
+    ];
+    const banner = el('section',{
+      class:'vacation-banner',
+      id:'today-vacation-banner',
+      'aria-label':'Vacation mode active'
+    },
+      el('div',{class:'vacation-banner-copy'},
+        el('strong',{class:'vacation-banner-title'},'Vacation mode active'),
+        el('span',{class:'vacation-banner-meta'},detailParts.join(' · '))
+      ),
+      el('div',{class:'vacation-banner-actions'},
+        el('button',{
+          class:'vacation-banner-btn',
+          type:'button',
+          id:'today-vacation-manage',
+          onclick:context.onManage
+        },'Manage'),
+        el('button',{
+          class:'vacation-banner-btn secondary',
+          type:'button',
+          id:'today-vacation-end',
+          onclick:context.onEnd
+        },'End')
+      )
+    );
+    view.appendChild(banner);
+    return true;
+  }
+
   function renderEmptyState(view,templates,context){
     requireContext(context,['el','onSelectTemplate']);
     const empty = context.el('div',{class:'empty'},
@@ -491,7 +534,8 @@ function renderMiniWeekDots(habit,referenceDate,context){
     const dateKey=context.formatLocalDate(date);
     const record=records.get(dateKey)||null;
     const scheduled=context.isScheduledOn(habit,date);
-    const rest=!!record&&record.status==='skipped';
+    const rest=(typeof context.isRestDay==='function'&&context.isRestDay(habit,date))||
+      (!!record&&record.status==='skipped');
     let stateKey='off';
     let label='Not scheduled';
 
@@ -578,7 +622,9 @@ function renderMiniWeekDots(habit,referenceDate,context){
       date.setDate(date.getDate()-offset);
       if(date>today||!context.isScheduledOn(habit,date)) continue;
       const record=records.get(context.formatLocalDate(date))||null;
-      if(record&&record.status==='skipped') continue;
+      const isRest=(typeof context.isRestDay==='function'&&context.isRestDay(habit,date))||
+        (!!record&&record.status==='skipped');
+      if(isRest) continue;
       const completed=context.isCompletedOnDate(habit,date);
       if(completed) streak++;
       else if(context.isSameDay(date,today)) continue;
@@ -592,7 +638,9 @@ function renderMiniWeekDots(habit,referenceDate,context){
       if(date>today||!context.isScheduledOn(habit,date)) continue;
       const dateKey=context.formatLocalDate(date);
       const record=records.get(dateKey)||null;
-      if(record&&record.status==='skipped') continue;
+      const isRest=(typeof context.isRestDay==='function'&&context.isRestDay(habit,date))||
+        (!!record&&record.status==='skipped');
+      if(isRest) continue;
       const occurrences=(eventsByDate.get(dateKey)||[]).filter(event=>event.kind==='occurrence').length;
       if(occurrences===0) streak++;
       else break;
@@ -835,6 +883,7 @@ export {
   renderFilters,
   renderCarousel,
   renderBackupBanner,
+  renderVacationBanner,
   renderEmptyState,
   renderArchivedSection,
   renderHabitRow

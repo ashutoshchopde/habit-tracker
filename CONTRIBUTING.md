@@ -41,12 +41,13 @@ npx playwright install --with-deps chromium
 Run the fast, browser-independent quality checks:
 
 ```sh
+npm run test:lockfile
 npm run lint
 npm test
 npm run build:pwa
 ```
 
-`npm test` runs model/view tests that do not launch a browser, security and privacy regressions, PWA/build checks, the three-zone date matrix (Asia/Kolkata, America/Los_Angeles and Pacific/Auckland), documentation assertions, and encrypted-backup cryptography tests.
+`npm test` runs the lockfile consistency check first, followed by model/view tests that do not launch a browser, security and privacy regressions, PWA/build checks, the three-zone date matrix (Asia/Kolkata, America/Los_Angeles and Pacific/Auckland), documentation assertions, and encrypted-backup cryptography tests.
 
 Browser-backed checks are deliberately separated so Chromium-only integration suites run once rather than once per browser:
 
@@ -81,6 +82,7 @@ Playwright WebKit is a useful Safari-engine signal, not a substitute for native 
 ## Project conventions
 
 - **Keep the app lightweight:** avoid frameworks, build steps, and runtime dependencies unless there is a clear, documented reason.
+- **Keep dependencies locked:** always commit `package.json` and `package-lock.json` together, install with `npm ci`, keep runtime server dependencies such as `express` in `dependencies` (not `devDependencies`), and verify with `npm run test:lockfile`.
 - **Respect the privacy model:** do not add analytics, third-party tracking, or third-party network calls. Keep application data local unless a feature is explicitly designed, documented, and reviewed otherwise.
 - **Understand service-worker traffic:** `sw.js` makes same-origin requests to load or refresh navigation and cached assets. Do not describe the entire application as making no network requests.
 - **Prevent XSS:** do not pass user-controlled strings to `innerHTML`. Prefer DOM APIs, `textContent`, and the `el()` helper in `src/app.js`.
@@ -103,7 +105,8 @@ Do not add an image and describe it as an app screenshot unless it was captured 
 
 ## Before opening a pull request
 
-- Run `npm ci`, `npm run lint`, `npm test`, and `npm run build:pwa`.
+- Run `npm ci`, `npm run test:lockfile`, `npm run lint`, `npm test`, and `npm run build:pwa`.
+- Commit `package.json` and `package-lock.json` together whenever dependencies or the package version change, keeping `express` in production `dependencies`.
 - Run `npm run test:smoke` in Chromium when changing app, CSS, navigation or PWA behavior.
 - Check the diff for accidental secrets and credentials before pushing.
 - Check light/dark themes, a narrow/mobile viewport, and a desktop viewport.

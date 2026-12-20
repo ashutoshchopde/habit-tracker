@@ -1041,3 +1041,34 @@ test('Today Controller State is a named ESM dependency and owns its five binding
   assert.match(todayController,/state\.clearFilters\(\)/);
   assert.match(todayController,/state\.setCarouselSlotKey\(key\)/);
 });
+
+test('Today view renders vacation banner with Manage and End controls and notes paused state on progress card',()=>{
+  const {view,context} = createHarness();
+  const rootNode = createNode('main');
+  let managed = 0;
+  let ended = 0;
+  assert.equal(view.renderVacationBanner(rootNode,{
+    el:createNode,
+    show:true,
+    habitCount:2,
+    rangeLabel:'Dec 19 – Dec 22',
+    onManage:() => { managed++; },
+    onEnd:() => { ended++; }
+  }),true);
+  assert.ok(rootNode.textContent.includes('Vacation mode active'));
+  assert.ok(rootNode.textContent.includes('2 habits paused'));
+  assert.ok(rootNode.textContent.includes('Tasks still shown'));
+
+  walk(rootNode,node => node.id === 'today-vacation-manage')[0].onclick();
+  walk(rootNode,node => node.id === 'today-vacation-end')[0].onclick();
+  assert.equal(managed,1);
+  assert.equal(ended,1);
+
+  const progress = view.renderProgress([],new Date(2026,11,19),{
+    ...context,
+    vacationPausedCount:2,
+    summarizeProgress:() => ({completed:0,total:0,remaining:0,percent:0})
+  });
+  assert.match(progress.textContent,/Habits paused for vacation/);
+});
+

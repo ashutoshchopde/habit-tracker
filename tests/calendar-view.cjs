@@ -182,6 +182,7 @@ function createHarness(options = {}) {
     isSameDay: (left, right) => left.getFullYear() === right.getFullYear() &&
       left.getMonth() === right.getMonth() && left.getDate() === right.getDate(),
     isScheduledOn: () => true,
+    isHabitOnVacation: options.isHabitOnVacation,
     HabitStorage: {
       getItem: key => storage.get(key) || null,
       setItem: (key, value) => {
@@ -361,3 +362,13 @@ test('Break-habit calendar delegates occurrence logging to the application contr
   await logOccurrence.onclick();
   assert.equal(harness.calls.breakOccurrences, 1);
 });
+
+test('Calendar view marks vacation dates as rest days and explains frozen streak state', () => {
+  const harness = createHarness({
+    isHabitOnVacation: (_habit, date) => localDateKey(date) === '2026-06-15'
+  });
+  harness.open();
+  assert.ok(harness.modalContent.textContent.includes('Vacation day — streak frozen on this date.'));
+  assert.equal(findButton(harness.modalContent, 'Mark as rest day'), undefined);
+});
+

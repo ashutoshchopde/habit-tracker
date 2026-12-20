@@ -1160,7 +1160,7 @@ async function main() {
     });
     await phasePage.waitForFunction(()=>!document.querySelector('#tabs')?.classList.contains('is-minimized'));
 
-    // Scroll-edge fades communicate when the main content can scroll in either direction.
+    // Scroll positions must not render sticky top or bottom edge lines over the view or tabs.
     const scrollEdgeStates = await scrollRoot.evaluate(async node=>{
       const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
       node.scrollTop=0;
@@ -1169,26 +1169,31 @@ async function main() {
       const spacer=document.createElement('div');
       spacer.style.height='1200px';
       node.appendChild(spacer);
-      await frame(); // MutationObserver must reveal the bottom fade without a scroll event.
-      const top={beforeContent:getComputedStyle(node,'::before').content,after:node.classList.contains('has-scroll-after')};
+      await frame();
+      const readState=()=>({
+        beforeContent:getComputedStyle(node,'::before').content,
+        afterContent:getComputedStyle(node,'::after').content,
+        hasScrollAfter:node.classList.contains('has-scroll-after')
+      });
+      const top=readState();
       node.scrollTop=100;
       node.dispatchEvent(new Event('scroll'));
       await frame();
-      const middle={beforeContent:getComputedStyle(node,'::before').content,after:node.classList.contains('has-scroll-after')};
+      const middle=readState();
       node.scrollTop=node.scrollHeight;
       node.dispatchEvent(new Event('scroll'));
       await frame();
-      const bottom={beforeContent:getComputedStyle(node,'::before').content,after:node.classList.contains('has-scroll-after')};
+      const bottom=readState();
       spacer.remove();node.scrollTop=0;
       node.dispatchEvent(new Event('scroll'));
       await frame();
       return {top,middle,bottom};
     });
     assert.deepEqual(scrollEdgeStates,{
-      top:{beforeContent:'none',after:true},
-      middle:{beforeContent:'none',after:true},
-      bottom:{beforeContent:'none',after:false}
-    },'Scroll-edge fade states must follow the actual scroll position');
+      top:{beforeContent:'none',afterContent:'none',hasScrollAfter:false},
+      middle:{beforeContent:'none',afterContent:'none',hasScrollAfter:false},
+      bottom:{beforeContent:'none',afterContent:'none',hasScrollAfter:false}
+    },'Scrolled views must not show sticky top or bottom edge lines');
 
     await phasePage.emulateMedia({reducedMotion:'reduce'});
     const reducedMotionStyle=await phasePage.locator('.grouped-row').first().evaluate(node=>({

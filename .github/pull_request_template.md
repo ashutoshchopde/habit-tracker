@@ -13,6 +13,7 @@
 ## Validation
 
 - [ ] I ran `node --test tests/security.cjs tests/unit.cjs tests/smoke.cjs` when relevant.
+- [ ] If `package.json` changed, `package-lock.json` is committed together (`npm run test:lockfile` passes) and `express` remains in production `dependencies`.
 - [ ] I checked the diff for accidental secrets and credentials.
 - [ ] I ran the built-in self-test at `?selftest=1`.
 - [ ] I checked light and dark themes and a narrow viewport.

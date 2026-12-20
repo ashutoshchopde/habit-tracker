@@ -242,6 +242,196 @@ function sanitizeStatsPreferences(value){
   return output;
 }
 
+const MAX_VACATION_HISTORY=50;
+const MAX_VACATION_HABITS=100;
+const VACATION_ID_RE=/^[A-Za-z0-9_-]{1,64}$/;
+const ISO_DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
+
+function isValidIsoDateKey(value){
+  if(typeof value!=='string' || !ISO_DATE_RE.test(value)) return false;
+  const parts=value.split('-').map(Number);
+  const year=parts[0],month=parts[1],day=parts[2];
+  if(!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
+  const check=new Date(Date.UTC(year,month-1,day));
+  return check.getUTCFullYear()===year &&
+    (check.getUTCMonth()+1)===month &&
+    check.getUTCDate()===day;
+}
+
+function sanitizeVacationHabitIds(value,validHabitIds){
+  if(!Array.isArray(value)) return [];
+  const validSet=validHabitIds instanceof Set
+    ? validHabitIds
+    : (Array.isArray(validHabitIds) ? new Set(validHabitIds) : null);
+  const seen=new Set();
+  const output=[];
+  for(const item of value){
+    if(output.length>=MAX_VACATION_HABITS) break;
+    if(typeof item!=='string' || !VACATION_ID_RE.test(item)) continue;
+    if(validSet && !validSet.has(item)) continue;
+    if(seen.has(item)) continue;
+    seen.add(item);
+    output.push(item);
+  }
+  return output;
+}
+
+function defaultVacation(){
+  return {
+    active:false,
+    startDate:null,
+    endDate:null,
+    habitIds:[],
+    history:[]
+  };
+}
+
+function sanitizeVacationHistory(value,validHabitIds){
+  if(!Array.isArray(value)) return [];
+  const output=[];
+  for(const entry of value){
+    if(output.length>=MAX_VACATION_HISTORY) break;
+    if(!entry || typeof entry!=='object' || Array.isArray(entry)) continue;
+    const startDate=isValidIsoDateKey(entry.startDate) ? entry.startDate : null;
+    const endDate=isValidIsoDateKey(entry.endDate) ? entry.endDate : null;
+    const habitIds=sanitizeVacationHabitIds(entry.habitIds,validHabitIds);
+    if(!startDate || !endDate || endDate<startDate || !habitIds.length) continue;
+    output.push({startDate,endDate,habitIds});
+  }
+  return output;
+}
+
+function sanitizeVacation(value,validHabitIds){
+  const source=value && typeof value==='object' && !Array.isArray(value) ? value : {};
+  const history=sanitizeVacationHistory(source.history,validHabitIds);
+  const startDate=isValidIsoDateKey(source.startDate) ? source.startDate : null;
+  const rawEndDate=isValidIsoDateKey(source.endDate) ? source.endDate : null;
+  const endDate=startDate && rawEndDate && rawEndDate>=startDate ? rawEndDate : null;
+  const habitIds=sanitizeVacationHabitIds(source.habitIds,validHabitIds);
+  const active=Boolean(source.active && startDate && habitIds.length);
+  if(!active){
+    return {
+      active:false,
+      startDate:null,
+      endDate:null,
+      habitIds:[],
+      history
+    };
+  }
+  return {
+    active:true,
+    startDate,
+    endDate,
+    habitIds,
+    history
+  };
+}
+
+function appendVacationHistory(history,startDate,endDate,habitIds,validHabitIds){
+  const cleanHistory=sanitizeVacationHistory(history,validHabitIds);
+  const cleanIds=sanitizeVacationHabitIds(habitIds,validHabitIds);
+  if(!isValidIsoDateKey(startDate) || !isValidIsoDateKey(endDate) ||
+      endDate<startDate || !cleanIds.length){
+    return cleanHistory;
+  }
+  const next=cleanHistory.concat({startDate,endDate,habitIds:cleanIds});
+  return next.slice(Math.max(0,next.length-MAX_VACATION_HISTORY));
+}
+
+function reconcileExpiredVacation(vacation,todayKey,validHabitIds){
+  const clean=sanitizeVacation(vacation,validHabitIds);
+  if(!clean.active || !clean.endDate || !isValidIsoDateKey(todayKey) || todayKey<=clean.endDate){
+    return {vacation:clean,changed:false};
+  }
+  const history=appendVacationHistory(
+    clean.history,clean.startDate,clean.endDate,clean.habitIds,validHabitIds
+  );
+  return {
+    vacation:{
+      active:false,
+      startDate:null,
+      endDate:null,
+      habitIds:[],
+      history
+    },
+    changed:true
+  };
+}
+
+function startOrUpdateVacation(vacation,options,validHabitIds){
+  const clean=sanitizeVacation(vacation,validHabitIds);
+  const input=options && typeof options==='object' ? options : {};
+  const startDate=isValidIsoDateKey(input.startDate) ? input.startDate : null;
+  const rawEnd=typeof input.endDate==='string' ? input.endDate.trim() : input.endDate;
+  const endDate=rawEnd ? (isValidIsoDateKey(rawEnd) ? rawEnd : null) : null;
+  const habitIds=sanitizeVacationHabitIds(input.habitIds,validHabitIds);
+  if(!startDate) throw new TypeError('Vacation requires a valid start date');
+  if(rawEnd && !endDate) throw new TypeError('Vacation end date must be valid');
+  if(endDate && endDate<startDate) throw new RangeError('Vacation end date cannot precede start date');
+  if(!habitIds.length) throw new RangeError('Vacation requires at least one habit');
+  return {
+    active:true,
+    startDate,
+    endDate,
+    habitIds,
+    history:clean.history
+  };
+}
+
+function endVacation(vacation,todayKey,yesterdayKey,validHabitIds){
+  const clean=sanitizeVacation(vacation,validHabitIds);
+  if(!clean.active) return {vacation:clean,changed:false};
+  let archiveEnd=yesterdayKey;
+  if(clean.endDate && isValidIsoDateKey(todayKey) && clean.endDate<todayKey){
+    archiveEnd=clean.endDate;
+  }
+  const history=isValidIsoDateKey(archiveEnd) && archiveEnd>=clean.startDate
+    ? appendVacationHistory(clean.history,clean.startDate,archiveEnd,clean.habitIds,validHabitIds)
+    : clean.history;
+  return {
+    vacation:{
+      active:false,
+      startDate:null,
+      endDate:null,
+      habitIds:[],
+      history
+    },
+    changed:true
+  };
+}
+
+function isVacationActiveOnDate(vacation,dateKey){
+  if(!vacation || !vacation.active || !isValidIsoDateKey(dateKey)) return false;
+  if(!isValidIsoDateKey(vacation.startDate) || dateKey<vacation.startDate) return false;
+  if(isValidIsoDateKey(vacation.endDate) && dateKey>vacation.endDate) return false;
+  return true;
+}
+
+function isHabitOnVacation(vacation,habit,dateKey,todayKey){
+  if(!vacation || !habit || habit.archived || typeof habit.id!=='string') return false;
+  if(!isValidIsoDateKey(dateKey)) return false;
+  if(vacation.active && Array.isArray(vacation.habitIds) &&
+      vacation.habitIds.includes(habit.id) &&
+      isValidIsoDateKey(vacation.startDate) &&
+      dateKey>=vacation.startDate){
+    if(isValidIsoDateKey(vacation.endDate)){
+      if(dateKey<=vacation.endDate) return true;
+    }else if(!isValidIsoDateKey(todayKey) || dateKey<=todayKey){
+      return true;
+    }
+  }
+  if(Array.isArray(vacation.history)){
+    for(const entry of vacation.history){
+      if(!entry || !Array.isArray(entry.habitIds) || !entry.habitIds.includes(habit.id)) continue;
+      if(isValidIsoDateKey(entry.startDate) && isValidIsoDateKey(entry.endDate) &&
+          dateKey>=entry.startDate && dateKey<=entry.endDate){
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export const SettingsModel = Object.freeze({
   TEXT_SIZE_OPTIONS,
   TEXT_SIZE_MODES,
@@ -259,5 +449,13 @@ export const SettingsModel = Object.freeze({
   sanitizeThemeBootstrap,
   themeBootstrapSnapshot,
   defaultStatsPreferences,
-  sanitizeStatsPreferences
+  sanitizeStatsPreferences,
+  isValidIsoDateKey,
+  defaultVacation,
+  sanitizeVacation,
+  reconcileExpiredVacation,
+  startOrUpdateVacation,
+  endVacation,
+  isVacationActiveOnDate,
+  isHabitOnVacation
 });

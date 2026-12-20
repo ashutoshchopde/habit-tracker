@@ -47,13 +47,17 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     const dayKeys = new Set();
     const habits = [];
 
+    const isVacationDay = typeof selectors.isVacationDay === 'function'
+      ? selectors.isVacationDay
+      : () => false;
+
     for (const habit of (Array.isArray(active) ? active : [])){
       const perDaySchedule = ['daily','weekdays','weekend','specific_days'].includes(habit.type);
       let expected = 0;
       if (perDaySchedule){
         const cursor = new Date(start);
         while (cursor <= cutoff){
-          if (selectors.isScheduledOn(habit,cursor)) expected++;
+          if (selectors.isScheduledOn(habit,cursor) && !isVacationDay(habit,cursor)) expected++;
           cursor.setDate(cursor.getDate()+1);
         }
       } else {
@@ -70,6 +74,7 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
         const cursor = new Date(start);
         while (cursor <= cutoff){
           if (selectors.isScheduledOn(habit,cursor) &&
+              !isVacationDay(habit,cursor) &&
               selectors.isCompletedOnDate(habit,cursor)){
             dayKeys.add(formatLocalDate(cursor));
           }

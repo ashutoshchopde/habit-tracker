@@ -61,6 +61,7 @@ import {
   renderFilters as renderTodayViewFilters,
   renderCarousel as renderTodayViewCarousel,
   renderBackupBanner as renderTodayViewBackupBanner,
+  renderVacationBanner as renderTodayViewVacationBanner,
   renderEmptyState as renderTodayViewEmptyState,
   renderArchivedSection as renderTodayViewArchivedSection,
   renderHabitRow as renderTodayViewHabitRow
@@ -79,7 +80,8 @@ import {
   renderNameForm as renderSettingsNameForm,
   renderAppearancePicker as renderSettingsAppearancePicker,
   renderWeekStartPicker as renderSettingsWeekStartPicker,
-  renderIOSInstallGuide as renderSettingsIOSInstallGuide
+  renderIOSInstallGuide as renderSettingsIOSInstallGuide,
+  renderVacationSheet as renderSettingsVacationSheet
 } from './views/settings-view.mjs';
 import { createSettingsController } from './controllers/settings-controller.mjs';
 import {
@@ -182,6 +184,7 @@ function createEmptyAppState(){
     weekStart:1, lastBackupAt:null, accentColor:'',
     textSize:'standard', textSizeMode:'manual', hapticsEnabled:true,
     graceEnabled:false, graceUsed:{},
+    vacation:SettingsModel.defaultVacation(),
     activityMigrationVersion:0,
     themePreset:'default', customTheme:null
   };
@@ -402,6 +405,7 @@ const habitDetailController = createHabitDetailController({
     isCompletedOnDate,
     isSameDay,
     isScheduledOn,
+    isHabitOnVacation,
     HabitStorage:HabitStorage,
     maxNoteLength:MAX_NOTE_LENGTH,
     noteKey,
@@ -515,6 +519,7 @@ const todayController = createTodayController({
     renderFilters:renderTodayViewFilters,
     renderCarousel:renderTodayViewCarousel,
     renderBackupBanner:renderTodayViewBackupBanner,
+    renderVacationBanner:renderTodayViewVacationBanner,
     renderEmptyState:renderTodayViewEmptyState,
     renderArchivedSection:renderTodayViewArchivedSection,
     renderHabitRow:renderTodayViewHabitRow
@@ -584,7 +589,12 @@ const todayController = createTodayController({
   typeLabels:TYPE_LABELS,
   requestAnimationFrame:callback=>window.requestAnimationFrame(callback),
   ResizeObserver:window.ResizeObserver,
-  matchMedia:query=>window.matchMedia?window.matchMedia(query):null
+  matchMedia:query=>window.matchMedia?window.matchMedia(query):null,
+  getVacationState:()=>state.vacation,
+  isVacationActiveOnDate:(vacation,dateKey)=>SettingsModel.isVacationActiveOnDate(vacation,dateKey),
+  isHabitOnVacation,
+  openVacationSheet:()=>settingsController.openVacationSheet(),
+  endVacation:()=>settingsController.endVacation()
 });
 
 const settingsController=createSettingsController({
@@ -597,7 +607,8 @@ const settingsController=createSettingsController({
     renderNameForm:renderSettingsNameForm,
     renderAppearancePicker:renderSettingsAppearancePicker,
     renderWeekStartPicker:renderSettingsWeekStartPicker,
-    renderIOSInstallGuide:renderSettingsIOSInstallGuide
+    renderIOSInstallGuide:renderSettingsIOSInstallGuide,
+    renderVacationSheet:renderSettingsVacationSheet
   }),
   getState:()=>state,
   getSettingsServices:()=>({
@@ -653,6 +664,12 @@ const settingsController=createSettingsController({
   accentColors:ACCENT_COLORS,
   el,
   icon,
+  todayDate,
+  formatLocalDate,
+  formatDate,
+  makeAvatar,
+  computeStreaks,
+  typeLabels:TYPE_LABELS,
   scheduleFocus:(callback,delay)=>setTimeout(callback,delay)
 });
 
@@ -679,6 +696,7 @@ const statsController=createStatsController({
   isScheduledOn,
   isCompletedOnDate,
   isRestDay,
+  isHabitOnVacation,
   expectedForWeek,
   countDoneInRange,
   sanitizeCategory,
@@ -741,17 +759,23 @@ async function loadMeta(){
     const preferences=SettingsModel.sanitizeAppPreferences(
       parsed,themeSettings,sanitizeName
     );
+    const habits=parsed.habits.map(migrateHabit).filter(Boolean);
+    const validHabitIds=new Set(habits.map(habit=>habit.id));
+    const reconciledVacation=SettingsModel.reconcileExpiredVacation(
+      parsed.vacation,formatLocalDate(todayDate()),validHabitIds
+    );
     const schemaChanged=parsed.version!==APP_DATA_SCHEMA_VERSION;
     const legacyTodosPresent=Object.prototype.hasOwnProperty.call(parsed,'todos');
     state={
       version:APP_DATA_SCHEMA_VERSION,
-      habits:parsed.habits.map(migrateHabit).filter(Boolean),
+      habits,
       todos:todoSnapshot.tasks,
-      ...preferences
+      ...preferences,
+      vacation:reconciledVacation.vacation
     };
     // Remove legacy embedded tasks and persist the standalone record in the
     // same IndexedDB transaction. This keeps migration crash-safe.
-    metaChanged=themeSettingsChanged || schemaChanged || legacyTodosPresent;
+    metaChanged=themeSettingsChanged || schemaChanged || legacyTodosPresent || reconciledVacation.changed;
   }else{
     state={...createEmptyAppState(),todos:todoSnapshot.tasks};
   }
@@ -964,17 +988,23 @@ function isScheduledOn(h, date){
   if (h.type === 'specific_days') return (h.specificDays || []).includes(wd);
   return true;
 }
+function isHabitOnVacation(h, date, todayKey){
+  const dateKey = typeof date === 'string' ? date : formatLocalDate(date);
+  const refTodayKey = typeof todayKey === 'string' ? todayKey : formatLocalDate(todayDate());
+  return SettingsModel.isHabitOnVacation(state.vacation, h, dateKey, refTodayKey);
+}
 function expectedForMonth(h, y, m, today){
   const dim = daysInMonth(y, m);
   const isCurrent = today && today.getFullYear() === y && today.getMonth() === m;
   const elapsed = isCurrent ? today.getDate() : dim;
   const hDate = new Date(h.startDate + 'T00:00:00');
+  const todayKey = formatLocalDate(today || todayDate());
   if (h.paused || new Date(y, m, dim) < hDate) return 0;
   let count = 0;
   for (let d = 1; d <= elapsed; d++){
     const date = new Date(y, m, d);
     if (date < hDate) continue;
-    if (isScheduledOn(h, date)) count++;
+    if (isScheduledOn(h, date) && !isHabitOnVacation(h, date, todayKey)) count++;
   }
   if (['daily','weekdays','weekend','specific_days'].includes(h.type)) return count;
   let weeks = Math.floor(elapsed / 7);
@@ -993,20 +1023,41 @@ function expectedForWeek(h, weekStart){
   const hDate = new Date(h.startDate + 'T00:00:00');
   const weekEnd = new Date(weekStart); weekEnd.setDate(weekEnd.getDate() + 6);
   if (weekEnd < hDate) return 0;
-  if (h.type === 'daily') return 7;
-  if (h.type === 'weekdays') return 5;
-  if (h.type === 'weekend') return 2;
-  if (h.type === 'specific_days') return (h.specificDays || []).length;
-  if (h.type === 'weekly') return 1;
-  if (h.type === 'biweekly') return 2;
-  if (h.type === 'triweekly') return 3;
-  if (h.type === 'custom_week') return Math.max(1, h.customTarget || 1);
-  if (h.type === 'fortnightly'){
+  let base = 0;
+  if (h.type === 'daily') base = 7;
+  else if (h.type === 'weekdays') base = 5;
+  else if (h.type === 'weekend') base = 2;
+  else if (h.type === 'specific_days') base = (h.specificDays || []).length;
+  else if (h.type === 'weekly') base = 1;
+  else if (h.type === 'biweekly') base = 2;
+  else if (h.type === 'triweekly') base = 3;
+  else if (h.type === 'custom_week') base = Math.max(1, h.customTarget || 1);
+  else if (h.type === 'fortnightly'){
     const epoch = new Date(1970, 0, 5);
     const weeks = Math.floor((weekStart - epoch) / (7 * 24 * 3600 * 1000));
-    return (weeks % 2 === 0) ? 1 : 0;
+    base = (weeks % 2 === 0) ? 1 : 0;
   }
-  return 0;
+  if (base <= 0) return 0;
+  let vacationDays = 0;
+  let eligibleDays = 0;
+  for (let offset = 0; offset < 7; offset++){
+    const date = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + offset);
+    if (date < hDate) continue;
+    eligibleDays++;
+    if (isHabitOnVacation(h, date)) vacationDays++;
+  }
+  if (vacationDays === 0) return base;
+  const nonVacationDays = eligibleDays - vacationDays;
+  if (nonVacationDays <= 0) return 0;
+  if (['daily','weekdays','weekend','specific_days'].includes(h.type)){
+    let count = 0;
+    for (let offset = 0; offset < 7; offset++){
+      const date = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + offset);
+      if (isScheduledOn(h, date) && !isHabitOnVacation(h, date)) count++;
+    }
+    return count;
+  }
+  return Math.min(nonVacationDays, Math.round(base * nonVacationDays / 7));
 }
 function completedInMonth(h, y, m){
   const mask = loadMonth(h.id, y, m);
@@ -1067,6 +1118,7 @@ function getActivityRecordForDate(h,date){
   }
 }
 function isRestDay(h,date){
+  if (isHabitOnVacation(h,date)) return true;
   const record = getActivityRecordForDate(h,date);
   return !!record && record.status === 'skipped';
 }
@@ -1197,6 +1249,9 @@ function recordTrackedProgress(habitId,date,increment){
 
 function getForgivingActivity(h,date,records){
   const record = records.get(formatLocalDate(date));
+  if (isHabitOnVacation(h,date) && (!record || record.status === 'skipped')){
+    return { status:'skipped',credit:0 };
+  }
   if (record){
     if (record.status === 'skipped') return { status:'skipped',credit:0 };
     if (record.status === 'completed' || record.status === 'partial'){
@@ -1365,9 +1420,10 @@ function computeStreaks(h, today){
   const hDate = new Date(h.startDate + 'T00:00:00');
 
   if (['daily','weekdays','weekend','specific_days'].includes(h.type)){
+    const todayKey = formatLocalDate(today);
     let current = 0;
     const d = new Date(today);
-    if (isScheduledOn(h, d) && !isCompletedOnDate(h,d)){
+    if (isScheduledOn(h, d) && !isCompletedOnDate(h,d) && !isHabitOnVacation(h,d,todayKey)){
       d.setDate(d.getDate() - 1);
     }
     const graceCur = new Set();
@@ -1375,6 +1431,8 @@ function computeStreaks(h, today){
       if (isScheduledOn(h, d)){
         if (isCompletedOnDate(h,d)){
           current++;
+        } else if (isHabitOnVacation(h,d,todayKey)){
+          // Vacation freezes the streak without breaking or advancing it.
         } else if (state.graceEnabled){
           const wk = getWeekKey(d);
           if (!graceCur.has(wk)){ graceCur.add(wk); }
@@ -1392,6 +1450,8 @@ function computeStreaks(h, today){
       if (isScheduledOn(h, s)){
         if (isCompletedOnDate(h,s)){
           run++; if (run > best) best = run;
+        } else if (isHabitOnVacation(h,s,todayKey)){
+          // Preserve run across vacation dates.
         } else if (state.graceEnabled){
           const wk = getWeekKey(s);
           if (graceBest.has(wk)){ run = 0; }
@@ -1959,6 +2019,7 @@ function sanitizeImport(parsed){
       lastBackupAt: null,
       graceEnabled: !!parsed.meta.graceEnabled,
       graceUsed: sanitizeGraceUsed(parsed.meta.graceUsed),
+      vacation: SettingsModel.sanitizeVacation(parsed.meta.vacation, validIds),
       activityMigrationVersion: Number.isInteger(parsed.meta.activityMigrationVersion) && parsed.meta.activityMigrationVersion >= 1 ? 1 : 0,
       themePreset: themeSettings.themePreset,
       customTheme: themeSettings.customTheme,
@@ -2037,6 +2098,12 @@ function collectExportSnapshot(snapshotState = state, options = {}){
     data:{},notes:{},activities:{},goalEvents:{}
   };
   const excludedHabitId=typeof options.excludeHabitId==='string' ? options.excludeHabitId : '';
+  const validSnapshotIds=new Set(
+    (Array.isArray(snapshotState.habits) ? snapshotState.habits : [])
+      .filter(habit=>habit && habit.id && habit.id!==excludedHabitId)
+      .map(habit=>habit.id)
+  );
+  data.meta.vacation=SettingsModel.sanitizeVacation(snapshotState.vacation,validSnapshotIds);
   const belongsToExcludedHabit = key => excludedHabitId && (
     key.startsWith(DATA_PREFIX + excludedHabitId + ':') ||
     key.startsWith(NOTE_PREFIX + excludedHabitId + ':') ||
@@ -2084,9 +2151,12 @@ async function deleteHabitAndHistory(habitId){
   if(!existing) return {deleted:false,backupSaved:false};
   try{
     await HabitStorage.flush();
+    const remainingHabits=state.habits.filter(habit=>habit.id!==habitId);
+    const remainingIds=new Set(remainingHabits.map(habit=>habit.id));
     const nextState={
       ...state,
-      habits:state.habits.filter(habit=>habit.id!==habitId),
+      habits:remainingHabits,
+      vacation:SettingsModel.sanitizeVacation(state.vacation,remainingIds),
       lastBackupAt:null
     };
     const nextStatsPreferences=statsController.getPreferences();
@@ -2448,9 +2518,7 @@ function openStreakCardModal(h){
 /* ---------- large-title navigation ---------- */
 function updateScrollEdgeIndicators(scrollRoot){
   if(!scrollRoot) return;
-  const maxScroll=Math.max(0,scrollRoot.scrollHeight-scrollRoot.clientHeight);
-  const position=Math.max(0,scrollRoot.scrollTop);
-  scrollRoot.classList.toggle('has-scroll-after',maxScroll-position>8);
+  scrollRoot.classList.remove('has-scroll-after');
 }
 
 function renderLargeTitle(view,title){
@@ -3202,6 +3270,7 @@ if (window.__HT_TEST__ === true) {
     supportsHaptics, haptic, checkMilestone,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, loadThemeBootstrapSettings, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
+    settingsController, isHabitOnVacation,
     loadStatsPreferences, readQuickLogFavorites:habitDetailController.readQuickLogFavorites, sanitizeQuickLogFavorites:habitDetailController.sanitizeQuickLogFavorites, deleteHabitAndHistory, eraseAllAppData,
     noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, goalStore, backupStore, backupInspector, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
     showToast, showAppAlert, showAppConfirm, showAppPrompt,

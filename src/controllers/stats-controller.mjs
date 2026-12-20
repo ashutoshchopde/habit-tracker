@@ -173,7 +173,10 @@ export function createStatsController(dependencies){
       countDoneInRange,
       isCompletedOnDate,
       sanitizeCategory,
-      getWeekStart
+      getWeekStart,
+      isVacationDay:typeof dependencies.isHabitOnVacation==='function'
+        ? dependencies.isHabitOnVacation
+        : undefined
     });
   }
 

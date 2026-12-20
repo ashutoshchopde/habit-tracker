@@ -54,7 +54,8 @@ export function createSettingsController(dependencies){
     captureModalFocusRestore,showModal,hideModal,saveMeta,render,showToast,
     showAppAlert,readThemeFile,getTextSizeOption,supportsSystemTextSize,
     installShareSvg,sanitizeName,currentThemeSurfaceColors,
-    contrastSafeColor,contrastTextColor,recordDiagnostic,textSizeOptions,accentColors
+    contrastSafeColor,contrastTextColor,recordDiagnostic,textSizeOptions,accentColors,
+    todayDate,formatLocalDate,formatDate,makeAvatar,computeStreaks,typeLabels
   }=dependencies;
 
   let disposed=false;
@@ -531,6 +532,91 @@ export function createSettingsController(dependencies){
     });
   }
 
+  function localDateKey(date){
+    if(typeof formatLocalDate==='function') return formatLocalDate(date);
+    return date.getFullYear()+'-'+
+      String(date.getMonth()+1).padStart(2,'0')+'-'+
+      String(date.getDate()).padStart(2,'0');
+  }
+
+  function currentToday(){
+    const base=typeof todayDate==='function' ? new Date(todayDate()) : new Date();
+    base.setHours(0,0,0,0);
+    return base;
+  }
+
+  function saveVacation(payload){
+    if(!ensureActive()) return false;
+    const state=requireState();
+    const activeHabits=(Array.isArray(state.habits) ? state.habits : []).filter(habit=>habit && !habit.archived);
+    const validIds=new Set(activeHabits.map(habit=>habit.id));
+    const previous=state.vacation;
+    const next=model.startOrUpdateVacation(state.vacation,payload,validIds);
+    state.vacation=next;
+    try{
+      saveMeta();
+    }catch(error){
+      state.vacation=previous;
+      throw error;
+    }
+    hideModal();
+    render();
+    const count=next.habitIds.length;
+    showToast('Vacation saved · '+count+' habit'+(count===1?'':'s')+' paused');
+    return next;
+  }
+
+  function endVacation(){
+    if(!ensureActive()) return false;
+    const state=requireState();
+    const allIds=new Set((Array.isArray(state.habits) ? state.habits : []).map(habit=>habit.id));
+    const today=currentToday();
+    const yesterday=new Date(today);
+    yesterday.setDate(yesterday.getDate()-1);
+    const previous=state.vacation;
+    const result=model.endVacation(
+      state.vacation,localDateKey(today),localDateKey(yesterday),allIds
+    );
+    if(!result.changed) return false;
+    state.vacation=result.vacation;
+    try{
+      saveMeta();
+    }catch(error){
+      state.vacation=previous;
+      throw error;
+    }
+    hideModal();
+    render();
+    showToast('Welcome back · Vacation ended');
+    return result.vacation;
+  }
+
+  function openVacationSheet(){
+    if(!ensureActive() || typeof view.renderVacationSheet!=='function') return false;
+    const state=requireState();
+    const today=currentToday();
+    const todayKey=localDateKey(today);
+    const habits=(Array.isArray(state.habits) ? state.habits : []).filter(habit=>habit && !habit.archived);
+    const validIds=new Set(habits.map(habit=>habit.id));
+    const vacation=typeof model.sanitizeVacation==='function'
+      ? model.sanitizeVacation(state.vacation,validIds)
+      : state.vacation;
+    return openSheet(view.renderVacationSheet,{
+      el:dependencies.el,
+      makeAvatar,
+      typeLabels:typeLabels || {},
+      habits,
+      vacation,
+      todayKey,
+      getStreak:typeof computeStreaks==='function'
+        ? habit=>computeStreaks(habit,today).current
+        : undefined,
+      onSave:saveVacation,
+      onEnd:endVacation,
+      onCancel:hideModal
+    },'#vacation-start-date');
+  }
+
   function renderSettings(mount){
     if(!ensureActive()) return false;
     if(!mount || typeof mount.appendChild!=='function'){
@@ -552,7 +638,9 @@ export function createSettingsController(dependencies){
       setWeekStart,
       setHapticsEnabled,
       setGraceEnabled,
-      openAccentPicker
+      openAccentPicker,
+      openVacationSheet,
+      formatDate
     });
   }
 
@@ -586,6 +674,9 @@ export function createSettingsController(dependencies){
     openAppearancePicker,
     openWeekStartPicker,
     openIOSInstallGuide,
+    openVacationSheet,
+    saveVacation,
+    endVacation,
     setWeekStart,
     setHapticsEnabled,
     setGraceEnabled,

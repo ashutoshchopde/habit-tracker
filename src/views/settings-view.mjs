@@ -52,6 +52,8 @@ export function renderSettingsView(view, context) {
     installState,
     triggerInstall,
     openPrivacy,
+    openVacationSheet,
+    formatDate,
     habitThemes,
     vaultEnabled,
     appVersion
@@ -157,6 +159,25 @@ export function renderSettingsView(view, context) {
     value => {
       setGraceEnabled(value);
     }));
+  const vacation = state.vacation && typeof state.vacation === 'object' ? state.vacation : null;
+  let vacationSub = 'Off · Freeze habit streaks while away';
+  if (vacation && vacation.active) {
+    const habitCount = Array.isArray(vacation.habitIds) ? vacation.habitIds.length : 0;
+    const formatShortDate = iso => {
+      if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+      if (typeof formatDate === 'function') {
+        return formatDate(new Date(iso + 'T00:00:00'), { month: 'short', day: 'numeric' });
+      }
+      return iso;
+    };
+    const rangeLabel = vacation.endDate
+      ? formatShortDate(vacation.startDate) + ' – ' + formatShortDate(vacation.endDate)
+      : 'Since ' + formatShortDate(vacation.startDate);
+    vacationSub = 'On · ' + habitCount + ' habit' + (habitCount === 1 ? '' : 's') + ' · ' + rangeLabel;
+  }
+  gp.appendChild(mkRow('Vacation mode', vacationSub, () => {
+    if (typeof openVacationSheet === 'function') openVacationSheet();
+  }, 'setting-vacation'));
   view.appendChild(gp);
 
   view.appendChild(el('div', { class: 'section-header' }, 'Backup health'));
@@ -607,3 +628,250 @@ export function renderIOSInstallGuide(host, context){
     style:'text-align:center;padding:10px 4px'
   },'Your habit data will already be waiting.'));
 }
+
+function addDaysToIsoKey(iso,days){
+  if(typeof iso!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+  const parts=iso.split('-').map(Number);
+  const next=new Date(Date.UTC(parts[0],parts[1]-1,parts[2]+days));
+  return next.getUTCFullYear()+'-'+
+    String(next.getUTCMonth()+1).padStart(2,'0')+'-'+
+    String(next.getUTCDate()).padStart(2,'0');
+}
+
+export function renderVacationSheet(host, context){
+  if(!host || !context || typeof context.el!=='function' ||
+      typeof context.onSave!=='function' || typeof context.onCancel!=='function'){
+    throw new TypeError('Vacation sheet requires its view context');
+  }
+  const {
+    el,
+    makeAvatar,
+    typeLabels={},
+    habits=[],
+    vacation={},
+    todayKey='',
+    getStreak,
+    onSave,
+    onEnd,
+    onCancel
+  }=context;
+  const activeHabits=Array.isArray(habits) ? habits.filter(habit=>habit && !habit.archived) : [];
+  const defaultStart=vacation && vacation.active && vacation.startDate
+    ? vacation.startDate : todayKey;
+  const defaultEnd=vacation && vacation.active && vacation.endDate
+    ? vacation.endDate : '';
+  const initialIds=vacation && vacation.active && Array.isArray(vacation.habitIds)
+    ? new Set(vacation.habitIds)
+    : new Set(activeHabits.map(habit=>habit.id));
+  const selectedIds=new Set(initialIds);
+
+  const errorBox=el('p',{
+    id:'vacation-form-error',
+    class:'vacation-form-error',
+    role:'alert',
+    hidden:true
+  },'');
+
+  const setError=message=>{
+    if(message){
+      errorBox.textContent=message;
+      errorBox.hidden=false;
+    }else{
+      errorBox.textContent='';
+      errorBox.hidden=true;
+    }
+  };
+
+  const startInput=el('input',{
+    id:'vacation-start-date',
+    type:'date',
+    value:defaultStart
+  });
+  const endInput=el('input',{
+    id:'vacation-end-date',
+    type:'date',
+    value:defaultEnd
+  });
+
+  const handleSave=()=>{
+    const startDate=String(startInput.value || '').trim();
+    const endDate=String(endInput.value || '').trim();
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(startDate)){
+      setError('Choose a valid start date.');
+      return;
+    }
+    if(endDate && !/^\d{4}-\d{2}-\d{2}$/.test(endDate)){
+      setError('Choose a valid end date or leave it blank.');
+      return;
+    }
+    if(endDate && endDate<startDate){
+      setError('End date must be on or after the start date.');
+      return;
+    }
+    if(!selectedIds.size){
+      setError('Select at least one habit to pause during vacation.');
+      return;
+    }
+    setError('');
+    onSave({
+      startDate,
+      endDate:endDate || null,
+      habitIds:Array.from(selectedIds)
+    });
+  };
+
+  host.appendChild(renderSettingsSheetHeader(el,{
+    title:'Vacation mode',
+    onLeft:onCancel,
+    rightLabel:'Save',
+    onRight:handleSave
+  }));
+
+  host.appendChild(el('p',{class:'vacation-sheet-intro'},
+    'Selected habits stay hidden from Today with their streaks frozen. Your To-Do tasks keep appearing as usual.'));
+
+  const datesSection=el('section',{class:'vacation-sheet-section','aria-label':'Vacation dates'});
+  datesSection.appendChild(el('div',{class:'vacation-section-title'},'Dates'));
+
+  const presetRow=el('div',{
+    class:'vacation-duration-row',
+    role:'group',
+    'aria-label':'Vacation length presets'
+  });
+  const presets=[
+    {label:'3 days',days:2},
+    {label:'5 days',days:4},
+    {label:'7 days',days:6},
+    {label:'Until turned off',days:null}
+  ];
+  const presetButtons=[];
+  const syncPresetPressed=()=>{
+    const currentStart=String(startInput.value || '').trim();
+    const currentEnd=String(endInput.value || '').trim();
+    for(const item of presetButtons){
+      const expectedEnd=item.days===null
+        ? ''
+        : addDaysToIsoKey(currentStart,item.days);
+      const isMatch=currentEnd===expectedEnd;
+      item.button.setAttribute('aria-pressed',String(isMatch));
+      if(item.button.classList) item.button.classList.toggle('active',isMatch);
+    }
+  };
+  for(const preset of presets){
+    const button=el('button',{
+      class:'vacation-preset-btn',
+      type:'button',
+      'aria-pressed':'false'
+    },preset.label);
+    button.onclick=()=>{
+      const base=String(startInput.value || todayKey).trim();
+      endInput.value=preset.days===null ? '' : addDaysToIsoKey(base,preset.days);
+      setError('');
+      syncPresetPressed();
+    };
+    presetButtons.push({button,days:preset.days});
+    presetRow.appendChild(button);
+  }
+  datesSection.appendChild(presetRow);
+
+  const dateGrid=el('div',{class:'vacation-date-grid'});
+  dateGrid.appendChild(el('div',{class:'vacation-date-field'},
+    el('label',{for:'vacation-start-date'},'Starts'),
+    startInput));
+  dateGrid.appendChild(el('div',{class:'vacation-date-field'},
+    el('label',{for:'vacation-end-date'},'Ends (optional)'),
+    endInput));
+  startInput.addEventListener('change',()=>{setError('');syncPresetPressed();});
+  endInput.addEventListener('change',()=>{setError('');syncPresetPressed();});
+  datesSection.appendChild(dateGrid);
+  host.appendChild(datesSection);
+  syncPresetPressed();
+
+  const habitsSection=el('section',{class:'vacation-sheet-section','aria-label':'Habits to pause'});
+  const checkboxes=[];
+  const updateAllCheckboxes=()=>{
+    for(const entry of checkboxes){
+      entry.input.checked=selectedIds.has(entry.habitId);
+    }
+  };
+  const headerRow=el('div',{class:'vacation-habits-header'},
+    el('div',{class:'vacation-section-title'},'Which habits should pause?'),
+    el('div',{class:'vacation-bulk-actions'},
+      el('button',{
+        id:'vacation-select-all',
+        class:'vacation-text-btn',
+        type:'button',
+        onclick:()=>{
+          for(const habit of activeHabits) selectedIds.add(habit.id);
+          updateAllCheckboxes();
+          setError('');
+        }
+      },'Select all'),
+      el('button',{
+        id:'vacation-select-none',
+        class:'vacation-text-btn',
+        type:'button',
+        onclick:()=>{
+          selectedIds.clear();
+          updateAllCheckboxes();
+        }
+      },'Select none')));
+  habitsSection.appendChild(headerRow);
+
+  if(!activeHabits.length){
+    habitsSection.appendChild(el('div',{class:'vacation-empty-habits'},
+      'No active habits found. Add a habit first to pause it for vacation.'));
+  }else{
+    const list=el('div',{
+      class:'grouped vacation-habit-list',
+      role:'group',
+      'aria-label':'Active habits'
+    });
+    for(const habit of activeHabits){
+      const checkbox=el('input',{
+        type:'checkbox',
+        class:'vacation-habit-checkbox',
+        'data-habit-id':habit.id,
+        'aria-label':'Pause '+habit.name+' during vacation'
+      });
+      checkbox.checked=selectedIds.has(habit.id);
+      checkbox.addEventListener('change',()=>{
+        if(checkbox.checked) selectedIds.add(habit.id);
+        else selectedIds.delete(habit.id);
+        setError('');
+      });
+      checkboxes.push({habitId:habit.id,input:checkbox});
+      const streakValue=typeof getStreak==='function' ? getStreak(habit) : 0;
+      const scheduleLabel=typeLabels[habit.type] || 'Daily';
+      const metaText=streakValue>0
+        ? scheduleLabel+' · '+streakValue+'d streak'
+        : scheduleLabel;
+      const option=el('label',{class:'grouped-row vacation-habit-option'},
+        checkbox,
+        typeof makeAvatar==='function'
+          ? makeAvatar(habit,false)
+          : el('span',{class:'vacation-color-dot',style:'background:'+(habit.color || 'var(--blue)')}),
+        el('span',{class:'vacation-habit-copy'},
+          el('span',{class:'habit-name'},habit.name),
+          el('span',{class:'habit-meta'},metaText)));
+      list.appendChild(option);
+    }
+    habitsSection.appendChild(list);
+  }
+  habitsSection.appendChild(el('p',{class:'vacation-tasks-note'},
+    'To-Do tasks are not affected and will keep appearing on Today.'));
+  host.appendChild(habitsSection);
+  host.appendChild(errorBox);
+
+  if(vacation && vacation.active && typeof onEnd==='function'){
+    host.appendChild(el('button',{
+      id:'vacation-end-btn',
+      class:'btn danger',
+      type:'button',
+      style:'margin-top:12px',
+      onclick:onEnd
+    },'End vacation now'));
+  }
+  return Object.freeze({startInput,endInput,checkboxes,errorBox});
+}
+

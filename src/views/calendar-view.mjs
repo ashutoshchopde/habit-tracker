@@ -1,7 +1,8 @@
 export function openCalendarView(habitId, context) {
   if (!context || typeof context !== 'object') throw new TypeError('Calendar view requires an application context');
-  const { state, document, setFocusRestore, todayDate, computeStreaks, el, hideModal, makeAvatar, openHabitForm, logReduceMeasurement, logBreakOccurrence, getReduceUsage, goalStore, formatLocalDate, showAppConfirm, showToast, exportICS, openStreakCardModal, icon, CalendarHistoryModel, getWeekdayLabels, formatDate, getActivityRecordForDate, getTrackingProgress, formatTrackingAmount, isCompletedOnDate, isSameDay, isScheduledOn, HabitStorage, maxNoteLength, noteKey, toggleDay, openTrackingEntry, activityStore, activitySchemaVersion, haptic, render, showModal } = context;
+  const { state, document, setFocusRestore, todayDate, computeStreaks, el, hideModal, makeAvatar, openHabitForm, logReduceMeasurement, logBreakOccurrence, getReduceUsage, goalStore, formatLocalDate, showAppConfirm, showToast, exportICS, openStreakCardModal, icon, CalendarHistoryModel, getWeekdayLabels, formatDate, getActivityRecordForDate, getTrackingProgress, formatTrackingAmount, isCompletedOnDate, isSameDay, isScheduledOn, isHabitOnVacation, HabitStorage, maxNoteLength, noteKey, toggleDay, openTrackingEntry, activityStore, activitySchemaVersion, haptic, render, showModal } = context;
   const requiredFunctions = [setFocusRestore,todayDate,computeStreaks,el,hideModal,makeAvatar,openHabitForm,logReduceMeasurement,logBreakOccurrence,getReduceUsage,formatLocalDate,showAppConfirm,showToast,exportICS,openStreakCardModal,icon,getWeekdayLabels,formatDate,getActivityRecordForDate,getTrackingProgress,formatTrackingAmount,isCompletedOnDate,isSameDay,isScheduledOn,noteKey,toggleDay,openTrackingEntry,haptic,render,showModal];
+  const checkVacation = typeof isHabitOnVacation === 'function' ? isHabitOnVacation : () => false;
   if (requiredFunctions.some(value => typeof value !== 'function') || !document || typeof document.getElementById !== 'function' || !state || !Array.isArray(state.habits) || !CalendarHistoryModel || !HabitStorage || !goalStore || !activityStore || !Number.isInteger(maxNoteLength) || !Number.isInteger(activitySchemaVersion)) throw new TypeError('Calendar view received an incomplete application context');
   setFocusRestore(document.activeElement);
   const h = state.habits.find(x => x.id === habitId);
@@ -115,7 +116,8 @@ export function openCalendarView(habitId, context) {
       const hasNote = !!HabitStorage.getItem(noteKey(h.id, formatLocalDate(date)));
       const isSelected = isSameDay(date, selectedDate);
       const scheduled = isScheduledOn(h, date);
-      const restDay = !!activityRecord && activityRecord.status === 'skipped';
+      const vacationDay = checkVacation(h, date);
+      const restDay = !done && (vacationDay || (!!activityRecord && activityRecord.status === 'skipped'));
       const dateLabel = formatDate(date,{weekday:'long',year:'numeric',month:'long',day:'numeric'});
       const progressDescription = trackedProgress
         ? (h.trackingType === 'timer'
@@ -188,8 +190,9 @@ export function openCalendarView(habitId, context) {
     c.appendChild(saveNoteBtn);
 
     const selectedRecord = getActivityRecordForDate(h,selectedDate);
+    const selectedVacation = checkVacation(h,selectedDate);
     const selectedProgress = getTrackingProgress(h,selectedDate);
-    if (selectedProgress && (!selectedRecord || selectedRecord.status !== 'skipped') &&
+    if (selectedProgress && !selectedVacation && (!selectedRecord || selectedRecord.status !== 'skipped') &&
         isScheduledOn(h,selectedDate) && selectedDate <= today){
       const progressText = h.trackingType === 'timer'
         ? formatTrackingAmount(selectedProgress.current,'timer') + ' / ' +
@@ -209,7 +212,9 @@ export function openCalendarView(habitId, context) {
     const isRestDay = !!selectedRecord && selectedRecord.status === 'skipped' &&
       selectedRecord.reason === 'Rest day';
     const selectedDone = isCompletedOnDate(h,selectedDate);
-    if (isScheduledOn(h,selectedDate) && selectedDate <= today &&
+    if (selectedVacation && !selectedDone){
+      c.appendChild(el('div',{class:'habit-meta','aria-live':'polite'},'Vacation day — streak frozen on this date.'));
+    } else if (isScheduledOn(h,selectedDate) && selectedDate <= today &&
         (!selectedRecord || isRestDay) && !selectedDone){
       const restButton = el('button',{
         class:'btn secondary',type:'button',style:'margin-top:10px;width:100%'

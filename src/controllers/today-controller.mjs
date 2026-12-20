@@ -94,7 +94,8 @@ export function createTodayController(dependencies){
     createInlineAddAction,getTodayDueTasks,renderTodayReminderRow,
     openExportSheet,rerender,openQuickBackfill,el,icon,document,
     slotOrder,timeOfDayByValue,starterTemplates,typeLabels,
-    requestAnimationFrame,ResizeObserver,matchMedia
+    requestAnimationFrame,ResizeObserver,matchMedia,
+    getVacationState,isVacationActiveOnDate,isHabitOnVacation,openVacationSheet,endVacation
   }=dependencies;
   let disposed=false;
 
@@ -149,6 +150,7 @@ export function createTodayController(dependencies){
       sanitizeCategory,
       isCompletedOnDate,
       isScheduledOn,
+      isRestDay,
       completedInMonth,
       expectedForMonth,
       pctFor,
@@ -231,9 +233,10 @@ export function createTodayController(dependencies){
     });
   }
 
-  function renderProgress(active,viewDate){
+  function renderProgress(active,viewDate,vacationPausedCount=0){
     return view.renderProgress(active,viewDate,{
       dateOffset:state.dateOffset,
+      vacationPausedCount,
       el,
       summarizeProgress:(habits,date)=>model.summarizeProgress(
         habits,date,isScheduledOn,isRestDay,isCompletedOnDate
@@ -314,7 +317,36 @@ export function createTodayController(dependencies){
       return container;
     }
 
-    container.appendChild(renderProgress(active,viewDate));
+    const vacation=typeof getVacationState==='function' ? getVacationState() : null;
+    const viewDateKey=formatLocalDate(viewDate);
+    const vacationActiveOnView=Boolean(
+      vacation && vacation.active &&
+      (typeof isVacationActiveOnDate==='function'
+        ? isVacationActiveOnDate(vacation,viewDateKey)
+        : false)
+    );
+    const pausedOnViewDate=typeof isHabitOnVacation==='function'
+      ? active.filter(habit=>isHabitOnVacation(habit,viewDate))
+      : [];
+    if(typeof view.renderVacationBanner==='function' && vacationActiveOnView && pausedOnViewDate.length>0){
+      const formatShort=iso=>{
+        if(typeof iso!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+        return formatDate(new Date(iso+'T00:00:00'),{month:'short',day:'numeric'});
+      };
+      const rangeLabel=vacation.endDate
+        ? formatShort(vacation.startDate)+' – '+formatShort(vacation.endDate)
+        : 'Until turned off';
+      view.renderVacationBanner(container,{
+        el,
+        show:true,
+        habitCount:pausedOnViewDate.length,
+        rangeLabel,
+        onManage:()=>{if(isActive() && typeof openVacationSheet==='function') openVacationSheet();},
+        onEnd:()=>{if(isActive() && typeof endVacation==='function') endVacation();}
+      });
+    }
+
+    container.appendChild(renderProgress(active,viewDate,pausedOnViewDate.length));
     view.renderFilters(container,{
       el,
       habits,
@@ -359,6 +391,7 @@ export function createTodayController(dependencies){
       bySlot[slot].push(habit);
     }
 
+    const dueTasks=getTodayDueTasks();
     const isPending=habit=>!isCompletedOnDate(habit,viewDate);
     const slideDefinitions=buildCarouselSlides(
       bySlot,
@@ -367,9 +400,32 @@ export function createTodayController(dependencies){
         const record=getActivityRecordForDate(habit,viewDate);
         return record&&record.completedInSlot;
       },
-      getTodayDueTasks()
+      dueTasks
     );
-    renderCarousel(container,slideDefinitions,viewDate);
+    const emptyCarouselMessage=!slideDefinitions.length && pausedOnViewDate.length>0 && !dueTasks.length
+      ? 'Scheduled habits are paused for vacation.'
+      : '';
+    view.renderCarousel(container,slideDefinitions,{
+      el,
+      timeOfDayByValue,
+      currentTimeSlot,
+      carouselSlotKey:state.carouselSlotKey,
+      viewDate,
+      year:viewDate.getFullYear(),
+      month:viewDate.getMonth(),
+      emptyMessage:emptyCarouselMessage,
+      renderHabitRow,
+      renderTaskRow:task=>isActive()?renderTodayReminderRow(task):null,
+      onCarouselStateChange:(_index,key)=>{
+        if(isActive()) state.setCarouselSlotKey(key);
+      },
+      onCarouselEmpty:()=>{
+        if(isActive()) state.resetCarouselSlot();
+      },
+      requestAnimationFrame,
+      ResizeObserver,
+      matchMedia
+    });
 
     view.renderArchivedSection(container,filteredArchived,{
       el,
@@ -389,6 +445,16 @@ export function createTodayController(dependencies){
         rerender();
       }
     });
+    if(state.dateOffset===0 && active.length>0 && !(vacation && vacation.active) &&
+        typeof openVacationSheet==='function'){
+      const vacationButton=el('button',{
+        class:'btn secondary today-vacation-btn',
+        type:'button',
+        id:'today-vacation-btn'
+      },'Take a vacation');
+      vacationButton.onclick=()=>{if(isActive()) openVacationSheet();};
+      container.appendChild(vacationButton);
+    }
     container.appendChild(createInlineAddAction('habit'));
     return container;
   }

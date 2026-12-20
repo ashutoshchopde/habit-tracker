@@ -358,3 +358,45 @@ test('Today controller disposal makes retained view callbacks inert',()=>{
   assert.equal(harness.calls.rerenders,0);
   assert.equal(harness.controller.isDisposed,true);
 });
+
+test('Today controller hides vacation-paused habits, keeps To-Do tasks visible, and wires active banner actions',()=>{
+  const bannerCalls=[];
+  const vacation={active:true,startDate:'2026-12-19',endDate:'2026-12-22',habitIds:['walk'],history:[]};
+  let managed=0;
+  let ended=0;
+  const harness=createHarness({
+    habits:[
+      {id:'walk',name:'Walk',order:1,type:'daily',timeOfDay:'morning',completed:false},
+      {id:'read',name:'Read',order:2,type:'daily',timeOfDay:'evening',completed:false}
+    ],
+    tasks:[{id:'task-1',title:'Buy tickets',dueDate:'2026-12-20'}]
+  });
+  harness.view.renderVacationBanner=(container,context)=>{
+    bannerCalls.push(context);
+    container.appendChild(createNode('vacation-banner'));
+    return true;
+  };
+  const vacationController=createTodayController({
+    ...harness.dependencies,
+    isRestDay:habit=>habit.id==='walk',
+    getVacationState:()=>vacation,
+    isVacationActiveOnDate:()=>true,
+    isHabitOnVacation:habit=>habit.id==='walk',
+    openVacationSheet:()=>{managed++;},
+    endVacation:()=>{ended++;}
+  });
+  const container=createNode('main');
+  vacationController.render(container);
+
+  assert.equal(bannerCalls.length,1);
+  assert.equal(bannerCalls[0].habitCount,1);
+  assert.equal(harness.calls.carousels.length,1);
+  const renderedHabitIds=harness.calls.row.map(entry=>entry.habit.id);
+  assert.deepEqual(renderedHabitIds,['read'],'paused Walk habit is hidden while unpaused Read remains');
+  assert.deepEqual(harness.calls.taskRows,['task-1'],'To-Do tasks still appear on Today during vacation');
+  bannerCalls[0].onManage();
+  bannerCalls[0].onEnd();
+  assert.equal(managed,1);
+  assert.equal(ended,1);
+});
+

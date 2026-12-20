@@ -147,8 +147,10 @@ const workflow = read('.github/workflows/ci.yaml');
 const pagesWorkflow = read('.github/workflows/pages.yml');
 const deployedPwaAcceptance = read('scripts/test-deployed-pwa.cjs');
 const eslintConfig = read('eslint.config.cjs');
+const gitignore = read('.gitignore');
 const lockfile = JSON.parse(read('package-lock.json'));
 const packageJson = JSON.parse(read('package.json'));
+const { verifyLockfile } = require('../scripts/verify-lockfile.cjs');
 const { discoverAssets, renderServiceWorker } = require('../scripts/build-pwa.cjs');
 const eslintFlatConfig = require('../eslint.config.cjs');
 const eslintGlobals = require('globals');
@@ -1032,11 +1034,9 @@ test('The empty compact toolbar is removed without losing the large in-page head
   const styles=read('assets/css/styles.css');
   assert.match(styles,/padding-block:calc\(env\(safe-area-inset-top\) \+ 4px\)/,
     'The iPhone safe-area inset must remain even though the old top toolbar is gone');
-  assert.doesNotMatch(styles,/#view::before|has-scroll-before/,
-    'The sticky top edge must not leave a line at the top of scrolled views');
-  assert.doesNotMatch(app,/has-scroll-before/);
-  assert.match(styles,/#view::after/,
-    'Keep the bottom scroll-edge indicator');
+  assert.doesNotMatch(styles,/#view::before|has-scroll-before|#view::after|has-scroll-after/,
+    'Sticky scroll-edge pseudo-elements must not leave lines at the edges of scrolled views');
+  assert.doesNotMatch(app,/has-scroll-before|has-scroll-after/);
 });
 
 test('App composition passes controller methods directly instead of retaining pass-through wrappers',()=>{
@@ -1136,7 +1136,11 @@ test('Required CI gate is reproducible, parallel, least-privilege and immutable'
   assert.match(eslintConfig,/files: \['\*\*\/\*\.cjs'\]/);
   assert.match(eslintConfig,/'no-unused-vars': \[\s*'error'/);
   assert.match(pagesWorkflow,/npm ci --no-audit --no-fund --no-progress/);
+  assert.doesNotMatch(pagesWorkflow,/run:\s*npm install|npm update/);
+  assert.doesNotMatch(workflow,/run:\s*npm update/);
   assert.equal(lockfile.lockfileVersion,3);
+  assert.deepEqual(lockfile.packages[''].dependencies,packageJson.dependencies,
+    'the committed lockfile root production dependencies must match package.json');
   assert.deepEqual(lockfile.packages[''].devDependencies,packageJson.devDependencies,
     'the committed lockfile root dependency graph must match package.json');
   assert.doesNotMatch(packageJson.scripts.test,/test:storage|test:a11y|test:smoke|test:unit-browser/,
@@ -1150,6 +1154,39 @@ test('Required CI gate is reproducible, parallel, least-privilege and immutable'
     assert.match(ref, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[a-f0-9]{40}$/,
       'GitHub Actions must be pinned to a full commit SHA: ' + ref);
   }
+});
+
+test('Dependency lockfile stays committed in sync, checked first, and keeps express in production dependencies', () => {
+  assert.doesNotMatch(gitignore, /^\s*\/?(?:package-lock\.json|package\.json)\s*(?:#.*)?$/m,
+    'package.json and package-lock.json must never be ignored');
+  assert.match(packageJson.scripts['test:lockfile'], /scripts\/verify-lockfile\.cjs/);
+  assert.ok(packageJson.scripts.test.startsWith('npm run test:lockfile && '),
+    'lockfile consistency check must run before the remaining test suite');
+  assert.ok(typeof packageJson.dependencies.express === 'string' && packageJson.dependencies.express.length > 0,
+    'express must remain a production dependency');
+  assert.equal(packageJson.devDependencies.express, undefined,
+    'express must not be a development dependency');
+  assert.ok(lockfile.packages['node_modules/express'],
+    'express must be resolved in package-lock.json');
+  assert.notEqual(lockfile.packages['node_modules/express'].dev, true,
+    'express must not be marked dev-only in package-lock.json');
+  assert.match(pagesWorkflow, /'package-lock\.json'/,
+    'Pages workflow trigger paths must track package-lock.json alongside package.json');
+
+  const ciLockStep = workflow.indexOf('run: npm run test:lockfile');
+  const ciLintStep = workflow.indexOf('run: npm run lint');
+  const ciTestStep = workflow.indexOf('run: npm test');
+  assert.ok(ciLockStep !== -1 && ciLintStep !== -1 && ciTestStep !== -1);
+  assert.ok(ciLockStep < ciLintStep && ciLockStep < ciTestStep,
+    'CI must run the lockfile consistency check before lint and remaining test suites');
+
+  const pagesLockStep = pagesWorkflow.indexOf('run: npm run test:lockfile');
+  const pagesTestStep = pagesWorkflow.indexOf('run: npm test');
+  assert.ok(pagesLockStep !== -1 && pagesTestStep !== -1 && pagesLockStep < pagesTestStep,
+    'Pages workflow must run the lockfile consistency check before npm test');
+
+  const summary = verifyLockfile(root);
+  assert.ok(summary.dependencies.includes('express'));
 });
 
 
