@@ -71,8 +71,8 @@ import {
   renderIOSInstallGuide as renderSettingsIOSInstallGuide
 } from './views/settings-view.mjs';
 import { createSettingsController } from './controllers/settings-controller.mjs';
-import { renderStatsView } from './views/stats-view.mjs';
-import { createStatsControllerState } from './controllers/stats-controller-state.mjs';
+import { renderStatsView, renderSreReliabilityOverview } from './views/stats-view.mjs';
+import { createStatsController } from './controllers/stats-controller.mjs';
 
 const META_KEY = 'ht:meta:v1';
 const DATA_PREFIX = 'ht:d:';
@@ -205,7 +205,6 @@ let _monthCache = new Map();
 let _lastDayKey = '';
 const todayControllerState = createTodayControllerState();
 const todoControllerState = createTodoControllerState(formatLocalDate(todayDate()));
-const statsControllerState = createStatsControllerState();
 const modalLifecycle = createModalLifecycle({ document, window });
 const viewScrollLifecycle = createViewScrollLifecycle({ window });
 const todoController = createTodoController({
@@ -278,12 +277,6 @@ const pwaInstallController = createPwaInstallController({
   }
 });
 pwaInstallController.start();
-let statsPreferences = {
-  monthlyCollapsed:true, yearlyCollapsed:true, weeklyCollapsed:true,
-  categoriesCollapsed:true, sort:'attention'
-};
-
-
 
 /* ---------- crypto ---------- */
 const {
@@ -641,6 +634,50 @@ const settingsController=createSettingsController({
   el,
   icon,
   scheduleFocus:(callback,delay)=>setTimeout(callback,delay)
+});
+
+const statsController=createStatsController({
+  model:StatsModel,
+  calendarHistoryModel:CalendarHistoryModel,
+  settingsModel:SettingsModel,
+  view:Object.freeze({renderStatsView,renderSreReliabilityOverview}),
+  getAppState:()=>state,
+  getStorage:()=>HabitStorage,
+  getGoalStore:()=>goalStore,
+  goalStore,
+  documentRef:document,
+  el,
+  icon,
+  HABIT_CATEGORIES,
+  todayDate,
+  rerender:render,
+  recordDiagnostic:recordAppDiagnostic,
+  getWeekStart,
+  getWeekdayLabels,
+  isScheduledOn,
+  isCompletedOnDate,
+  isRestDay,
+  expectedForWeek,
+  countDoneInRange,
+  sanitizeCategory,
+  computeBestDayOfWeek,
+  computeForgivingSummary,
+  computeMostConsistent,
+  completedInMonth,
+  daysInMonth,
+  expectedForMonth,
+  formatDate,
+  formatForgivingUnits,
+  formatLocalDate,
+  getTrackingProgress,
+  isSameDay,
+  makeAvatar,
+  openCalendar:habitDetailController.openCalendar,
+  pctFor,
+  statusFor,
+  filterTodayHabits:todayController.filterHabits,
+  computeStreaks,
+  storageKey:STATS_PREFERENCES_KEY
 });
 
 function getWeekStart(date){
@@ -1992,7 +2029,7 @@ async function applyImport(clean){
     const legacyCleanupComplete = HabitStorage.backend !== 'indexeddb' ||
       removeLegacyLocalAppKeys(isAppDataKey);
     state = clean.meta;
-    statsPreferences = clean.preferences.stats;
+    statsController.setPreferences(clean.preferences.stats);
     saveThemeBootstrapSettings();
     applyTextSize(state.textSize || 'standard');
     applyTheme(state.theme);
@@ -2017,7 +2054,7 @@ async function applyImport(clean){
 /* ---------- export / import ---------- */
 function collectExportSnapshot(snapshotState = state, options = {}){
   const preferences = options.preferences || {
-    stats:SettingsModel.sanitizeStatsPreferences(statsPreferences),
+    stats:statsController.getPreferences(),
     quickLogFavorites:habitDetailController.sanitizeQuickLogFavorites(habitDetailController.readQuickLogFavorites(),snapshotState.habits)
   };
   const data = {
@@ -2087,7 +2124,7 @@ async function deleteHabitAndHistory(habitId){
       habits:state.habits.filter(habit=>habit.id!==habitId),
       lastBackupAt:null
     };
-    const nextStatsPreferences=SettingsModel.sanitizeStatsPreferences(statsPreferences);
+    const nextStatsPreferences=statsController.getPreferences();
     const nextFavorites=habitDetailController.sanitizeQuickLogFavorites(habitDetailController.readQuickLogFavorites(),nextState.habits);
     const keys=HabitStorage.keys();
     const matchesDeletedHabit = key =>
@@ -2110,7 +2147,7 @@ async function deleteHabitAndHistory(habitId){
       removeKeys
     });
     state=nextState;
-    statsPreferences=nextStatsPreferences;
+    statsController.setPreferences(nextStatsPreferences);
     _monthCache=new Map();
     const legacyRemoved=removeLegacyLocalAppKeys(matchesDeletedHabit);
     if(!legacyRemoved){
@@ -2146,10 +2183,10 @@ async function eraseAllAppData(){
     window.localStorage.removeItem(THEME_CACHE_KEY);
     await HabitStorage.flush();
     state=createEmptyAppState();
-    statsPreferences=SettingsModel.defaultStatsPreferences();
+    statsController.resetPreferences();
     _monthCache=new Map();
     currentView='today';
-    statsControllerState.statsTab='overview';
+    statsController.resetViewState();
     applyTheme('system');
     applyAccent('');
     applyTextSize('standard');
@@ -2669,96 +2706,20 @@ function computeMostConsistent(active,today){
   );
 }
 
-function computeYearActivity(active, year, today){
-  const summary = CalendarHistoryModel.summarizeHistoryRange(
-    active,
-    new Date(year,0,1),
-    new Date(year,11,31),
-    today,
-    {isScheduledOn,isCompletedOnDate},
-    {excludeFuture:true,levelThresholds:[1,0.75,0.5]}
-  );
-  return {year,...summary};
+function computeYearActivity(active,year,today){
+  return statsController.computeYearActivity(active,year,today);
 }
-
 function computeWeekReview(active,weekStart,today){
-  return StatsModel.computeWeekReview(active,weekStart,today,{
-    isScheduledOn,
-    expectedForWeek,
-    countDoneInRange,
-    isCompletedOnDate,
-    sanitizeCategory,
-    getWeekStart
-  });
+  return statsController.computeWeekReview(active,weekStart,today);
 }
-
 function loadStatsPreferences(){
-  try {
-    const parsed = JSON.parse(HabitStorage.getItem(STATS_PREFERENCES_KEY) || '{}');
-    statsPreferences = SettingsModel.sanitizeStatsPreferences(parsed);
-  } catch {
-    recordAppDiagnostic('app-preferences-read-failed');
-    statsPreferences = SettingsModel.defaultStatsPreferences();
-  }
+  return statsController.loadPreferences();
 }
-
 function saveStatsPreferences(){
-  try { HabitStorage.setItem(STATS_PREFERENCES_KEY, JSON.stringify(statsPreferences)); }
-  catch {
-    recordAppDiagnostic('app-preferences-write-failed');
-  }
+  return statsController.savePreferences();
 }
-
-function renderStats(view) {
-  return renderStatsView(view, {
-    CalendarHistoryModel:CalendarHistoryModel,
-    StatsModel:StatsModel,
-    statsDisclosureKeys:SettingsModel.STATS_DISCLOSURE_KEYS,
-    state,
-    document,
-    el,
-    icon,
-    HABIT_CATEGORIES,
-    todayDate,
-    rerender: render,
-    viewState: {
-      get statsTab() { return statsControllerState.statsTab; },
-      set statsTab(value) { statsControllerState.statsTab = value; },
-      get statsPreferences() { return statsPreferences; },
-      get heatmapState() { return statsControllerState.heatmapState; },
-      set heatmapState(value) { statsControllerState.heatmapState = value; },
-      get weekReviewOffset() { return statsControllerState.weekReviewOffset; },
-      set weekReviewOffset(value) { statsControllerState.weekReviewOffset = value; },
-      get yearHeatmapOffset() { return statsControllerState.yearHeatmapOffset; },
-      set yearHeatmapOffset(value) { statsControllerState.yearHeatmapOffset = value; }
-    },
-    computeBestDayOfWeek,
-    computeForgivingSummary,
-    computeMostConsistent,
-    computeWeekReview,
-    computeYearActivity,
-    completedInMonth,
-    daysInMonth,
-    expectedForMonth,
-    filterTodayHabits:todayController.filterHabits,
-    formatDate,
-    formatForgivingUnits,
-    formatLocalDate,
-    getTrackingProgress,
-    getWeekStart,
-    getWeekdayLabels,
-    isCompletedOnDate,
-    isRestDay,
-    isSameDay,
-    isScheduledOn,
-    makeAvatar,
-    openCalendar:habitDetailController.openCalendar,
-    pctFor,
-    renderSreReliabilityOverview,
-    sanitizeCategory,
-    saveStatsPreferences,
-    statusFor
-  });
+function renderStats(view){
+  return statsController.render(view);
 }
 
 async function logReduceMeasurement(habit){
@@ -2792,78 +2753,16 @@ async function logReduceMeasurement(habit){
   }
 }
 function getReducePeriodStart(date,period){
-  return StatsModel.getReducePeriodStart(date,period,state.weekStart);
+  return statsController.getReducePeriodStart(date,period);
 }
 function getReduceUsage(habit,date){
-  return StatsModel.summarizeReduceUsage(
-    habit,date,goalStore.listForHabit(habit.id),state.weekStart
-  );
+  return statsController.getReduceUsage(habit,date);
 }
-
 function getSreReliabilityMetrics(habit,today){
-  const direction = habit && habit.goalDirection ? habit.goalDirection : 'build';
-  const context = {
-    weekStart:state.weekStart,
-    isScheduledOn,
-    isRestDay,
-    isCompletedOnDate,
-    expectedForWeek,
-    getWeekStart
-  };
-  if(direction==='break' || direction==='reduce'){
-    context.events = goalStore.listForHabit(habit.id);
-  }
-  return StatsModel.computeReliabilityMetrics(habit,today,context);
+  return statsController.getSreReliabilityMetrics(habit,today);
 }
-
 function renderSreReliabilityOverview(view,habits,today){
-  const section = el('section',{class:'stats-welcome-card',style:'margin-top:16px'});
-  section.appendChild(el('strong',{},'Personal reliability overview'));
-  section.appendChild(el('p',{},'SLO attainment and error-budget health use the last seven complete days; streaks are tracked separately as consecutive completions.'));
-  const rows = el('div',{class:'stats-sre-rows'});
-  for (const habit of habits){
-    const metrics = getSreReliabilityMetrics(habit,today);
-    const row=el('div',{class:'stats-sre-row'},
-      el('strong',{},habit.name)
-    );
-    if (metrics.direction === 'build'){
-      const streak=computeStreaks(habit,today);
-      const metricGroup=el('div',{
-        class:'stats-sre-metrics',
-        role:'group',
-        'aria-label':habit.name+' reliability metrics'
-      });
-      const sloValue=metrics.attainment === null
-        ? 'Not evaluated'
-        : metrics.attainment+'% actual · '+metrics.sloTarget+'% objective';
-      const budgetValue=metrics.eligible
-        ? metrics.errorBudgetRemaining+' of '+metrics.allowedFailures+' remaining'
-        : 'Not evaluated';
-      const addMetric=(label,value)=>{
-        metricGroup.appendChild(el('div',{class:'stats-sre-metric'},
-          el('span',{class:'stats-sre-metric-label'},label),
-          el('strong',{class:'stats-sre-metric-value'},value)
-        ));
-      };
-      addMetric('SLO attainment',sloValue);
-      addMetric('Error budget',budgetValue);
-      addMetric('Streak',streak.current+' current · '+streak.best+' best');
-      row.appendChild(metricGroup);
-    } else {
-      let detail = '';
-      if (metrics.direction === 'break'){
-        detail = metrics.currentStreak+' lapse-free days · '+metrics.occurrences7d+' occurrences / 7d · '+metrics.occurrences30d+' / 30d · best recovery '+metrics.bestRecoveryStreak+' days';
-      } else {
-        const usage = metrics.usage;
-        const unit = habit.trackingType === 'timer' ? 'min' : (habit.unit || 'units');
-        detail = usage.total+' / '+usage.limit+' '+unit+' this '+habit.limitPeriod+' · '+(metrics.adherent ? 'within limit' : 'limit exceeded');
-      }
-      row.appendChild(el('span',{},detail));
-    }
-    rows.appendChild(row);
-  }
-  section.appendChild(rows);
-  view.appendChild(section);
+  return statsController.renderSreReliabilityOverview(view,habits,today);
 }
 
 async function logBreakOccurrence(habit){
