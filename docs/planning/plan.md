@@ -2,14 +2,14 @@
 
 ## Current execution checkpoint — 20 December 2026
 
-**Verified main:** `d37a31c75f6bb858ab067ad3e08b69861dca47a9` (PR #246 merge).  
+**Verified main:** `8959fc1d117aa0ddcda4e68fb3fa540f3cdb0a20` (PR #247 merge).  
 **Application version:** `7.0.0`.  
-**Open pull requests:** PR [#247](https://github.com/ashutoshchopde/habit-tracker/pull/247) (Step 9E Stats controller). **Open issues:** #58 and #170.  
-**Latest main validation after PR #246:** [CI 50576941398](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50576941398), [required analysis 50576941514](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50576941514), [Pages deployment 50576941384](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50576941384), and [deployed security posture 50576941371](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50576941371) completed successfully.
+**Open pull requests:** Step 9F startup/protected-storage lifecycle is being prepared on `refactor/step-9f-bootstrap-storage-lifecycle`. **Open issues:** #58 and #170.  
+**Latest main validation after PR #247:** [CI 50584251892](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50584251892) and [required analysis 50584252083](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50584252083) completed successfully; [deployed security posture 50584252002](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50584252002) passed. Pages deployment [50584251934](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50584251934) failed its final deployed-PWA acceptance because the check observed the Service Worker during `activating`; Step 9F corrects the test to wait for `activated`.
 
 **Step 8:** Complete through PR #242. The application source, bootstrap scripts, styles, icons and active plan are organized under their dedicated directories.
 
-**Step 9:** In progress. PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) completed the architecture roadmap; PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244) extracted Today orchestration into `TodayController`; PR [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245) completed Step 9C by moving Habit Form interaction/session ownership into `HabitFormController`. PR [#246](https://github.com/ashutoshchopde/habit-tracker/pull/246) completed Step 9D by moving Settings preference and theme orchestration into `SettingsController`. PR [#247](https://github.com/ashutoshchopde/habit-tracker/pull/247) implements Step 9E Stats extraction.
+**Step 9:** In progress. PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) completed the architecture roadmap; PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244) extracted Today orchestration into `TodayController`; PR [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245) completed Step 9C by moving Habit Form interaction/session ownership into `HabitFormController`. PR [#246](https://github.com/ashutoshchopde/habit-tracker/pull/246) completed Step 9D by moving Settings preference and theme orchestration into `SettingsController`. PR [#247](https://github.com/ashutoshchopde/habit-tracker/pull/247) completed Step 9E Stats extraction. Step 9F startup and protected-storage lifecycle work is in progress on `refactor/step-9f-bootstrap-storage-lifecycle`.
 
 **Release acceptance still pending:** physical-device iPhone/Android PWA validation and VoiceOver/TalkBack evidence remain tracked by [#170](https://github.com/ashutoshchopde/habit-tracker/issues/170) and [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58). Automated browser checks do not close these issues.
 
@@ -18,7 +18,7 @@
 
 **Planning date:** 20 December 2026  
 **Baseline branch:** \`main\`  
-**Current execution baseline:** `d37a31c75f6bb858ab067ad3e08b69861dca47a9` (PR #246 merge)
+**Current execution baseline:** `8959fc1d117aa0ddcda4e68fb3fa540f3cdb0a20` (PR #247 merge)
 **Execution model:** test-first, small sequential pull requests, full CI before each merge  
 **Scope:** service-worker correctness, error visibility, cryptographic hardening, lint coverage, script loading and application-controller decomposition.
 
