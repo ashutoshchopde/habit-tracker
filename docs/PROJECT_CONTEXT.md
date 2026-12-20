@@ -214,7 +214,7 @@ Step 8 is complete. Step 9 is in progress and addresses the responsibilities sti
 
 PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) completed the 9A responsibility inventory. PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244) extracted Today orchestration into `src/controllers/today-controller.mjs`, reusing `TodayControllerState`, `TodayModel`, the existing Today views, `TodoController` and `HabitDetailController`.
 
-Main after PR #244 measured 4,399 lines, 154 top-level function declarations and six module-scoped mutable bindings. The Step 9C branch `refactor/step-9c-habit-form-controller` extracts Habit Form session, event and save orchestration into `src/controllers/habit-form-controller.mjs`; the branch version of `src/app.js` is 3,987 lines. `HabitFormModel` retains draft/validation logic, `HabitFormView` retains panel markup, and the app's existing `state.habits` and stores remain the only persistence owners.
+Main after PR #244 measured 4,399 lines, 154 top-level function declarations and six module-scoped mutable bindings. PR [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245) extracts Habit Form session, event and save orchestration into `src/controllers/habit-form-controller.mjs`; its branch version of `src/app.js` is 3,987 lines. `HabitFormModel` retains draft/validation logic, `HabitFormView` retains panel markup, and the app's existing `state.habits` and stores remain the only persistence owners.
 
 See [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for the current responsibility map, sequence and acceptance tests.
 
