@@ -1,6 +1,6 @@
 # Step 9 — Decompose `src/app.js` into feature composition modules
 
-**Status:** Step 9A is complete in PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243); Step 9B Today orchestration is complete in PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244); Step 9C Habit Form orchestration is implemented on branch `refactor/step-9c-habit-form-controller` and is undergoing validation.  
+**Status:** Step 9A is complete in PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243); Step 9B Today orchestration is complete in PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244); Step 9C Habit Form orchestration is under review in [PR #245](https://github.com/ashutoshchopde/habit-tracker/pull/245).  
 **Current main commit:** `46947eea942e4c3ed1f2ebf2e4251ad33b98060b`  
 **Main source blob:** `2e2188178397543f6e2848685179a53655cabca8` (`src/app.js`)  
 **Execution model:** one feature boundary per pull request, sequential merges, full required CI after each change.
@@ -91,7 +91,7 @@ This map is an ownership guide, not a requirement to move each function mechanic
 
 ### Step 9C — Extract Habit Form orchestration
 
-**Implemented on Step 9C branch:** `createHabitFormController` now owns the `openHabitForm` workflow after the existing `HabitFormModel` and modular `HabitFormView` panels.
+**Implemented in PR [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245):** `createHabitFormController` now owns the `openHabitForm` workflow after the existing `HabitFormModel` and modular `HabitFormView` panels.
 
 - Separate draft/session orchestration from application composition.
 - Keep validation and schedule/tracking domain rules in `HabitFormModel`.
