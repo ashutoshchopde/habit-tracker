@@ -101,6 +101,7 @@ test('renderer does not mutate the host or register duplicate actions on its own
 test('app places accessible add actions after Today and To-Do lists instead of using a fixed overlay', () => {
   const html = read('index.html');
   const app = read('src/app.js');
+  const todayController = read('src/controllers/today-controller.mjs');
   const entry = read('app-entry.js');
   const moduleSource = read('src/views/floating-action-view.mjs');
   const todoView = read('src/views/todo-view.mjs');
@@ -109,7 +110,8 @@ test('app places accessible add actions after Today and To-Do lists instead of u
   assert.doesNotMatch(app, /window\.HabitFloatingActionView/);
   assert.match(app, /function createInlineAddAction\(action\)/);
   assert.match(app, /renderAddAction:\(\)=>createInlineAddAction\('todo'\)/);
-  assert.equal((app.match(/view\.appendChild\(createInlineAddAction\('habit'\)\)/g) || []).length, 2);
+  assert.equal((todayController.match(/container\.appendChild\(createInlineAddAction\('habit'\)\)/g) || []).length, 2,
+    'TodayController appends the Add Habit action after empty and populated Today content');
   assert.match(todoView, /const addAction=context\.renderAddAction\(\);\s*root\.appendChild\(addAction\);/);
   assert.doesNotMatch(app, /syncFloatingAction/);
   assert.doesNotMatch(html, /id="floating-action-slot"/);
