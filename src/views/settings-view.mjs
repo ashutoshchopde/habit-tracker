@@ -492,8 +492,9 @@ export function renderNameForm(host, context){
     onRight:()=>context.onSave(input.value),
     rightLabel:'Save'
   }));
-  host.appendChild(el('label',{},'What should we call you?'));
+  host.appendChild(el('label',{for:'settings-user-name-input'},'What should we call you?'));
   const input=el('input',{
+    id:'settings-user-name-input',
     type:'text',
     value:context.value || '',
     maxlength:'30',
