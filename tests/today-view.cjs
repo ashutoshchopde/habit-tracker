@@ -885,7 +885,8 @@ test('Today Controller State is a named ESM dependency and owns its five binding
   assert.doesNotMatch(entry,/today-controller-state\.js|today-controller-state\.mjs/);
   assert.ok(app.includes("import { TodayModel } from './models/today-model.mjs';"),
     'TodayModel remains available to app-owned habit-detail behavior');
-  assert.match(todayController,/^import \{ TodayModel \} from '\.\/\.\.\/models\/today-model\.mjs';/m);
+  assert.match(todayController,/model\.getViewDate\(todayDate\(\),state\.dateOffset\)/);
+  assert.match(todayController,/model\.filterHabits\(habits,query,category,sanitizeCategory\)/);
   assert.ok(app.includes("from './views/today-view.mjs';"),
     'Today View remains an explicit ESM dependency of app.js');
   for (const name of [
