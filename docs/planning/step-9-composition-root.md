@@ -1,8 +1,8 @@
 # Step 9 — Decompose `src/app.js` into feature composition modules
 
-**Status:** Step 9A–9C are complete in PRs [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243)–[#245](https://github.com/ashutoshchopde/habit-tracker/pull/245); Step 9D Settings/theme orchestration is under review in [PR #246](https://github.com/ashutoshchopde/habit-tracker/pull/246).  
-**Current main commit:** `ab3fcb12019eb076227b102570ff2389b09551a1`  
-**Main source blob:** `6c8b7317cef77d0dc82b5a6f60618e17fb6343df` (`src/app.js`)  
+**Status:** Step 9A–9D are complete in PRs [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243)–[#246](https://github.com/ashutoshchopde/habit-tracker/pull/246); Step 9E Stats orchestration is under review in [PR #247](https://github.com/ashutoshchopde/habit-tracker/pull/247).  
+**Current main commit:** `d37a31c75f6bb858ab067ad3e08b69861dca47a9`  
+**Main source blob:** `707404f364739da5888053e2e3971a63be289dd7` (`src/app.js`)  
 **Execution model:** one feature boundary per pull request, sequential merges, full required CI after each change.
 
 ## Objective
@@ -15,17 +15,17 @@ This is a behavior-preserving architecture programme. Do not combine it with new
 
 ## Verified baseline
 
-Measured directly from `src/app.js` on main after PR #245 and before Step 9D:
+Measured directly from `src/app.js` on main after PR #246 and before Step 9E:
 
 | Measure | Baseline |
 |---|---:|
-| Source lines | 3,987 |
-| Top-level function declarations | 157 |
+| Source lines | 3,639 |
+| Top-level function declarations | 151 |
 | Module-scoped mutable `let` bindings | 6 |
 | Module imports | Native ESM |
 | Application bundler | None |
 
-The six module-scoped mutable bindings are `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`. The Step 9D branch reduces `src/app.js` to 3,639 lines and 156 top-level function declarations while leaving those six bindings in the composition root. Step 9C added three narrow app-level commit/status/history adapters; Step 9D adds only controller composition and dependency wrappers. Do not treat every local `let` or every function declaration as an extraction candidate: nested helpers, local algorithms, and stateful callbacks may be correctly scoped.
+The six module-scoped mutable bindings are `state`, `currentView`, `firstRunPending`, `_monthCache`, `_lastDayKey`, and `statsPreferences`. Step 9D merged at PR #246. The Step 9E branch reduces `src/app.js` to 3,537 lines and 151 top-level function declarations; `statsPreferences` is now owned by `StatsController`, leaving five module-scoped mutable `let` bindings in the composition root. The app still owns the canonical habit/activity state and composes the controller dependencies. Do not treat every local `let` or every function declaration as an extraction candidate: nested helpers, local algorithms, and stateful callbacks may be correctly scoped.
 
 ### Existing boundaries to preserve
 
@@ -122,17 +122,18 @@ This map is an ownership guide, not a requirement to move each function mechanic
 
 **Required CI:** full unit/security/PWA/quality suite; generated app-shell precache; Chromium, Firefox and WebKit; accessibility and deployment gates.
 
-### Step 9E — Review Stats and shared UI ownership
+### Step 9E — Extract Stats orchestration and review shared UI ownership
 
-**Candidate scope:** remaining Stats orchestration and any truly shared UI primitives that have stable contracts.
+**Implemented on `refactor/step-9e-stats-controller`:** `createStatsController` now owns Stats rendering orchestration, disclosure/sort preference lifecycle, and transient Stats navigation state. It reuses `StatsControllerState` internally. `StatsModel` and `CalendarHistoryModel` remain responsible for domain calculations; `StatsView` retains the dashboard markup and now renders the SLO/reliability overview. App state, activity/goal stores and persistence remain authoritative.
 
-- Compare analytics with `StatsModel` before extracting.
-- Keep visual composition in `StatsView`.
-- Reuse `StatsControllerState`.
-- Avoid moving general DOM helpers into a feature-specific controller.
-- Do not extract a helper solely to reduce line count.
+- `statsPreferences` moved out of `src/app.js` and into the controller; the other app-level mutable bindings remain in the composition root.
+- The controller injects the existing habit, activity and goal readers; it does not maintain a second record collection or storage path.
+- Reliability overview DOM composition moved to `StatsView`; no generic DOM helper was extracted into a feature controller.
+- `loadPreferences`/`savePreferences` preserve the existing local preference key and allow-listed diagnostics on read/write failure.
 
-**Required tests:** date boundaries, empty state, trend/weekly/yearly calculations, preference persistence, rendering callbacks, contrast and accessibility assertions.
+**Added tests:** `tests/stats-controller.cjs` covers dependency contracts, preference sanitization/load/save/reset, storage failures, render context, year/week aggregation, reduce/reliability calculations, view delegation, isolated state and disposal. `tests/stats-view.cjs`, `tests/stats-controller-state.cjs` and `tests/security.cjs` cover view rendering, state ownership, ESM and PWA precache boundaries.
+
+**Required CI:** full unit/security/PWA/quality suite; generated app-shell precache; Chromium, Firefox and WebKit; axe accessibility, demo-assets and deployment gates.
 
 ### Step 9F — Isolate startup and protected-storage lifecycle
 

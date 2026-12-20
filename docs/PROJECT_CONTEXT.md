@@ -3,7 +3,7 @@
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
 > **Last reviewed:** 20 December 2026  
-> **Latest main checkpoint:** `ab3fcb12019eb076227b102570ff2389b09551a1`
+> **Latest main checkpoint:** `d37a31c75f6bb858ab067ad3e08b69861dca47a9`
 
 ## 1. What we are creating
 
@@ -214,9 +214,9 @@ Step 8 is complete. Step 9 is in progress and addresses the responsibilities sti
 
 PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) completed the 9A responsibility inventory. PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244) extracted Today orchestration into `src/controllers/today-controller.mjs`, reusing `TodayControllerState`, `TodayModel`, the existing Today views, `TodoController` and `HabitDetailController`.
 
-Main after PR #245 measured 3,987 lines, 157 top-level function declarations and six module-scoped mutable bindings in `src/app.js`. PR [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245) extracts Habit Form session, event and save orchestration into `src/controllers/habit-form-controller.mjs`; `HabitFormModel` retains draft/validation logic, `HabitFormView` retains panel markup, and the app's existing `state.habits` and stores remain the only persistence owners.
+Main after PR #246 is `d37a31c75f6bb858ab067ad3e08b69861dca47a9`; `src/app.js` measures 3,639 lines, 151 top-level function declarations and six module-scoped mutable bindings. PRs #245 and #246 extracted Habit Form and Settings/theme orchestration into their feature controllers while preserving model, view, app-state, store and PWA lifecycle ownership.
 
-PR [#246](https://github.com/ashutoshchopde/habit-tracker/pull/246) extracts Settings preference and theme orchestration into `src/controllers/settings-controller.mjs`. The branch composition root is 3,639 lines; theme sanitization/CSS generation remain in `SettingsModel`, Settings dialog markup remains in `SettingsView`, the pre-paint bootstrap is unchanged, and `PwaInstallController` still owns install-prompt lifecycle.
+The Step 9E branch `refactor/step-9e-stats-controller` reduces `src/app.js` to 3,537 lines and 151 top-level function declarations. `StatsController` takes ownership of Stats presentation orchestration, preference lifecycle and transient navigation state; `StatsModel`/`CalendarHistoryModel` retain calculation rules, `StatsView` retains dashboard markup and renders the reliability overview, and the existing app state and stores remain the only record/persistence owners. The move of `statsPreferences` leaves five module-scoped mutable `let` bindings in the composition root.
 
 See [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for the current responsibility map, sequence and acceptance tests.
 
