@@ -1669,7 +1669,7 @@ async function main() {
     assert.equal(await page.locator('.toast-persistent').count(), 0,
       'Completing a habit must not open a persistent notification');
     await page.evaluate(() => window.__HT_TEST_API__.showToast('Habit saved'));
-    const statusToast = page.locator('.toast');
+    const statusToast = page.locator('.toast').filter({ hasText:'Habit saved' });
     await statusToast.waitFor();
     assert.equal(await statusToast.getByRole('button', { name:'Dismiss notification' }).count(), 0,
       'Routine status notifications must not require a manual close action');
