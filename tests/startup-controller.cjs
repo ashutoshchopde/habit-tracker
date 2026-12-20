@@ -206,13 +206,14 @@ test('Vault Unlock View keeps recovery open after erase failure and disposal can
   const fixture=createUnlockFixture();
   fixture.view.setEraseHandler(async()=>{throw new Error('private storage detail');});
   const pending=fixture.view.requestPassphrase();
+  const pendingRejection=assert.rejects(pending,/disposed/);
   fixture.nodes.get('vault-reset-trigger').dispatch('click');
   fixture.nodes.get('vault-reset-confirm-button').dispatch('click');
   await new Promise(resolve=>setImmediate(resolve));
   assert.match(fixture.nodes.get('vault-reset-error').textContent,/could not be erased/);
   assert.doesNotMatch(fixture.nodes.get('vault-reset-error').textContent,/private storage detail/);
   fixture.view.dispose();
-  await assert.rejects(pending,/disposed/);
+  await pendingRejection;
   assert.equal(fixture.view.isDisposed,true);
   assert.equal(fixture.nodes.get('app').getAttribute('inert'),null);
 });
