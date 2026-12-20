@@ -178,7 +178,8 @@ test('app imports Stats View directly and preserves Settings View ESM compositio
   const app = read('src/app.js');
   const entry = read('app-entry.js');
   const statsView = read('src/views/stats-view.mjs');
-  assert.match(app, /^import \{ renderSettingsView \} from '\.\/views\/settings-view\.mjs';/m);
+  assert.ok(app.includes('renderSettingsView,') && app.includes("from './views/settings-view.mjs';"));
+  assert.match(app, /createSettingsController/);
   assert.match(app, /^import \{ renderStatsView \} from '\.\/views\/stats-view\.mjs';/m);
   assert.doesNotMatch(app, /window\.HabitSettingsView|window\.HabitStatsView/);
   assert.match(app, /return renderStatsView\(view,\s*\{/);
@@ -262,7 +263,8 @@ test('Stats controller state is imported by app.js without absorbing persisted p
   const entry = read('app-entry.js');
   assert.ok(app.includes("import { renderStatsView } from './views/stats-view.mjs';"));
   assert.doesNotMatch(app, /window\.HabitStatsView/);
-  assert.match(app, /^import \{ renderSettingsView \} from '\.\/views\/settings-view\.mjs';/m);
+  assert.ok(app.includes('renderSettingsView,') && app.includes("from './views/settings-view.mjs';"));
+  assert.match(app, /createSettingsController/);
   assert.doesNotMatch(app, /window\.HabitSettingsView/);
   assert.doesNotMatch(entry, /settings-view\.js|settings-view\.mjs/);
   assert.match(app, /^import \{ createStatsControllerState \} from '\.\/controllers\/stats-controller-state\.mjs';/m);
