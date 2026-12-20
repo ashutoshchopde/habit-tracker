@@ -655,16 +655,21 @@ test('Habit Detail Controller is a named ESM dependency and is transitively prec
   assert.doesNotMatch(generatedSw,/\.\/habit-detail-controller\.js/);
 });
 
-test('Stats View is a named ESM dependency and is included in PWA precache', () => {
-  assert.match(app, /^import \{ renderStatsView \} from '\.\/views\/stats-view\.mjs';/m);
-  assert.doesNotMatch(app, /window\.HabitStatsView/);
-  assert.match(app, /return renderStatsView\(view,\s*\{/);
-  assert.match(statsView, /^export function renderStatsView\(/m);
-  assert.doesNotMatch(statsView, /window\.HabitStatsView|global\.HabitStatsView|globalThis\.HabitStatsView/);
+test('Stats Controller and Stats View are named ESM dependencies and are included in PWA precache',()=>{
+  assert.match(app,/renderStatsView,[\\s\\S]*renderSreReliabilityOverview as renderStatsViewReliabilityOverview[\\s\\S]*from '\\.\\/views\\/stats-view\\.mjs';/);
+  assert.match(app,/^import \\{ createStatsController \\} from '\\.\\/controllers\\/stats-controller\\.mjs';/m);
+  assert.match(app,/const statsController=createStatsController\\(\\{/);
+  assert.doesNotMatch(app,/window\\.HabitStatsView/);
+  assert.match(statsController,/^export function createStatsController\\(/m);
+  assert.match(statsController,/renderStatsView\\(mount,\\{/);
+  assert.match(statsView,/^export function renderStatsView\\(/m);
+  assert.match(statsView,/^export function renderSreReliabilityOverview\\(/m);
+  assert.doesNotMatch(statsView,/window\\.HabitStatsView|global\\.HabitStatsView|globalThis\\.HabitStatsView/);
   assert.ok(generatedSw.includes('./src/views/stats-view.mjs'));
-  assert.doesNotMatch(generatedSw, /\.\/stats-view\.js/);
-  assert.doesNotMatch(appEntry, /stats-view\.js|stats-view\.mjs/,
-    'Stats View must be reached through app.js and precached transitively');
+  assert.ok(generatedSw.includes('./src/controllers/stats-controller.mjs'));
+  assert.doesNotMatch(generatedSw,/\\.\\/stats-view\\.js/);
+  assert.doesNotMatch(appEntry,/stats-view\\.js|stats-view\\.mjs|stats-controller\\.mjs/,
+    'Stats modules must be reached through app.js and precached transitively');
   assert.ok(app.includes("import { SettingsModel } from './models/settings-model.mjs';"));
   assert.ok(app.includes("import { StatsModel } from './models/stats-model.mjs';"));
   assert.ok(statsModel.includes("import { toLocalDateKey } from '../utils/date-key.mjs';"));
