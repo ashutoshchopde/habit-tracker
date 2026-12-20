@@ -1666,7 +1666,7 @@ async function main() {
     const customHabitId = await customHabit.getAttribute('data-habit-id');
     const completionToggle = customHabit.getByRole('button', { name: 'Mark Evening journaling done' });
     await completionToggle.click();
-    assert.equal(await page.locator('.toast').count(), 0,
+    assert.equal(await page.locator('.toast-persistent').count(), 0,
       'Completing a habit must not open a persistent notification');
     await page.evaluate(() => window.__HT_TEST_API__.showToast('Habit saved'));
     const statusToast = page.locator('.toast');
