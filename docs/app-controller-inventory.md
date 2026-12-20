@@ -1,6 +1,6 @@
 # Application controller and mutable-state inventory
 
-> **Current status after PR #244:** the live application composition module is `src/app.js`; Today orchestration is owned by `src/controllers/today-controller.mjs`. The detailed function/line lists below are historical baselines and must not be treated as current line references. Step 9C is under review in [PR #245](https://github.com/ashutoshchopde/habit-tracker/pull/245); see [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for current metrics and ownership.
+> **Current status after PR #245:** the live application composition module is `src/app.js`; Today, Habit Form and Settings/theme orchestration are owned by their feature controllers. The detailed function/line lists below are historical baselines and must not be treated as current line references. Step 9D is under review in [PR #246](https://github.com/ashutoshchopde/habit-tracker/pull/246); see [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for current metrics and ownership.
 
 **Baseline commit:** `cb99145ffd676c6193cc4b36d4b5e9cc3c43502f`  
 **Baseline file:** `app.js` (5157 lines)  
@@ -443,7 +443,7 @@ The historical function and mutable-state line inventory above refers to its exp
 - `src/models/`: domain models for Calendar History, Habit Form, Settings, Stats, Today and To-Do.
 - `src/stores/`: Activity, Backup, Goal, Storage and To-Do persistence modules.
 - `src/views/`: all feature views and form/presentation modules.
-- `src/controllers/`: Backup, Habit Detail, Habit Form (Step 9C branch), PWA Install, Stats, Today and To-Do controllers plus controller-state modules.
+- `src/controllers/`: Backup, Habit Detail, Habit Form, PWA Install, Settings (Step 9D), Stats, Today and To-Do controllers plus controller-state modules.
 - `src/utils/`: `backup-crypto.mjs`, `backup-inspector.mjs`, `date-key.mjs`, `forgiving-analytics.mjs`, `local-diagnostics.mjs`, `modal-lifecycle.mjs` and `view-scroll-lifecycle.mjs`.
 - `src/data/`: `packs.mjs`, the static starter habit-pack catalogue.
 
@@ -452,10 +452,10 @@ The root remains the browser/build boundary: `index.html`, the small `app-entry.
 
 ## Current Step 9 handoff — 20 December 2026
 
-Step 8A–8F is complete through PR #242. Step 9A inventory and roadmap are complete in PR #243, and Step 9B Today orchestration is complete in PR #244.
+Step 8A–8F is complete through PR #242. Step 9A–9C are complete through PRs #243–#245. Step 9D Settings/theme orchestration is under review in [PR #246](https://github.com/ashutoshchopde/habit-tracker/pull/246).
 
-Main after PR #244 is `46947eea942e4c3ed1f2ebf2e4251ad33b98060b`. Its `src/app.js` measured 4,399 lines, 154 top-level function declarations and six module-scoped mutable bindings. PR [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245) reduces the composition module to 3,987 lines and adds `src/controllers/habit-form-controller.mjs`.
+Main after PR #245 is `ab3fcb12019eb076227b102570ff2389b09551a1`. Its `src/app.js` measured 3,987 lines, 157 top-level function declarations and six module-scoped mutable bindings. The Step 9D branch reduces the composition module to 3,654 lines and 156 top-level function declarations, with the same six mutable bindings.
 
-HabitFormController owns the Habit Form session, panel event wiring, SLO preview presentation, save/validation feedback, and edit-action orchestration. `HabitFormModel` remains the draft/validation owner; `HabitFormView` remains the DOM/panel owner; `state.habits`, stores and `saveMeta()` remain the authoritative persistence path. Tracking history read failures conservatively lock tracking configuration changes. The app injects history, commit/status/reorder/delete and modal lifecycle adapters.
+`SettingsController` owns runtime preference commands, theme preset/import orchestration, picker workflows, and theme-color synchronization. `SettingsModel` remains the pure owner for theme validation/sanitization and CSS generation; `SettingsView` owns Settings and picker markup; `PwaInstallController` retains install prompt lifecycle. The pre-paint scripts in `src/bootstrap/theme.js` and `src/bootstrap/themes.js` are unchanged, and the existing app state/stores remain authoritative.
 
 The historical line numbers above refer to earlier inventory baselines and are not current references. Use [step-9-composition-root.md](planning/step-9-composition-root.md) for the active responsibility map, sequence and validation gates.
