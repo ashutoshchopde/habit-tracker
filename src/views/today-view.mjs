@@ -498,7 +498,7 @@ function renderMiniWeekDots(habit,referenceDate,context){
 
 function renderHabitRow(habit,today,year,month,options={},context){
   requireContext(context,[
-    'el','typeLabels','sanitizeCategory','isCompletedOnDate','isScheduledOn',
+    'el','sanitizeCategory','isCompletedOnDate','isScheduledOn',
     'completedInMonth','expectedForMonth','pctFor','statusFor',
     'getTrackingProgress','formatTrackingAmount','makeAvatar','checkmarkSvg',
     'contrastTextColor','openHabitCalendar','toggleHabitDay','openTrackingEntry',
@@ -506,6 +506,9 @@ function renderHabitRow(habit,today,year,month,options={},context){
     'formatLocalDate','todayDate','formatDate','getBit','loadMonth',
     'isSameDay'
   ]);
+  if(!context.typeLabels||typeof context.typeLabels!=='object'||Array.isArray(context.typeLabels)){
+    throw new TypeError('Today view requires type labels');
+  }
   const el=context.el;
   const isBuild=!habit.goalDirection||habit.goalDirection==='build';
   const done=context.isCompletedOnDate(habit,today);
