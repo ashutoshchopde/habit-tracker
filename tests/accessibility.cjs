@@ -294,7 +294,7 @@ async function main() {
     await page.locator('#todo-task-date').fill(overdueDate);
     await page.locator('#todo-task-recurrence').selectOption('weekly');
     await page.getByRole('button',{name:'Save task',exact:true}).click();
-    await page.locator('#toast-stack .toast-transient').waitFor({state:'detached'});
+    await page.waitForFunction(() => !document.querySelector('#toast-stack .toast-transient'));
     await page.locator('#tabs [data-view="today"]').click();
     const reminderRow=page.locator('.today-slide.active .today-anytime-task-row');
     await reminderRow.waitFor();
