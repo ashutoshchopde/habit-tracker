@@ -2516,11 +2516,6 @@ function openStreakCardModal(h){
   showModal();
 }
 /* ---------- large-title navigation ---------- */
-function updateScrollEdgeIndicators(scrollRoot){
-  if(!scrollRoot) return;
-  scrollRoot.classList.remove('has-scroll-after');
-}
-
 function renderLargeTitle(view,title){
   const tabbar = document.getElementById('tabs');
   tabbar.classList.remove('is-minimized');
@@ -2530,14 +2525,12 @@ function renderLargeTitle(view,title){
   view.appendChild(sentinel);
   const scrollRoot = document.getElementById('view');
   const updateScrollNavigation = () => {
-    updateScrollEdgeIndicators(scrollRoot);
     tabbar.classList.remove('is-minimized');
   };
   viewScrollLifecycle.start({
     scrollRoot,
     sentinel,
-    onScroll:updateScrollNavigation,
-    updateScrollEdgeIndicators
+    onScroll:updateScrollNavigation
   });
 }
 
