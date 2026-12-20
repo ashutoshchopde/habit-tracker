@@ -18,7 +18,7 @@
 
 **Planning date:** 20 December 2026  
 **Baseline branch:** \`main\`  
-**Current execution baseline:** `9c627a12cc8ee28205a8dc4f17ede05a76f3dee0` (PR #240 merge)
+**Current execution baseline:** `46947eea942e4c3ed1f2ebf2e4251ad33b98060b` (PR #244 merge)
 **Execution model:** test-first, small sequential pull requests, full CI before each merge  
 **Scope:** service-worker correctness, error visibility, cryptographic hardening, lint coverage, script loading and application-controller decomposition.
 
