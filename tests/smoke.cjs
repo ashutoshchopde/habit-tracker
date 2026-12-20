@@ -1485,7 +1485,10 @@ async function main() {
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'habit-form-name');
     await page.keyboard.press('Escape');
-    assert.equal(await page.locator('#modal').getAttribute('aria-hidden'), 'true');
+    assert.equal(await page.locator('#modal').evaluate(node => node.open), false,
+      'Closing the native dialog must clear its open state');
+    assert.equal(await page.locator('#modal').evaluate(node => node.classList.contains('hidden')), true,
+      'Closing the native dialog must restore the hidden presentation state');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'inline-add-habit');
     const viewportListenersAfterClose = await page.evaluate(() =>
       window.__HT_LIFECYCLE__.viewportListeners.filter(listener => listener.active).length
