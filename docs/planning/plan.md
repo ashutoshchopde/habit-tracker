@@ -4,12 +4,12 @@
 
 **Verified main:** `d37a31c75f6bb858ab067ad3e08b69861dca47a9` (PR #246 merge).  
 **Application version:** `7.0.0`.  
-**Open pull requests:** Step 9E Stats controller is being prepared on `refactor/step-9e-stats-controller`. **Open issues:** #58 and #170.  
+**Open pull requests:** PR [#247](https://github.com/ashutoshchopde/habit-tracker/pull/247) (Step 9E Stats controller). **Open issues:** #58 and #170.  
 **Latest main validation after PR #246:** [CI 50576941398](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50576941398), [required analysis 50576941514](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50576941514), [Pages deployment 50576941384](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50576941384), and [deployed security posture 50576941371](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50576941371) completed successfully.
 
 **Step 8:** Complete through PR #242. The application source, bootstrap scripts, styles, icons and active plan are organized under their dedicated directories.
 
-**Step 9:** In progress. PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) completed the architecture roadmap; PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244) extracted Today orchestration into `TodayController`; PR [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245) completed Step 9C by moving Habit Form interaction/session ownership into `HabitFormController`. PR [#246](https://github.com/ashutoshchopde/habit-tracker/pull/246) completed Step 9D by moving Settings preference and theme orchestration into `SettingsController`. Step 9E Stats extraction is being implemented on `refactor/step-9e-stats-controller`.
+**Step 9:** In progress. PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) completed the architecture roadmap; PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244) extracted Today orchestration into `TodayController`; PR [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245) completed Step 9C by moving Habit Form interaction/session ownership into `HabitFormController`. PR [#246](https://github.com/ashutoshchopde/habit-tracker/pull/246) completed Step 9D by moving Settings preference and theme orchestration into `SettingsController`. PR [#247](https://github.com/ashutoshchopde/habit-tracker/pull/247) implements Step 9E Stats extraction.
 
 **Release acceptance still pending:** physical-device iPhone/Android PWA validation and VoiceOver/TalkBack evidence remain tracked by [#170](https://github.com/ashutoshchopde/habit-tracker/issues/170) and [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58). Automated browser checks do not close these issues.
 
