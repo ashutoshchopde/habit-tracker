@@ -1,0 +1,284 @@
+'use strict';
+
+import { createStatsControllerState } from './stats-controller-state.mjs';
+
+function validate(dependencies){
+  if(!dependencies || typeof dependencies!=='object' || Array.isArray(dependencies)){
+    throw new TypeError('Stats controller dependencies are required');
+  }
+  const functions=[
+    'getAppState','getStorage','getGoalStore','todayDate','rerender',
+    'recordDiagnostic','getWeekStart','getWeekdayLabels','isScheduledOn',
+    'isCompletedOnDate','isRestDay','expectedForWeek','countDoneInRange',
+    'sanitizeCategory','computeBestDayOfWeek','computeForgivingSummary',
+    'computeMostConsistent','completedInMonth','daysInMonth','expectedForMonth',
+    'formatDate','formatForgivingUnits','formatLocalDate','getTrackingProgress',
+    'isSameDay','makeAvatar','openCalendar','pctFor','statusFor','filterTodayHabits'
+  ];
+  for(const name of functions){
+    if(typeof dependencies[name]!=='function'){
+      throw new TypeError('Stats controller requires '+name);
+    }
+  }
+  if(!dependencies.model ||
+      typeof dependencies.model.computeWeekReview!=='function' ||
+      typeof dependencies.model.getReducePeriodStart!=='function' ||
+      typeof dependencies.model.summarizeReduceUsage!=='function' ||
+      typeof dependencies.model.computeReliabilityMetrics!=='function' ||
+      typeof dependencies.model.rankHabits!=='function'){
+    throw new TypeError('Stats controller requires the Stats model');
+  }
+  if(!dependencies.calendarHistoryModel ||
+      typeof dependencies.calendarHistoryModel.summarizeHistoryRange!=='function'){
+    throw new TypeError('Stats controller requires the Calendar History model');
+  }
+  if(!dependencies.settingsModel ||
+      typeof dependencies.settingsModel.defaultStatsPreferences!=='function' ||
+      typeof dependencies.settingsModel.sanitizeStatsPreferences!=='function' ||
+      !Array.isArray(dependencies.settingsModel.STATS_DISCLOSURE_KEYS)){
+    throw new TypeError('Stats controller requires the Settings model');
+  }
+  if(!dependencies.view ||
+      typeof dependencies.view.renderStatsView!=='function' ||
+      typeof dependencies.view.renderSreReliabilityOverview!=='function'){
+    throw new TypeError('Stats controller requires the Stats view renderers');
+  }
+  if(!dependencies.documentRef ||
+      typeof dependencies.documentRef.getElementById!=='function' ||
+      typeof dependencies.el!=='function' ||
+      typeof dependencies.icon!=='function' ||
+      typeof dependencies.HABIT_CATEGORIES!=='object' ||
+      !dependencies.goalStore ||
+      typeof dependencies.goalStore.listForHabit!=='function' ||
+      typeof dependencies.storageKey!=='string' ||
+      !dependencies.storageKey){
+    throw new TypeError('Stats controller requires valid rendering and storage services');
+  }
+}
+
+export function createStatsController(dependencies){
+  validate(dependencies);
+  const {
+    model,calendarHistoryModel,settingsModel,view,getAppState,getStorage,getGoalStore,
+    documentRef,el,icon,HABIT_CATEGORIES,todayDate,rerender,recordDiagnostic,
+    getWeekStart,getWeekdayLabels,isScheduledOn,isCompletedOnDate,isRestDay,
+    expectedForWeek,countDoneInRange,sanitizeCategory,computeBestDayOfWeek,
+    computeForgivingSummary,computeMostConsistent,completedInMonth,daysInMonth,
+    expectedForMonth,formatDate,formatForgivingUnits,formatLocalDate,getTrackingProgress,
+    isSameDay,makeAvatar,openCalendar,pctFor,statusFor,filterTodayHabits,
+    storageKey
+  }=dependencies;
+
+  const controllerState=createStatsControllerState();
+  const viewState={
+    get statsTab(){return controllerState.statsTab;},
+    set statsTab(value){controllerState.statsTab=value;},
+    get statsPreferences(){return statsPreferences;},
+    get heatmapState(){return controllerState.heatmapState;},
+    set heatmapState(value){controllerState.heatmapState=value;},
+    get weekReviewOffset(){return controllerState.weekReviewOffset;},
+    set weekReviewOffset(value){controllerState.weekReviewOffset=value;},
+    get yearHeatmapOffset(){return controllerState.yearHeatmapOffset;},
+    set yearHeatmapOffset(value){controllerState.yearHeatmapOffset=value;}
+  };
+
+  let disposed=false;
+  let statsPreferences=settingsModel.defaultStatsPreferences();
+
+  function ensureActive(){
+    return !disposed;
+  }
+
+  function getPreferences(){
+    return settingsModel.sanitizeStatsPreferences(statsPreferences);
+  }
+
+  function setPreferences(value){
+    if(!ensureActive()) return false;
+    statsPreferences=settingsModel.sanitizeStatsPreferences(value);
+    return getPreferences();
+  }
+
+  function resetPreferences(){
+    if(!ensureActive()) return false;
+    statsPreferences=settingsModel.defaultStatsPreferences();
+    return getPreferences();
+  }
+
+  function loadPreferences(){
+    if(!ensureActive()) return false;
+    try{
+      const storage=getStorage();
+      if(!storage || typeof storage.getItem!=='function'){
+        throw new TypeError('Stats preference storage is unavailable');
+      }
+      const parsed=JSON.parse(storage.getItem(storageKey) || '{}');
+      statsPreferences=settingsModel.sanitizeStatsPreferences(parsed);
+    }catch{
+      recordDiagnostic('app-preferences-read-failed');
+      statsPreferences=settingsModel.defaultStatsPreferences();
+    }
+    return getPreferences();
+  }
+
+  function savePreferences(){
+    if(!ensureActive()) return false;
+    try{
+      const storage=getStorage();
+      if(!storage || typeof storage.setItem!=='function'){
+        throw new TypeError('Stats preference storage is unavailable');
+      }
+      storage.setItem(storageKey,JSON.stringify(getPreferences()));
+      return true;
+    }catch{
+      recordDiagnostic('app-preferences-write-failed');
+      return false;
+    }
+  }
+
+  function resetViewState(){
+    if(!ensureActive()) return false;
+    controllerState.statsTab='overview';
+    controllerState.heatmapState={y:0,m:0};
+    controllerState.weekReviewOffset=0;
+    controllerState.yearHeatmapOffset=0;
+    return true;
+  }
+
+  function computeYearActivity(active,year,today){
+    const summary=calendarHistoryModel.summarizeHistoryRange(
+      active,
+      new Date(year,0,1),
+      new Date(year,11,31),
+      today,
+      {isScheduledOn,isCompletedOnDate},
+      {excludeFuture:true,levelThresholds:[1,0.75,0.5]}
+    );
+    return {year,...summary};
+  }
+
+  function computeWeekReview(active,weekStart,today){
+    return model.computeWeekReview(active,weekStart,today,{
+      isScheduledOn,
+      expectedForWeek,
+      countDoneInRange,
+      isCompletedOnDate,
+      sanitizeCategory,
+      getWeekStart
+    });
+  }
+
+  function getReducePeriodStart(date,period){
+    const state=getAppState();
+    return model.getReducePeriodStart(date,period,state.weekStart);
+  }
+
+  function getReduceUsage(habit,date){
+    const state=getAppState();
+    const goalStore=getGoalStore();
+    return model.summarizeReduceUsage(
+      habit,date,goalStore.listForHabit(habit.id),state.weekStart
+    );
+  }
+
+  function getSreReliabilityMetrics(habit,today){
+    const state=getAppState();
+    const direction=habit && habit.goalDirection ? habit.goalDirection : 'build';
+    const context={
+      weekStart:state.weekStart,
+      isScheduledOn,
+      isRestDay,
+      isCompletedOnDate,
+      expectedForWeek,
+      getWeekStart
+    };
+    if(direction==='break' || direction==='reduce'){
+      context.events=getGoalStore().listForHabit(habit.id);
+    }
+    return model.computeReliabilityMetrics(habit,today,context);
+  }
+
+  function renderSreReliabilityOverview(mount,habits,today){
+    if(!ensureActive()) return false;
+    return view.renderSreReliabilityOverview(mount,habits,today,{
+      el,
+      getSreReliabilityMetrics,
+      computeStreaks:dependencies.computeStreaks
+    });
+  }
+
+  function render(mount){
+    if(!ensureActive()) return false;
+    if(!mount || typeof mount.appendChild!=='function'){
+      throw new TypeError('Stats controller requires a view mount');
+    }
+    const state=getAppState();
+    if(!state || !Array.isArray(state.habits)){
+      throw new TypeError('Stats controller application state is unavailable');
+    }
+    return view.renderStatsView(mount,{
+      CalendarHistoryModel:calendarHistoryModel,
+      StatsModel:model,
+      statsDisclosureKeys:settingsModel.STATS_DISCLOSURE_KEYS,
+      state,
+      document:documentRef,
+      el,
+      icon,
+      HABIT_CATEGORIES,
+      todayDate,
+      rerender,
+      viewState,
+      computeBestDayOfWeek,
+      computeForgivingSummary,
+      computeMostConsistent,
+      computeWeekReview,
+      computeYearActivity,
+      completedInMonth,
+      daysInMonth,
+      expectedForMonth,
+      filterTodayHabits,
+      formatDate,
+      formatForgivingUnits,
+      formatLocalDate,
+      getTrackingProgress,
+      getWeekStart,
+      getWeekdayLabels,
+      isCompletedOnDate,
+      isRestDay,
+      isSameDay,
+      isScheduledOn,
+      makeAvatar,
+      openCalendar,
+      pctFor,
+      renderSreReliabilityOverview,
+      sanitizeCategory,
+      saveStatsPreferences:savePreferences,
+      statusFor
+    });
+  }
+
+  function dispose(){
+    if(disposed) return false;
+    disposed=true;
+    return true;
+  }
+
+  return Object.freeze({
+    render,
+    loadPreferences,
+    savePreferences,
+    getPreferences,
+    setPreferences,
+    resetPreferences,
+    resetViewState,
+    computeYearActivity,
+    computeWeekReview,
+    getReducePeriodStart,
+    getReduceUsage,
+    getSreReliabilityMetrics,
+    renderSreReliabilityOverview,
+    dispose,
+    get isDisposed(){return disposed;},
+    get viewState(){return viewState;}
+  });
+}
