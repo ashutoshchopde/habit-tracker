@@ -2052,7 +2052,11 @@ async function main() {
     await page.keyboard.press('Space');
     await page.locator('#modal-content .sheet-title').getByText('Export JSON',{exact:true}).waitFor();
     await page.locator('#modal-content').getByRole('button',{name:'Cancel',exact:true}).click();
-    assert.equal(await page.locator('#modal').getAttribute('aria-hidden'),'true',
+    assert.equal(await page.locator('#modal').evaluate(node => node.open), false,
+      'Cancelling the export sheet must close the native dialog');
+    assert.equal(await page.locator('#modal').evaluate(node => node.classList.contains('hidden')), true,
+      'Cancelling the export sheet must restore the hidden sheet state');
+    assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), 'page',
       'Cancelling the export sheet must return to Today');
 
     // Keep the following encrypted-export regression independent of the banner interaction.
