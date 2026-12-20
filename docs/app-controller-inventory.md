@@ -1,6 +1,6 @@
 # Application controller and mutable-state inventory
 
-> **Current status after PR #246:** the live application composition module is `src/app.js`; Today, Habit Form and Settings/theme orchestration are owned by their feature controllers. The detailed function/line lists below are historical baselines and must not be treated as current line references. Step 9E Stats orchestration is under implementation on `refactor/step-9e-stats-controller`; see [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for current metrics and ownership.
+> **Current status after PR #246:** the live application composition module is `src/app.js`; Today, Habit Form and Settings/theme orchestration are owned by their feature controllers. The detailed function/line lists below are historical baselines and must not be treated as current line references. Step 9E Stats orchestration is under review in [PR #247](https://github.com/ashutoshchopde/habit-tracker/pull/247); see [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for current metrics and ownership.
 
 **Baseline commit:** `cb99145ffd676c6193cc4b36d4b5e9cc3c43502f`  
 **Baseline file:** `app.js` (5157 lines)  
