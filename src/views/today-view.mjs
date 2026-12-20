@@ -416,6 +416,249 @@
     return true;
   }
 
+
+
+function renderMiniWeekDots(habit,referenceDate,context){
+  requireContext(context,[
+    'el','todayDate','getHabitActivityMap','formatLocalDate','isScheduledOn',
+    'getTrackingProgress','getBit','loadMonth','formatTrackingAmount',
+    'formatDate','isSameDay','isCompletedOnDate'
+  ]);
+  const el=context.el;
+  const wrap=el('div',{
+    class:'habit-dots-row','role':'group',
+    'aria-label':'Last seven days for '+habit.name
+  });
+  const today=context.todayDate();
+  const records=context.getHabitActivityMap(habit);
+  let streak=0;
+  const supportsDailyStreak=['daily','weekdays','weekend','specific_days'].includes(habit.type);
+
+  for(let offset=6;offset>=0;offset--){
+    const date=new Date(referenceDate);
+    date.setDate(date.getDate()-offset);
+    const record=records.get(context.formatLocalDate(date))||null;
+    const scheduled=context.isScheduledOn(habit,date);
+    const rest=!!record&&record.status==='skipped';
+    const trackedProgress=context.getTrackingProgress(habit,date);
+    const completed=trackedProgress?trackedProgress.complete:
+      record?record.status==='completed':
+        context.getBit(context.loadMonth(habit.id,date.getFullYear(),date.getMonth()),
+          date.getDate()-1)===1;
+    const partial=trackedProgress
+      ?trackedProgress.current>0&&!trackedProgress.complete
+      :!!(record&&record.status==='partial');
+    let stateKey='off';
+    let label='Not scheduled';
+    if(rest){
+      stateKey='rest';
+      label='Rest day';
+    }else if(partial){
+      stateKey='partial';
+      label=trackedProgress
+        ?'Partially completed · '+(habit.trackingType==='timer'
+          ?context.formatTrackingAmount(trackedProgress.current,'timer')+' of '+
+            context.formatTrackingAmount(trackedProgress.target,'timer')+' minutes'
+          :context.formatTrackingAmount(trackedProgress.current,'quantitative')+' of '+
+            context.formatTrackingAmount(trackedProgress.target,'quantitative')+' '+habit.unit)
+        :'Partially completed';
+    }else if(completed){
+      stateKey='on';
+      label='Completed';
+    }else if(scheduled){
+      stateKey=date<today?'missed':'pending';
+      label=date<today?'Not completed':'Not yet completed';
+    }
+    const dateLabel=context.formatDate(date,{month:'short',day:'numeric'});
+    wrap.appendChild(el('span',{
+      class:'habit-dot '+stateKey,
+      role:'img',
+      title:dateLabel+': '+label,
+      'aria-label':dateLabel+': '+label,
+      'data-state':stateKey
+    }));
+  }
+
+  if(supportsDailyStreak){
+    for(let offset=0;offset<7;offset++){
+      const date=new Date(referenceDate);
+      date.setDate(date.getDate()-offset);
+      if(date>today||!context.isScheduledOn(habit,date)) continue;
+      const record=records.get(context.formatLocalDate(date))||null;
+      if(record&&record.status==='skipped') continue;
+      const completed=context.isCompletedOnDate(habit,date);
+      if(completed) streak++;
+      else if(context.isSameDay(date,today)) continue;
+      else break;
+    }
+    if(streak>0) wrap.appendChild(el('span',{class:'habit-streak-lbl'},streak+'d streak'));
+  }
+  return wrap;
+}
+
+function renderHabitRow(habit,today,year,month,options={},context){
+  requireContext(context,[
+    'el','sanitizeCategory','isCompletedOnDate','isScheduledOn',
+    'completedInMonth','expectedForMonth','pctFor','statusFor',
+    'getTrackingProgress','formatTrackingAmount','makeAvatar','checkmarkSvg',
+    'contrastTextColor','openHabitCalendar','toggleHabitDay','openTrackingEntry',
+    'logBreakOccurrence','logReduceMeasurement','getHabitActivityMap',
+    'formatLocalDate','todayDate','formatDate','getBit','loadMonth',
+    'isSameDay'
+  ]);
+  if(!context.typeLabels||typeof context.typeLabels!=='object'||Array.isArray(context.typeLabels)){
+    throw new TypeError('Today view requires type labels');
+  }
+  const el=context.el;
+  const isBuild=!habit.goalDirection||habit.goalDirection==='build';
+  const done=context.isCompletedOnDate(habit,today);
+  const scheduled=context.isScheduledOn(habit,today)&&!habit.archived;
+  const completed=isBuild?context.completedInMonth(habit,year,month):0;
+  const expected=isBuild?context.expectedForMonth(habit,year,month,today):0;
+  const percent=isBuild?context.pctFor(completed,expected):null;
+
+  const row=el('div',{class:'grouped-row'});
+  row.dataset.habitId=habit.id;
+  const trackingProgress=isBuild?context.getTrackingProgress(habit,today):null;
+  const trackingLabel=trackingProgress
+    ?(habit.trackingType==='timer'
+      ?context.formatTrackingAmount(trackingProgress.current,'timer')+' / '+
+        context.formatTrackingAmount(trackingProgress.target,'timer')+' min'
+      :context.formatTrackingAmount(trackingProgress.current,'quantitative')+' / '+
+        context.formatTrackingAmount(trackingProgress.target,'quantitative')+' '+habit.unit)
+    :'';
+  const habitMain=el('div',{class:'habit-main'},
+    el('div',{class:'habit-name'},habit.name),
+    el('div',{class:'habit-meta habit-row-meta'},
+      el('span',{
+        class:'habit-category','data-category':context.sanitizeCategory(habit.category)
+      },context.sanitizeCategory(habit.category)),
+      el('span',{},(percent!=null?completed+'/'+expected+' · ':'')+
+        context.typeLabels[habit.type]),
+      !isBuild?el('span',{class:'habit-category'},
+        habit.goalDirection==='break'?'Break':'Reduce'):null)
+  );
+  if(trackingProgress){
+    habitMain.appendChild(el('div',{class:'habit-tracking-detail'},trackingLabel));
+    habitMain.appendChild(el('div',{
+      class:'habit-tracking-progress',
+      role:'progressbar',
+      'aria-label':habit.name+' daily progress',
+      'aria-valuemin':'0',
+      'aria-valuemax':'100',
+      'aria-valuenow':String(Math.round(trackingProgress.ratio*100)),
+      'aria-valuetext':trackingLabel
+    },el('span',{style:'width:'+Math.round(trackingProgress.ratio*100)+'%'})));
+  }
+  if(options.showWeekDots){
+    habitMain.appendChild(renderMiniWeekDots(habit,today,context));
+  }
+
+  // The habit opener and completion action are sibling buttons, never nested.
+  const openButton=el('button',{class:'habit-open',type:'button'},
+    context.makeAvatar(habit,false),habitMain);
+  let swiped=false;
+  openButton.onclick=event=>{
+    if(!options.disableSwipe&&swiped){
+      event.preventDefault();
+      event.stopPropagation();
+      swiped=false;
+      return;
+    }
+    context.openHabitCalendar(habit.id);
+  };
+  if(habit.paused) openButton.appendChild(el('span',{class:'pill amber'},'paused'));
+  if(percent!=null&&context.statusFor(completed,expected)!=='neutral'){
+    openButton.appendChild(el('span',{
+      class:'pill '+context.statusFor(completed,expected)
+    },percent+'%'));
+  }
+  row.appendChild(openButton);
+  if(options.carryoverLabel){
+    row.appendChild(el('span',{
+      class:'slot-pill','aria-label':'Continued from '+options.carryoverLabel
+    },options.carryoverLabel));
+  }
+
+  if(!isBuild){
+    const logLabel=habit.goalDirection==='break'?'Log occurrence':'Log usage';
+    const logButton=el('button',{
+      class:'btn secondary habit-log-action',
+      type:'button',
+      'aria-label':logLabel,
+      title:logLabel
+    },'＋');
+    logButton.disabled=!scheduled;
+    logButton.onclick=async event=>{
+      event.stopPropagation();
+      if(habit.goalDirection==='break') await context.logBreakOccurrence(habit);
+      else await context.logReduceMeasurement(habit);
+    };
+    row.appendChild(logButton);
+  }else if(trackingProgress){
+    const logButton=el('button',{
+      class:'check tracking-check',
+      type:'button',
+      disabled:!scheduled,
+      'aria-label':'Log '+habit.name+' progress',
+      title:'Log '+habit.name+' progress'
+    },'+');
+    logButton.onclick=event=>{
+      event.stopPropagation();
+      context.openTrackingEntry(habit.id,today);
+    };
+    row.appendChild(logButton);
+  }else{
+    const toggle=el('button',{
+      class:'check'+(done?' on':''),
+      type:'button',
+      style:done
+        ?'background:'+habit.color+';border-color:'+habit.color
+        :'border-color:'+habit.color,
+      disabled:!scheduled,
+      'aria-label':done?'Mark '+habit.name+' not done':'Mark '+habit.name+' done',
+      'aria-pressed':done?'true':'false'
+    });
+    if(done) toggle.appendChild(context.checkmarkSvg(context.contrastTextColor(habit.color)));
+    toggle.onclick=event=>{
+      event.stopPropagation();
+      context.toggleHabitDay(habit.id,today,options.completionSlot);
+    };
+    row.appendChild(toggle);
+  }
+
+  if(isBuild&&!options.disableSwipe&&!trackingProgress){
+    let startX=0;
+    let currentX=0;
+    row.addEventListener('touchstart',event=>{
+      startX=event.touches[0].clientX;
+      currentX=0;
+      swiped=false;
+      row.classList.add('swiping');
+    },{passive:true});
+    row.addEventListener('touchmove',event=>{
+      currentX=event.touches[0].clientX-startX;
+      if(Math.abs(currentX)>10){
+        swiped=true;
+        row.style.transform='translateX('+Math.max(-80,Math.min(80,currentX))+'px)';
+        if(currentX>40) row.classList.add('swipe-done');
+        if(currentX<-40) row.classList.add('swipe-skip');
+      }
+    },{passive:true});
+    row.addEventListener('touchend',event=>{
+      row.classList.remove('swiping');
+      if(Math.abs(currentX)>10) event.preventDefault();
+      if(currentX>50&&!done) context.toggleHabitDay(habit.id,today);
+      else if(currentX<-50&&done) context.toggleHabitDay(habit.id,today);
+      row.style.transform='';
+      row.classList.remove('swipe-done','swipe-skip');
+      currentX=0;
+      if(swiped) setTimeout(()=>{swiped=false;},50);
+    });
+  }
+  return row;
+}
+
 export {
   renderHeader,
   renderProgress,
@@ -423,5 +666,6 @@ export {
   renderCarousel,
   renderBackupBanner,
   renderEmptyState,
-  renderArchivedSection
+  renderArchivedSection,
+  renderHabitRow
 };

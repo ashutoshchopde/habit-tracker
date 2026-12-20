@@ -63,11 +63,13 @@ test('archived visibility survives unrelated Today filters, date navigation and 
   assert.equal(state.archivedSectionVisible,false);
 });
 
-test('app binds archived visibility and callbacks to TodayControllerState and removes write-only flags',()=>{
+test('Today controller binds archived visibility and callbacks to TodayControllerState',()=>{
   const app=read('src/app.js');
-  assert.match(app,/showArchived:\s*todayControllerState\.archivedSectionVisible/);
-  assert.match(app,/todayControllerState\.showArchivedSection\(\)/);
-  assert.match(app,/todayControllerState\.hideArchivedSection\(\)/);
+  const controller=read('src/controllers/today-controller.mjs');
+  assert.match(app,/const todayController = createTodayController\(\{/);
+  assert.match(controller,/showArchived:\s*state\.archivedSectionVisible/);
+  assert.match(controller,/state\.showArchivedSection\(\)/);
+  assert.match(controller,/state\.hideArchivedSection\(\)/);
   assert.doesNotMatch(app,/\blet\s+showArchived\s*=/);
   assert.doesNotMatch(app,/_moreExpanded|_doneExpanded/);
 });
