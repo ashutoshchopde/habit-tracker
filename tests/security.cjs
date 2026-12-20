@@ -806,6 +806,18 @@ test('Startup and protected-storage lifecycle are composed through named ESM mod
     'startup modules must be reached through app.js static imports');
 });
 
+test('Application startup and protected-storage lifecycle controllers are statically imported and precached',()=>{
+  assert.ok(app.includes("import { createApplicationStartupController } from './controllers/application-startup-controller.mjs';"));
+  assert.ok(app.includes("import { createProtectedStorageController } from './controllers/protected-storage-controller.mjs';"));
+  assert.ok(app.includes("import { createVaultUnlockView } from './views/vault-unlock-view.mjs';"));
+  assert.ok(generatedSw.includes('./src/controllers/application-startup-controller.mjs'));
+  assert.ok(generatedSw.includes('./src/controllers/protected-storage-controller.mjs'));
+  assert.ok(generatedSw.includes('./src/views/vault-unlock-view.mjs'));
+  assert.doesNotMatch(appEntry,/application-startup-controller|protected-storage-controller|vault-unlock-view/,
+    'startup and vault modules must be reached through app.js static imports');
+  assert.doesNotMatch(app,/window\.Habit(?:ApplicationStartup|ProtectedStorage|VaultUnlock)/);
+});
+
 test('Locked-vault recovery requires an explicit second action and erases only app-owned records',()=>{
   assert.match(html,/id="vault-reset-trigger"/);
   assert.match(html,/id="vault-reset-confirm"/);
@@ -868,6 +880,8 @@ test('Deployed PWA acceptance verifies production install, module precache, upda
   assert.ok(deployedPwaAcceptance.includes('cachedPathSample'));
   assert.ok(deployedPwaAcceptance.includes('Start with an empty tracker'));
   assert.ok(deployedPwaAcceptance.includes('navigator.serviceWorker.controller'));
+  assert.ok(deployedPwaAcceptance.includes("active.state==='activated'"),
+    'deployed PWA acceptance must wait for the service worker to finish activating before asserting its state');
   assert.ok(deployedPwaAcceptance.includes('registration.update()'));
   assert.ok(deployedPwaAcceptance.includes('setOffline(true)'));
   assert.ok(deployedPwaAcceptance.includes('persistedHabitAcrossReload'));
