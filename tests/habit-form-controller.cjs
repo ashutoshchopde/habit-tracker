@@ -65,7 +65,7 @@ function createHarness(options={}){
   const contexts={};
   const habits=(options.habits || []).map(habit=>({...habit,specificDays:[...(habit.specificDays || [])]}));
   const view={
-    renderSheetChrome(container,context){
+    renderSheetChrome(_container,context){
       contexts.sheet=context;
       const saveButton=node('button');
       const nameInput=node('input');
@@ -73,7 +73,7 @@ function createHarness(options={}){
       const actionFooter=node('footer');
       return {saveButton,nameInput,actionFooter};
     },
-    renderSummary(container,context){
+    renderSummary(_container,context){
       const result={
         iconChip:node('button'),iconPreview:node('span'),
         trackingChip:node('button'),scheduleChip:node('button'),
@@ -84,7 +84,7 @@ function createHarness(options={}){
       contexts.summary=result;
       return result;
     },
-    renderSchedulePanel(container,context){
+    renderSchedulePanel(_container,context){
       const result={
         schedulePanel:node('section'),
         select:node('select'),
@@ -103,7 +103,7 @@ function createHarness(options={}){
       contexts.schedule=result;
       return result;
     },
-    renderTrackingPanel(container,context){
+    renderTrackingPanel(_container,context){
       const result={
         trackingPanel:node('section'),
         goalDirectionSelect:node('select'),
@@ -133,7 +133,7 @@ function createHarness(options={}){
       contexts.tracking={...result,props:context};
       return result;
     },
-    renderTimePanel(container,context){
+    renderTimePanel(_container,context){
       const result={
         timePanel:node('section'),
         timeButtons:context.options.map(option=>{
@@ -145,13 +145,13 @@ function createHarness(options={}){
       contexts.time=result;
       return result;
     },
-    renderCategoryPanel(container,context){
+    renderCategoryPanel(_container,context){
       const result={categoryPanel:node('section'),categorySelect:node('select')};
       result.categorySelect.value=context.selectedCategory;
       contexts.category=result;
       return result;
     },
-    renderIconPanel(container,context){
+    renderIconPanel(_container,context){
       const result={
         iconPanel:node('section'),
         iconOptions:[{val:'',el:node('button')},...context.quickIcons.map(value=>({val:value,el:node('button')}))],
@@ -160,7 +160,7 @@ function createHarness(options={}){
       contexts.icon=result;
       return result;
     },
-    renderColorPanel(container,context){
+    renderColorPanel(_container,context){
       const result={
         colorPanel:node('section'),
         colorButtons:context.colors.map(color=>({color,button:node('button')}))
@@ -168,7 +168,7 @@ function createHarness(options={}){
       contexts.color=result;
       return result;
     },
-    renderStartDatePanel(container,context){
+    renderStartDatePanel(_container,context){
       const result={startPanel:node('section'),startInput:node('input')};
       result.startInput.value=context.startDate;
       contexts.start=result;
@@ -218,7 +218,7 @@ function createHarness(options={}){
     todayDate:()=>new Date(2026,11,20,12),
     getWeekStart:date=>new Date(date.getFullYear(),date.getMonth(),date.getDate()-((date.getDay()+6)%7)),
     expectedForWeek:()=>1,
-    getWeekdayLabels:(start,format)=>format==='long'
+    getWeekdayLabels:(_start,format)=>format==='long'
       ? ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
       : ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],
     formatLocalDate:date=>{
