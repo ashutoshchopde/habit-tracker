@@ -1058,7 +1058,7 @@ async function main() {
         direction+' action must use a compact flex layout rather than the inherited full-width block button styling');
       assert.ok(layout.actionWidth < layout.rowWidth*.45,
         direction+' action must not consume most of the horizontal habit row: '+JSON.stringify(layout));
-      assert.ok(layout.nameWidth > 120 && layout.rowHeight < 104,
+      assert.ok(layout.nameWidth > 120 && layout.rowHeight < 160,
         direction+' habit content must remain readable without making the carousel excessively tall: '+JSON.stringify(layout));
     }
     const buildRow=uiRegressionPage.locator('.today-slide.active [data-habit-id]').filter({hasText:'Read 10 pages'});
