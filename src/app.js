@@ -42,6 +42,7 @@ import {
 import { createBackupController } from './controllers/backup-controller.mjs';
 import { TodayModel } from './models/today-model.mjs';
 import { createTodayControllerState } from './controllers/today-controller-state.mjs';
+import { createTodayController } from './controllers/today-controller.mjs';
 import {
   renderHeader as renderTodayViewHeader,
   renderProgress as renderTodayViewProgress,
@@ -49,7 +50,8 @@ import {
   renderCarousel as renderTodayViewCarousel,
   renderBackupBanner as renderTodayViewBackupBanner,
   renderEmptyState as renderTodayViewEmptyState,
-  renderArchivedSection as renderTodayViewArchivedSection
+  renderArchivedSection as renderTodayViewArchivedSection,
+  renderHabitRow as renderTodayViewHabitRow
 } from './views/today-view.mjs';
 import { HABIT_PACKS } from './data/packs.mjs';
 import { createModalLifecycle } from './utils/modal-lifecycle.mjs';
@@ -427,6 +429,84 @@ const habitDetailController = createHabitDetailController({
   fireConfetti,
   recordDiagnostic:recordAppDiagnostic
 });
+
+const todayController = createTodayController({
+  state:todayControllerState,
+  model:TodayModel,
+  view:Object.freeze({
+    renderHeader:renderTodayViewHeader,
+    renderProgress:renderTodayViewProgress,
+    renderFilters:renderTodayViewFilters,
+    renderCarousel:renderTodayViewCarousel,
+    renderBackupBanner:renderTodayViewBackupBanner,
+    renderEmptyState:renderTodayViewEmptyState,
+    renderArchivedSection:renderTodayViewArchivedSection,
+    renderHabitRow:renderTodayViewHabitRow
+  }),
+  getHabits:()=>state.habits,
+  getUserName:()=>state.userName,
+  getLastBackupAt:()=>state.lastBackupAt,
+  todayDate,
+  getNow:()=>new Date(),
+  formatLocalDate,
+  formatDate,
+  currentTimeSlot,
+  sanitizeCategory,
+  isScheduledOn,
+  isRestDay,
+  isCompletedOnDate,
+  getActivityRecordForDate,
+  getTrackingProgress,
+  getHabitActivityMap,
+  loadMonth,
+  getBit,
+  formatTrackingAmount,
+  isSameDay,
+  completedInMonth,
+  expectedForMonth,
+  pctFor,
+  statusFor,
+  makeAvatar,
+  checkmarkSvg,
+  contrastTextColor,
+  openHabitCalendar:habitId=>habitDetailController.openCalendar(habitId),
+  toggleHabitDay:(...args)=>habitDetailController.toggleDay(...args),
+  openTrackingEntry:(...args)=>habitDetailController.openTrackingEntry(...args),
+  logBreakOccurrence,
+  logReduceMeasurement,
+  addStarterTemplate:template=>{
+    const habit={
+      ...template,
+      id:newId(),
+      order:state.habits.length,
+      startDate:formatLocalDate(new Date()),
+      customTarget:4,
+      specificDays:[1,2,3,4,5],
+      timeOfDay:'anytime'
+    };
+    state.habits.push(habit);
+    saveMeta();
+    render();
+    fireConfetti();
+  },
+  createInlineAddAction,
+  getTodayDueTasks:()=>todoController.getTodayDueTasks(),
+  renderTodayReminderRow:task=>todoController.renderTodayReminderRow(task),
+  openExportSheet:backupController.openExportSheet,
+  rerender:render,
+  openQuickBackfill:(active,yesterday)=>habitDetailController.openQuickBackfill(active,yesterday),
+  el,
+  icon,
+  document,
+  slotOrder:SLOT_ORDER,
+  timeOfDayByValue:TIME_OF_DAY_BY_VALUE,
+  starterTemplates:STARTER_TEMPLATES,
+  typeLabels:TYPE_LABELS,
+  requestAnimationFrame:callback=>window.requestAnimationFrame(callback),
+  ResizeObserver:window.ResizeObserver,
+  matchMedia:query=>window.matchMedia?window.matchMedia(query):null
+});
+
 function getWeekStart(date){
   const d = new Date(date); d.setHours(0,0,0,0);
   const wd = d.getDay(), start = state.weekStart;
@@ -2433,29 +2513,6 @@ function renderFirstRun(view){
   });
 }
 
-function renderTodayCarousel(view,slideDefs,viewDate){
-  return renderTodayViewCarousel(view,slideDefs,{
-    el,
-    timeOfDayByValue:TIME_OF_DAY_BY_VALUE,
-    currentTimeSlot,
-    carouselSlotKey:todayControllerState.carouselSlotKey,
-    viewDate,
-    year:viewDate.getFullYear(),
-    month:viewDate.getMonth(),
-    renderHabitRow,
-    renderTaskRow:task=>todoController.renderTodayReminderRow(task),
-    onCarouselStateChange:(_index,key)=>{
-      todayControllerState.setCarouselSlotKey(key);
-    },
-    onCarouselEmpty:()=>{
-      todayControllerState.resetCarouselSlot();
-    },
-    requestAnimationFrame:callback=>window.requestAnimationFrame(callback),
-    ResizeObserver:window.ResizeObserver,
-    matchMedia:query=>window.matchMedia?window.matchMedia(query):null
-  });
-}
-
 function createInlineAddAction(action){
   const isTodo=action==='todo';
   const host=el('div',{class:'inline-add-action-slot'});
@@ -2485,7 +2542,7 @@ function render(){
   document.getElementById('tabs').hidden = false;
   const title = currentView === 'today' ? 'Today' : currentView === 'todo' ? 'To-Do' : currentView === 'stats' ? 'Stats' : 'Settings';
   renderLargeTitle(view,title);
-  if (currentView === 'today') renderToday(view);
+  if (currentView === 'today') todayController.render(view);
   else if (currentView === 'todo') todoController.render(view);
   else if (currentView === 'stats') renderStats(view);
   else renderSettings(view);
@@ -2501,25 +2558,6 @@ function render(){
   backupController.showPendingFailureNotice();
 }
 
-function filterTodayHabits(habits,query = '',category = 'all'){
-  return TodayModel.filterHabits(habits,query,category,sanitizeCategory);
-}
-
-function rerenderTodayFilters(focusId, cursorPosition){
-  render();
-  const control = document.getElementById(focusId);
-  if (!control) return;
-  control.focus();
-  if (focusId === 'today-habit-search' && Number.isInteger(cursorPosition) && control.setSelectionRange){
-    try { control.setSelectionRange(cursorPosition, cursorPosition); } catch { /* Selection restoration is optional on unsupported controls. */ }
-  }
-}
-
-/* ---------- today ---------- */
-function getTodayViewDate(){
-  return TodayModel.getViewDate(todayDate(),todayControllerState.dateOffset);
-}
-
 function isCompletedOnDate(habit,date){
   if (habit && habit.goalDirection && habit.goalDirection !== 'build') return false;
   if (habit && ['quantitative','timer'].includes(habit.trackingType)){
@@ -2530,402 +2568,6 @@ function isCompletedOnDate(habit,date){
   if (record) return record.status === 'completed';
   return getBit(loadMonth(habit.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
 }
-
-function buildTodayCarouselSlides(bySlot,isPending,completedInSlotFor,dueTasks=[]){
-  return TodayModel.buildCarouselSlides(
-    bySlot,
-    isPending,
-    completedInSlotFor,
-    TIME_OF_DAY_BY_VALUE,
-    dueTasks
-  );
-}
-
-function renderTodayHeader(viewDate){
-  return renderTodayViewHeader(viewDate,{
-    hour:new Date().getHours(),
-    userName:state.userName,
-    dateOffset:todayControllerState.dateOffset,
-    filtersOpen:todayControllerState.filtersOpen,
-    hasHabits:state.habits.length > 0,
-    el,
-    icon,
-    formatDate,
-    onPreviousDay:() => {
-      todayControllerState.moveToPreviousDay();
-      render();
-    },
-    onNextDay:() => {
-      if (todayControllerState.moveToNextDay()) render();
-    },
-    onToggleFilters:() => {
-      todayControllerState.toggleFilters();
-      render();
-      if (todayControllerState.filtersOpen){
-        const input = document.getElementById('today-habit-search');
-        if (input) input.focus();
-      }
-    }
-  });
-}
-
-function renderTodayProgress(active,viewDate){
-  return renderTodayViewProgress(active,viewDate,{
-    dateOffset:todayControllerState.dateOffset,
-    el,
-    summarizeProgress:(habits,date) => TodayModel.summarizeProgress(
-      habits,
-      date,
-      isScheduledOn,
-      isRestDay,
-      isCompletedOnDate
-    )
-  });
-}
-
-function renderMiniWeekDots(h,refDate){
-  const wrap = el('div',{
-    class:'habit-dots-row','role':'group',
-    'aria-label':'Last seven days for ' + h.name
-  });
-  const today = todayDate();
-  const records = getHabitActivityMap(h);
-  let streak = 0;
-  const supportsDailyStreak = ['daily','weekdays','weekend','specific_days'].includes(h.type);
-
-  for (let offset=6; offset>=0; offset--){
-    const date = new Date(refDate);
-    date.setDate(date.getDate()-offset);
-    const record = records.get(formatLocalDate(date)) || null;
-    const scheduled = isScheduledOn(h,date);
-    const rest = !!record && record.status === 'skipped';
-    const trackedProgress = getTrackingProgress(h,date);
-    const completed = trackedProgress ? trackedProgress.complete :
-      record ? record.status === 'completed' :
-        getBit(loadMonth(h.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
-    const partial = trackedProgress
-      ? trackedProgress.current > 0 && !trackedProgress.complete
-      : !!(record && record.status === 'partial');
-    let stateKey = 'off', label = 'Not scheduled';
-    if (rest){
-      stateKey = 'rest';
-      label = 'Rest day';
-    } else if (partial){
-      stateKey = 'partial';
-      label = trackedProgress
-        ? 'Partially completed · ' + (h.trackingType === 'timer'
-          ? formatTrackingAmount(trackedProgress.current,'timer') + ' of ' + formatTrackingAmount(trackedProgress.target,'timer') + ' minutes'
-          : formatTrackingAmount(trackedProgress.current,'quantitative') + ' of ' + formatTrackingAmount(trackedProgress.target,'quantitative') + ' ' + h.unit)
-        : 'Partially completed';
-    } else if (completed){
-      stateKey = 'on';
-      label = 'Completed';
-    } else if (scheduled){
-      stateKey = date < today ? 'missed' : 'pending';
-      label = date < today ? 'Not completed' : 'Not yet completed';
-    }
-    const dateLabel = formatDate(date,{month:'short',day:'numeric'});
-    wrap.appendChild(el('span',{
-      class:'habit-dot ' + stateKey,
-      role:'img',
-      title:dateLabel + ': ' + label,
-      'aria-label':dateLabel + ': ' + label,
-      'data-state':stateKey
-    }));
-  }
-
-  if (supportsDailyStreak){
-    for (let offset=0; offset<7; offset++){
-      const date = new Date(refDate);
-      date.setDate(date.getDate()-offset);
-      if (date > today || !isScheduledOn(h,date)) continue;
-      const record = records.get(formatLocalDate(date)) || null;
-      if (record && record.status === 'skipped') continue;
-      const completed = isCompletedOnDate(h,date);
-      if (completed) streak++;
-      else if (isSameDay(date,today)) continue;
-      else break;
-    }
-    if (streak > 0){
-      wrap.appendChild(el('span',{class:'habit-streak-lbl'},streak + 'd streak'));
-    }
-  }
-  return wrap;
-}
-
-function renderToday(view){
-  const today = todayDate();
-  const viewDate = getTodayViewDate();
-  const y = viewDate.getFullYear(), m = viewDate.getMonth();
-  const active = state.habits.filter(h => !h.archived).sort((a,b) => a.order-b.order);
-  const archived = state.habits.filter(h => h.archived).sort((a,b) => a.order-b.order);
-  const filteredActive = filterTodayHabits(active,todayControllerState.searchQuery,todayControllerState.categoryFilter);
-  const filteredArchived = filterTodayHabits(archived,todayControllerState.searchQuery,todayControllerState.categoryFilter);
-
-  view.appendChild(renderTodayHeader(viewDate));
-
-  renderTodayViewBackupBanner(view,{
-    el,
-    icon,
-    show:active.length > 0 && (!state.lastBackupAt ||
-      (Date.now()-state.lastBackupAt > 7*86400000)),
-    onExport:backupController.openExportSheet
-  });
-
-  if (!active.length && !archived.length){
-    renderTodayViewEmptyState(view,STARTER_TEMPLATES,{
-      el,
-      onSelectTemplate:template => {
-        const habit = {
-          ...template,id:newId(),order:state.habits.length,
-          startDate:formatLocalDate(new Date()),customTarget:4,
-          specificDays:[1,2,3,4,5],timeOfDay:'anytime'
-        };
-        state.habits.push(habit);
-        saveMeta();
-        render();
-        fireConfetti();
-      }
-    });
-    const dueTasks=todoController.getTodayDueTasks();
-    if(dueTasks.length){
-      const taskOnlySlides=buildTodayCarouselSlides({
-        morning:[],afternoon:[],evening:[],anytime:[]
-      },()=>true,()=>null,dueTasks);
-      renderTodayCarousel(view,taskOnlySlides,viewDate);
-    }
-    view.appendChild(createInlineAddAction('habit'));
-    return;
-  }
-
-  view.appendChild(renderTodayProgress(active,viewDate));
-
-  renderTodayViewFilters(view,{
-    el,
-    habits:state.habits,
-    filteredActive,
-    filteredArchived,
-    activeCount:active.length,
-    query:todayControllerState.searchQuery,
-    categoryFilter:todayControllerState.categoryFilter,
-    filtersOpen:todayControllerState.filtersOpen,
-    viewDate,
-    sanitizeCategory,
-    isScheduledOn,
-    isRestDay,
-    onSearchInput:(value,cursorPosition) => {
-      todayControllerState.searchQuery = value;
-      rerenderTodayFilters('today-habit-search',cursorPosition);
-    },
-    onCategoryChange:value => {
-      todayControllerState.categoryFilter = value;
-      rerenderTodayFilters('today-habit-category');
-    },
-    onClearFilters:() => {
-      todayControllerState.clearFilters();
-      rerenderTodayFilters('today-habit-search',0);
-    }
-  });
-
-  if (todayControllerState.dateOffset === 0){
-    const backfillSlot = el('div',{id:'backfill-slot'});
-    view.appendChild(backfillSlot);
-    syncBackfillBtn(active,today);
-  }
-
-  const scheduled = filteredActive.filter(h =>
-    isScheduledOn(h,viewDate) && !isRestDay(h,viewDate));
-  const bySlot = {morning:[],afternoon:[],evening:[],anytime:[]};
-  for (const habit of scheduled){
-    const slot = SLOT_ORDER.includes(habit.timeOfDay) ? habit.timeOfDay : 'anytime';
-    bySlot[slot].push(habit);
-  }
-
-  const isPending = habit => !isCompletedOnDate(habit,viewDate);
-  const slideDefs = buildTodayCarouselSlides(
-    bySlot,
-    isPending,
-    habit => {
-      const record = getActivityRecordForDate(habit,viewDate);
-      return record && record.completedInSlot;
-    },
-    todoController.getTodayDueTasks()
-  );
-
-  renderTodayCarousel(view,slideDefs,viewDate);
-
-  renderTodayViewArchivedSection(view,filteredArchived,{
-    el,
-    showArchived:todayControllerState.archivedSectionVisible,
-    viewDate,
-    year:y,
-    month:m,
-    renderHabitRow,
-    onShowArchived:() => { todayControllerState.showArchivedSection(); render(); },
-    onHideArchived:() => { todayControllerState.hideArchivedSection(); render(); }
-  });
-  view.appendChild(createInlineAddAction('habit'));
-}
-
-function renderHabitRow(h,today,y,m,options = {}){
-  const isBuild = !h.goalDirection || h.goalDirection === 'build';
-  const done = isCompletedOnDate(h,today);
-  const sched = isScheduledOn(h, today) && !h.archived;
-  const c = isBuild ? completedInMonth(h, y, m) : 0;
-  const e = isBuild ? expectedForMonth(h, y, m, today) : 0;
-  const pct = isBuild ? pctFor(c, e) : null;
-
-  const row = el('div', { class: 'grouped-row' });
-  row.dataset.habitId = h.id;
-  const trackingProgress = isBuild ? getTrackingProgress(h,today) : null;
-  const trackingLabel = trackingProgress
-    ? (h.trackingType === 'timer'
-      ? formatTrackingAmount(trackingProgress.current,'timer') + ' / ' +
-        formatTrackingAmount(trackingProgress.target,'timer') + ' min'
-      : formatTrackingAmount(trackingProgress.current,'quantitative') + ' / ' +
-        formatTrackingAmount(trackingProgress.target,'quantitative') + ' ' + h.unit)
-    : '';
-  const habitMain = el('div',{class:'habit-main'},
-    el('div',{class:'habit-name'},h.name),
-    el('div',{class:'habit-meta habit-row-meta'},
-      el('span',{class:'habit-category','data-category':sanitizeCategory(h.category)},sanitizeCategory(h.category)),
-      el('span',{},(pct != null ? `${c}/${e} · ` : '') + TYPE_LABELS[h.type]),
-      !isBuild ? el('span',{class:'habit-category'},h.goalDirection === 'break' ? 'Break' : 'Reduce') : null)
-  );
-  if (trackingProgress){
-    habitMain.appendChild(el('div',{class:'habit-tracking-detail'},trackingLabel));
-    habitMain.appendChild(el('div',{
-      class:'habit-tracking-progress',
-      role:'progressbar',
-      'aria-label':h.name + ' daily progress',
-      'aria-valuemin':'0',
-      'aria-valuemax':'100',
-      'aria-valuenow':String(Math.round(trackingProgress.ratio * 100)),
-      'aria-valuetext':trackingLabel
-    },el('span',{style:'width:' + Math.round(trackingProgress.ratio * 100) + '%'})));
-  }
-  if (options.showWeekDots) habitMain.appendChild(renderMiniWeekDots(h,today));
-  // The habit opener and completion action are sibling buttons, never nested.
-  const openButton = el('button', { class: 'habit-open', type: 'button' },
-    makeAvatar(h, false),habitMain
-  );
-  let swiped = false;
-  openButton.onclick = (event) => {
-    if (!options.disableSwipe && swiped) {
-      event.preventDefault();
-      event.stopPropagation();
-      swiped = false;
-      return;
-    }
-    habitDetailController.openCalendar(h.id);
-  };
-  if (h.paused) openButton.appendChild(el('span', { class: 'pill amber' }, 'paused'));
-
-  if (pct != null && statusFor(c, e) !== 'neutral'){
-    openButton.appendChild(el('span', { class: 'pill ' + statusFor(c, e) }, pct + '%'));
-  }
-  row.appendChild(openButton);
-  if (options.carryoverLabel){
-    row.appendChild(el('span',{
-      class:'slot-pill','aria-label':'Continued from ' + options.carryoverLabel
-    },options.carryoverLabel));
-  }
-
-  if (!isBuild){
-    const logLabel = h.goalDirection === 'break' ? 'Log occurrence' : 'Log usage';
-    const logButton = el('button',{
-      class:'btn secondary habit-log-action',
-      type:'button',
-      'aria-label':logLabel,
-      title:logLabel
-    },'＋');
-    logButton.disabled = !sched;
-    logButton.onclick = async event => {
-      event.stopPropagation();
-      if (h.goalDirection === 'break') await logBreakOccurrence(h);
-      else await logReduceMeasurement(h);
-    };
-    row.appendChild(logButton);
-  } else if (trackingProgress){
-    const logButton = el('button',{
-      class:'check tracking-check',
-      type:'button',
-      disabled:!sched,
-      'aria-label':'Log ' + h.name + ' progress',
-      title:'Log ' + h.name + ' progress'
-    },'+');
-    logButton.onclick = event => {
-      event.stopPropagation();
-      habitDetailController.openTrackingEntry(h.id,today);
-    };
-    row.appendChild(logButton);
-  } else {
-    const toggle = el('button', {
-      class: 'check' + (done ? ' on' : ''), type: 'button',
-      style: done ? `background:${h.color};border-color:${h.color}` : `border-color:${h.color}`,
-      disabled: !sched,
-      'aria-label': done ? `Mark ${h.name} not done` : `Mark ${h.name} done`,
-      'aria-pressed': done ? 'true' : 'false'
-    });
-    if (done) toggle.appendChild(checkmarkSvg(contrastTextColor(h.color)));
-    toggle.onclick = (ev) => { ev.stopPropagation(); habitDetailController.toggleDay(h.id, today, options.completionSlot); };
-    row.appendChild(toggle);
-  }
-
-  if (isBuild && !options.disableSwipe && !trackingProgress){
-    let startX = 0, curX = 0;
-    row.addEventListener('touchstart', e => { startX = e.touches[0].clientX; curX = 0; swiped = false; row.classList.add('swiping'); }, { passive: true });
-    row.addEventListener('touchmove', e => {
-      curX = e.touches[0].clientX - startX;
-      if (Math.abs(curX) > 10){
-        swiped = true;
-        row.style.transform = `translateX(${Math.max(-80, Math.min(80, curX))}px)`;
-        if (curX > 40) row.classList.add('swipe-done');
-        if (curX < -40) row.classList.add('swipe-skip');
-      }
-    }, { passive: true });
-    row.addEventListener('touchend', (e) => {
-      row.classList.remove('swiping');
-      if (Math.abs(curX) > 10) e.preventDefault();
-      if (curX > 50 && !done) habitDetailController.toggleDay(h.id, today);
-      else if (curX < -50 && done) habitDetailController.toggleDay(h.id, today);
-      row.style.transform = '';
-      row.classList.remove('swipe-done', 'swipe-skip');
-      curX = 0;
-      if (swiped) setTimeout(() => { swiped = false; }, 50);
-    });
-  }
-  return row;
-}
-
-function makeBackfillBtn(active, yest){
-  const btn = el('button', { class: 'btn secondary', type: 'button', style: 'margin-top:12px; padding:10px; font-size:0.875rem' }, '↺ Log yesterday');
-  btn.onclick = () => habitDetailController.openQuickBackfill(active, yest);
-  return btn;
-}
-
-function syncBackfillBtn(active, today){
-  const sched = active.filter(x => isScheduledOn(x, today) && !isRestDay(x,today));
-  const done = sched.filter(x => isCompletedOnDate(x,today));
-  const yest = new Date(today); yest.setDate(yest.getDate() - 1);
-  const schedYest = active.filter(x => isScheduledOn(x, yest) && !isRestDay(x,yest));
-  const shouldShow = sched.length > 0 && done.length === sched.length && schedYest.length > 0;
-
-  const slot = document.getElementById('backfill-slot');
-  if (!slot) return;
-  let btn = slot.querySelector('#backfill-btn');
-  if (shouldShow && !btn){
-    btn = makeBackfillBtn(active, yest);
-    btn.id = 'backfill-btn';
-    slot.appendChild(btn);
-  } else if (!shouldShow && btn){
-    btn.remove();
-  }
-}
-
-
-
-
 
 /* ---------- insights ---------- */
 function computeBestDayOfWeek(active,today){
@@ -4478,7 +4120,7 @@ if (window.__HT_TEST__ === true) {
     countDoneInRange, statusFor, pctFor, computeStreaks,
     sanitizeHabit, sanitizeImport, applyImport, collectExportSnapshot, csvCell, buildCSVContent, icsEscape,
     icsFold, rruleFor, validateTheme, buildThemeStyle,
-    computeBestDayOfWeek, computeMostConsistent, computeYearActivity, computeWeekReview, filterTodayHabits, buildTodayCarouselSlides, autoBackup:backupController.createSnapshot,
+    computeBestDayOfWeek, computeMostConsistent, computeYearActivity, computeWeekReview, filterTodayHabits:todayController.filterHabits, buildTodayCarouselSlides:todayController.buildCarouselSlides, autoBackup:backupController.createSnapshot,
     computeForgivingWindow, computeForgivingSummary, computeForgivingRecovery, activityCreditForRecord,
     formatTrackingAmount,getTrackingProgress,recordTrackedProgress,openTrackingEntry:habitDetailController.openTrackingEntry,openHabitForm,
     getReduceUsage, getReducePeriodStart, getSreReliabilityMetrics, renderSreReliabilityOverview, logBreakOccurrence, logReduceMeasurement,
