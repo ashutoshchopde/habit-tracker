@@ -23,6 +23,9 @@ test('StatsControllerState starts with normalized defaults', () => {
   assert.deepEqual(state.heatmapState, { y:0, m:0 });
   assert.equal(state.weekReviewOffset, 0);
   assert.equal(state.yearHeatmapOffset, 0);
+  assert.deepEqual(state.sreFilters, {
+    windowDays:7, direction:'all', category:'all', status:'all', habitId:'all'
+  });
 });
 
 test('stats tab accepts only supported tabs and falls back to overview', () => {
@@ -77,10 +80,34 @@ test('StatsControllerState instances keep their state independent', () => {
   first.statsTab = 'trends';
   first.heatmapState = { y:2025, m:10 };
   first.weekReviewOffset = -2;
+  first.sreFilters = { windowDays:30, direction:'build', category:'Health', status:'breached', habitId:'h1' };
 
   assert.equal(second.statsTab, 'overview');
   assert.deepEqual(second.heatmapState, { y:0, m:0 });
   assert.equal(second.weekReviewOffset, 0);
+  assert.deepEqual(second.sreFilters, {
+    windowDays:7, direction:'all', category:'all', status:'all', habitId:'all'
+  });
+});
+
+test('sreFilters normalizes invalid inputs and returns a defensive copy', () => {
+  const state = createStatsControllerState();
+  state.sreFilters = { windowDays:14, direction:'reduce', category:' Wellness ', status:'at-risk', habitId:' h9 ' };
+  const snapshot = state.sreFilters;
+  assert.deepEqual(snapshot, {
+    windowDays:14, direction:'reduce', category:'Wellness', status:'at-risk', habitId:'h9'
+  });
+  snapshot.windowDays = 90;
+  assert.equal(state.sreFilters.windowDays, 14);
+
+  state.sreFilters = { windowDays:45, direction:'other', category:'   ', status:'unknown', habitId:123 };
+  assert.deepEqual(state.sreFilters, {
+    windowDays:7, direction:'all', category:'all', status:'all', habitId:'all'
+  });
+  state.sreFilters = null;
+  assert.deepEqual(state.sreFilters, {
+    windowDays:7, direction:'all', category:'all', status:'all', habitId:'all'
+  });
 });
 
 test('StatsController owns StatsControllerState without exposing a legacy global',()=>{

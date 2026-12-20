@@ -42,3 +42,14 @@ The scheduled/manual workflow `.github/workflows/security-posture.yml` runs the 
 For a production release requiring full response-header enforcement, put the site behind a controlled edge proxy (for example, a Cloudflare Worker/zone with response-header rules) or move it to a static host with header-file support. That requires control of the domain/DNS and a tested deployment change; this repository cannot perform that infrastructure change on its own.
 
 Before enabling long-lived HSTS, verify all hostnames and subdomains under the chosen domain, configure HTTPS redirects, and test the app's service worker and backup/download flows through the proxy. Preserve same-origin asset requests and the existing CSP.
+
+## Tightening `style-src 'unsafe-inline'`
+
+`index.html` currently permits `'unsafe-inline'` in `style-src` because the pre-paint theme bootstrap (`src/bootstrap/theme.js`) and runtime theme/accent helpers apply dynamic CSS custom properties via an injected `<style id="theme-override">` element and `element.style.setProperty(...)`.
+
+To remove `'unsafe-inline'` safely in a future pass:
+
+1. Migrate dynamic theme preset overrides to constructed `CSSStyleSheet` instances applied via `document.adoptedStyleSheets` (or pre-generated CSS classes per built-in preset).
+2. Replace remaining inline `style` attributes in view modules with semantic CSS utility classes.
+3. Verify pre-paint light/dark rendering and custom-theme contrast in Chromium, Firefox, and WebKit before updating the CSP directive and `tests/security.cjs`.
+

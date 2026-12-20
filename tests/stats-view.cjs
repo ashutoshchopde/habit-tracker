@@ -41,6 +41,7 @@ function createHarness(initialTab = 'habits') {
       listeners: Object.create(null),
       focused: false,
       appendChild(child) { this.children.push(child); return child; },
+      replaceChildren(...items) { this.children = items.filter(item => item !== undefined && item !== null); },
       setAttribute(name, value) { this.attributes[name] = String(value); },
       getAttribute(name) { return this.attributes[name] ?? null; },
       addEventListener(name, callback) { this.listeners[name] = callback; },
@@ -50,6 +51,9 @@ function createHarness(initialTab = 'habits') {
         return this.children.map(child =>
           typeof child === 'string' ? child : child?.textContent || ''
         ).join('');
+      },
+      set textContent(value) {
+        this.children = value === '' || value == null ? [] : [String(value)];
       }
     };
     for (const child of children) node.appendChild(child);
@@ -131,6 +135,61 @@ test('Stats view renders accessible section tabs and the empty Habits state', ()
   assert.equal(harness.nodes.get('stats-tab-overview').getAttribute('aria-selected'), 'false');
 });
 
+test('Stats Overview tab omits the Habit snapshot section', () => {
+  const harness = createHarness('overview');
+  harness.context.state.habits = [
+    { id: 'h1', name: 'Read', category: 'Mind', goalDirection: 'build', startDate: '2026-01-01', archived: false, order: 0 }
+  ];
+  harness.context.computeWeekReview = () => ({
+    totalExpected: 5,
+    totalCompleted: 4,
+    activeDays: 4,
+    habits: [{ id: 'h1', completionRate: 80, completed: 4, expected: 5, paused: false }]
+  });
+  harness.context.isScheduledOn = () => true;
+  harness.context.isRestDay = () => false;
+  harness.context.isCompletedOnDate = () => true;
+  harness.context.computeForgivingSummary = () => ({
+    last7Days: { completionRate: 80, earned: 4, eligible: 5, tolerated: 1 },
+    last30Days: { completionRate: 85, earned: 20, eligible: 24, tolerated: 2, restDays: 1 },
+    recovery: { lastRecovery: null, currentMissRun: 0 }
+  });
+  assert.equal(harness.render(), true);
+  assert.match(harness.view.textContent, /Today/);
+  assert.match(harness.view.textContent, /This week/);
+  assert.match(harness.view.textContent, /Consistency, not perfection/);
+  assert.doesNotMatch(harness.view.textContent, /Habit snapshot|View Build habits|A quick look at this week/);
+});
+
+test('Stats Habits tab renders a single search control with icon and omits Category and Sort by fields', () => {
+  const harness = createHarness('habits');
+  const habit = { id: 'h1', name: 'Read', category: 'Learning', archived: false, order: 0 };
+  harness.context.state.habits = [habit];
+  harness.context.computeWeekReview = () => ({
+    habits: [{ id: 'h1', completionRate: 80, completed: 4, expected: 5, paused: false }]
+  });
+  harness.context.getWeekStart = date => new Date(date);
+  harness.context.filterTodayHabits = (items, query, category) => {
+    assert.equal(category, 'all');
+    const q = String(query || '').trim().toLowerCase();
+    return q ? items.filter(item =>
+      item.name.toLowerCase().includes(q) || item.category.toLowerCase().includes(q)
+    ) : items;
+  };
+  assert.equal(harness.render(), true);
+  assert.ok(harness.nodes.get('stats-habit-search'));
+  assert.equal(harness.nodes.get('stats-habit-category'), undefined);
+  assert.equal(harness.nodes.get('stats-habit-sort'), undefined);
+  assert.doesNotMatch(harness.view.textContent, /Sort by|All categories/);
+  const search = harness.nodes.get('stats-habit-search');
+  search.value = 'learn';
+  search.listeners.input();
+  assert.match(harness.view.textContent, /1 habit/);
+  search.value = 'missing';
+  search.listeners.input();
+  assert.match(harness.view.textContent, /No habits match your search/);
+});
+
 test('Stats Tasks tab presents simple task counts without habit analytics',()=>{
   const harness=createHarness('tasks');
   harness.context.state.todos=[
@@ -150,6 +209,43 @@ test('Stats Tasks tab presents simple task counts without habit analytics',()=>{
   assert.match(harness.view.textContent,/3/);
   const taskPanel=harness.view.children[harness.view.children.length-1];
   assert.equal(taskPanel.getAttribute('role'),'tabpanel');
+  assert.doesNotMatch(taskPanel.textContent,/streak|trend/i);
+});
+
+test('Stats Tasks tab renders month-by-month scrollable cards with status summaries for current and previous months',()=>{
+  const harness=createHarness('tasks');
+  harness.context.state.todos=[
+    {id:'t-curr-pending',title:'Renew passport',dueDate:'2026-06-20',recurrence:'none',status:'active',completedCount:0,lastCompletedDate:null,lastCompletedDueDate:null},
+    {id:'t-curr-overdue',title:'File receipt',dueDate:'2026-06-10',recurrence:'none',status:'active',completedCount:0,lastCompletedDate:null,lastCompletedDueDate:null},
+    {id:'t-curr-done',title:'Book dentist',dueDate:'2026-06-05',recurrence:'none',status:'completed',completedCount:1,lastCompletedDate:'2026-06-05',lastCompletedDueDate:'2026-06-05'},
+    {id:'t-prev-rec',title:'Pay rent',dueDate:'2026-06-01',recurrence:'monthly',status:'active',completedCount:1,lastCompletedDate:'2026-05-02',lastCompletedDueDate:'2026-05-01'},
+    {id:'t-prev-stopped',title:'Old newsletter',dueDate:'2026-05-12',recurrence:'none',status:'stopped',completedCount:0,lastCompletedDate:null,lastCompletedDueDate:null}
+  ];
+  assert.equal(harness.render(),true);
+  const walk=(node,predicate,results=[])=>{
+    if(!node || typeof node!=='object') return results;
+    if(predicate(node)) results.push(node);
+    for(const child of node.children||[]) walk(child,predicate,results);
+    return results;
+  };
+  const cards=walk(harness.view,node=>node.tag==='article'&&String(node.attributes.class||'').includes('task-month-card'));
+  assert.equal(cards.length,2);
+  assert.equal(cards[0].attributes['data-task-month'],'2026-06');
+  assert.equal(cards[1].attributes['data-task-month'],'2026-05');
+  assert.match(cards[0].textContent,/This month/);
+  assert.match(cards[0].textContent,/4 tasks/);
+  assert.match(cards[0].textContent,/Completed 1/);
+  assert.match(cards[0].textContent,/Pending 1/);
+  assert.match(cards[0].textContent,/Overdue 2/);
+  assert.match(cards[0].textContent,/Renew passport/);
+  assert.match(cards[0].textContent,/File receipt/);
+  assert.match(cards[1].textContent,/Last month/);
+  assert.match(cards[1].textContent,/2 tasks/);
+  assert.match(cards[1].textContent,/Completed 1/);
+  assert.match(cards[1].textContent,/Stopped 1/);
+  assert.match(cards[1].textContent,/Pay rent/);
+  assert.match(cards[1].textContent,/Old newsletter/);
+  const taskPanel=harness.view.children[harness.view.children.length-1];
   assert.doesNotMatch(taskPanel.textContent,/streak|trend/i);
 });
 
@@ -319,4 +415,160 @@ test('Stats SLO reliability overview is rendered by Stats View with injected met
   assert.match(rendered,/SLO attainment/);
   assert.match(rendered,/Error budget/);
   assert.match(rendered,/3 current · 5 best/);
+});
+
+test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multilayered cascading selects, and opens habit history',()=>{
+  const makeNode=(tag,attributes={})=>{
+    const node={
+      tag,
+      attributes:{...attributes},
+      children:[],
+      value:attributes.value!==undefined ? String(attributes.value) : '',
+      hidden:!!attributes.hidden,
+      disabled:!!attributes.disabled,
+      appendChild(child){this.children.push(child);return child;},
+      setAttribute(name,value){this.attributes[name]=String(value);}
+    };
+    return node;
+  };
+  const el=(tag,attributes={},...children)=>{
+    const item=makeNode(tag,attributes);
+    for(const child of children){
+      if(child!==undefined && child!==null) item.appendChild(child);
+    }
+    return item;
+  };
+  const walk=(node,predicate,results=[])=>{
+    if(!node || typeof node!=='object') return results;
+    if(predicate(node)) results.push(node);
+    for(const child of node.children||[]) walk(child,predicate,results);
+    return results;
+  };
+  const textOf=item=>typeof item==='string'
+    ? item
+    : (item.children || []).map(textOf).join(' ');
+
+  const mount=makeNode('main');
+  const opened=[];
+  const windowCalls=[];
+  const viewState={
+    sreFilters:{windowDays:7,direction:'all',category:'all',status:'all',habitId:'all'}
+  };
+  const habits=[
+    {id:'h-build-ok',name:'Read',category:'Mind',goalDirection:'build',sloTarget:80},
+    {id:'h-build-risk',name:'Stretch',category:'Health',goalDirection:'build',sloTarget:80},
+    {id:'h-break',name:'No doomscroll',category:'Mind',goalDirection:'break'},
+    {id:'h-reduce',name:'Coffee',category:'Health',goalDirection:'reduce',trackingType:'quantitative',unit:'cups',limitValue:2,limitPeriod:'daily'}
+  ];
+  const metricsById={
+    'h-build-ok':{direction:'build',attainment:100,sloTarget:80,eligible:7,allowedFailures:1,missed:0,errorBudgetRemaining:1,errorBudgetUsedPercent:0},
+    'h-build-risk':{direction:'build',attainment:57,sloTarget:80,eligible:7,allowedFailures:1,missed:3,errorBudgetRemaining:0,errorBudgetUsedPercent:100},
+    'h-break':{direction:'break',currentStreak:12,bestRecoveryStreak:15,occurrences7d:0,occurrences30d:1},
+    'h-reduce':{direction:'reduce',usage:{total:3,limit:2,remaining:0,percent:100,withinLimit:false},adherent:false}
+  };
+  const today=new Date(2026,5,15);
+  renderSreReliabilityOverview(mount,habits,today,{
+    el,
+    viewState,
+    getSreReliabilityMetrics:(habit,_,opts={})=>{
+      windowCalls.push({id:habit.id,windowDays:opts.windowDays});
+      return metricsById[habit.id];
+    },
+    computeStreaks:habit=>habit.id==='h-build-ok'?{current:7,best:14}:{current:0,best:3},
+    isScheduledOn:()=>true,
+    isRestDay:()=>false,
+    isCompletedOnDate:(_habit,date)=>date.getDate()%2===0,
+    getGoalEventsForHabit:habitId=>habitId==='h-reduce'
+      ? [{kind:'measurement',date:'2026-06-14',value:3,durationSeconds:null}]
+      : [],
+    formatLocalDate:date=>date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0'),
+    formatDate:date=>date.getDate()+' Jun',
+    openCalendar:id=>opened.push(id)
+  });
+
+  const initialText=textOf(mount);
+  assert.match(initialText,/SLO compliance\s+7d mean/);
+  assert.match(initialText,/79%/);
+  assert.match(initialText,/Active services\s+4/);
+  assert.match(initialText,/Meeting SLO\s+2 \/ 4/);
+  assert.match(initialText,/Error budget left\s+1 \/ 2/);
+  assert.match(initialText,/Burn rate\s+1\.5×/);
+  assert.match(initialText,/Daily attainment & SLO target/);
+  assert.match(initialText,/On target 2/);
+  assert.match(initialText,/Breached 2/);
+
+  assert.equal(walk(mount,n=>n.attributes.class==='grafana-gauge-svg').length,1);
+  assert.equal(walk(mount,n=>n.attributes.class==='grafana-trend-svg').length,1);
+
+  const strips=walk(mount,node=>node.attributes.class==='sre-uptime-strip');
+  assert.equal(strips.length,4);
+  for(const strip of strips){
+    assert.equal(strip.children.length,7);
+  }
+  assert.equal(strips[3].children[6].attributes['data-state'],'down');
+
+  const getSelect=id=>walk(mount,n=>n.attributes.id===id)[0];
+  const windowSel=getSelect('sre-var-window');
+  const dirSel=getSelect('sre-var-direction');
+  const catSel=getSelect('sre-var-category');
+  const statusSel=getSelect('sre-var-status');
+  const svcSel=getSelect('sre-var-service');
+  const resetBtn=getSelect('sre-var-reset');
+  assert.ok(windowSel && dirSel && catSel && statusSel && svcSel && resetBtn);
+  assert.equal(resetBtn.hidden,true);
+
+  // Layer 2 -> Layer 3/4/5 cascade: select Type = build
+  dirSel.value='build';
+  dirSel.onchange({target:dirSel});
+  assert.equal(resetBtn.hidden,false);
+  assert.deepEqual(
+    catSel.children.map(o=>o.attributes.value),
+    ['all','Health','Mind']
+  );
+  assert.deepEqual(
+    svcSel.children.map(o=>o.attributes.value),
+    ['all','h-build-ok','h-build-risk']
+  );
+  assert.equal(walk(mount,n=>n.attributes.class==='stats-sre-row').length,2);
+
+  // Layer 3 -> Layer 4/5 cascade: select Category = Health, then switch Type = break (resets invalid Health for break? Mind only!)
+  catSel.value='Health';
+  catSel.onchange({target:catSel});
+  assert.deepEqual(
+    statusSel.children.map(o=>o.attributes.value),
+    ['all','at-risk','breached']
+  );
+  assert.deepEqual(
+    svcSel.children.map(o=>o.attributes.value),
+    ['all','h-build-risk']
+  );
+  assert.equal(walk(mount,n=>n.attributes.class==='stats-sre-row').length,1);
+
+  // Switching Type to break leaves only Mind category, so Health resets to 'all'
+  dirSel.value='break';
+  dirSel.onchange({target:dirSel});
+  assert.equal(catSel.value,'all');
+  assert.deepEqual(catSel.children.map(o=>o.attributes.value),['all','Mind']);
+  assert.deepEqual(svcSel.children.map(o=>o.attributes.value),['all','h-break']);
+  assert.equal(viewState.sreFilters.direction,'break');
+  assert.equal(viewState.sreFilters.category,'all');
+
+  // Window selector recalculates 30d metrics and renders 30 uptime bars
+  windowCalls.length=0;
+  windowSel.value='30';
+  windowSel.onchange({target:windowSel});
+  assert.ok(windowCalls.some(c=>c.windowDays===30));
+  const strips30=walk(mount,node=>node.attributes.class==='sre-uptime-strip');
+  assert.equal(strips30[0].children.length,30);
+
+  // Reset restores 7d and all 4 services
+  resetBtn.onclick();
+  assert.equal(viewState.sreFilters.windowDays,7);
+  assert.equal(viewState.sreFilters.direction,'all');
+  assert.equal(walk(mount,n=>n.attributes.class==='stats-sre-row').length,4);
+  assert.equal(resetBtn.hidden,true);
+
+  const firstTitleBtn=walk(mount,node=>node.attributes.class==='sre-row-title-btn')[0];
+  firstTitleBtn.onclick();
+  assert.deepEqual(opened,['h-build-ok']);
 });

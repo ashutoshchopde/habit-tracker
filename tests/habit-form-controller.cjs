@@ -275,6 +275,7 @@ test('new habit flow creates a draft, wires panels, saves once and closes cleanl
   assert.equal(h.habits.length,1);
   assert.equal(h.calls.hide,1);
   assert.equal(h.calls.render,1);
+  assert.deepEqual(h.calls.toast,['Habit added']);
   assert.equal(h.controller.isOpen,false);
 });
 
@@ -297,6 +298,7 @@ test('edit flow clones the record, preserves the start date and applies history 
   assert.equal(h.calls.commit[0].isEdit,true);
   assert.equal(h.calls.commit[0].draft.startDate,'2025-10-01');
   assert.equal(h.habits[0].name,'Evening walk');
+  assert.deepEqual(h.calls.toast,['Habit updated']);
 });
 
 test('schedule changes refresh SLO guidance and day selection updates the draft',async()=>{

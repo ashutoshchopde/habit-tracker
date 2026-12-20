@@ -20,15 +20,15 @@ Security fixes are applied to the latest version on the `main` branch. Browser s
 
 | Version | Supported |
 | ------- | --------- |
-| `main` (v6+) | Yes |
-| Older snapshots | No |
+| `main` (v7.0.0+) | Yes |
+| Older snapshots (v6.x and earlier) | No |
 
 ## Reporting a Vulnerability
 
 If you discover a security vulnerability—such as Cross-Site Scripting (XSS) via imported JSON/themes, CSV formula injection bypasses, Content Security Policy weaknesses, or service-worker cache issues—please report it responsibly:
 
 1. **Do not open a public GitHub issue** with exploit details.
-2. Use **GitHub Private Vulnerability Reporting** (under the repository's **Security → Advisories** tab) if enabled, or contact the maintainer directly through their GitHub profile.
+2. Use **GitHub Private Vulnerability Reporting** (under the repository's **Security → Advisories** tab) if enabled, or email the maintainer directly at **`ashutoshchopde@gmail.com`**.
 3. Include a clear description of the issue, reproduction steps, and potential impact.
 
 You can expect an acknowledgment within a few days and a fix once the issue is verified.

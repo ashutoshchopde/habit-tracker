@@ -1,4 +1,14 @@
 const VALID_TABS = new Set(['overview','habits','tasks','trends']);
+const VALID_WINDOWS = new Set([7,14,30,90]);
+const VALID_DIRECTIONS = new Set(['all','build','break','reduce']);
+const VALID_STATUSES = new Set(['all','at-risk','healthy','warning','breached','unrated']);
+const DEFAULT_SRE_FILTERS = Object.freeze({
+  windowDays:7,
+  direction:'all',
+  category:'all',
+  status:'all',
+  habitId:'all'
+});
 
 function normalizeOffset(value) {
   return Number.isInteger(value) ? Math.min(value, 0) : 0;
@@ -14,11 +24,28 @@ function normalizeHeatmapState(value) {
   };
 }
 
+function normalizeSreFilters(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { ...DEFAULT_SRE_FILTERS };
+  }
+  const windowDays = VALID_WINDOWS.has(Number(value.windowDays)) ? Number(value.windowDays) : 7;
+  const direction = VALID_DIRECTIONS.has(value.direction) ? value.direction : 'all';
+  const category = typeof value.category === 'string' && value.category.trim()
+    ? value.category.trim()
+    : 'all';
+  const status = VALID_STATUSES.has(value.status) ? value.status : 'all';
+  const habitId = typeof value.habitId === 'string' && value.habitId.trim()
+    ? value.habitId.trim()
+    : 'all';
+  return { windowDays, direction, category, status, habitId };
+}
+
 export function createStatsControllerState() {
   let statsTab = 'overview';
   let heatmapState = { y:0, m:0 };
   let weekReviewOffset = 0;
   let yearHeatmapOffset = 0;
+  let sreFilters = { ...DEFAULT_SRE_FILTERS };
 
   const controller = {};
   Object.defineProperties(controller, {
@@ -41,6 +68,11 @@ export function createStatsControllerState() {
       enumerable:true,
       get() { return yearHeatmapOffset; },
       set(value) { yearHeatmapOffset = normalizeOffset(value); }
+    },
+    sreFilters: {
+      enumerable:true,
+      get() { return { ...sreFilters }; },
+      set(value) { sreFilters = normalizeSreFilters(value); }
     }
   });
   return controller;

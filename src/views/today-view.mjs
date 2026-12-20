@@ -418,6 +418,48 @@
 
 
 
+function nonBuildUnitLabel(habit,value){
+  if(habit.trackingType==='timer') return 'min';
+  if(habit.unit) return habit.unit;
+  if(habit.trackingType==='binary') return value===1?'time':'times';
+  return 'units';
+}
+
+function formatNonBuildValue(habit,value,formatTrackingAmount){
+  const kind=habit.trackingType==='timer'?'timer':'quantitative';
+  return formatTrackingAmount(value,kind);
+}
+
+function getGoalEventsSafe(context,habitId){
+  if(typeof context.getGoalEventsForHabit!=='function') return [];
+  const events=context.getGoalEventsForHabit(habitId);
+  return Array.isArray(events)?events:[];
+}
+
+function getReduceUsageSummary(habit,date,events,context){
+  if(typeof context.getReduceUsage==='function'){
+    const usage=context.getReduceUsage(habit,date);
+    if(usage&&typeof usage==='object') return usage;
+  }
+  const dateKey=context.formatLocalDate(date);
+  const matched=events.filter(event=>event&&event.kind==='measurement'&&event.date===dateKey);
+  const rawTotal=matched.reduce((sum,event)=>sum+(
+    event.durationSeconds!==null&&event.durationSeconds!==undefined
+      ?event.durationSeconds
+      :(event.value||0)
+  ),0);
+  const total=habit.trackingType==='timer'?rawTotal/60:rawTotal;
+  const limit=Number.isFinite(habit.limitValue)?habit.limitValue:0;
+  return {
+    total,
+    limit,
+    remaining:Math.max(0,limit-total),
+    withinLimit:limit>0&&total<=limit,
+    percent:limit>0?Math.min(100,Math.round(total/limit*100)):0,
+    events:matched.length
+  };
+}
+
 function renderMiniWeekDots(habit,referenceDate,context){
   requireContext(context,[
     'el','todayDate','getHabitActivityMap','formatLocalDate','isScheduledOn',
@@ -430,44 +472,95 @@ function renderMiniWeekDots(habit,referenceDate,context){
     'aria-label':'Last seven days for '+habit.name
   });
   const today=context.todayDate();
+  const isBuild=!habit.goalDirection||habit.goalDirection==='build';
   const records=context.getHabitActivityMap(habit);
+  const goalEvents=isBuild?[]:getGoalEventsSafe(context,habit.id);
+  const eventsByDate=new Map();
+  for(const event of goalEvents){
+    if(!event||!event.date) continue;
+    const list=eventsByDate.get(event.date)||[];
+    list.push(event);
+    eventsByDate.set(event.date,list);
+  }
   let streak=0;
   const supportsDailyStreak=['daily','weekdays','weekend','specific_days'].includes(habit.type);
 
   for(let offset=6;offset>=0;offset--){
     const date=new Date(referenceDate);
     date.setDate(date.getDate()-offset);
-    const record=records.get(context.formatLocalDate(date))||null;
+    const dateKey=context.formatLocalDate(date);
+    const record=records.get(dateKey)||null;
     const scheduled=context.isScheduledOn(habit,date);
     const rest=!!record&&record.status==='skipped';
-    const trackedProgress=context.getTrackingProgress(habit,date);
-    const completed=trackedProgress?trackedProgress.complete:
-      record?record.status==='completed':
-        context.getBit(context.loadMonth(habit.id,date.getFullYear(),date.getMonth()),
-          date.getDate()-1)===1;
-    const partial=trackedProgress
-      ?trackedProgress.current>0&&!trackedProgress.complete
-      :!!(record&&record.status==='partial');
     let stateKey='off';
     let label='Not scheduled';
+
     if(rest){
       stateKey='rest';
       label='Rest day';
-    }else if(partial){
-      stateKey='partial';
-      label=trackedProgress
-        ?'Partially completed · '+(habit.trackingType==='timer'
-          ?context.formatTrackingAmount(trackedProgress.current,'timer')+' of '+
-            context.formatTrackingAmount(trackedProgress.target,'timer')+' minutes'
-          :context.formatTrackingAmount(trackedProgress.current,'quantitative')+' of '+
-            context.formatTrackingAmount(trackedProgress.target,'quantitative')+' '+habit.unit)
-        :'Partially completed';
-    }else if(completed){
-      stateKey='on';
-      label='Completed';
-    }else if(scheduled){
-      stateKey=date<today?'missed':'pending';
-      label=date<today?'Not completed':'Not yet completed';
+    }else if(!isBuild){
+      const dayEvents=eventsByDate.get(dateKey)||[];
+      if(habit.goalDirection==='break'){
+        const occurrences=dayEvents.filter(event=>event.kind==='occurrence').length;
+        if(occurrences>0){
+          stateKey='lapse';
+          label=occurrences===1?'1 occurrence':occurrences+' occurrences';
+        }else if(scheduled){
+          if(date<=today){
+            stateKey='on';
+            label=context.isSameDay(date,today)?'Clean so far today':'Clean day';
+          }else{
+            stateKey='pending';
+            label='Upcoming';
+          }
+        }
+      }else{
+        const measurements=dayEvents.filter(event=>event.kind==='measurement');
+        if(measurements.length>0){
+          const rawTotal=measurements.reduce((sum,event)=>sum+(
+            event.durationSeconds!==null&&event.durationSeconds!==undefined
+              ?event.durationSeconds
+              :(event.value||0)
+          ),0);
+          const dayTotal=habit.trackingType==='timer'?rawTotal/60:rawTotal;
+          stateKey='measured';
+          label=formatNonBuildValue(habit,dayTotal,context.formatTrackingAmount)+' '+
+            nonBuildUnitLabel(habit,dayTotal)+' logged';
+        }else if(scheduled){
+          if(date<today){
+            stateKey='on';
+            label='Zero logged';
+          }else{
+            stateKey='pending';
+            label='No usage logged yet';
+          }
+        }
+      }
+    }else{
+      const trackedProgress=context.getTrackingProgress(habit,date);
+      const completed=trackedProgress?trackedProgress.complete:
+        record?record.status==='completed':
+          context.getBit(context.loadMonth(habit.id,date.getFullYear(),date.getMonth()),
+            date.getDate()-1)===1;
+      const partial=trackedProgress
+        ?trackedProgress.current>0&&!trackedProgress.complete
+        :!!(record&&record.status==='partial');
+      if(partial){
+        stateKey='partial';
+        label=trackedProgress
+          ?'Partially completed · '+(habit.trackingType==='timer'
+            ?context.formatTrackingAmount(trackedProgress.current,'timer')+' of '+
+              context.formatTrackingAmount(trackedProgress.target,'timer')+' minutes'
+            :context.formatTrackingAmount(trackedProgress.current,'quantitative')+' of '+
+              context.formatTrackingAmount(trackedProgress.target,'quantitative')+' '+habit.unit)
+          :'Partially completed';
+      }else if(completed){
+        stateKey='on';
+        label='Completed';
+      }else if(scheduled){
+        stateKey=date<today?'missed':'pending';
+        label=date<today?'Not completed':'Not yet completed';
+      }
     }
     const dateLabel=context.formatDate(date,{month:'short',day:'numeric'});
     wrap.appendChild(el('span',{
@@ -479,7 +572,7 @@ function renderMiniWeekDots(habit,referenceDate,context){
     }));
   }
 
-  if(supportsDailyStreak){
+  if(supportsDailyStreak&&isBuild){
     for(let offset=0;offset<7;offset++){
       const date=new Date(referenceDate);
       date.setDate(date.getDate()-offset);
@@ -492,6 +585,19 @@ function renderMiniWeekDots(habit,referenceDate,context){
       else break;
     }
     if(streak>0) wrap.appendChild(el('span',{class:'habit-streak-lbl'},streak+'d streak'));
+  }else if(supportsDailyStreak&&habit.goalDirection==='break'){
+    for(let offset=0;offset<7;offset++){
+      const date=new Date(referenceDate);
+      date.setDate(date.getDate()-offset);
+      if(date>today||!context.isScheduledOn(habit,date)) continue;
+      const dateKey=context.formatLocalDate(date);
+      const record=records.get(dateKey)||null;
+      if(record&&record.status==='skipped') continue;
+      const occurrences=(eventsByDate.get(dateKey)||[]).filter(event=>event.kind==='occurrence').length;
+      if(occurrences===0) streak++;
+      else break;
+    }
+    if(streak>0) wrap.appendChild(el('span',{class:'habit-streak-lbl'},streak+'d clean'));
   }
   return wrap;
 }
@@ -527,6 +633,55 @@ function renderHabitRow(habit,today,year,month,options={},context){
       :context.formatTrackingAmount(trackingProgress.current,'quantitative')+' / '+
         context.formatTrackingAmount(trackingProgress.target,'quantitative')+' '+habit.unit)
     :'';
+  let nonBuildDetail='';
+  let nonBuildProgress=null;
+  let nonBuildPill=null;
+  if(!isBuild){
+    const goalEvents=getGoalEventsSafe(context,habit.id);
+    const todayKey=context.formatLocalDate(today);
+    if(habit.goalDirection==='break'){
+      const todayOccurrences=goalEvents.filter(
+        event=>event&&event.kind==='occurrence'&&event.date===todayKey
+      ).length;
+      if(todayOccurrences>0){
+        nonBuildDetail=todayOccurrences===1?'1 occurrence today':todayOccurrences+' occurrences today';
+        nonBuildPill={className:'pill red',text:todayOccurrences+' today'};
+      }else if(scheduled){
+        nonBuildDetail='No occurrences today';
+        nonBuildPill={className:'pill green',text:'Clean'};
+      }
+    }else{
+      const usage=getReduceUsageSummary(habit,today,goalEvents,context);
+      const unitLabel=nonBuildUnitLabel(habit,usage.total);
+      const periodWord=habit.limitPeriod==='week'
+        ?'this week'
+        :habit.limitPeriod==='month'
+          ?'this month'
+          :'today';
+      const totalLabel=formatNonBuildValue(habit,usage.total,context.formatTrackingAmount);
+      if(usage.limit>0){
+        const limitLabel=formatNonBuildValue(habit,usage.limit,context.formatTrackingAmount);
+        const remainingLabel=formatNonBuildValue(habit,usage.remaining,context.formatTrackingAmount);
+        nonBuildDetail=totalLabel+' / '+limitLabel+' '+unitLabel+' '+periodWord+
+          (usage.withinLimit?' · '+remainingLabel+' left':' · over limit');
+        nonBuildProgress={
+          ratio:Math.max(0,Math.min(1,usage.total/usage.limit)),
+          overLimit:!usage.withinLimit,
+          text:nonBuildDetail
+        };
+        nonBuildPill=usage.withinLimit
+          ?{className:usage.total>0?'pill amber':'pill green',text:usage.percent+'%'}
+          :{className:'pill red',text:'Over'};
+      }else{
+        nonBuildDetail=usage.total>0
+          ?totalLabel+' '+unitLabel+' '+periodWord
+          :'No usage logged '+periodWord;
+        if(usage.total>0){
+          nonBuildPill={className:'pill neutral',text:totalLabel+' '+unitLabel};
+        }
+      }
+    }
+  }
   const habitMain=el('div',{class:'habit-main'},
     el('div',{class:'habit-name'},habit.name),
     el('div',{class:'habit-meta habit-row-meta'},
@@ -549,6 +704,19 @@ function renderHabitRow(habit,today,year,month,options={},context){
       'aria-valuenow':String(Math.round(trackingProgress.ratio*100)),
       'aria-valuetext':trackingLabel
     },el('span',{style:'width:'+Math.round(trackingProgress.ratio*100)+'%'})));
+  }else if(nonBuildDetail){
+    habitMain.appendChild(el('div',{class:'habit-tracking-detail'},nonBuildDetail));
+    if(nonBuildProgress){
+      habitMain.appendChild(el('div',{
+        class:'habit-tracking-progress'+(nonBuildProgress.overLimit?' is-over-limit':''),
+        role:'progressbar',
+        'aria-label':habit.name+' usage limit progress',
+        'aria-valuemin':'0',
+        'aria-valuemax':'100',
+        'aria-valuenow':String(Math.round(nonBuildProgress.ratio*100)),
+        'aria-valuetext':nonBuildProgress.text
+      },el('span',{style:'width:'+Math.round(nonBuildProgress.ratio*100)+'%'})));
+    }
   }
   if(options.showWeekDots){
     habitMain.appendChild(renderMiniWeekDots(habit,today,context));
@@ -572,6 +740,8 @@ function renderHabitRow(habit,today,year,month,options={},context){
     openButton.appendChild(el('span',{
       class:'pill '+context.statusFor(completed,expected)
     },percent+'%'));
+  }else if(nonBuildPill&&!habit.paused){
+    openButton.appendChild(el('span',{class:nonBuildPill.className},nonBuildPill.text));
   }
   row.appendChild(openButton);
   if(options.carryoverLabel){

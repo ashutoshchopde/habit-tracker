@@ -211,6 +211,14 @@ test('Build SLO attainment and error budget use completed scheduled opportunitie
     direction:'build',eligible:5,completed:4,attainment:80,sloTarget:80,
     allowedFailures:1,missed:1,errorBudgetRemaining:0,errorBudgetUsedPercent:100
   });
+
+  const window14=model.computeReliabilityMetrics({
+    goalDirection:'build',sloTarget:80,type:'weekdays',startDate:'2026-01-01'
+  },new Date(2026,11,17),{...selectors,windowDays:14});
+  assert.deepEqual(plain(window14),{
+    direction:'build',eligible:10,completed:4,attainment:40,sloTarget:80,
+    allowedFailures:2,missed:6,errorBudgetRemaining:0,errorBudgetUsedPercent:100
+  });
 });
 
 test('Break reliability metrics compute current streak, best recovery and rolling occurrence counts',()=>{

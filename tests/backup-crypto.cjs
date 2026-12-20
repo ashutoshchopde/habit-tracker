@@ -131,3 +131,25 @@ test('legacy unversioned encrypted backup remains decryptable at its fixed legac
   };
   assert.equal(await cryptoApi.decryptData(legacy,PASSWORD),'legacy backup payload');
 });
+
+test('encryptData rejects whitespace-only and short trimmed passphrases',async()=>{
+  await assert.rejects(()=>cryptoApi.encryptData('payload','            '),TypeError);
+  await assert.rejects(()=>cryptoApi.encryptData('payload','   short   '),TypeError);
+});
+
+test('b64ToU8 throws TypeError instead of raw DOMException on corrupted Base64',()=>{
+  assert.throws(()=>cryptoApi.b64ToU8('***not-base64***'),err=>{
+    assert.ok(err instanceof TypeError);
+    assert.match(err.message,/Base64/i);
+    return true;
+  });
+});
+
+test('encryptData enforces the documented ~2.25 MB plaintext ceiling with RangeError',async()=>{
+  const oversized='x'.repeat(cryptoApi.MAX_PLAINTEXT_BYTES+1);
+  await assert.rejects(()=>cryptoApi.encryptData(oversized,PASSWORD),err=>{
+    assert.ok(err instanceof RangeError);
+    assert.match(err.message,/2\.25 MB/);
+    return true;
+  });
+});

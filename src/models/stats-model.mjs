@@ -294,17 +294,18 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
         typeof settings.isCompletedOnDate!=='function'){
       throw new TypeError('Build reliability metrics require schedule, rest-day, and completion selectors');
     }
+    const rawWindow=Number.parseInt(settings.windowDays,10);
+    const windowDays=Number.isInteger(rawWindow) && rawWindow>=7 && rawWindow<=90 ? rawWindow : 7;
     const end=new Date(currentDate);
     end.setDate(end.getDate()-1);
     const start=new Date(end);
-    start.setDate(start.getDate()-6);
+    start.setDate(start.getDate()-(windowDays-1));
     let eligible=0;
     let completed=0;
     const weeklyFrequency=['weekly','biweekly','triweekly','custom_week','fortnightly'].includes(habit.type);
     if(weeklyFrequency){
-      // Frequency-based habits have a target count per seven-day window, not
-      // one opportunity per calendar day. This keeps SLO semantics aligned
-      // with the weekly review and the schedule-specific form preview.
+      // Frequency-based habits have a target count per seven-day window, scaled
+      // across multi-week windows while keeping 7d semantics exact.
       let target=1;
       if(habit.type==='biweekly') target=2;
       else if(habit.type==='triweekly') target=3;
@@ -312,18 +313,21 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
         const configured=Number.parseInt(habit.customTarget,10);
         target=Number.isFinite(configured) ? Math.max(1,Math.min(7,configured)) : 1;
       } else if(habit.type==='fortnightly'){
-        const midpoint=new Date(start.getFullYear(),start.getMonth(),start.getDate()+3);
+        const midpoint=new Date(start.getFullYear(),start.getMonth(),start.getDate()+Math.floor(windowDays/2));
         const weekStart=typeof settings.getWeekStart==='function'
           ? settings.getWeekStart(midpoint) : midpoint;
         target=typeof settings.expectedForWeek==='function'
           ? Math.max(0,Math.floor(settings.expectedForWeek(habit,weekStart))) : 1;
       }
       if(habit.paused) target=0;
+      const periodTarget=habit.type==='fortnightly'
+        ? target * Math.max(1,Math.round(windowDays/14))
+        : target * Math.max(1,Math.round(windowDays/7));
       let availableDays=0;
       let completedDays=0;
       const habitStart=typeof habit.startDate==='string'
         ? new Date(habit.startDate+'T00:00:00') : null;
-      for(let offset=0;offset<7;offset++){
+      for(let offset=0;offset<windowDays;offset++){
         const date=new Date(start.getFullYear(),start.getMonth(),start.getDate()+offset);
         if(habitStart && date<habitStart) continue;
         if(settings.isRestDay(habit,date)) continue;
@@ -332,10 +336,10 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
       }
       // Rest days remove calendar days that could be used for a completion,
       // but do not each consume an entire weekly-frequency target.
-      eligible=Math.min(target,availableDays);
+      eligible=habit.paused ? 0 : Math.min(periodTarget,availableDays);
       completed=Math.min(eligible,completedDays);
     } else {
-      for(let offset=0;offset<7;offset++){
+      for(let offset=0;offset<windowDays;offset++){
         const date=new Date(start.getFullYear(),start.getMonth(),start.getDate()+offset);
         if(!settings.isScheduledOn(habit,date) || settings.isRestDay(habit,date)) continue;
         eligible++;

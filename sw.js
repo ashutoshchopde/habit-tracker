@@ -2,18 +2,22 @@ const CACHE = 'habit-tracker-source';
 const NAVIGATION_TIMEOUT_MS = 1800;
 const ASSETS = [];
 
+// Keep cache cleanup scoped to this app. Cache Storage is shared by all
+// same-origin applications, so deleting every non-current cache can break
+// other PWAs hosted on the same origin.
+const CACHE_PREFIX = 'habit-tracker-';
+const MAX_CACHE_ENTRIES = 120;
+
 self.addEventListener('install', (e) => {
+  if (ASSETS.length === 0 && typeof console !== 'undefined' && typeof console.warn === 'function') {
+    console.warn('[Habit Tracker SW] ASSETS precache list is empty. Run "npm run build" before deploying so offline app-shell caching is populated.');
+  }
   e.waitUntil(
     caches.open(CACHE)
       .then(c => c.addAll(ASSETS.map(asset => new Request(asset,{cache:'reload'}))))
       .then(() => self.skipWaiting())
   );
 });
-
-// Keep cache cleanup scoped to this app. Cache Storage is shared by all
-// same-origin applications, so deleting every non-current cache can break
-// other PWAs hosted on the same origin.
-const CACHE_PREFIX = 'habit-tracker-';
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
@@ -25,6 +29,39 @@ self.addEventListener('activate', (e) => {
       .then(() => self.clients.claim())
   );
 });
+
+function normalizeCacheKey(request) {
+  if (typeof request === 'string') return request;
+  try {
+    const url = new URL(request.url);
+    return url.origin + url.pathname;
+  } catch (_error) {
+    return request;
+  }
+}
+
+function trimCache(cache) {
+  if (!cache || typeof cache.keys !== 'function' || typeof cache.delete !== 'function') {
+    return Promise.resolve();
+  }
+  return cache.keys().then(keys => {
+    const overflow = keys.length - MAX_CACHE_ENTRIES;
+    if (overflow <= 0) return undefined;
+    const protectedSet = new Set(ASSETS.map(asset => {
+      try {
+        return new URL(asset, self.location.origin).href;
+      } catch (_error) {
+        return asset;
+      }
+    }));
+    const removable = keys.filter(key => {
+      const href = typeof key === 'string' ? key : key.url;
+      return !protectedSet.has(href);
+    });
+    const toDelete = removable.slice(0, overflow);
+    return Promise.all(toDelete.map(key => cache.delete(key)));
+  });
+}
 
 function fetchWithFallback(request) {
   try {
@@ -39,8 +76,9 @@ function openCache() {
 }
 
 function cachedResponse(request) {
+  const key = normalizeCacheKey(request);
   return openCache()
-    .then(cache => cache.match(request))
+    .then(cache => cache.match(key))
     .catch(() => null);
 }
 
@@ -48,7 +86,9 @@ function storeSuccessfulResponse(request, response) {
   if (!response || !response.ok) return Promise.resolve();
   // Clone before the response is handed to the page and may be consumed.
   const cacheableResponse = response.clone();
-  return openCache().then(cache => cache.put(request, cacheableResponse));
+  const key = normalizeCacheKey(request);
+  return openCache()
+    .then(cache => cache.put(key, cacheableResponse).then(() => trimCache(cache)));
 }
 
 function handleNavigation(event) {

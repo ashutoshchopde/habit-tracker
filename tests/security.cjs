@@ -161,10 +161,86 @@ const deployedHeadersTest = read('tests/deployed-security-headers.cjs');
 const dependabot = read('.github/dependabot.yml');
 const codeowners = read('.github/CODEOWNERS');
 
+function parseHtmlStartTags(source){
+  const tags = [];
+  let i = 0;
+  const len = source.length;
+  while (i < len){
+    const open = source.indexOf('<', i);
+    if (open === -1) break;
+    if (source.startsWith('<!--', open)){
+      const closeComment = source.indexOf('-->', open + 4);
+      i = closeComment === -1 ? len : closeComment + 3;
+      continue;
+    }
+    const nextChar = source[open + 1];
+    if (!nextChar || nextChar === '/' || nextChar === '!' || nextChar === '?'){
+      i = open + 1;
+      continue;
+    }
+    let pos = open + 1;
+    let nameEnd = pos;
+    while (nameEnd < len && /[a-zA-Z0-9:-]/.test(source[nameEnd])) nameEnd++;
+    const tag = source.slice(pos, nameEnd).toLowerCase();
+    pos = nameEnd;
+    const attrs = Object.create(null);
+    let closed = false;
+    while (pos < len){
+      while (pos < len && /\s/.test(source[pos])) pos++;
+      if (pos >= len) break;
+      if (source[pos] === '>'){
+        pos++;
+        closed = true;
+        break;
+      }
+      if (source[pos] === '/' && source[pos + 1] === '>'){
+        pos += 2;
+        closed = true;
+        break;
+      }
+      const attrStart = pos;
+      while (pos < len && !/[\s=/>]/.test(source[pos])) pos++;
+      const attrName = source.slice(attrStart, pos).toLowerCase();
+      while (pos < len && /\s/.test(source[pos])) pos++;
+      let attrValue = '';
+      if (source[pos] === '='){
+        pos++;
+        while (pos < len && /\s/.test(source[pos])) pos++;
+        const quote = source[pos];
+        if (quote === '"' || quote === "'"){
+          pos++;
+          const valStart = pos;
+          const valEnd = source.indexOf(quote, valStart);
+          if (valEnd === -1){
+            attrValue = source.slice(valStart);
+            pos = len;
+          } else {
+            attrValue = source.slice(valStart, valEnd);
+            pos = valEnd + 1;
+          }
+        } else {
+          const valStart = pos;
+          while (pos < len && !/[\s>]/.test(source[pos])) pos++;
+          attrValue = source.slice(valStart, pos);
+        }
+      }
+      if (attrName) attrs[attrName] = attrValue;
+    }
+    if (tag && closed) tags.push({ tag, attrs, index: open, end: pos });
+    i = pos > open ? pos : open + 1;
+  }
+  return tags;
+}
+
 function cspDirectives(){
-  const meta = html.match(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"/i);
-  assert.ok(meta, 'index.html must declare a Content Security Policy');
-  return Object.fromEntries(meta[1].split(';').map(part => {
+  const tags = parseHtmlStartTags(html);
+  const cspMeta = tags.find(entry =>
+    entry.tag === 'meta' &&
+    String(entry.attrs['http-equiv'] || '').toLowerCase() === 'content-security-policy'
+  );
+  assert.ok(cspMeta && typeof cspMeta.attrs.content === 'string',
+    'index.html must declare a Content Security Policy');
+  return Object.fromEntries(cspMeta.attrs.content.split(';').map(part => {
     const [name, ...values] = part.trim().split(/\s+/);
     return [name, values];
   }).filter(([name]) => name));
@@ -192,37 +268,45 @@ test('Content Security Policy keeps executable content and network access same-o
 });
 
 test('HTML has no inline JavaScript, inline event handlers, or third-party script sources', () => {
-  const scriptTags = [...html.matchAll(/<script\b([^>]*)>/gi)];
+  const tags = parseHtmlStartTags(html);
+  const scriptTags = tags.filter(entry => entry.tag === 'script');
   assert.ok(scriptTags.length > 0, 'App scripts should be explicitly listed');
-  for (const [, attrs] of scriptTags){
-    const src = attrs.match(/\bsrc="([^"]+)"/i);
+  for (const script of scriptTags){
+    const src = script.attrs.src;
     assert.ok(src, 'Inline script blocks are prohibited');
-    assert.ok(src[1].startsWith('./'), `Script must be served from this origin: ${src[1]}`);
+    assert.ok(src.startsWith('./'), `Script must be served from this origin: ${src}`);
   }
-  assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'Inline event-handler attributes are prohibited');
-  const blockedScheme = ['java','script'].join('') + '\\s*:';
-  assert.doesNotMatch(html, new RegExp(blockedScheme,'i'), 'unsafe script URL is prohibited');
+  const blockedScheme = new RegExp(['java','script'].join('') + '\\s*:', 'i');
+  for (const entry of tags){
+    for (const [name, value] of Object.entries(entry.attrs)){
+      assert.doesNotMatch(name, /^on[a-z]+$/i, `Inline event-handler attribute is prohibited: ${name}`);
+      assert.doesNotMatch(value, blockedScheme, `unsafe script URL is prohibited in ${entry.tag}[${name}]`);
+    }
+  }
 });
 
 test('only theme bootstrap remains synchronous; one native module entry preserves app dependency order', () => {
-  const tags = [...html.matchAll(/<script\b([^>]*)src="([^"]+)"([^>]*)><\/script>/gi)];
-  const sources = tags.map(match => match[2]);
+  const scriptTags = parseHtmlStartTags(html).filter(entry => entry.tag === 'script' && entry.attrs.src);
+  const sources = scriptTags.map(entry => entry.attrs.src);
   const headEnd = html.indexOf('</head>');
   assert.ok(headEnd > 0,'The document must have a closed head section');
   assert.deepEqual(sources,['./src/bootstrap/themes.js','./src/bootstrap/theme.js','./app-entry.js'],
     'Only the two pre-paint theme scripts and one application module entry may be external script tags');
 
-  for(const [index,tag] of tags.entries()){
-    const attributes = tag[1] + ' ' + tag[3];
+  for(const [index,tag] of scriptTags.entries()){
     if(index < 2){
       assert.ok(tag.index < headEnd,'Theme bootstrap must execute in the document head');
-      assert.doesNotMatch(attributes,/\bdefer\b|\basync\b|\btype\s*=\s*["']module["']/i,
+      assert.equal('defer' in tag.attrs, false, 'Theme bootstrap scripts remain synchronous classic scripts');
+      assert.equal('async' in tag.attrs, false, 'Theme bootstrap scripts remain synchronous classic scripts');
+      assert.notEqual(String(tag.attrs.type || '').toLowerCase(), 'module',
         'Theme bootstrap scripts remain synchronous classic scripts');
     }else{
       assert.ok(tag.index > headEnd,'Application module entry remains in the body');
-      assert.match(attributes,/\btype\s*=\s*["']module["']/i,
+      assert.equal(String(tag.attrs.type || '').toLowerCase(), 'module',
         'Application code must load through a native module entry point');
-      assert.doesNotMatch(attributes,/\basync\b|\bdefer\b/i,
+      assert.equal('async' in tag.attrs, false,
+        'Native modules defer by default; do not add async or defer attributes');
+      assert.equal('defer' in tag.attrs, false,
         'Native modules defer by default; do not add async or defer attributes');
     }
   }

@@ -235,7 +235,7 @@ test('navigation and dialog controls keep a single accessible name', () => {
   assert.equal(tabs.length,4,'Today, To-Do, Stats and Settings tabs must exist');
   for (const tab of tabs) assert.doesNotMatch(tab,/\baria-label=/,
     'visible tab text must provide the accessible name without a duplicate aria-label');
-  assert.match(html,/class="modal-sheet"\s+role="dialog"\s+aria-modal="true"\s+aria-label="Dialog"/);
+  assert.match(html,/<dialog\s+id="modal"\s+class="modal hidden"\s+aria-label="Dialog">/);
 });
 
 test('high contrast preference strengthens muted text and separators', () => {

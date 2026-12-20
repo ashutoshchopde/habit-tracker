@@ -1,0 +1,51 @@
+'use strict';
+
+export function csvCell(v){
+  let s = String(v == null ? '' : v);
+  // Spreadsheet apps may ignore leading whitespace/control characters and
+  // recognize fullwidth formula operators as formula prefixes.
+  if (/^[\s\uFEFF]*[=+\-@＝＋－＠]/u.test(s)) s = "'" + s;
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+
+export function icsEscape(s){
+  return String(s).replace(/\\/g, '\\\\').replace(/,/g, '\\,').replace(/;/g, '\\;').replace(/\n/g, '\\n');
+}
+
+export function icsFold(line){
+  if (line.length <= 75) return line;
+  let out = line.slice(0, 75);
+  let rest = line.slice(75);
+  while (rest.length > 0){
+    out += '\r\n ' + rest.slice(0, 74);
+    rest = rest.slice(74);
+  }
+  return out;
+}
+
+export function rruleFor(h){
+  const dayMap = { 0:'SU', 1:'MO', 2:'TU', 3:'WE', 4:'TH', 5:'FR', 6:'SA' };
+  switch (h.type){
+    case 'daily': return 'FREQ=DAILY';
+    case 'weekdays': return 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR';
+    case 'weekend': return 'FREQ=WEEKLY;BYDAY=SA,SU';
+    case 'weekly': return 'FREQ=WEEKLY;BYDAY=MO';
+    case 'biweekly': return 'FREQ=WEEKLY;BYDAY=MO,TH';
+    case 'triweekly': return 'FREQ=WEEKLY;BYDAY=MO,WE,FR';
+    case 'fortnightly': return 'FREQ=WEEKLY;INTERVAL=2;BYDAY=MO';
+    case 'custom_week': {
+      const spreads = {
+        1:['MO'], 2:['MO','TH'], 3:['MO','WE','FR'],
+        4:['MO','TU','TH','FR'], 5:['MO','TU','WE','TH','FR'],
+        6:['MO','TU','WE','TH','FR','SA'], 7:['MO','TU','WE','TH','FR','SA','SU']
+      };
+      const days = spreads[Math.max(1, Math.min(7, h.customTarget || 1))] || spreads[1];
+      return `FREQ=WEEKLY;BYDAY=${days.join(',')}`;
+    }
+    case 'specific_days': {
+      if (!h.specificDays || h.specificDays.length === 0) return 'FREQ=DAILY';
+      return `FREQ=WEEKLY;BYDAY=${h.specificDays.map(d => dayMap[d]).join(',')}`;
+    }
+    default: return 'FREQ=DAILY';
+  }
+}

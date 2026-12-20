@@ -2,7 +2,7 @@ export const HABIT_PACKS = [
   {
     id: 'fitness',
     name: 'Fitness',
-    description: 'Exercise, hydration, and sleep',
+    description: 'Movement, hydration, and wind-down',
     habits: [
       { name:'Morning stretch', icon:'🧘', color:'#34C759', type:'daily', timeOfDay:'morning' },
       { name:'Workout', icon:'💪', color:'#FF3B30', type:'weekdays', timeOfDay:'evening' },

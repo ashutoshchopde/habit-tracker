@@ -545,6 +545,7 @@ export function createHabitFormController(dependencies){
         return false;
       }
       closeAfterCommit();
+      showToast(isEdit ? 'Habit updated' : 'Habit added');
       return true;
     }
 

@@ -422,30 +422,6 @@ function renderStatsOverview(view,active,today){
       el('strong',{},'You’re building your baseline'),
       el('p',{},'Keep recording your habits. Longer-term patterns and insights will become more useful as your history grows.')));
   }
-
-  const snapshotHeading = el('div',{class:'stats-section-heading'},
-    el('div',{},
-      el('strong',{},'Habit snapshot'),
-      el('span',{},'A quick look at this week’s progress')
-    ),
-    el('button',{class:'stats-text-action',type:'button'},'View Build habits (' + buildHabits.length + ')')
-  );
-  snapshotHeading.querySelector('button').onclick = () => {
-    viewState.statsTab = 'habits';
-    rerender();
-    const tab = document.getElementById('stats-tab-habits');
-    if (tab) tab.focus();
-  };
-  view.appendChild(snapshotHeading);
-  const ranked = rankedStatsHabits(buildHabits,review,'attention');
-  const eligible = ranked.habits.filter(h => {
-    const stats = ranked.statsById.get(h.id);
-    return stats && stats.completionRate != null;
-  });
-  const snapshot = el('div',{class:'stats-habit-list stats-habit-list-compact'});
-  renderStatsHabitRows(snapshot,eligible.slice(0,3),ranked.statsById,
-    'No habits have a scheduled target for the rest of this week.');
-  view.appendChild(snapshot);
 }
 
 function renderStatsHabits(view,active,today){
@@ -454,47 +430,33 @@ function renderStatsHabits(view,active,today){
     return;
   }
   const review = statsWeekReview(active,today);
-  const controls = el('div',{class:'stats-filters'});
-  const searchLabel = el('label',{for:'stats-habit-search'},'Search habits');
+  const controls = el('div',{class:'stats-filters stats-filters-single'});
+  const searchWrap = el('div',{class:'stats-search-wrap'});
+  const searchIcon = el('span',{class:'stats-search-icon','aria-hidden':'true'},icon('search'));
   const search = el('input',{
     id:'stats-habit-search',
     type:'search',
     placeholder:'Search by habit or category',
     'aria-label':'Search habits by name or category'
   });
-  const categoryLabel = el('label',{for:'stats-habit-category'},'Category');
-  const category = el('select',{id:'stats-habit-category','aria-label':'Filter habits by category'});
-  category.appendChild(el('option',{value:'all'},'All categories'));
-  for (const name of HABIT_CATEGORIES) category.appendChild(el('option',{value:name},name));
-  const sortLabel = el('label',{for:'stats-habit-sort'},'Sort by');
-  const sort = el('select',{id:'stats-habit-sort','aria-label':'Sort habits'});
-  for (const [value,label] of [['attention','Needs attention'],['highest','Highest progress'],['name','Name']]){
-    sort.appendChild(el('option',{value},label));
-  }
-  sort.value = viewState.statsPreferences.sort || 'attention';
-  controls.appendChild(el('div',{class:'stats-filter-field stats-search-field'},searchLabel,search));
-  controls.appendChild(el('div',{class:'stats-filter-field'},categoryLabel,category));
-  controls.appendChild(el('div',{class:'stats-filter-field stats-sort-field'},sortLabel,sort));
+  searchWrap.appendChild(searchIcon);
+  searchWrap.appendChild(search);
+  controls.appendChild(searchWrap);
   view.appendChild(controls);
 
   const count = el('div',{class:'stats-results-count','aria-live':'polite'});
   const list = el('div',{class:'stats-habit-list'});
   view.appendChild(count);
   view.appendChild(list);
+  const sortOrder = viewState.statsPreferences.sort || 'attention';
   const updateRows = () => {
-    const filtered = filterTodayHabits(active,search.value,category.value);
-    const ranked = rankedStatsHabits(filtered,review,sort.value);
+    const filtered = filterTodayHabits(active,search.value,'all');
+    const ranked = rankedStatsHabits(filtered,review,sortOrder);
     count.textContent = filtered.length + (filtered.length === 1 ? ' habit' : ' habits');
     renderStatsHabitRows(list,ranked.habits,ranked.statsById,
-      'No habits match your search and category filter.');
+      'No habits match your search.');
   };
   search.addEventListener('input',updateRows);
-  category.addEventListener('change',updateRows);
-  sort.addEventListener('change',() => {
-    viewState.statsPreferences.sort = sort.value;
-    saveStatsPreferences();
-    updateRows();
-  });
   updateRows();
 }
 
@@ -636,7 +598,114 @@ function renderStatsTrends(view,active,today){
 
 }
 
-function renderStatsTasks(view,tasks){
+function isTaskDateKey(value){
+  return typeof value==='string' && /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(value);
+}
+
+function monthKeyFromDate(date){
+  return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0');
+}
+
+function buildMonthlyTaskBuckets(records,today){
+  const todayKey=formatLocalDate(today);
+  const currentMonthKey=monthKeyFromDate(today);
+  const previousMonthDate=new Date(today.getFullYear(),today.getMonth()-1,1);
+  const previousMonthKey=monthKeyFromDate(previousMonthDate);
+  const buckets=new Map();
+  const ensureBucket=key=>{
+    if(!buckets.has(key)){
+      buckets.set(key,{
+        key,
+        items:[],
+        completed:0,
+        pending:0,
+        overdue:0,
+        stopped:0
+      });
+    }
+    return buckets.get(key);
+  };
+  ensureBucket(currentMonthKey);
+  ensureBucket(previousMonthKey);
+
+  for(const task of records){
+    if(!task || typeof task!=='object') continue;
+    const isRecurring=typeof task.recurrence==='string' && task.recurrence!=='none';
+    const title=typeof task.title==='string' && task.title.trim() ? task.title.trim() : 'Untitled task';
+    if(task.status==='active'){
+      if(isTaskDateKey(task.dueDate)){
+        const bucket=ensureBucket(task.dueDate.slice(0,7));
+        const isOverdue=task.dueDate<todayKey;
+        const isToday=task.dueDate===todayKey;
+        if(isOverdue) bucket.overdue++;
+        else bucket.pending++;
+        bucket.items.push({
+          title,
+          dateKey:task.dueDate,
+          statusKey:isOverdue?'overdue':'pending',
+          statusLabel:isOverdue?'Overdue':(isToday?'Due today':'Pending'),
+          isRecurring
+        });
+      }
+      if(Number.isInteger(task.completedCount) && task.completedCount>0 &&
+          isTaskDateKey(task.lastCompletedDueDate)){
+        const bucket=ensureBucket(task.lastCompletedDueDate.slice(0,7));
+        bucket.completed++;
+        bucket.items.push({
+          title,
+          dateKey:task.lastCompletedDueDate,
+          statusKey:'completed',
+          statusLabel:'Completed',
+          isRecurring
+        });
+      }
+    }else if(task.status==='completed'){
+      const completionKey=isTaskDateKey(task.lastCompletedDueDate)
+        ? task.lastCompletedDueDate
+        : isTaskDateKey(task.lastCompletedDate)
+          ? task.lastCompletedDate
+          : isTaskDateKey(task.dueDate)
+            ? task.dueDate
+            : null;
+      if(completionKey){
+        const bucket=ensureBucket(completionKey.slice(0,7));
+        bucket.completed++;
+        bucket.items.push({
+          title,
+          dateKey:completionKey,
+          statusKey:'completed',
+          statusLabel:'Completed',
+          isRecurring
+        });
+      }
+    }else if(task.status==='stopped'){
+      if(isTaskDateKey(task.dueDate)){
+        const bucket=ensureBucket(task.dueDate.slice(0,7));
+        bucket.stopped++;
+        bucket.items.push({
+          title,
+          dateKey:task.dueDate,
+          statusKey:'stopped',
+          statusLabel:'Stopped',
+          isRecurring
+        });
+      }
+    }
+  }
+
+  return [...buckets.values()]
+    .sort((a,b)=>b.key.localeCompare(a.key))
+    .map(bucket=>{
+      bucket.items.sort((a,b)=>a.dateKey.localeCompare(b.dateKey) || a.title.localeCompare(b.title));
+      let relation='';
+      if(bucket.key===currentMonthKey) relation='This month';
+      else if(bucket.key===previousMonthKey) relation='Last month';
+      else if(bucket.key>currentMonthKey) relation='Upcoming';
+      return {...bucket,relation};
+    });
+}
+
+function renderStatsTasks(view,tasks,today=todayDate()){
   const records=Array.isArray(tasks)?tasks:[];
   const pending=records.filter(task=>task&&task.status==='active').length;
   const completedOccurrences=records.reduce((total,task)=>
@@ -660,10 +729,109 @@ function renderStatsTasks(view,tasks){
   if(!records.length){
     view.appendChild(el('div',{class:'stats-empty'},
       'Add tasks in the To-Do tab to see your task counts here.'));
-  }else{
-    view.appendChild(el('p',{class:'stats-task-footnote'},
-      'Counts show saved task records, active pending tasks and completed occurrences. Recurring tasks can have both a pending next occurrence and earlier completions.'));
+    return;
   }
+
+  const buckets=buildMonthlyTaskBuckets(records,today);
+  const section=el('section',{class:'task-monthly-section','aria-label':'Month-by-month task breakdown'});
+  const scroller=el('div',{
+    class:'task-month-scroller',
+    role:'region',
+    'aria-label':'Monthly task cards',
+    tabindex:'0'
+  });
+  const scrollByMonth=direction=>{
+    if(typeof scroller.scrollBy!=='function') return;
+    const step=Math.max(260,Math.round((scroller.clientWidth||320)*0.85));
+    scroller.scrollBy({left:direction*step,behavior:'smooth'});
+  };
+  const header=el('div',{class:'task-monthly-header'},
+    el('div',{class:'task-monthly-heading'},
+      el('strong',{},'Month by month'),
+      el('span',{},'Scroll through each month to review task totals and status')),
+    el('div',{class:'task-monthly-nav'},
+      el('button',{type:'button',class:'heatmap-nav','aria-label':'Scroll to newer month'},icon('chevron-left')),
+      el('button',{type:'button',class:'heatmap-nav','aria-label':'Scroll to earlier month'},icon('chevron-right'))
+    )
+  );
+  const navButtons=header.children[1].children;
+  navButtons[0].onclick=()=>scrollByMonth(-1);
+  navButtons[1].onclick=()=>scrollByMonth(1);
+  section.appendChild(header);
+
+  for(const bucket of buckets){
+    const year=Number(bucket.key.slice(0,4));
+    const monthIndex=Number(bucket.key.slice(5,7))-1;
+    const monthLabel=formatDate(new Date(year,monthIndex,1),{month:'long',year:'numeric'});
+    const total=bucket.items.length;
+    const card=el('article',{
+      class:'task-month-card'+(bucket.relation==='This month'?' is-current':''),
+      'data-task-month':bucket.key,
+      'aria-label':monthLabel+(bucket.relation?' ('+bucket.relation+')':'')+': '+total+(total===1?' task':' tasks')
+    });
+    const cardHead=el('div',{class:'task-month-card-head'},
+      el('div',{class:'task-month-card-title'},
+        el('strong',{},monthLabel),
+        bucket.relation?el('span',{class:'task-month-relation'},bucket.relation):null),
+      el('span',{class:'task-month-total'},total+(total===1?' task':' tasks'))
+    );
+    card.appendChild(cardHead);
+
+    if(total>0){
+      const bar=el('div',{
+        class:'task-month-bar',
+        role:'img',
+        'aria-label':bucket.completed+' completed, '+bucket.pending+' pending, '+bucket.overdue+' overdue, '+bucket.stopped+' stopped'
+      });
+      const addSeg=(count,key)=>{
+        if(count<=0) return;
+        bar.appendChild(el('span',{
+          class:'task-month-seg is-'+key,
+          style:'width:'+((count/total)*100).toFixed(2)+'%'
+        }));
+      };
+      addSeg(bucket.completed,'completed');
+      addSeg(bucket.pending,'pending');
+      addSeg(bucket.overdue,'overdue');
+      addSeg(bucket.stopped,'stopped');
+      card.appendChild(bar);
+
+      const summary=el('div',{class:'task-month-summary'});
+      summary.appendChild(el('span',{class:'task-month-stat is-completed'},'Completed '+bucket.completed));
+      if(bucket.pending>0 || bucket.overdue===0){
+        summary.appendChild(el('span',{class:'task-month-stat is-pending'},'Pending '+bucket.pending));
+      }
+      if(bucket.overdue>0){
+        summary.appendChild(el('span',{class:'task-month-stat is-overdue'},'Overdue '+bucket.overdue));
+      }
+      if(bucket.stopped>0){
+        summary.appendChild(el('span',{class:'task-month-stat is-stopped'},'Stopped '+bucket.stopped));
+      }
+      card.appendChild(summary);
+
+      const list=el('div',{class:'task-month-list'});
+      for(const item of bucket.items){
+        const itemDate=new Date(item.dateKey+'T00:00:00');
+        const dateLabel=formatDate(itemDate,{month:'short',day:'numeric'});
+        list.appendChild(el('div',{class:'task-month-item'},
+          el('div',{class:'task-month-item-main'},
+            el('span',{class:'task-month-item-title'},item.title),
+            el('span',{class:'task-month-item-meta'},
+              dateLabel+(item.isRecurring?' · Recurring':''))),
+          el('span',{class:'task-month-item-status is-'+item.statusKey},item.statusLabel)
+        ));
+      }
+      card.appendChild(list);
+    }else{
+      card.appendChild(el('p',{class:'task-month-empty'},'No tasks recorded for this month.'));
+    }
+    scroller.appendChild(card);
+  }
+  section.appendChild(scroller);
+  view.appendChild(section);
+
+  view.appendChild(el('p',{class:'stats-task-footnote'},
+    'Counts show saved task records, active pending tasks and completed occurrences. Recurring tasks can have both a pending next occurrence and earlier completions.'));
 }
 
 function renderStats(view){
@@ -717,7 +885,7 @@ function renderStats(view){
     tabindex:'0'
   });
   if (viewState.statsTab === 'habits') renderStatsHabits(panel,active,today);
-  else if (viewState.statsTab === 'tasks') renderStatsTasks(panel,state.todos);
+  else if (viewState.statsTab === 'tasks') renderStatsTasks(panel,state.todos,today);
   else if (viewState.statsTab === 'trends') renderStatsTrends(panel,active,today);
   else renderStatsOverview(panel,active,today);
   view.appendChild(panel);
@@ -729,6 +897,454 @@ function renderStats(view){
 
 
 
+function clearNode(node){
+  if(!node) return;
+  if(typeof node.replaceChildren==='function'){
+    node.replaceChildren();
+  }else if(Array.isArray(node.children)){
+    node.children.length=0;
+  }
+}
+
+function makeSvgNode(context,tag,attrs={},...kids){
+  const doc=context && context.document;
+  let node;
+  if(doc && typeof doc.createElementNS==='function'){
+    node=doc.createElementNS('http://www.w3.org/2000/svg',tag);
+    for(const [k,v] of Object.entries(attrs)){
+      if(v!==false && v!=null) node.setAttribute(k,String(v));
+    }
+    for(const kid of kids){
+      if(kid!=null) node.appendChild(kid);
+    }
+    return node;
+  }
+  return context.el(tag,attrs,...kids);
+}
+
+function setSelectOptions(el,select,options,selectedValue){
+  clearNode(select);
+  for(const opt of options){
+    const attrs={value:String(opt.value)};
+    if(String(opt.value)===String(selectedValue)) attrs.selected='selected';
+    select.appendChild(el('option',attrs,opt.label));
+  }
+  select.value=String(selectedValue);
+}
+
+function classifySreEntry(metrics){
+  if(metrics.direction==='break'){
+    if(metrics.occurrences7d>0){
+      return {
+        statusKey:'breached',
+        statusLabel:metrics.occurrences7d===1?'1 occurrence':metrics.occurrences7d+' occurrences',
+        atRisk:true
+      };
+    }
+    return {statusKey:'healthy',statusLabel:'Lapse-free',atRisk:false};
+  }
+  if(metrics.direction==='reduce'){
+    const usage=metrics.usage;
+    if(!usage || !usage.limit){
+      return {statusKey:'unrated',statusLabel:'No limit',atRisk:false};
+    }
+    if(!metrics.adherent){
+      return {statusKey:'breached',statusLabel:'Over limit',atRisk:true};
+    }
+    if(usage.percent>=80){
+      return {statusKey:'warning',statusLabel:'Near limit',atRisk:true};
+    }
+    return {statusKey:'healthy',statusLabel:'Within limit',atRisk:false};
+  }
+  if(metrics.attainment===null || !metrics.eligible){
+    return {statusKey:'unrated',statusLabel:'Unrated',atRisk:false};
+  }
+  if(metrics.attainment<metrics.sloTarget){
+    return {statusKey:'breached',statusLabel:'Breached',atRisk:true};
+  }
+  if(metrics.allowedFailures>0 && metrics.errorBudgetRemaining===0){
+    return {statusKey:'warning',statusLabel:'Budget used',atRisk:true};
+  }
+  if(metrics.allowedFailures>0 && metrics.errorBudgetUsedPercent>=50){
+    return {statusKey:'warning',statusLabel:'Tight budget',atRisk:true};
+  }
+  return {statusKey:'healthy',statusLabel:'On target',atRisk:false};
+}
+
+function evaluateDayStateForHabit(habit,date,dateKey,eventsByDate,context){
+  const rest=context.isRestDay(habit,date);
+  const scheduled=context.isScheduledOn(habit,date);
+  const direction=habit.goalDirection || 'build';
+  if(rest){
+    return {state:'muted',detail:'Rest day',scheduled:false,met:false};
+  }
+  if(direction==='break'){
+    const dayEvents=eventsByDate ? (eventsByDate.get(dateKey) || []) : [];
+    const occurrences=dayEvents.filter(event=>event.kind==='occurrence').length;
+    if(occurrences>0){
+      return {
+        state:'down',
+        detail:occurrences===1?'1 occurrence':occurrences+' occurrences',
+        scheduled:true,
+        met:false
+      };
+    }
+    if(scheduled){
+      return {state:'up',detail:'Clean day',scheduled:true,met:true};
+    }
+    return {state:'muted',detail:'Not scheduled',scheduled:false,met:false};
+  }
+  if(direction==='reduce'){
+    const dayEvents=eventsByDate ? (eventsByDate.get(dateKey) || []) : [];
+    const measurements=dayEvents.filter(event=>event.kind==='measurement');
+    if(measurements.length>0){
+      const rawTotal=measurements.reduce((sum,event)=>sum+(
+        event.durationSeconds!==null && event.durationSeconds!==undefined
+          ? event.durationSeconds
+          : (event.value||0)
+      ),0);
+      const dayTotal=habit.trackingType==='timer' ? rawTotal/60 : rawTotal;
+      const dailyOver=habit.limitPeriod==='daily' &&
+        Number.isFinite(habit.limitValue) && habit.limitValue>0 &&
+        dayTotal>habit.limitValue;
+      const unit=habit.trackingType==='timer' ? 'min' : (habit.unit || 'units');
+      return {
+        state:dailyOver?'down':'measured',
+        detail:dayTotal+' '+unit+' logged'+(dailyOver?' (over limit)':''),
+        scheduled:true,
+        met:!dailyOver
+      };
+    }
+    if(scheduled){
+      return {state:'up',detail:'Zero logged',scheduled:true,met:true};
+    }
+    return {state:'muted',detail:'Not scheduled',scheduled:false,met:false};
+  }
+  if(scheduled){
+    const done=context.isCompletedOnDate(habit,date);
+    return {
+      state:done?'up':'down',
+      detail:done?'Completed':'Missed',
+      scheduled:true,
+      met:done
+    };
+  }
+  return {state:'muted',detail:'Not scheduled',scheduled:false,met:false};
+}
+
+function buildGoalEventLookup(habits,context){
+  const byHabit=new Map();
+  if(typeof context.getGoalEventsForHabit!=='function') return byHabit;
+  for(const habit of habits){
+    const dir=habit.goalDirection || 'build';
+    if(dir==='build' || !habit.id) continue;
+    const eventsByDate=new Map();
+    const rawEvents=context.getGoalEventsForHabit(habit.id);
+    for(const event of (Array.isArray(rawEvents)?rawEvents:[])){
+      if(!event || !event.date) continue;
+      const list=eventsByDate.get(event.date) || [];
+      list.push(event);
+      eventsByDate.set(event.date,list);
+    }
+    byHabit.set(habit.id,eventsByDate);
+  }
+  return byHabit;
+}
+
+function buildSreUptimeStrip(habit,today,windowDays,eventsByDate,context){
+  if(typeof context.isScheduledOn!=='function' ||
+      typeof context.isRestDay!=='function' ||
+      typeof context.isCompletedOnDate!=='function' ||
+      typeof context.formatLocalDate!=='function'){
+    return null;
+  }
+  const el=context.el;
+  const formatDay=typeof context.formatDate==='function'
+    ? date=>context.formatDate(date,{month:'short',day:'numeric'})
+    : date=>context.formatLocalDate(date);
+  const bucketSize=windowDays>30 ? 3 : 1;
+  const barCount=Math.ceil(windowDays/bucketSize);
+  const strip=el('div',{
+    class:'sre-uptime-strip',
+    style:'grid-template-columns:repeat('+barCount+',minmax(0,1fr))',
+    role:'group',
+    'aria-label':habit.name+' last '+windowDays+' complete days availability'
+  });
+
+  for(let bucket=0;bucket<barCount;bucket++){
+    const startOffset=windowDays - bucket*bucketSize;
+    const endOffset=Math.max(1,startOffset - bucketSize + 1);
+    if(bucketSize===1){
+      const date=new Date(today.getFullYear(),today.getMonth(),today.getDate()-startOffset);
+      const dateKey=context.formatLocalDate(date);
+      const dateLabel=formatDay(date);
+      const evalDay=evaluateDayStateForHabit(habit,date,dateKey,eventsByDate,context);
+      strip.appendChild(el('span',{
+        class:'sre-uptime-bar is-'+evalDay.state,
+        role:'img',
+        title:dateLabel+': '+evalDay.detail,
+        'aria-label':dateLabel+': '+evalDay.detail,
+        'data-state':evalDay.state
+      }));
+    }else{
+      let scheduledDays=0;
+      let metDays=0;
+      let downDays=0;
+      let measuredDays=0;
+      for(let off=startOffset;off>=endOffset;off--){
+        const date=new Date(today.getFullYear(),today.getMonth(),today.getDate()-off);
+        const dateKey=context.formatLocalDate(date);
+        const evalDay=evaluateDayStateForHabit(habit,date,dateKey,eventsByDate,context);
+        if(evalDay.scheduled){
+          scheduledDays++;
+          if(evalDay.met) metDays++;
+        }
+        if(evalDay.state==='down') downDays++;
+        if(evalDay.state==='measured') measuredDays++;
+      }
+      const rangeStart=formatDay(new Date(today.getFullYear(),today.getMonth(),today.getDate()-startOffset));
+      const rangeEnd=formatDay(new Date(today.getFullYear(),today.getMonth(),today.getDate()-endOffset));
+      let state='muted';
+      let detail='Not scheduled';
+      if(scheduledDays>0){
+        if(downDays>0 && metDays===0) state='down';
+        else if(downDays>0) state='partial';
+        else if(measuredDays>0) state='measured';
+        else state='up';
+        detail=metDays+' of '+scheduledDays+' met';
+      }
+      strip.appendChild(el('span',{
+        class:'sre-uptime-bar is-'+state,
+        role:'img',
+        title:rangeStart+' – '+rangeEnd+': '+detail,
+        'aria-label':rangeStart+' – '+rangeEnd+': '+detail,
+        'data-state':state
+      }));
+    }
+  }
+  return strip;
+}
+
+function buildDailyAttainmentSeries(entries,today,windowDays,goalLookup,context){
+  if(typeof context.isScheduledOn!=='function' ||
+      typeof context.isRestDay!=='function' ||
+      typeof context.isCompletedOnDate!=='function' ||
+      typeof context.formatLocalDate!=='function'){
+    return null;
+  }
+  const formatDay=typeof context.formatDate==='function'
+    ? date=>context.formatDate(date,{month:'short',day:'numeric'})
+    : date=>context.formatLocalDate(date);
+  const bucketSize=windowDays>30 ? 6 : 1;
+  const bucketCount=Math.ceil(windowDays/bucketSize);
+  const points=[];
+  for(let b=0;b<bucketCount;b++){
+    const startOffset=windowDays - b*bucketSize;
+    const endOffset=Math.max(1,startOffset - bucketSize + 1);
+    let scheduledTotal=0;
+    let metTotal=0;
+    for(let off=startOffset;off>=endOffset;off--){
+      const date=new Date(today.getFullYear(),today.getMonth(),today.getDate()-off);
+      const dateKey=context.formatLocalDate(date);
+      for(const entry of entries){
+        const eventsByDate=entry.habit && entry.habit.id ? goalLookup.get(entry.habit.id) : null;
+        const evalDay=evaluateDayStateForHabit(entry.habit,date,dateKey,eventsByDate,context);
+        if(evalDay.scheduled){
+          scheduledTotal++;
+          if(evalDay.met) metTotal++;
+        }
+      }
+    }
+    const startDate=new Date(today.getFullYear(),today.getMonth(),today.getDate()-startOffset);
+    const endDate=new Date(today.getFullYear(),today.getMonth(),today.getDate()-endOffset);
+    const label=bucketSize===1
+      ? formatDay(startDate)
+      : formatDay(startDate)+'–'+formatDay(endDate);
+    points.push({
+      label,
+      shortLabel:formatDay(startDate),
+      scheduled:scheduledTotal,
+      met:metTotal,
+      rate:scheduledTotal>0 ? Math.round(metTotal/scheduledTotal*100) : null
+    });
+  }
+  return points;
+}
+
+function buildGrafanaGaugePanel(el,context,avgAttainment,targetPct,overallState,windowDays){
+  const panel=el('article',{class:'grafana-panel grafana-gauge-panel'});
+  panel.appendChild(el('div',{class:'grafana-panel-head'},
+    el('span',{class:'grafana-panel-title'},'SLO compliance'),
+    el('span',{class:'grafana-panel-meta'},windowDays+'d mean')
+  ));
+
+  const pct=avgAttainment===null ? 0 : Math.max(0,Math.min(100,avgAttainment));
+  const arcRadius=66;
+  const arcLen=Math.PI*arcRadius;
+  const filledLen=(pct/100)*arcLen;
+  const targetAngle=Math.PI*(1 - (Math.max(50,Math.min(100,targetPct))/100));
+  const cx=90, cy=86;
+  const tx1=cx + (arcRadius-8)*Math.cos(targetAngle);
+  const ty1=cy - (arcRadius-8)*Math.sin(targetAngle);
+  const tx2=cx + (arcRadius+8)*Math.cos(targetAngle);
+  const ty2=cy - (arcRadius+8)*Math.sin(targetAngle);
+  const toneClass=avgAttainment===null
+    ? 'is-unrated'
+    : (avgAttainment>=targetPct ? 'is-healthy' : (avgAttainment>=targetPct-15 ? 'is-warning' : 'is-breached'));
+
+  const svg=makeSvgNode(context,'svg',{
+    class:'grafana-gauge-svg',
+    viewBox:'0 0 180 104',
+    role:'img',
+    'aria-label':avgAttainment===null
+      ? 'No rated SLO attainment in window'
+      : 'Mean SLO attainment '+avgAttainment+' percent against '+targetPct+' percent target'
+  },
+    makeSvgNode(context,'path',{
+      class:'grafana-gauge-track',
+      d:'M 24 86 A 66 66 0 0 1 156 86',
+      fill:'none',
+      'stroke-width':'12',
+      'stroke-linecap':'round'
+    }),
+    makeSvgNode(context,'path',{
+      class:'grafana-gauge-arc '+toneClass,
+      d:'M 24 86 A 66 66 0 0 1 156 86',
+      fill:'none',
+      'stroke-width':'12',
+      'stroke-linecap':'round',
+      'stroke-dasharray':filledLen.toFixed(1)+' '+arcLen.toFixed(1)
+    }),
+    makeSvgNode(context,'line',{
+      class:'grafana-gauge-threshold',
+      x1:tx1.toFixed(1),
+      y1:ty1.toFixed(1),
+      x2:tx2.toFixed(1),
+      y2:ty2.toFixed(1),
+      'stroke-width':'2'
+    })
+  );
+
+  const readout=el('div',{class:'grafana-gauge-readout'},
+    el('strong',{class:'grafana-gauge-value '+toneClass},avgAttainment===null ? '—' : avgAttainment+'%'),
+    el('span',{class:'grafana-gauge-status '+toneClass},overallState.label+' · target '+targetPct+'%')
+  );
+  const wrap=el('div',{class:'grafana-gauge-wrap'},svg,readout);
+  panel.appendChild(wrap);
+  return panel;
+}
+
+function buildGrafanaTrendPanel(el,context,series,targetPct,windowDays){
+  const panel=el('article',{class:'grafana-panel grafana-trend-panel'});
+  const evaluated=series.filter(p=>p.rate!==null);
+  const headRight=evaluated.length
+    ? 'Target '+targetPct+'% · '+evaluated.length+(windowDays>30?' intervals':' days')
+    : 'No scheduled opportunities';
+  panel.appendChild(el('div',{class:'grafana-panel-head'},
+    el('span',{class:'grafana-panel-title'},'Daily attainment & SLO target'),
+    el('span',{class:'grafana-panel-meta'},headRight)
+  ));
+
+  const readout=el('div',{
+    class:'grafana-trend-readout',
+    'aria-live':'polite'
+  },evaluated.length
+    ? 'Latest ('+evaluated[evaluated.length-1].label+'): '+evaluated[evaluated.length-1].rate+
+      '% ('+evaluated[evaluated.length-1].met+'/'+evaluated[evaluated.length-1].scheduled+')'
+    : 'No scheduled data in selected window');
+
+  const chartW=560;
+  const chartH=108;
+  const padL=6, padR=6, padT=10, padB=10;
+  const plotW=chartW - padL - padR;
+  const plotH=chartH - padT - padB;
+  const count=Math.max(1,series.length);
+  const step=plotW / count;
+  const barW=Math.max(3,Math.min(24,step*0.64));
+  const targetY=padT + plotH * (1 - Math.max(50,Math.min(100,targetPct))/100);
+
+  const svg=makeSvgNode(context,'svg',{
+    class:'grafana-trend-svg',
+    viewBox:'0 0 '+chartW+' '+chartH,
+    role:'img',
+    'aria-label':'Attainment over '+windowDays+' days against '+targetPct+' percent target'
+  });
+
+  // Reference horizontal grid lines (50% and 100%) + dashed target threshold.
+  svg.appendChild(makeSvgNode(context,'line',{
+    class:'grafana-chart-grid',
+    x1:String(padL),y1:String(padT+plotH),x2:String(chartW-padR),y2:String(padT+plotH),'stroke-width':'1'
+  }));
+  svg.appendChild(makeSvgNode(context,'line',{
+    class:'grafana-chart-grid',
+    x1:String(padL),y1:String(padT+plotH*0.5),x2:String(chartW-padR),y2:String(padT+plotH*0.5),'stroke-width':'1'
+  }));
+
+  const polyPoints=[];
+  series.forEach((point,idx)=>{
+    const cx=padL + idx*step + step/2;
+    const x=cx - barW/2;
+    if(point.rate===null){
+      svg.appendChild(makeSvgNode(context,'rect',{
+        class:'grafana-chart-bar is-muted',
+        x:x.toFixed(1),
+        y:String(padT+plotH-4),
+        width:barW.toFixed(1),
+        height:'4',
+        rx:'2'
+      }));
+      return;
+    }
+    const h=Math.max(4, (point.rate/100)*plotH);
+    const y=padT + plotH - h;
+    const tone=point.rate>=targetPct ? 'is-healthy' : (point.rate>=targetPct-15 ? 'is-warning' : 'is-breached');
+    svg.appendChild(makeSvgNode(context,'rect',{
+      class:'grafana-chart-bar '+tone,
+      x:x.toFixed(1),
+      y:y.toFixed(1),
+      width:barW.toFixed(1),
+      height:h.toFixed(1),
+      rx:'2',
+      'data-label':point.label,
+      'data-rate':String(point.rate)
+    }));
+    polyPoints.push(cx.toFixed(1)+','+y.toFixed(1));
+  });
+
+  if(polyPoints.length>1){
+    svg.appendChild(makeSvgNode(context,'polyline',{
+      class:'grafana-chart-line',
+      fill:'none',
+      'stroke-width':'2',
+      'stroke-linejoin':'round',
+      'stroke-linecap':'round',
+      points:polyPoints.join(' ')
+    }));
+  }
+
+  svg.appendChild(makeSvgNode(context,'line',{
+    class:'grafana-chart-target',
+    x1:String(padL),
+    y1:targetY.toFixed(1),
+    x2:String(chartW-padR),
+    y2:targetY.toFixed(1),
+    'stroke-width':'1.5',
+    'stroke-dasharray':'4 3'
+  }));
+
+  panel.appendChild(svg);
+
+  // Interactive day selector buttons below bars (only for concise readout on tap/focus).
+  const axis=el('div',{class:'grafana-trend-axis'},
+    el('span',{},series.length ? series[0].shortLabel : ''),
+    el('span',{},series.length>2 ? series[Math.floor(series.length/2)].shortLabel : ''),
+    el('span',{},series.length ? series[series.length-1].shortLabel : '')
+  );
+  panel.appendChild(axis);
+  panel.appendChild(readout);
+  return panel;
+}
+
 export function renderSreReliabilityOverview(view,habits,today,context){
   if(!view || typeof view.appendChild!=='function' ||
       !Array.isArray(habits) ||
@@ -739,51 +1355,440 @@ export function renderSreReliabilityOverview(view,habits,today,context){
       typeof context.computeStreaks!=='function'){
     throw new TypeError('Stats reliability overview requires a complete view context');
   }
-  const {el,getSreReliabilityMetrics,computeStreaks}=context;
-  const section=el('section',{class:'stats-welcome-card',style:'margin-top:16px'});
-  section.appendChild(el('strong',{},'Personal reliability overview'));
-  section.appendChild(el('p',{},'SLO attainment and error-budget health use the last seven complete days; streaks are tracked separately as consecutive completions.'));
-  const rows=el('div',{class:'stats-sre-rows'});
-  for(const habit of habits){
-    const metrics=getSreReliabilityMetrics(habit,today);
-    const row=el('div',{class:'stats-sre-row'},el('strong',{},habit.name));
-    if(metrics.direction==='build'){
-      const streak=computeStreaks(habit,today);
-      const metricGroup=el('div',{
-        class:'stats-sre-metrics',
-        role:'group',
-        'aria-label':habit.name+' reliability metrics'
-      });
-      const sloValue=metrics.attainment===null
-        ? 'Not evaluated'
-        : metrics.attainment+'% actual · '+metrics.sloTarget+'% objective';
-      const budgetValue=metrics.eligible
-        ? metrics.errorBudgetRemaining+' of '+metrics.allowedFailures+' remaining'
-        : 'Not evaluated';
-      const addMetric=(label,value)=>{
-        metricGroup.appendChild(el('div',{class:'stats-sre-metric'},
-          el('span',{class:'stats-sre-metric-label'},label),
-          el('strong',{class:'stats-sre-metric-value'},value)
-        ));
-      };
-      addMetric('SLO attainment',sloValue);
-      addMetric('Error budget',budgetValue);
-      addMetric('Streak',streak.current+' current · '+streak.best+' best');
-      row.appendChild(metricGroup);
-    }else{
-      let detail='';
-      if(metrics.direction==='break'){
-        detail=metrics.currentStreak+' lapse-free days · '+metrics.occurrences7d+' occurrences / 7d · '+metrics.occurrences30d+' / 30d · best recovery '+metrics.bestRecoveryStreak+' days';
-      }else{
-        const usage=metrics.usage;
-        const unit=habit.trackingType==='timer' ? 'min' : (habit.unit || 'units');
-        detail=usage.total+' / '+usage.limit+' '+unit+' this '+habit.limitPeriod+' · '+(metrics.adherent ? 'within limit' : 'limit exceeded');
-      }
-      row.appendChild(el('span',{},detail));
+  const {el,getSreReliabilityMetrics,computeStreaks,openCalendar}=context;
+  const categoryOf=typeof context.sanitizeCategory==='function'
+    ? habit=>context.sanitizeCategory(habit.category)
+    : habit=>(habit && habit.category ? String(habit.category) : 'Personal');
+
+  const filters=(context.viewState && context.viewState.sreFilters)
+    ? { ...context.viewState.sreFilters }
+    : { windowDays:7, direction:'all', category:'all', status:'all', habitId:'all' };
+
+  const syncFilters=()=>{
+    if(context.viewState && typeof context.viewState==='object'){
+      context.viewState.sreFilters={ ...filters };
     }
-    rows.appendChild(row);
+  };
+
+  const section=el('section',{
+    class:'stats-welcome-card sre-dashboard grafana-dashboard',
+    'aria-label':'Personal reliability overview'
+  });
+
+  const header=el('div',{class:'sre-dashboard-header'});
+  header.appendChild(el('div',{class:'sre-dashboard-heading'},
+    el('strong',{class:'sre-dashboard-title'},'Personal reliability overview'),
+    el('p',{class:'sre-dashboard-subtitle'},'Grafana-style SLO attainment, burn rate, and error-budget monitoring; streaks are tracked separately.')));
+  const scopeMeta=el('span',{class:'grafana-scope-meta'});
+  header.appendChild(scopeMeta);
+  section.appendChild(header);
+
+  // Multilayered Grafana template-variable bar
+  const varBar=el('div',{
+    class:'grafana-var-bar',
+    role:'group',
+    'aria-label':'Dashboard variables'
+  });
+  const makeVarChip=(id,label,selectAttrs={})=>{
+    const select=el('select',{id,class:'grafana-var-select',...selectAttrs});
+    const chip=el('div',{class:'grafana-var-chip'},
+      el('label',{class:'grafana-var-label',for:id},label),
+      select
+    );
+    varBar.appendChild(chip);
+    return select;
+  };
+
+  const windowSelect=makeVarChip('sre-var-window','Window',{'aria-label':'Time window'});
+  setSelectOptions(el,windowSelect,[
+    {value:'7',label:'Last 7d'},
+    {value:'14',label:'Last 14d'},
+    {value:'30',label:'Last 30d'},
+    {value:'90',label:'Last 90d'}
+  ],String(filters.windowDays));
+
+  const directionSelect=makeVarChip('sre-var-direction','Type',{'aria-label':'Habit type'});
+  const categorySelect=makeVarChip('sre-var-category','Category',{'aria-label':'Habit category'});
+  const statusSelect=makeVarChip('sre-var-status','SLO status',{'aria-label':'SLO status'});
+  const serviceSelect=makeVarChip('sre-var-service','Service',{'aria-label':'Specific habit service'});
+
+  const resetBtn=el('button',{
+    type:'button',
+    id:'sre-var-reset',
+    class:'grafana-var-reset',
+    'aria-label':'Reset dashboard filters'
+  },'Reset');
+  varBar.appendChild(resetBtn);
+  section.appendChild(varBar);
+
+  const dashboardBody=el('div',{class:'grafana-dashboard-body'});
+  section.appendChild(dashboardBody);
+
+  const goalLookup=buildGoalEventLookup(habits,context);
+
+  function renderDashboardBody(){
+    const windowDays=filters.windowDays;
+    const allEntries=habits.map(habit=>{
+      const metrics=getSreReliabilityMetrics(habit,today,{windowDays});
+      const direction=metrics.direction || habit.goalDirection || 'build';
+      const streak=direction==='build' ? computeStreaks(habit,today) : null;
+      const status=classifySreEntry(metrics);
+      const category=categoryOf(habit);
+      return {habit,direction,category,metrics,streak,...status};
+    });
+
+    // Layer 2: Direction options
+    const dirCounts={
+      build:allEntries.filter(e=>e.direction==='build').length,
+      break:allEntries.filter(e=>e.direction==='break').length,
+      reduce:allEntries.filter(e=>e.direction==='reduce').length
+    };
+    const dirOptions=[{value:'all',label:'All ('+allEntries.length+')'}];
+    if(dirCounts.build) dirOptions.push({value:'build',label:'Build ('+dirCounts.build+')'});
+    if(dirCounts.break) dirOptions.push({value:'break',label:'Break ('+dirCounts.break+')'});
+    if(dirCounts.reduce) dirOptions.push({value:'reduce',label:'Reduce ('+dirCounts.reduce+')'});
+    if(!dirOptions.some(opt=>opt.value===filters.direction)) filters.direction='all';
+    setSelectOptions(el,directionSelect,dirOptions,filters.direction);
+    directionSelect.disabled=allEntries.length===0;
+
+    // Layer 3: Cascading Category options (from selected Direction)
+    const dirEntries=filters.direction==='all'
+      ? allEntries
+      : allEntries.filter(e=>e.direction===filters.direction);
+    const catCounts=new Map();
+    for(const item of dirEntries){
+      catCounts.set(item.category,(catCounts.get(item.category)||0)+1);
+    }
+    const catOptions=[{value:'all',label:'All ('+dirEntries.length+')'}];
+    for(const [cat,cnt] of [...catCounts.entries()].sort((a,b)=>a[0].localeCompare(b[0]))){
+      catOptions.push({value:cat,label:cat+' ('+cnt+')'});
+    }
+    if(!catOptions.some(opt=>opt.value===filters.category)) filters.category='all';
+    setSelectOptions(el,categorySelect,catOptions,filters.category);
+    categorySelect.disabled=dirEntries.length===0;
+
+    // Layer 4: Cascading Status options (from Direction + Category)
+    const catEntries=filters.category==='all'
+      ? dirEntries
+      : dirEntries.filter(e=>e.category===filters.category);
+    const stCounts={
+      'at-risk':catEntries.filter(e=>e.atRisk).length,
+      healthy:catEntries.filter(e=>e.statusKey==='healthy').length,
+      warning:catEntries.filter(e=>e.statusKey==='warning').length,
+      breached:catEntries.filter(e=>e.statusKey==='breached').length,
+      unrated:catEntries.filter(e=>e.statusKey==='unrated').length
+    };
+    const stOptions=[{value:'all',label:'All ('+catEntries.length+')'}];
+    if(stCounts['at-risk']) stOptions.push({value:'at-risk',label:'At risk ('+stCounts['at-risk']+')'});
+    if(stCounts.healthy) stOptions.push({value:'healthy',label:'On target ('+stCounts.healthy+')'});
+    if(stCounts.warning) stOptions.push({value:'warning',label:'Watch ('+stCounts.warning+')'});
+    if(stCounts.breached) stOptions.push({value:'breached',label:'Breached ('+stCounts.breached+')'});
+    if(stCounts.unrated) stOptions.push({value:'unrated',label:'Unrated ('+stCounts.unrated+')'});
+    if(!stOptions.some(opt=>opt.value===filters.status)) filters.status='all';
+    setSelectOptions(el,statusSelect,stOptions,filters.status);
+    statusSelect.disabled=catEntries.length===0;
+
+    // Layer 5: Cascading Service (SLO) options (from Direction + Category + Status)
+    const statusEntries=filters.status==='all'
+      ? catEntries
+      : filters.status==='at-risk'
+        ? catEntries.filter(e=>e.atRisk)
+        : catEntries.filter(e=>e.statusKey===filters.status);
+    const svcOptions=[{value:'all',label:'All ('+statusEntries.length+')'}];
+    for(const item of statusEntries){
+      if(item.habit && item.habit.id){
+        svcOptions.push({value:item.habit.id,label:item.habit.name});
+      }
+    }
+    if(!svcOptions.some(opt=>opt.value===filters.habitId)) filters.habitId='all';
+    setSelectOptions(el,serviceSelect,svcOptions,filters.habitId);
+    serviceSelect.disabled=statusEntries.length===0;
+
+    syncFilters();
+
+    const isDefault=filters.windowDays===7 && filters.direction==='all' &&
+      filters.category==='all' && filters.status==='all' && filters.habitId==='all';
+    resetBtn.hidden=isDefault;
+    resetBtn.disabled=isDefault;
+
+    const entries=filters.habitId==='all'
+      ? statusEntries
+      : statusEntries.filter(e=>e.habit && e.habit.id===filters.habitId);
+
+    scopeMeta.textContent='Last '+windowDays+'d · '+entries.length+' of '+allEntries.length+' services';
+
+    const buildCount=entries.filter(item=>item.direction==='build').length;
+    const breakCount=entries.filter(item=>item.direction==='break').length;
+    const reduceCount=entries.filter(item=>item.direction==='reduce').length;
+    const healthyCount=entries.filter(item=>item.statusKey==='healthy').length;
+    const warningCount=entries.filter(item=>item.statusKey==='warning').length;
+    const breachedCount=entries.filter(item=>item.statusKey==='breached').length;
+    const unratedCount=entries.filter(item=>item.statusKey==='unrated').length;
+    const evaluatedCount=healthyCount+warningCount+breachedCount;
+    const meetingCount=healthyCount+warningCount;
+
+    const buildEvaluated=entries.filter(item=>
+      item.direction==='build' && item.metrics.attainment!==null && item.metrics.eligible
+    );
+    const avgAttainment=buildEvaluated.length
+      ? Math.round(buildEvaluated.reduce((sum,item)=>sum+item.metrics.attainment,0)/buildEvaluated.length)
+      : null;
+    const avgTarget=buildEvaluated.length
+      ? Math.round(buildEvaluated.reduce((sum,item)=>sum+(Number.isFinite(item.metrics.sloTarget)?item.metrics.sloTarget:80),0)/buildEvaluated.length)
+      : 80;
+    const totalRemainingBudget=buildEvaluated.reduce(
+      (sum,item)=>sum+(Number.isFinite(item.metrics.errorBudgetRemaining)?item.metrics.errorBudgetRemaining:0),0
+    );
+    const totalAllowedBudget=buildEvaluated.reduce(
+      (sum,item)=>sum+(Number.isFinite(item.metrics.allowedFailures)?item.metrics.allowedFailures:0),0
+    );
+    const totalMissed=buildEvaluated.reduce(
+      (sum,item)=>sum+(Number.isFinite(item.metrics.missed)?item.metrics.missed:0),0
+    );
+    const exhaustedBudgets=buildEvaluated.filter(
+      item=>item.metrics.allowedFailures>0 && item.metrics.errorBudgetRemaining===0
+    ).length;
+
+    const burnRate=buildEvaluated.length
+      ? (totalAllowedBudget>0 ? totalMissed/totalAllowedBudget : (totalMissed>0 ? totalMissed : 0))
+      : null;
+    const burnRateTone=burnRate===null
+      ? null
+      : (burnRate>1 ? 'breached' : burnRate>=0.5 ? 'warning' : 'healthy');
+    const burnRateLabel=burnRate===null ? '—' : burnRate.toFixed(1)+'×';
+    const burnRateDetail=burnRate===null
+      ? 'Not evaluated'
+      : (burnRate>1 ? 'Budget burning fast' : burnRate>=0.5 ? 'Watch burn' : 'Nominal');
+
+    const overallState=breachedCount>0
+      ? {key:'breached',label:'At risk'}
+      : warningCount>0
+        ? {key:'warning',label:'Watch'}
+        : evaluatedCount>0
+          ? {key:'healthy',label:'Healthy'}
+          : {key:'unrated',label:'Baseline'};
+
+    clearNode(dashboardBody);
+
+    // Row 1: Gauge + 4 KPI stat panels
+    const panelRow=el('div',{class:'grafana-panel-row'});
+    panelRow.appendChild(buildGrafanaGaugePanel(el,context,avgAttainment,avgTarget,overallState,windowDays));
+
+    const directionParts=[];
+    if(buildCount) directionParts.push(buildCount+' build');
+    if(breakCount) directionParts.push(breakCount+' break');
+    if(reduceCount) directionParts.push(reduceCount+' reduce');
+
+    const kpiGrid=el('div',{class:'sre-kpi-grid',role:'group','aria-label':'Reliability summary metrics'});
+    const addKpi=(label,value,detail,tone)=>kpiGrid.appendChild(el('div',{class:'sre-kpi'},
+      el('span',{class:'sre-kpi-label'},label),
+      el('strong',{class:'sre-kpi-value'+(tone?' is-'+tone:'')},value),
+      el('span',{class:'sre-kpi-detail'+(tone?' is-'+tone:'')},detail)
+    ));
+    addKpi('Active services',String(entries.length),directionParts.join(' · ') || 'None matching',null);
+    addKpi(
+      'Meeting SLO',
+      evaluatedCount ? meetingCount+' / '+evaluatedCount : '—',
+      overallState.label,
+      overallState.key
+    );
+    addKpi(
+      'Error budget left',
+      buildEvaluated.length ? totalRemainingBudget+' / '+totalAllowedBudget : '—',
+      exhaustedBudgets>0 ? exhaustedBudgets+' exhausted' : (buildEvaluated.length?'Within budget':'Not evaluated'),
+      exhaustedBudgets>0 ? 'warning' : (buildEvaluated.length?'healthy':null)
+    );
+    addKpi(
+      'Burn rate',
+      burnRateLabel,
+      burnRateDetail,
+      burnRateTone
+    );
+    panelRow.appendChild(kpiGrid);
+    dashboardBody.appendChild(panelRow);
+
+    // Row 2: Daily attainment SVG chart (when schedule selectors are wired)
+    const series=buildDailyAttainmentSeries(entries,today,windowDays,goalLookup,context);
+    if(series && entries.length>0){
+      dashboardBody.appendChild(buildGrafanaTrendPanel(el,context,series,avgTarget,windowDays));
+    }
+
+    // Row 3: Health distribution bar
+    if(entries.length>0){
+      const healthBlock=el('div',{class:'sre-health-block'});
+      const bar=el('div',{
+        class:'sre-health-bar',
+        role:'img',
+        'aria-label':healthyCount+' on target, '+warningCount+' watch, '+breachedCount+' breached, '+unratedCount+' unrated'
+      });
+      const total=entries.length;
+      const addSegment=(count,key)=>{
+        if(count<=0) return;
+        bar.appendChild(el('span',{
+          class:'sre-health-seg is-'+key,
+          style:'width:'+((count/total)*100).toFixed(2)+'%'
+        }));
+      };
+      addSegment(healthyCount,'healthy');
+      addSegment(warningCount,'warning');
+      addSegment(breachedCount,'breached');
+      addSegment(unratedCount,'unrated');
+      healthBlock.appendChild(bar);
+      const legend=el('div',{class:'sre-health-legend'});
+      const addLegend=(key,label,count)=>legend.appendChild(
+        el('span',{class:'sre-health-legend-item is-'+key},label+' '+count)
+      );
+      addLegend('healthy','On target',healthyCount);
+      addLegend('warning','Watch',warningCount);
+      addLegend('breached','Breached',breachedCount);
+      if(unratedCount>0) addLegend('unrated','Unrated',unratedCount);
+      healthBlock.appendChild(legend);
+      dashboardBody.appendChild(healthBlock);
+    }
+
+    // Row 4: Service SLO inventory list
+    dashboardBody.appendChild(el('div',{class:'sre-list-header'},
+      el('span',{},'Service SLO breakdown'),
+      el('span',{},'Last '+windowDays+' complete days')
+    ));
+
+    const rows=el('div',{class:'stats-sre-rows'});
+    const addMetric=(group,label,value,barInfo)=>{
+      const cell=el('div',{class:'stats-sre-metric'},
+        el('span',{class:'stats-sre-metric-label'},label),
+        el('strong',{class:'stats-sre-metric-value'},value)
+      );
+      if(barInfo){
+        cell.appendChild(el('span',{
+          class:'sre-mini-meter',
+          role:'progressbar',
+          'aria-label':barInfo.label,
+          'aria-valuemin':'0',
+          'aria-valuemax':'100',
+          'aria-valuenow':String(barInfo.value)
+        },el('span',{
+          class:'sre-mini-meter-fill is-'+barInfo.tone,
+          style:'width:'+barInfo.value+'%'
+        })));
+      }
+      group.appendChild(cell);
+    };
+
+    if(!entries.length){
+      rows.appendChild(el('div',{class:'sre-filter-empty'},'No services match the selected dashboard variables.'));
+    }else{
+      for(const entry of entries){
+        const {habit,direction,category,metrics,streak,statusKey,statusLabel}=entry;
+        const row=el('div',{
+          class:'stats-sre-row',
+          'data-sre-status':statusKey,
+          'data-sre-direction':direction
+        });
+        const rowHead=el('div',{class:'sre-row-head'});
+        const titleWrap=el('div',{class:'sre-row-title-wrap'});
+        if(typeof openCalendar==='function' && habit.id){
+          const titleBtn=el('button',{
+            type:'button',
+            class:'sre-row-title-btn',
+            'aria-label':'Open '+habit.name+' history'
+          },el('strong',{},habit.name),el('span',{class:'sre-row-chevron','aria-hidden':'true'},'›'));
+          titleBtn.onclick=()=>openCalendar(habit.id);
+          titleWrap.appendChild(titleBtn);
+        }else{
+          titleWrap.appendChild(el('strong',{},habit.name));
+        }
+        const dirLabel=direction==='break'?'Break':direction==='reduce'?'Reduce':'Build';
+        titleWrap.appendChild(el('span',{class:'sre-row-direction'},dirLabel+' · '+category));
+        rowHead.appendChild(titleWrap);
+        rowHead.appendChild(el('span',{class:'sre-row-status is-'+statusKey},statusLabel));
+        row.appendChild(rowHead);
+
+        const eventsByDate=habit.id ? goalLookup.get(habit.id) : null;
+        const uptime=buildSreUptimeStrip(habit,today,windowDays,eventsByDate,context);
+        if(uptime) row.appendChild(uptime);
+
+        const metricGroup=el('div',{
+          class:'stats-sre-metrics',
+          role:'group',
+          'aria-label':habit.name+' reliability metrics'
+        });
+        if(direction==='build'){
+          const sloValue=metrics.attainment===null
+            ? 'Not evaluated'
+            : metrics.attainment+'% actual · '+metrics.sloTarget+'% objective';
+          const budgetValue=metrics.eligible
+            ? metrics.errorBudgetRemaining+' of '+metrics.allowedFailures+' remaining'
+            : 'Not evaluated';
+          const budgetBar=metrics.eligible && metrics.allowedFailures>0
+            ? {
+              label:habit.name+' error budget remaining',
+              value:Math.max(0,Math.min(100,Math.round(metrics.errorBudgetRemaining/metrics.allowedFailures*100))),
+              tone:metrics.errorBudgetRemaining===0
+                ? (metrics.attainment<metrics.sloTarget?'breached':'warning')
+                : (metrics.errorBudgetUsedPercent>=50?'warning':'healthy')
+            }
+            : null;
+          addMetric(metricGroup,'SLO attainment',sloValue,null);
+          addMetric(metricGroup,'Error budget',budgetValue,budgetBar);
+          addMetric(metricGroup,'Streak',streak.current+' current · '+streak.best+' best',null);
+        }else if(direction==='break'){
+          addMetric(metricGroup,'Lapse-free',metrics.currentStreak+(metrics.currentStreak===1?' day':' days'),null);
+          addMetric(metricGroup,'Occurrences',metrics.occurrences7d+' in 7d · '+metrics.occurrences30d+' in 30d',null);
+          addMetric(metricGroup,'Best recovery',metrics.bestRecoveryStreak+(metrics.bestRecoveryStreak===1?' day':' days'),null);
+        }else{
+          const usage=metrics.usage;
+          const unit=habit.trackingType==='timer' ? 'min' : (habit.unit || 'units');
+          const period=habit.limitPeriod || 'period';
+          const usageBar=usage.limit>0
+            ? {
+              label:habit.name+' budget usage',
+              value:Math.max(0,Math.min(100,usage.percent)),
+              tone:metrics.adherent ? (usage.percent>=80?'warning':'healthy') : 'breached'
+            }
+            : null;
+          addMetric(metricGroup,'Period usage',usage.total+' / '+usage.limit+' '+unit+' ('+period+')',usageBar);
+          addMetric(metricGroup,'Remaining',usage.remaining+' '+unit,null);
+          addMetric(metricGroup,'Budget status',metrics.adherent?'Within limit':'Limit exceeded',null);
+        }
+        row.appendChild(metricGroup);
+        rows.appendChild(row);
+      }
+    }
+    dashboardBody.appendChild(rows);
   }
-  section.appendChild(rows);
+
+  windowSelect.onchange=event=>{
+    const val=Number(event && event.target ? event.target.value : windowSelect.value);
+    filters.windowDays=[7,14,30,90].includes(val) ? val : 7;
+    renderDashboardBody();
+  };
+  directionSelect.onchange=event=>{
+    filters.direction=event && event.target ? event.target.value : directionSelect.value;
+    renderDashboardBody();
+  };
+  categorySelect.onchange=event=>{
+    filters.category=event && event.target ? event.target.value : categorySelect.value;
+    renderDashboardBody();
+  };
+  statusSelect.onchange=event=>{
+    filters.status=event && event.target ? event.target.value : statusSelect.value;
+    renderDashboardBody();
+  };
+  serviceSelect.onchange=event=>{
+    filters.habitId=event && event.target ? event.target.value : serviceSelect.value;
+    renderDashboardBody();
+  };
+  resetBtn.onclick=()=>{
+    filters.windowDays=7;
+    filters.direction='all';
+    filters.category='all';
+    filters.status='all';
+    filters.habitId='all';
+    windowSelect.value='7';
+    renderDashboardBody();
+  };
+
+  renderDashboardBody();
   view.appendChild(section);
   return section;
 }

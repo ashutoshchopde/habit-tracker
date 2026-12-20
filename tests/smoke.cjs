@@ -1797,11 +1797,12 @@ async function main() {
     assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), null);
     await page.getByRole('tab', { name:'Overview' }).waitFor();
     assert.equal(await page.getByRole('tab', { name:'Overview' }).getAttribute('aria-selected'), 'true');
-    await page.getByText('Habit snapshot', { exact:true }).waitFor();
+    await page.getByText('Personal reliability overview', { exact:true }).waitFor();
+    assert.equal(await page.getByText('Habit snapshot', { exact:true }).count(), 0);
     await page.getByText('Consistency, not perfection', { exact:true }).waitFor();
     await page.getByText('Last 7 days', { exact:true }).waitFor();
     await page.getByText('Last 30 days', { exact:true }).waitFor();
-    assert.ok(await page.locator('[data-stats-habit]').count() <= 3);
+    assert.equal(await page.locator('[data-stats-habit]').count(), 0);
 
     // The Habits view filters, sorts, and opens an individual habit calendar.
     await page.getByRole('tab', { name:'Habits' }).click();
@@ -2231,7 +2232,7 @@ async function main() {
     const themeChoices = managementPage.getByRole('group',{name:'Theme choices'});
     await themeChoices.waitFor();
     const defaultThemeChoice = themeChoices.getByRole('button',{name:'Default',exact:true});
-    const githubThemeChoice = themeChoices.getByRole('button',{name:'GitHub',exact:true});
+    const githubThemeChoice = themeChoices.getByRole('button',{name:'GitHub-inspired',exact:true});
     assert.equal(await defaultThemeChoice.evaluate(node => node.tagName),'BUTTON',
       'Theme choices must use native buttons, not divs with a simulated button role');
     assert.equal(await defaultThemeChoice.getAttribute('aria-pressed'),'true',
@@ -2248,7 +2249,7 @@ async function main() {
     await managementPage.getByRole('button',{name:/^Theme /}).click();
     const persistedThemeChoices = managementPage.getByRole('group',{name:'Theme choices'});
     await persistedThemeChoices.waitFor();
-    assert.equal(await persistedThemeChoices.getByRole('button',{name:'GitHub',exact:true}).getAttribute('aria-pressed'),'true',
+    assert.equal(await persistedThemeChoices.getByRole('button',{name:'GitHub-inspired',exact:true}).getAttribute('aria-pressed'),'true',
       'The persisted theme must remain the selected picker option after reload');
     assert.equal(await persistedThemeChoices.getByRole('button',{name:'Default',exact:true}).getAttribute('aria-pressed'),'false');
     await managementPage.keyboard.press('Escape');

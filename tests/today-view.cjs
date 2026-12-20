@@ -776,6 +776,144 @@ test('Today habit row delegates measured progress and log actions without using 
   assert.deepEqual(calls,[['tracking','water',today]]);
 });
 
+test('Today Break habit row reflects clean days, today occurrences, and goalStore mini-week dots',()=>{
+  const {view}=createHarness();
+  const calls=[];
+  const today=new Date(2026,11,20);
+  const baseContext={
+    el:createNode,
+    typeLabels:{daily:'Daily'},
+    sanitizeCategory:value=>value||'Personal',
+    isCompletedOnDate:()=>false,
+    isScheduledOn:()=>true,
+    completedInMonth:()=>0,
+    expectedForMonth:()=>7,
+    pctFor:()=>0,
+    statusFor:()=>'neutral',
+    getTrackingProgress:()=>null,
+    formatTrackingAmount:value=>String(value),
+    makeAvatar:()=>createNode('avatar'),
+    checkmarkSvg:()=>createNode('checkmark'),
+    contrastTextColor:()=>'white',
+    openHabitCalendar:id=>calls.push(['calendar',id]),
+    toggleHabitDay:(...args)=>calls.push(['toggle',...args]),
+    openTrackingEntry:(...args)=>calls.push(['tracking',...args]),
+    logBreakOccurrence:habit=>calls.push(['break',habit.id]),
+    logReduceMeasurement:habit=>calls.push(['reduce',habit.id]),
+    getHabitActivityMap:()=>new Map(),
+    formatLocalDate:date=>date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0'),
+    getActivityRecordForDate:()=>null,
+    todayDate:()=>new Date(today),
+    formatDate:date=>date.getDate()+' Dec',
+    getBit:()=>0,
+    loadMonth:()=>0,
+    isSameDay:(a,b)=>a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate()
+  };
+  const habit={id:'no-smoke',name:'No smoking',type:'daily',goalDirection:'break',color:'#AABBCC'};
+
+  const cleanRow=view.renderHabitRow(habit,today,2026,11,{showWeekDots:true},{
+    ...baseContext,
+    getGoalEventsForHabit:()=>[]
+  });
+  const cleanDetail=walk(cleanRow,node=>node.attributes.class==='habit-tracking-detail')[0];
+  const cleanPill=walk(cleanRow,node=>node.attributes.class==='pill green')[0];
+  const cleanDots=walk(cleanRow,node=>String(node.attributes.class||'').startsWith('habit-dot '));
+  const cleanStreak=walk(cleanRow,node=>node.attributes.class==='habit-streak-lbl')[0];
+  assert.equal(cleanDetail.textContent,'No occurrences today');
+  assert.equal(cleanPill.textContent,'Clean');
+  assert.equal(cleanDots.every(dot=>dot.attributes['data-state']==='on'),true);
+  assert.equal(cleanStreak.textContent,'7d clean');
+
+  const lapsedRow=view.renderHabitRow(habit,today,2026,11,{showWeekDots:true},{
+    ...baseContext,
+    getGoalEventsForHabit:()=>[
+      {kind:'occurrence',date:'2026-12-20'},
+      {kind:'occurrence',date:'2026-12-20'},
+      {kind:'occurrence',date:'2026-12-18'}
+    ]
+  });
+  const lapsedDetail=walk(lapsedRow,node=>node.attributes.class==='habit-tracking-detail')[0];
+  const lapsedPill=walk(lapsedRow,node=>node.attributes.class==='pill red')[0];
+  const lapsedDots=walk(lapsedRow,node=>String(node.attributes.class||'').startsWith('habit-dot '));
+  assert.equal(lapsedDetail.textContent,'2 occurrences today');
+  assert.equal(lapsedPill.textContent,'2 today');
+  assert.equal(lapsedDots[6].attributes['data-state'],'lapse');
+  assert.equal(lapsedDots[6].attributes['aria-label'],'20 Dec: 2 occurrences');
+  assert.equal(lapsedDots[4].attributes['data-state'],'lapse');
+  assert.equal(lapsedDots[5].attributes['data-state'],'on');
+  assert.equal(walk(lapsedRow,node=>node.attributes.class==='habit-streak-lbl').length,0);
+});
+
+test('Today Reduce habit row displays usage summary, limit progress bar, and measured mini-week dots',()=>{
+  const {view}=createHarness();
+  const today=new Date(2026,11,20);
+  const baseContext={
+    el:createNode,
+    typeLabels:{daily:'Daily'},
+    sanitizeCategory:value=>value||'Personal',
+    isCompletedOnDate:()=>false,
+    isScheduledOn:()=>true,
+    completedInMonth:()=>0,
+    expectedForMonth:()=>7,
+    pctFor:()=>0,
+    statusFor:()=>'neutral',
+    getTrackingProgress:()=>null,
+    formatTrackingAmount:value=>String(value),
+    makeAvatar:()=>createNode('avatar'),
+    checkmarkSvg:()=>createNode('checkmark'),
+    contrastTextColor:()=>'white',
+    openHabitCalendar:()=>{},
+    toggleHabitDay:()=>{},
+    openTrackingEntry:()=>{},
+    logBreakOccurrence:()=>{},
+    logReduceMeasurement:()=>{},
+    getHabitActivityMap:()=>new Map(),
+    formatLocalDate:date=>date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0'),
+    getActivityRecordForDate:()=>null,
+    todayDate:()=>new Date(today),
+    formatDate:date=>date.getDate()+' Dec',
+    getBit:()=>0,
+    loadMonth:()=>0,
+    isSameDay:(a,b)=>a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate()
+  };
+  const habit={
+    id:'coffee',name:'Coffee',type:'daily',goalDirection:'reduce',
+    trackingType:'quantitative',unit:'cups',limitValue:2,limitPeriod:'day',color:'#AABBCC'
+  };
+
+  const withinRow=view.renderHabitRow(habit,today,2026,11,{showWeekDots:true},{
+    ...baseContext,
+    getGoalEventsForHabit:()=>[
+      {kind:'measurement',date:'2026-12-20',value:1,durationSeconds:null}
+    ],
+    getReduceUsage:()=>({total:1,limit:2,remaining:1,withinLimit:true,percent:50,events:1})
+  });
+  const withinDetail=walk(withinRow,node=>node.attributes.class==='habit-tracking-detail')[0];
+  const withinPill=walk(withinRow,node=>node.attributes.class==='pill amber')[0];
+  const withinBar=walk(withinRow,node=>node.attributes.class==='habit-tracking-progress')[0];
+  const withinDots=walk(withinRow,node=>String(node.attributes.class||'').startsWith('habit-dot '));
+  assert.equal(withinDetail.textContent,'1 / 2 cups today · 1 left');
+  assert.equal(withinPill.textContent,'50%');
+  assert.equal(withinBar.attributes['aria-valuenow'],'50');
+  assert.equal(withinDots[6].attributes['data-state'],'measured');
+  assert.equal(withinDots[6].attributes['aria-label'],'20 Dec: 1 cups logged');
+  assert.equal(withinDots[5].attributes['data-state'],'on');
+
+  const overRow=view.renderHabitRow(habit,today,2026,11,{},{
+    ...baseContext,
+    getGoalEventsForHabit:()=>[
+      {kind:'measurement',date:'2026-12-20',value:3,durationSeconds:null}
+    ],
+    getReduceUsage:()=>({total:3,limit:2,remaining:0,withinLimit:false,percent:100,events:1})
+  });
+  const overDetail=walk(overRow,node=>node.attributes.class==='habit-tracking-detail')[0];
+  const overPill=walk(overRow,node=>node.attributes.class==='pill red')[0];
+  const overBar=walk(overRow,node=>node.attributes.class==='habit-tracking-progress is-over-limit')[0];
+  assert.equal(overDetail.textContent,'3 / 2 cups today · over limit');
+  assert.equal(overPill.textContent,'Over');
+  assert.ok(overBar);
+});
+
 test('Today controller state owns isolated query, category, date and carousel defaults',()=>{
   const first = createTodayControllerState();
   const second = createTodayControllerState();

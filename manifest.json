@@ -55,6 +55,7 @@
   ],
   "id": "./",
   "lang": "en",
+  "dir": "auto",
   "categories": [
     "productivity",
     "lifestyle",
@@ -63,11 +64,15 @@
   "screenshots": [
     {
       "src": "docs/screenshots/today-mobile.png",
+      "sizes": "390x844",
+      "type": "image/png",
       "form_factor": "narrow",
       "label": "Today — daily habit tracking"
     },
     {
       "src": "docs/screenshots/stats-desktop.png",
+      "sizes": "1440x1041",
+      "type": "image/png",
       "form_factor": "wide",
       "label": "Stats — progress and trends"
     }

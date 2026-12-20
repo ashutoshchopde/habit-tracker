@@ -85,7 +85,7 @@ window.HABIT_THEMES = {
     }
   },
   github: {
-    name: 'GitHub',
+    name: 'GitHub-inspired',
     light: {
       bg:'#FFFFFF', card:'#F6F8FA', text:'#24292F', muted:'#57606A',
       sep:'rgba(36,41,47,.16)', fill:'rgba(36,41,47,.12)',

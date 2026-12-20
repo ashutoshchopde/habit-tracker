@@ -321,3 +321,28 @@ test('non-GET and cross-origin requests are not intercepted', () => {
   assert.equal(crossOriginEvent.waitUntilPromises.length, 0);
   assert.equal(harness.fetchCalls.length, 0);
 });
+
+test('non-navigation cache keys normalize away query strings and evict oldest non-precache entries past the cap', async () => {
+  const reqWithQuery = request('/assets/app.js?v=123');
+  const expectedKey = new URL('/assets/app.js', ORIGIN).href;
+  const deleted = [];
+  const harness = createHarness({
+    fetchImpl: async () => new Response('normalized asset', { status: 200 })
+  });
+  harness.cache.keys = async () => Array.from(harness.entries.keys());
+  harness.cache.delete = async key => {
+    deleted.push(key);
+    return harness.entries.delete(key);
+  };
+  for (let i = 0; i < 120; i++){
+    harness.seed(`https://habit.test/dynamic-${i}.js`, new Response('old', { status: 200 }));
+  }
+
+  const event = harness.dispatch(reqWithQuery);
+  assert.equal(await responseText(event.responsePromise), 'normalized asset');
+  await Promise.all(event.waitUntilPromises);
+
+  assert.deepEqual(harness.putCalls, [expectedKey]);
+  assert.equal(harness.entries.size, 120);
+  assert.deepEqual(deleted, ['https://habit.test/dynamic-0.js']);
+});

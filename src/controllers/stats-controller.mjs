@@ -77,7 +77,9 @@ export function createStatsController(dependencies){
     get weekReviewOffset(){return controllerState.weekReviewOffset;},
     set weekReviewOffset(value){controllerState.weekReviewOffset=value;},
     get yearHeatmapOffset(){return controllerState.yearHeatmapOffset;},
-    set yearHeatmapOffset(value){controllerState.yearHeatmapOffset=value;}
+    set yearHeatmapOffset(value){controllerState.yearHeatmapOffset=value;},
+    get sreFilters(){return controllerState.sreFilters;},
+    set sreFilters(value){controllerState.sreFilters=value;}
   };
 
   let disposed=false;
@@ -140,6 +142,7 @@ export function createStatsController(dependencies){
     controllerState.heatmapState={y:0,m:0};
     controllerState.weekReviewOffset=0;
     controllerState.yearHeatmapOffset=0;
+    controllerState.sreFilters=null;
     return true;
   }
 
@@ -187,7 +190,7 @@ export function createStatsController(dependencies){
     );
   }
 
-  function getSreReliabilityMetrics(habit,today){
+  function getSreReliabilityMetrics(habit,today,options){
     const state=getAppState();
     const direction=habit && habit.goalDirection ? habit.goalDirection : 'build';
     const context={
@@ -198,6 +201,9 @@ export function createStatsController(dependencies){
       expectedForWeek,
       getWeekStart
     };
+    if(options && Number.isInteger(options.windowDays)){
+      context.windowDays=options.windowDays;
+    }
     if(direction==='break' || direction==='reduce'){
       context.events=requireGoalStore().listForHabit(habit.id);
     }
@@ -206,10 +212,27 @@ export function createStatsController(dependencies){
 
   function renderSreReliabilityOverview(mount,habits,today){
     if(!ensureActive()) return false;
+    const getGoalEventsForHabit=habitId=>{
+      try{
+        return requireGoalStore().listForHabit(habitId);
+      }catch{
+        return [];
+      }
+    };
     return view.renderSreReliabilityOverview(mount,habits,today,{
       el,
+      document:documentRef,
       getSreReliabilityMetrics,
-      computeStreaks:dependencies.computeStreaks
+      computeStreaks:dependencies.computeStreaks,
+      sanitizeCategory,
+      viewState,
+      isScheduledOn,
+      isRestDay,
+      isCompletedOnDate,
+      getGoalEventsForHabit,
+      formatLocalDate,
+      formatDate,
+      openCalendar
     });
   }
 

@@ -4,6 +4,17 @@ import { BackupCrypto } from './utils/backup-crypto.mjs';
 import { createBackupStore } from './stores/backup-store.mjs';
 import { createBackupInspector } from './utils/backup-inspector.mjs';
 import { LocalDiagnostics } from './utils/local-diagnostics.mjs';
+import {
+  colorContrastRatio,
+  contrastTextColor,
+  contrastSafeColor
+} from './utils/color-contrast.mjs';
+import {
+  csvCell,
+  icsEscape,
+  icsFold,
+  rruleFor
+} from './utils/export-formatters.mjs';
 import { HabitTrackerBuild } from '../release-version.mjs';
 import { StatsModel } from './models/stats-model.mjs';
 import { SettingsModel } from './models/settings-model.mjs';
@@ -539,6 +550,10 @@ const todayController = createTodayController({
   openTrackingEntry:(...args)=>habitDetailController.openTrackingEntry(...args),
   logBreakOccurrence,
   logReduceMeasurement,
+  getGoalEventsForHabit:habitId=>{
+    try{return goalStore.listForHabit(habitId);}catch{return [];}
+  },
+  getReduceUsage,
   addStarterTemplate:template=>{
     const habit={
       ...template,
@@ -1426,63 +1441,6 @@ function svgNode(tag, attrs = {}){
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
   return node;
 }
-function relativeLuminance(hex){
-  const match = /^#([0-9a-f]{6})$/i.exec(String(hex || '').trim());
-  if (!match) return null;
-  const channels = [0,2,4].map(offset => parseInt(match[1].slice(offset,offset+2),16) / 255);
-  const linear = channel => channel <= 0.04045
-    ? channel / 12.92
-    : ((channel + 0.055) / 1.055) ** 2.4;
-  return 0.2126*linear(channels[0]) + 0.7152*linear(channels[1]) + 0.0722*linear(channels[2]);
-}
-function colorContrastRatio(first,second){
-  const one = relativeLuminance(first), two = relativeLuminance(second);
-  if (one === null || two === null) return 0;
-  const values = [one,two].sort((a,b) => b-a);
-  return (values[0] + 0.05) / (values[1] + 0.05);
-}
-function contrastTextColor(background){
-  const luminance = relativeLuminance(background);
-  if (luminance === null) return '#FFFFFF';
-  // The WCAG crossover point selects whichever of black or white gives the
-  // stronger contrast, keeping palette labels and completion marks legible.
-  return luminance > 0.179 ? '#000000' : '#FFFFFF';
-}
-function contrastSafeColor(color,surfaces,minimum = 4.5){
-  const match = /^#([0-9a-f]{6})$/i.exec(String(color || '').trim());
-  const validSurfaces = Array.isArray(surfaces)
-    ? surfaces.filter(surface => /^#[0-9a-f]{6}$/i.test(String(surface || '').trim()))
-    : [];
-  if (!match || validSurfaces.length === 0) return color;
-  const original = '#' + match[1].toUpperCase();
-  const passes = candidate => validSurfaces.every(surface => colorContrastRatio(candidate,surface) >= minimum);
-  if (passes(original)) return original;
-
-  const rgb = value => [0,2,4].map(offset => parseInt(value.slice(offset+1,offset+3),16));
-  const source = rgb(original);
-  const candidates = [];
-  for (const target of [0,255]){
-    for (let step = 1; step <= 1000; step++){
-      const amount = step / 1000;
-      const candidate = '#' + source.map(channel =>
-        Math.round(channel * (1-amount) + target * amount).toString(16).padStart(2,'0')
-      ).join('').toUpperCase();
-      if (!passes(candidate)) continue;
-      const next = rgb(candidate);
-      const distance = Math.sqrt(source.reduce((sum,channel,index) =>
-        sum + Math.pow(channel-next[index],2),0));
-      candidates.push({ color:candidate, distance });
-      break;
-    }
-  }
-  if (candidates.length) return candidates.sort((a,b) => a.distance-b.distance)[0].color;
-
-  // Impossible surface pairs can have no single foreground at the requested
-  // ratio. In that case choose black or white for the strongest worst-case
-  // contrast rather than leaving the original low-contrast color in place.
-  const worst = candidate => Math.min(...validSurfaces.map(surface => colorContrastRatio(candidate,surface)));
-  return worst('#000000') >= worst('#FFFFFF') ? '#000000' : '#FFFFFF';
-}
 function currentThemeSurfaceColors(){
   const rootStyle = getComputedStyle(document.documentElement);
   const mode = document.documentElement.getAttribute('data-theme') || 'light';
@@ -1565,28 +1523,28 @@ function getModalFocusable(m){
 }
 function showModal(initialFocusSelector){
   const m = document.getElementById('modal');
-  const dialog = m.querySelector('.modal-sheet');
+  const sheet = m.querySelector('.modal-sheet');
   const title = m.querySelector('.sheet-title');
   if (title){
     if (!title.id) title.id = 'modal-dialog-title';
     title.setAttribute('role', 'heading');
     title.setAttribute('aria-level', '2');
-    dialog.setAttribute('aria-labelledby', title.id);
-    dialog.removeAttribute('aria-label');
+    m.setAttribute('aria-labelledby', title.id);
+    m.removeAttribute('aria-label');
   } else {
-    dialog.setAttribute('aria-label', 'Dialog');
-    dialog.removeAttribute('aria-labelledby');
+    m.setAttribute('aria-label', 'Dialog');
+    m.removeAttribute('aria-labelledby');
   }
   m.classList.remove('hidden');
-  m.setAttribute('aria-hidden', 'false');
+  if (typeof m.showModal === 'function' && !m.open) m.showModal();
   modalLifecycle.startViewportTracking();
   const focusable = getModalFocusable(m);
   const preferred = initialFocusSelector ? m.querySelector(initialFocusSelector) : null;
   const first = preferred && focusable.includes(preferred) ? preferred : focusable[0];
   if (first) first.focus();
-  else {
-    dialog.setAttribute('tabindex', '-1');
-    dialog.focus();
+  else if (sheet){
+    sheet.setAttribute('tabindex', '-1');
+    sheet.focus();
   }
 }
 function hideModal(){
@@ -1594,8 +1552,8 @@ function hideModal(){
   const sheet=m.querySelector('.modal-sheet');
   if(sheet){sheet.classList.remove('has-detents');sheet.removeAttribute('data-sheet-detent');}
   modalLifecycle.stopViewportTracking();
+  if (typeof m.close === 'function' && m.open) m.close();
   m.classList.add('hidden');
-  m.setAttribute('aria-hidden', 'true');
   modalLifecycle.restoreFocus();
 }
 function showAppDialog(options = {}){
@@ -1714,7 +1672,7 @@ function handleModalKeydown(e){
   const systemDialog = document.getElementById('system-dialog');
   if (systemDialog && systemDialog.open) return;
   const m = document.getElementById('modal');
-  if (!m || m.classList.contains('hidden')) return;
+  if (!m || (!m.open && m.classList.contains('hidden'))) return;
   if (e.key === 'Escape'){
     e.preventDefault();
     hideModal();
@@ -2233,13 +2191,6 @@ function saveExportFile(json){
 }
 
 /* ---------- CSV ---------- */
-function csvCell(v){
-  let s = String(v == null ? '' : v);
-  // Spreadsheet apps may ignore leading whitespace/control characters and
-  // recognize fullwidth formula operators as formula prefixes.
-  if (/^[\s\uFEFF]*[=+\-@＝＋－＠]/u.test(s)) s = "'" + s;
-  return '"' + s.replace(/"/g, '""') + '"';
-}
 function buildCSVContent(){
   let csv = 'Date,Habit,Status,Actual,Target,Unit,Note,TimeOfDay\n';
   for (const h of state.habits){
@@ -2302,45 +2253,6 @@ function exportCSV(){
 }
 
 /* ---------- ICS ---------- */
-function icsEscape(s){
-  return String(s).replace(/\\/g, '\\\\').replace(/,/g, '\\,').replace(/;/g, '\\;').replace(/\n/g, '\\n');
-}
-function icsFold(line){
-  if (line.length <= 75) return line;
-  let out = line.slice(0, 75);
-  let rest = line.slice(75);
-  while (rest.length > 0){
-    out += '\r\n ' + rest.slice(0, 74);
-    rest = rest.slice(74);
-  }
-  return out;
-}
-function rruleFor(h){
-  const dayMap = { 0:'SU', 1:'MO', 2:'TU', 3:'WE', 4:'TH', 5:'FR', 6:'SA' };
-  switch (h.type){
-    case 'daily': return 'FREQ=DAILY';
-    case 'weekdays': return 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR';
-    case 'weekend': return 'FREQ=WEEKLY;BYDAY=SA,SU';
-    case 'weekly': return 'FREQ=WEEKLY;BYDAY=MO';
-    case 'biweekly': return 'FREQ=WEEKLY;BYDAY=MO,TH';
-    case 'triweekly': return 'FREQ=WEEKLY;BYDAY=MO,WE,FR';
-    case 'fortnightly': return 'FREQ=WEEKLY;INTERVAL=2;BYDAY=MO';
-    case 'custom_week': {
-      const spreads = {
-        1:['MO'], 2:['MO','TH'], 3:['MO','WE','FR'],
-        4:['MO','TU','TH','FR'], 5:['MO','TU','WE','TH','FR'],
-        6:['MO','TU','WE','TH','FR','SA'], 7:['MO','TU','WE','TH','FR','SA','SU']
-      };
-      const days = spreads[Math.max(1, Math.min(7, h.customTarget || 1))] || spreads[1];
-      return `FREQ=WEEKLY;BYDAY=${days.join(',')}`;
-    }
-    case 'specific_days': {
-      if (!h.specificDays || h.specificDays.length === 0) return 'FREQ=DAILY';
-      return `FREQ=WEEKLY;BYDAY=${h.specificDays.map(d => dayMap[d]).join(',')}`;
-    }
-    default: return 'FREQ=DAILY';
-  }
-}
 function exportICS(h){
   const now = new Date();
   const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
@@ -2759,7 +2671,23 @@ async function logReduceMeasurement(habit){
       durationSeconds:isTimer ? Math.round(amount*60) : null,
       trigger:'',reason:'',source:'app',createdAt:new Date().toISOString()
     });
-    showToast('Usage recorded');
+    haptic(15);
+    render();
+    let usage = null;
+    try { usage = getReduceUsage(habit, new Date()); } catch { usage = null; }
+    if (usage) {
+      const unitLabel = isTimer ? 'min' : (habit.unit || (isBinary ? (usage.total === 1 ? 'time' : 'times') : 'units'));
+      const totalLabel = formatTrackingAmount(usage.total, isTimer ? 'timer' : 'quantitative');
+      if (usage.limit > 0) {
+        const limitLabel = formatTrackingAmount(usage.limit, isTimer ? 'timer' : 'quantitative');
+        const suffix = usage.withinLimit ? '' : ' (over limit)';
+        showToast('Usage recorded · '+totalLabel+' / '+limitLabel+' '+unitLabel+suffix);
+      } else {
+        showToast('Usage recorded · '+totalLabel+' '+unitLabel);
+      }
+    } else {
+      showToast('Usage recorded');
+    }
     return true;
   } catch {
     recordAppDiagnostic('storage-write-failed');
@@ -2792,12 +2720,27 @@ async function logBreakOccurrence(habit){
   });
   if (reason === null) return false;
   try {
+    const todayKey = formatLocalDate(new Date());
     goalStore.add({
-      id:newId(),habitId:habit.id,date:formatLocalDate(new Date()),kind:'occurrence',
+      id:newId(),habitId:habit.id,date:todayKey,kind:'occurrence',
       trigger:String(trigger).slice(0,120),reason:String(reason).slice(0,280),
       source:'app',createdAt:new Date().toISOString()
     });
-    showToast('Occurrence recorded — use the insight to improve your system');
+    haptic(15);
+    render();
+    let todayCount = 0;
+    try {
+      todayCount = goalStore.listForHabit(habit.id).filter(
+        event => event && event.kind === 'occurrence' && event.date === todayKey
+      ).length;
+    } catch {
+      todayCount = 0;
+    }
+    showToast(
+      todayCount > 1
+        ? 'Occurrence recorded ('+todayCount+' today) — use the insight to improve your system'
+        : 'Occurrence recorded — use the insight to improve your system'
+    );
     return true;
   } catch {
     recordAppDiagnostic('storage-write-failed');
@@ -3168,7 +3111,12 @@ async function init(){
       render();
     };
   });
-  document.querySelector('#modal .modal-backdrop').onclick = hideModal;
+  const modalDialog = document.getElementById('modal');
+  modalDialog.addEventListener('cancel', e => {
+    e.preventDefault();
+    hideModal();
+  });
+  modalDialog.querySelector('.modal-backdrop').onclick = hideModal;
   document.addEventListener('keydown', handleModalKeydown);
 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { /* Persistent-storage grants are browser-controlled and optional. */ });

@@ -90,7 +90,7 @@ export function createTodayController(dependencies){
     formatTrackingAmount,isSameDay,completedInMonth,expectedForMonth,
     pctFor,statusFor,makeAvatar,checkmarkSvg,contrastTextColor,
     openHabitCalendar,toggleHabitDay,openTrackingEntry,
-    logBreakOccurrence,logReduceMeasurement,addStarterTemplate,
+    logBreakOccurrence,logReduceMeasurement,getGoalEventsForHabit,getReduceUsage,addStarterTemplate,
     createInlineAddAction,getTodayDueTasks,renderTodayReminderRow,
     openExportSheet,rerender,openQuickBackfill,el,icon,document,
     slotOrder,timeOfDayByValue,starterTemplates,typeLabels,
@@ -170,7 +170,13 @@ export function createTodayController(dependencies){
       toggleHabitDay:(...args)=>{if(isActive()) toggleHabitDay(...args);},
       openTrackingEntry:(...args)=>{if(isActive()) openTrackingEntry(...args);},
       logBreakOccurrence:habit=>isActive()?logBreakOccurrence(habit):undefined,
-      logReduceMeasurement:habit=>isActive()?logReduceMeasurement(habit):undefined
+      logReduceMeasurement:habit=>isActive()?logReduceMeasurement(habit):undefined,
+      getGoalEventsForHabit:typeof getGoalEventsForHabit==='function'
+        ?habitId=>isActive()?getGoalEventsForHabit(habitId):[]
+        :undefined,
+      getReduceUsage:typeof getReduceUsage==='function'
+        ?(habit,usageDate)=>isActive()?getReduceUsage(habit,usageDate):null
+        :undefined
     });
   }
 

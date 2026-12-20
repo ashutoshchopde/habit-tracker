@@ -10,6 +10,8 @@
   const MIN_PASSWORD_LENGTH = 12;
   const BASE64_CHUNK_BYTES = 16 * 1024;
   const MAX_BASE64_FIELD_LENGTH = 3_000_000;
+  const GCM_TAG_BYTES = 16;
+  const MAX_PLAINTEXT_BYTES = Math.floor(MAX_BASE64_FIELD_LENGTH * 3 / 4) - GCM_TAG_BYTES;
   const BACKUP_AAD_CONTEXT = 'habit-tracker:encrypted-backup-export';
 
   function backupAdditionalData(version,kdf,iterations){
@@ -34,7 +36,12 @@
       throw new TypeError('Invalid encrypted backup field');
     }
     if(encoded.length===0) return new Uint8Array(0);
-    const binary = globalThis.atob(encoded);
+    let binary;
+    try{
+      binary = globalThis.atob(encoded);
+    }catch(_error){
+      throw new TypeError('Encrypted backup data is corrupted or not valid Base64');
+    }
     const bytes = new Uint8Array(binary.length);
     for (let index=0;index<binary.length;index++) bytes[index] = binary.charCodeAt(index);
     return bytes;
@@ -60,10 +67,14 @@
   }
 
   async function encryptData(plaintext,password){
-    if(typeof password!=='string' || password.length<MIN_PASSWORD_LENGTH){
-      throw new TypeError('Use an encrypted-backup password with at least 12 characters');
+    if(typeof password!=='string' || password.trim().length<MIN_PASSWORD_LENGTH){
+      throw new TypeError('Use an encrypted-backup password with at least 12 characters (excluding leading/trailing spaces)');
     }
     if(typeof plaintext!=='string') throw new TypeError('Backup contents must be text');
+    const encodedPlaintext = new TextEncoder().encode(plaintext);
+    if(encodedPlaintext.length>MAX_PLAINTEXT_BYTES){
+      throw new RangeError('Encrypted backup exceeds the maximum supported size (~2.25 MB). Export an unencrypted JSON backup or reduce stored history.');
+    }
     const salt = globalThis.crypto.getRandomValues(new Uint8Array(SALT_BYTES));
     const iv = globalThis.crypto.getRandomValues(new Uint8Array(IV_BYTES));
     const key = await deriveKey(password,salt,CURRENT_PBKDF2_ITERATIONS);
@@ -76,7 +87,7 @@
         )
       },
       key,
-      new TextEncoder().encode(plaintext)
+      encodedPlaintext
     );
     return {
       encrypted:true,
@@ -137,5 +148,5 @@ export const BackupCrypto = Object.freeze({
   u8ToB64,b64ToU8,deriveKey,encryptData,decryptData,
   LEGACY_PBKDF2_ITERATIONS,CURRENT_PBKDF2_ITERATIONS,
   LEGACY_VERSIONED_BACKUP_VERSION,ENCRYPTED_BACKUP_VERSION,
-  KDF_NAME,BASE64_CHUNK_BYTES
+  KDF_NAME,BASE64_CHUNK_BYTES,MAX_BASE64_FIELD_LENGTH,MAX_PLAINTEXT_BYTES
 });

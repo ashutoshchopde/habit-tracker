@@ -105,8 +105,8 @@ export function createBackupController(dependencies){
       if(focus&&typeof focus.password==='function') focus.password();
       return null;
     }
-    if(password.length<MIN_PASSWORD_LENGTH){
-      showToast('Use at least 12 characters for an encrypted-backup password');
+    if(password.trim().length<MIN_PASSWORD_LENGTH){
+      showToast('Use at least 12 characters for an encrypted-backup password (excluding leading/trailing spaces)');
       if(focus&&typeof focus.password==='function') focus.password();
       return null;
     }
@@ -122,11 +122,26 @@ export function createBackupController(dependencies){
       showToast('Could not save all changes. Please try again.');
       return null;
     }
+    const MAX_ENCRYPTED_PLAINTEXT_BYTES = Math.floor(3_000_000 * 3 / 4) - 16;
+    const WARN_ENCRYPTED_PLAINTEXT_BYTES = Math.floor(MAX_ENCRYPTED_PLAINTEXT_BYTES * 0.8);
+    const serialized = JSON.stringify(createSnapshot());
+    const payloadBytes = new TextEncoder().encode(serialized).length;
+    if(payloadBytes > MAX_ENCRYPTED_PLAINTEXT_BYTES){
+      await showAppAlert(
+        'This backup exceeds the ~2.25 MB encrypted-backup limit. Export an unencrypted JSON backup or reduce stored history.',
+        {title:'Backup too large for encryption'}
+      );
+      return null;
+    }
     try{
-      const encrypted=await encryptData(JSON.stringify(createSnapshot()),password);
+      const encrypted=await encryptData(serialized,password);
       if(!active()) return null;
       const file=saveExportFile(JSON.stringify(encrypted,null,2));
-      showToast('Encrypted backup saved');
+      if(payloadBytes >= WARN_ENCRYPTED_PLAINTEXT_BYTES){
+        showToast('Encrypted backup saved (approaching the ~2.25 MB encrypted-backup limit)');
+      }else{
+        showToast('Encrypted backup saved');
+      }
       rerender();
       return file;
     }catch(_error){
