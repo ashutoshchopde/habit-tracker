@@ -4,12 +4,15 @@ function quantityText(quantities){
   return (Array.isArray(quantities)?quantities:[])
     .map(item=>String(item.amount)+' '+item.unit).join(', ');
 }
-function parseQuantityText(value){
+function parseQuantityText(value,model){
   if(typeof value!=='string'||!value.trim()) return [];
-  return value.split(',').map(entry=>{
+  const parsed=value.split(',').map(entry=>{
     const match=/^\s*(\d+(?:\.\d{1,3})?)\s+([\p{L}\p{N} ._-]{1,24})\s*$/u.exec(entry);
     return match?{amount:Number(match[1]),unit:match[2].trim().toLowerCase()}:null;
-  }).filter(Boolean);
+  });
+  if(parsed.some(item=>item===null))return null;
+  const clean=model.sanitizeQuantities(parsed);
+  return clean.length===parsed.length?clean:null;
 }
 function createInput(el,attrs,value){
   const input=el('input',attrs);
@@ -31,6 +34,7 @@ export function renderCustomListManager(container,context){
   let presets=source.quantityPresets.map(item=>({...item}));
   let errorText='';
   let saving=false;
+  const invalidQuantityItems=new Set();
 
   function render(){
     const root=el('div',{class:'custom-list-manager','aria-label':'Manage reusable lists'});
@@ -57,7 +61,17 @@ export function renderCustomListManager(container,context){
         const itemName=createInput(el,{type:'text',maxlength:'80','aria-label':'Item name'},item.name);
         itemName.addEventListener('input',()=>{item.name=itemName.value;});
         const quantities=createInput(el,{type:'text',maxlength:'240','aria-label':'Default quantities for '+item.name,placeholder:'250 g, 500 g'},quantityText(item.defaultQuantities));
-        quantities.addEventListener('input',()=>{item.defaultQuantities=parseQuantityText(quantities.value);});
+        quantities.addEventListener('input',()=>{
+          const parsed=parseQuantityText(quantities.value,model);
+          if(parsed===null){
+            invalidQuantityItems.add(item.id);
+            errorText='Use valid positive quantities such as 250 g, 1 kg or 2 bunches.';
+            return;
+          }
+          item.defaultQuantities=parsed;
+          invalidQuantityItems.delete(item.id);
+          if(!invalidQuantityItems.size)errorText='';
+        });
         const remove=el('button',{type:'button',class:'todo-stop-button','aria-label':'Remove '+item.name},'Remove');
         remove.onclick=()=>{list.items=list.items.filter(entry=>entry.id!==item.id);render();};
         row.appendChild(itemName);row.appendChild(quantities);row.appendChild(remove);
@@ -114,6 +128,14 @@ export function renderCustomListManager(container,context){
     save.onclick=()=>{
       errorText='';
       const clean=model.sanitizeData({lists,quantityPresets:presets});
+      const currentItemIds=new Set(lists.flatMap(list=>list.items.map(item=>item.id)));
+      for(const itemId of invalidQuantityItems){
+        if(!currentItemIds.has(itemId))invalidQuantityItems.delete(itemId);
+      }
+      if(invalidQuantityItems.size){
+        errorText='One or more default quantities are invalid. Use positive amounts with units, separated by commas.';
+        render();return;
+      }
       if(clean.lists.length!==lists.length||clean.lists.some((list,index)=>list.items.length!==lists[index].items.length)){
         errorText='Check list names, item names and quantities. Each item needs a unique valid name and ID.';
         render();return;

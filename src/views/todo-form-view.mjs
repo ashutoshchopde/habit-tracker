@@ -105,8 +105,11 @@ export function renderTodoFormView(container,context){
     const output=[];
     for(const preset of customListData.quantityPresets){
       const count=Number(selection.counts[preset.id]||0);
-      if(Number.isInteger(count)&&count>0&&count<=1000){
-        output.push({amount:Number((preset.amount*count).toFixed(3)),unit:preset.unit});
+      if(Number.isInteger(count)&&count>0&&count<=CustomListModel.MAX_QUANTITIES_PER_ITEM){
+        if(output.length+count>CustomListModel.MAX_QUANTITIES_PER_ITEM)return null;
+        for(let index=0;index<count;index++){
+          output.push({amount:preset.amount,unit:preset.unit});
+        }
       }
     }
     const custom=parseQuantityText(selection.customText);
@@ -159,14 +162,16 @@ export function renderTodoFormView(container,context){
             renderChecklist();
           });
           const quantityCount=el('input',{
-            type:'number',min:'1',max:'1000',step:'1',
+            type:'number',min:'1',max:String(CustomListModel.MAX_QUANTITIES_PER_ITEM),step:'1',
             'aria-label':item.name+' quantity multiplier for '+preset.amount+' '+preset.unit,
             disabled:!toggle.checked
           });
           quantityCount.value=count>0?String(count):'1';
           quantityCount.addEventListener('change',()=>{
             const parsed=Number(quantityCount.value);
-            selection.counts[preset.id]=Number.isInteger(parsed)&&parsed>0&&parsed<=1000?parsed:1;
+            selection.counts[preset.id]=Number.isInteger(parsed)&&parsed>0&&
+              parsed<=CustomListModel.MAX_QUANTITIES_PER_ITEM?parsed:1;
+            updateTotal();
           });
           quantityRow.appendChild(toggle);
           quantityRow.appendChild(el('span',{},CustomListModel.formatQuantity(preset)));
@@ -174,11 +179,20 @@ export function renderTodoFormView(container,context){
           quantityGroup.appendChild(quantityRow);
         }
         const customQuantity=createInputForCustomQuantity(el,item.name,selection.customText);
-        customQuantity.addEventListener('input',()=>{selection.customText=customQuantity.value;});
+        const totalNode=el('p',{class:'habit-meta todo-form-quantity-total'});
+        function updateTotal(){
+          const total=CustomListModel.formatQuantityTotal(currentQuantities(selection)||[]);
+          totalNode.textContent=total?'Total: '+total:'';
+          totalNode.hidden=!total;
+        }
+        customQuantity.addEventListener('input',()=>{
+          selection.customText=customQuantity.value;
+          updateTotal();
+        });
         row.appendChild(quantityGroup);
         row.appendChild(el('label',{class:'todo-form-custom-quantity-label'},'Additional quantity (optional)',customQuantity));
-        const total=CustomListModel.formatQuantityTotal(currentQuantities(selection)||[]);
-        if(total) row.appendChild(el('p',{class:'habit-meta todo-form-quantity-total'},'Total: '+total));
+        row.appendChild(totalNode);
+        updateTotal();
       }
       checklistHost.appendChild(row);
     }

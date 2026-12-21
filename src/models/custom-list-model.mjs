@@ -186,14 +186,15 @@ function buildChecklist(list,selection){
 }
 function sanitizeChecklist(value){
   if(!Array.isArray(value)||value.length>MAX_ITEMS_PER_LIST) return [];
-  const output=[],seen=new Set();
+  const output=[],seen=new Set(),seenSourceItems=new Set();
   for(const raw of value){
     if(!raw||typeof raw!=='object'||Array.isArray(raw)) continue;
     const sourceItemId=cleanId(raw.sourceItemId===undefined?raw.id:raw.sourceItemId);
     const id=cleanId(raw.id===undefined?sourceItemId:raw.id);
     const name=cleanName(raw.name);
-    if(!sourceItemId||!id||!name||seen.has(id)) continue;
+    if(!sourceItemId||!id||!name||seen.has(id)||seenSourceItems.has(sourceItemId)) continue;
     seen.add(id);
+    seenSourceItems.add(sourceItemId);
     output.push({
       id,sourceItemId,name,
       quantities:sanitizeQuantities(raw.quantities===undefined?[]:raw.quantities),
@@ -238,13 +239,29 @@ function quantityTotals(quantities){
 function formatQuantity(quantity){
   const clean=sanitizeQuantity(quantity);
   if(!clean) return '';
-  const labels={
-    g:'g',kg:'kg',ml:'ml',l:'L',piece:'pcs',pieces:'pcs',dozen:'dozen',
-    packet:'packets',pack:'packs',box:'boxes',bottle:'bottles',can:'cans',
-    bunch:'bunches',bundle:'bundles',loaf:'loaves',slice:'slices',
-    tray:'trays',roll:'rolls',bag:'bags',jar:'jars'
+  const definitions={
+    piece:['piece','pieces'],pieces:['piece','pieces'],
+    packet:['packet','packets'],packets:['packet','packets'],
+    pack:['pack','packs'],packs:['pack','packs'],
+    box:['box','boxes'],boxes:['box','boxes'],
+    bottle:['bottle','bottles'],bottles:['bottle','bottles'],
+    can:['can','cans'],cans:['can','cans'],
+    bunch:['bunch','bunches'],bunches:['bunch','bunches'],
+    bundle:['bundle','bundles'],bundles:['bundle','bundles'],
+    loaf:['loaf','loaves'],loaves:['loaf','loaves'],
+    slice:['slice','slices'],slices:['slice','slices'],
+    tray:['tray','trays'],trays:['tray','trays'],
+    roll:['roll','rolls'],rolls:['roll','rolls'],
+    bag:['bag','bags'],bags:['bag','bags'],
+    jar:['jar','jars'],jars:['jar','jars']
   };
-  return String(clean.amount)+' '+(labels[clean.unit]||clean.unit);
+  const fixed={g:'g',kg:'kg',ml:'ml',l:'L',dozen:'dozen'};
+  const label=fixed[clean.unit]||(
+    definitions[clean.unit]
+      ? definitions[clean.unit][clean.amount===1?0:1]
+      : clean.unit
+  );
+  return String(clean.amount)+' '+label;
 }
 function formatQuantityTotal(quantities){
   return quantityTotals(quantities).map(formatQuantity).join(' + ');

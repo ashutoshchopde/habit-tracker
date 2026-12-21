@@ -131,3 +131,19 @@ test('custom unit names are not confused with inherited object properties',()=>{
     {amount:2,unit:'tostring'}
   ]);
 });
+
+
+test('repeated quantity selections remain separate so the form can restore preset multipliers',()=>{
+  const list=model.createList({id:'veg',name:'Vegetables',items:[
+    {id:'carrot',name:'Carrot',defaultQuantities:[{amount:500,unit:'g'}]}
+  ]});
+  const selected=model.buildChecklist(list,{
+    itemIds:['carrot'],
+    quantities:{carrot:[{amount:250,unit:'g'},{amount:250,unit:'g'}]}
+  });
+  assert.deepEqual(selected[0].quantities,[
+    {amount:250,unit:'g'},{amount:250,unit:'g'}
+  ]);
+  assert.equal(model.formatQuantityTotal(selected[0].quantities),'500 g');
+  assert.equal(selected[0].quantityOverride,true);
+});
