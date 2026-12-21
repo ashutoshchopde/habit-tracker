@@ -72,7 +72,7 @@ export function renderTodoFormView(container,context){
   }
   listSelect.value=initialListId;
   const listLabel=el('label',{for:'todo-task-list'},'Reusable list (optional)');
-  const checklistHost=el('div',{class:'todo-form-checklist',tabindex:'-1','aria-label':'Choose checklist items'});
+  const checklistHost=el('div',{class:'todo-form-checklist',role:'group',tabindex:'-1','aria-label':'Choose checklist items'});
   const itemError=el('p',{id:'todo-task-items-error',class:'todo-field-error',role:'status','aria-live':'polite'});
   const listHelp=el('p',{class:'habit-meta'},'Choose a saved list, then select the items and quantities for this task.');
   form.appendChild(listLabel);form.appendChild(listSelect);form.appendChild(listHelp);form.appendChild(checklistHost);form.appendChild(itemError);

@@ -105,6 +105,7 @@ function sanitizeTemplateItemIds(value,items){
     if(typeof id!=='string'||!(/^[A-Za-z0-9_-]{1,64}$/).test(id)||seen.has(id))return null;
     seen.add(id);output.push(id);
   }
+  if(Array.isArray(items)&&items.some(item=>!item||!seen.has(item.sourceItemId))) return null;
   return output;
 }
 function validateTaskDraft(draft){
@@ -137,9 +138,11 @@ function validateTaskDraft(draft){
       errors.items='The checklist contains invalid items';
     }
   }
-  if(draft.templateItemIds!==undefined&&
-      sanitizeTemplateItemIds(draft.templateItemIds,[])===null){
-    errors.templateItemIds='The reusable-list item snapshot is invalid';
+  if(draft.templateItemIds!==undefined){
+    const items=draft.items===undefined?[]:sanitizeTaskItems(draft.items);
+    if(sanitizeTemplateItemIds(draft.templateItemIds,items)===null){
+      errors.templateItemIds='The reusable-list item snapshot is invalid';
+    }
   }
   return {valid:Object.keys(errors).length===0,errors};
 }
@@ -218,7 +221,11 @@ function sanitizeTask(value){
     const snapshotLastDueDate=undoValue.lastCompletedDueDate;
     const rawSnapshotItems=undoValue.items===undefined?[]:undoValue.items;
     const snapshotItems=sanitizeTaskItems(rawSnapshotItems);
+    const rawSnapshotTemplateItemIds=undoValue.templateItemIds===undefined
+      ?templateItemIds:undoValue.templateItemIds;
+    const snapshotTemplateItemIds=sanitizeTemplateItemIds(rawSnapshotTemplateItemIds,snapshotItems);
     if(!Array.isArray(rawSnapshotItems)||snapshotItems.length!==rawSnapshotItems.length||
+      snapshotTemplateItemIds===null||
       !isValidDateKey(snapshotDueDate)||!Number.isInteger(snapshotCount)||
       snapshotCount<0||snapshotCount!==completedCount-1||
       (snapshotLastDate!==null&&!isValidDateKey(snapshotLastDate))||
@@ -253,7 +260,8 @@ function sanitizeTask(value){
       completedCount:snapshotCount,
       lastCompletedDate:snapshotLastDate,
       lastCompletedDueDate:snapshotLastDueDate,
-      items:snapshotItems
+      items:snapshotItems,
+      templateItemIds:snapshotTemplateItemIds
     };
   }
   return {
@@ -335,7 +343,8 @@ function completionUndoSnapshot(value){
   if(task.completedCount!==1) return null;
   if(task.recurrence==='none'){
     return task.status==='completed'&&task.dueDate===task.lastCompletedDueDate
-      ? {dueDate:task.lastCompletedDueDate,completedCount:0,lastCompletedDate:null,lastCompletedDueDate:null,items:[]}
+      ? {dueDate:task.lastCompletedDueDate,completedCount:0,lastCompletedDate:null,lastCompletedDueDate:null,
+        items:[],templateItemIds:task.templateItemIds}
       : null;
   }
   if(task.status!=='active') return null;
@@ -343,7 +352,8 @@ function completionUndoSnapshot(value){
     const next=getNextDueDate(task.anchorDate,task.recurrence,
       task.lastCompletedDueDate,task.lastCompletedDate);
     return next===task.dueDate
-      ? {dueDate:task.lastCompletedDueDate,completedCount:0,lastCompletedDate:null,lastCompletedDueDate:null,items:task.lastCompletedItems}
+      ? {dueDate:task.lastCompletedDueDate,completedCount:0,lastCompletedDate:null,lastCompletedDueDate:null,
+        items:task.lastCompletedItems,templateItemIds:task.templateItemIds}
       : null;
   }catch(_){
     return null;
@@ -421,7 +431,8 @@ function completeTask(value,options){
       completedCount:task.completedCount,
       lastCompletedDate:task.lastCompletedDate,
       lastCompletedDueDate:task.lastCompletedDueDate,
-      items:undoItems
+      items:undoItems,
+      templateItemIds:task.templateItemIds
     },
     lastCompletedItems:completedItems
   };

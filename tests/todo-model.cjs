@@ -296,7 +296,8 @@ test('completed task occurrences remain selectable and expose a reversible compl
     completedCount:0,
     lastCompletedDate:null,
     lastCompletedDueDate:null,
-    items:[]
+    items:[],
+    templateItemIds:[]
   });
   const visible=model.selectCompletedTasksForMonth([completed.task],'2026-12');
   assert.equal(visible.length,1);
@@ -442,6 +443,39 @@ test('recurring checklist completion saves the finished items, resets next occur
   assert.equal(restored.ok,true);
   assert.deepEqual(restored.task.items.map(item=>item.completed),[true,false]);
   assert.equal(restored.task.dueDate,'2026-12-14');
+});
+
+test('undo restores the previous template manifest after the next occurrence is synchronized',()=>{
+  const original=model.createTask(task({
+    id:'shopping',title:'Vegetable shopping',recurrence:'weekly',listId:'vegetables',
+    items:[{
+      id:'carrot',sourceItemId:'carrot',name:'Carrot',
+      quantities:[{amount:250,unit:'g'}],completed:true
+    }],
+    templateItemIds:['carrot','potato']
+  }));
+  const completed=model.completeTask(original,{
+    completedDate:'2026-12-14',expectedDueDate:'2026-12-14'
+  });
+  assert.equal(completed.ok,true);
+  const synchronized=model.synchronizeTaskList(completed.task,{
+    id:'vegetables',name:'Vegetables',items:[
+      {id:'carrot',name:'Carrot',defaultQuantities:[{amount:250,unit:'g'}]},
+      {id:'potato',name:'Potato',defaultQuantities:[{amount:1,unit:'kg'}]},
+      {id:'tomato',name:'Tomato',defaultQuantities:[{amount:500,unit:'g'}]}
+    ]
+  });
+  assert.equal(synchronized.ok,true);
+  assert.deepEqual(synchronized.task.templateItemIds,['carrot','potato','tomato']);
+  assert.deepEqual(synchronized.task.items.map(item=>item.sourceItemId),['carrot','tomato']);
+
+  const restored=model.undoLastCompletion(synchronized.task,{
+    expectedDueDate:'2026-12-21',expectedCompletedDueDate:'2026-12-14'
+  });
+  assert.equal(restored.ok,true);
+  assert.deepEqual(restored.task.templateItemIds,['carrot','potato']);
+  assert.deepEqual(restored.task.items.map(item=>item.sourceItemId),['carrot']);
+  assert.equal(restored.task.items[0].completed,true);
 });
 
 test('one-time checklist task is not complete until every item is checked',()=>{
