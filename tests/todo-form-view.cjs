@@ -30,7 +30,8 @@ function node(tag,attributes={},...children){
     setAttribute(name,value){this.attributes[name]=String(value);},
     getAttribute(name){return this.attributes[name]??null;},
     removeAttribute(name){delete this.attributes[name];},
-    get textContent(){return this.children.map(child=>typeof child==='string'?child:child?.textContent||'').join('');},
+    get textContent(){return this.children.map(child=>typeof child==='string'?child:child?.textContent||'').join('');}
+    set textContent(value){this.children=[String(value)];},
     focus(){this.focused=true;}
   };
   for(const [key,value] of Object.entries(attributes)){
