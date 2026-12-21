@@ -85,7 +85,7 @@ export function renderTodoFormView(container,context){
       const existing=existingItems.get(item.id);
       const selectedQuantities=existing?existing.quantities:item.defaultQuantities;
       selections.set(item.id,{
-        selected:existing?true:false,
+        selected:existing?true:!task?.items?.length,
         counts:Object.fromEntries(customListData.quantityPresets.map(preset=>[
           preset.id,selectedQuantities.filter(quantity=>quantity.amount===preset.amount&&quantity.unit===preset.unit).length
         ])),

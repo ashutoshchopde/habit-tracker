@@ -173,6 +173,7 @@ function buildChecklist(list,selection){
       sourceItemId:item.id,
       name:item.name,
       quantities:chosen,
+      quantityOverride:JSON.stringify(chosen)!==JSON.stringify(item.defaultQuantities),
       completed:false
     };
   });
@@ -190,6 +191,7 @@ function sanitizeChecklist(value){
     output.push({
       id,sourceItemId,name,
       quantities:sanitizeQuantities(raw.quantities===undefined?[]:raw.quantities),
+      quantityOverride:raw.quantityOverride===true,
       completed:raw.completed===true
     });
   }
@@ -203,7 +205,10 @@ function synchronizeChecklist(taskItems,list){
     const prior=existing.get(source.id);
     return {
       id:source.id,sourceItemId:source.id,name:source.name,
-      quantities:source.defaultQuantities.map(item=>({...item})),
+      quantities:prior&&prior.quantityOverride
+        ?prior.quantities.map(item=>({...item}))
+        :source.defaultQuantities.map(item=>({...item})),
+      quantityOverride:prior?prior.quantityOverride:false,
       completed:prior?prior.completed:false
     };
   });
@@ -219,8 +224,8 @@ function quantityTotals(quantities){
   }
   return Array.from(totals.values()).map(total=>{
     let amount=Number(total.amount.toFixed(3)),unit=total.unit;
-    if(unit==='g'&&amount>=1000&&amount%1000===0){amount/=1000;unit='kg';}
-    if(unit==='ml'&&amount>=1000&&amount%1000===0){amount/=1000;unit='l';}
+    if(unit==='g'&&amount>=1000){amount/=1000;unit='kg';}
+    if(unit==='ml'&&amount>=1000){amount/=1000;unit='l';}
     return {amount,unit};
   });
 }

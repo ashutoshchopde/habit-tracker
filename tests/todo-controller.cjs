@@ -61,6 +61,7 @@ function createHarness(overrides={}){
     },
     toggleChecklistItem(task,itemId,options){
       calls.push(['toggleChecklistItem',task,itemId,options]);
+      if(overrides.toggleResult) return overrides.toggleResult;
       const items=(task.items||[]).map(item=>item.id===itemId?{...item,completed:options.completed}:item);
       return {ok:true,task:{...task,items},allCompleted:items.length>0&&items.every(item=>item.completed)};
     },
