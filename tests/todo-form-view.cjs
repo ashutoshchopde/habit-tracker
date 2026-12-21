@@ -208,3 +208,37 @@ test('editing a task restores selected checklist items and task-specific quantit
   assert.deepEqual(h.calls[0].items[0].quantities,[{amount:500,unit:'g'}]);
   assert.equal(h.calls[0].items[0].completed,true,'editing a task preserves its checked items');
 });
+
+
+test('Add Task requires at least one selected item from a reusable list',()=>{
+  const data={lists:[{id:'veg',name:'Vegetables',items:[{id:'carrot',name:'Carrot',defaultQuantities:[]}]}],quantityPresets:[]};
+  const h=createHarness(null,data);
+  const result=h.view.render(h.container,h.context);
+  result.titleInput.value='Shopping';
+  result.dateInput.value='2026-12-21';
+  result.listSelect.value='veg';
+  result.listSelect.listeners.change();
+  const include=walk(result.checklistHost,n=>n.getAttribute?.('aria-label')==='Include Carrot')[0];
+  include.checked=false;
+  include.listeners.change();
+  result.form.listeners.submit({preventDefault(){}});
+  assert.equal(h.calls.length,0);
+  assert.match(result.errorRegion.textContent,/Select at least one item/);
+});
+
+test('Add Task rejects malformed additional quantities instead of silently dropping them',()=>{
+  const data={lists:[{id:'veg',name:'Vegetables',items:[{id:'carrot',name:'Carrot',defaultQuantities:[]}]}],
+    quantityPresets:[{id:'250g',amount:250,unit:'g'}]};
+  const h=createHarness(null,data);
+  const result=h.view.render(h.container,h.context);
+  result.titleInput.value='Shopping';
+  result.dateInput.value='2026-12-21';
+  result.listSelect.value='veg';
+  result.listSelect.listeners.change();
+  const custom=walk(result.checklistHost,n=>n.getAttribute?.('aria-label')==='Carrot additional quantities')[0];
+  custom.value='250g';
+  custom.listeners.input();
+  result.form.listeners.submit({preventDefault(){}});
+  assert.equal(h.calls.length,0);
+  assert.match(result.errorRegion.textContent,/positive amount followed by a unit/);
+});

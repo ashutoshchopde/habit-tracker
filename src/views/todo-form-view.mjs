@@ -25,10 +25,14 @@ function validDate(value){
 }
 function parseQuantityText(value){
   if(typeof value!=='string'||!value.trim())return [];
-  return value.split(',').map(entry=>{
+  const entries=value.split(',');
+  const parsed=entries.map(entry=>{
     const match=/^\s*(\d+(?:\.\d{1,3})?)\s+([\p{L}\p{N} ._-]{1,24})\s*$/u.exec(entry);
     return match?{amount:Number(match[1]),unit:match[2].trim().toLowerCase()}:null;
-  }).filter(Boolean);
+  });
+  if(parsed.some(quantity=>quantity===null))return null;
+  const clean=CustomListModel.sanitizeQuantities(parsed);
+  return clean.length===parsed.length?clean:null;
 }
 function setText(node,text,el){
   if(typeof node.replaceChildren==='function') node.replaceChildren(text?el('span',{},text):null);
@@ -104,7 +108,8 @@ export function renderTodoFormView(container,context){
         output.push({amount:Number((preset.amount*count).toFixed(3)),unit:preset.unit});
       }
     }
-    return output.concat(parseQuantityText(selection.customText));
+    const custom=parseQuantityText(selection.customText);
+    return custom===null?null:output.concat(custom);
   }
   function renderChecklist(){
     if(typeof checklistHost.replaceChildren==='function') checklistHost.replaceChildren();
@@ -171,7 +176,7 @@ export function renderTodoFormView(container,context){
         customQuantity.addEventListener('input',()=>{selection.customText=customQuantity.value;});
         row.appendChild(quantityGroup);
         row.appendChild(el('label',{class:'todo-form-custom-quantity-label'},'Additional quantity (optional)',customQuantity));
-        const total=CustomListModel.formatQuantityTotal(currentQuantities(selection));
+        const total=CustomListModel.formatQuantityTotal(currentQuantities(selection)||[]);
         if(total) row.appendChild(el('p',{class:'habit-meta todo-form-quantity-total'},'Total: '+total));
       }
       checklistHost.appendChild(row);
@@ -216,6 +221,7 @@ export function renderTodoFormView(container,context){
     setText(titleError,errors&&errors.title||'',el);
     setText(dateError,errors&&errors.dueDate||'',el);
     setText(recurrenceError,errors&&errors.recurrence||'',el);
+    setText(itemError,errors&&errors.items||'',el);
     for(const [control,message] of [[titleInput,titleError.textContent],[dateInput,dateError.textContent],[recurrenceSelect,recurrenceError.textContent],[listSelect,errors&&errors.listId||'']]){
       if(message) control.setAttribute('aria-invalid','true');
       else if(typeof control.removeAttribute==='function') control.removeAttribute('aria-invalid');
@@ -234,13 +240,30 @@ export function renderTodoFormView(container,context){
     if(!RECURRENCES.some(item=>item.value===draft.recurrence))errors.recurrence='Choose a supported recurrence';
     const selectedList=currentList();
     if(selectedListId&&!selectedList&&!task?.items?.length)errors.listId='Choose an available reusable list';
-    showErrors(errors);
-    if(Object.keys(errors).length){(errors.title?titleInput:errors.dueDate?dateInput:recurrenceSelect).focus();return;}
+    const selectedIds=selectedList
+      ?selectedList.items.filter(item=>selections.get(item.id)?.selected).map(item=>item.id)
+      :[];
+    const quantities={};
     if(selectedList){
-      const selectedIds=selectedList.items.filter(item=>selections.get(item.id)?.selected).map(item=>item.id);
-      const quantities=Object.fromEntries(selectedList.items.map(item=>[
-        item.id,currentQuantities(item,selections.get(item.id)||{counts:{},customText:''})
-      ]));
+      if(!selectedIds.length)errors.items='Select at least one item from the reusable list.';
+      for(const item of selectedList.items){
+        if(!selectedIds.includes(item.id))continue;
+        const value=currentQuantities(selections.get(item.id)||{counts:{},customText:''});
+        if(value===null){
+          errors.items='Check the additional quantities. Use a positive amount followed by a unit, such as 250 g or 1 bunch.';
+          break;
+        }
+        quantities[item.id]=value;
+      }
+    }
+    showErrors(errors);
+    if(Object.keys(errors).length){
+      const first=errors.title?titleInput:errors.dueDate?dateInput:
+        errors.recurrence?recurrenceSelect:errors.listId?listSelect:checklistHost;
+      if(first&&typeof first.focus==='function')first.focus();
+      return;
+    }
+    if(selectedList){
       const completedById=task&&task.listId===selectedList.id
         ?Object.fromEntries(Array.from(existingItems,([id,item])=>[id,item.completed===true]))
         :{};
