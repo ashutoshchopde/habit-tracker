@@ -3196,7 +3196,15 @@ function runSelfTest(){
   }
   const overlay = document.createElement('div');
   overlay.className = 'self-test-results';
-  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.9);color:#fff;z-index:9999;padding:20px;overflow:auto;font-family:monospace;font-size:0.875rem';
+  overlay.style.position = 'fixed';
+  overlay.style.inset = '0';
+  overlay.style.background = 'rgba(0,0,0,0.9)';
+  overlay.style.color = '#fff';
+  overlay.style.zIndex = '9999';
+  overlay.style.padding = '20px';
+  overlay.style.overflow = 'auto';
+  overlay.style.fontFamily = 'monospace';
+  overlay.style.fontSize = '0.875rem';
   overlay.appendChild(document.createTextNode('Self-test results (v' + (HabitTrackerBuild.version) + ')'));
   overlay.appendChild(document.createElement('br'));
   overlay.appendChild(document.createElement('br'));
