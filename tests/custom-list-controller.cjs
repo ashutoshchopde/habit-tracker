@@ -93,7 +93,7 @@ test('template save leaves completed and one-time tasks unchanged',async()=>{
 });
 
 test('controller rejects missing dependencies and reports an atomic commit failure',async()=>{
-  assert.throws(()=>createCustomListController({}),/dependencies/);
+  assert.throws(()=>createCustomListController({}),/requires getData/);
   const h=harness({commitChanges:()=>{throw new Error('quota');}});
   assert.equal(await h.controller.save({lists:[],quantityPresets:[]}),false);
   assert.ok(h.toasts.at(-1).includes('Could not save'));

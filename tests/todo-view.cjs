@@ -32,7 +32,8 @@ function node(tag,attributes={},...children){
     addEventListener(name,callback){this.listeners[name]=callback;},
     setAttribute(name,value){this.attributes[name]=String(value);},
     getAttribute(name){return this.attributes[name]??null;},
-    get textContent(){return this.children.map(child=>typeof child==='string'?child:child?.textContent||'').join('');}
+    get textContent(){return this.children.map(child=>typeof child==='string'?child:child?.textContent||'').join('');},
+    set textContent(value){this.children=[String(value)];}
   };
   for(const [key,value] of Object.entries(attributes)){
     if(key==='class')result.className=value;

@@ -349,9 +349,10 @@ test('individual checklist completion persists progress and automatically comple
   assert.equal(h.controller.toggleChecklistItem(task.id,'carrot',true,task.dueDate),true);
   assert.equal(h.tasks[0].items[0].completed,true);
   assert.equal(h.tasks[0].items[1].completed,false);
+  const beforeFinalToggle=h.tasks[0].items;
   assert.equal(h.controller.toggleChecklistItem(task.id,'tomato',true,task.dueDate),true);
   const completeCall=h.calls.filter(item=>item[0]==='completeTask').at(-1);
-  assert.deepEqual(completeCall[2].undoItems,task.items);
+  assert.deepEqual(completeCall[2].undoItems,beforeFinalToggle);
   assert.equal(h.tasks[0].dueDate,'2027-01-14');
   assert.ok(h.notifications.at(-1).includes('All items completed'));
   assert.equal(h.counters.commits,2);
