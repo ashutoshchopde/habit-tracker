@@ -121,3 +121,13 @@ test('task-level quantity overrides survive template updates while inherited qua
     {id:'milk',sourceItemId:'milk',name:'Milk',quantities:[{amount:2,unit:'l'}],completed:false}
   ]);
 });
+
+
+test('custom unit names are not confused with inherited object properties',()=>{
+  assert.deepEqual(model.sanitizeQuantity({amount:1,unit:'constructor'}),{
+    amount:1,unit:'constructor'
+  });
+  assert.deepEqual(model.quantityTotals([{amount:2,unit:'toString'}]),[
+    {amount:2,unit:'toString'}
+  ]);
+});

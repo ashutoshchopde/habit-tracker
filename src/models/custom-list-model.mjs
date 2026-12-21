@@ -66,9 +66,12 @@ function cleanId(value){
 function unitDefinition(unit){
   if(typeof unit!=='string') return null;
   const normalized=unit.trim().toLowerCase();
-  return UNIT_DEFINITIONS[normalized] || (UNIT_RE.test(normalized)
+  if(Object.prototype.hasOwnProperty.call(UNIT_DEFINITIONS,normalized)){
+    return UNIT_DEFINITIONS[normalized];
+  }
+  return UNIT_RE.test(normalized)
     ? {dimension:'custom:'+normalized,baseUnit:normalized,factor:1}
-    : null);
+    : null;
 }
 function sanitizeQuantity(value){
   if(!value||typeof value!=='object'||Array.isArray(value)) return null;
@@ -167,14 +170,17 @@ function buildChecklist(list,selection){
   const included=Array.isArray(selected.itemIds)?new Set(selected.itemIds):new Set();
   const quantities=selected.quantities&&typeof selected.quantities==='object'?selected.quantities:{};
   return cleanList.items.filter(item=>included.has(item.id)).map(item=>{
-    const chosen=sanitizeQuantities(quantities[item.id]===undefined?item.defaultQuantities:quantities[item.id]);
+    const hasQuantity=Object.prototype.hasOwnProperty.call(quantities,item.id);
+    const chosen=sanitizeQuantities(hasQuantity?quantities[item.id]:item.defaultQuantities);
     return {
       id:item.id,
       sourceItemId:item.id,
       name:item.name,
       quantities:chosen,
       ...(JSON.stringify(chosen)!==JSON.stringify(item.defaultQuantities)?{quantityOverride:true}:{}),
-      completed:Boolean(selected.completedById&&selected.completedById[item.id]===true)
+      completed:Boolean(selected.completedById&&
+        Object.prototype.hasOwnProperty.call(selected.completedById,item.id)&&
+        selected.completedById[item.id]===true)
     };
   });
 }
