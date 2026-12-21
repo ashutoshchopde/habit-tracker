@@ -96,7 +96,7 @@ async function main(){
     }
   }
   const policyChecks=[
-    ['script-src self',/script-src\s+[^;]*'self'/i.test(csp)],
+    ['script-src self',\n    ['style-src-attr none',/style-src-attr\s+'none'/i.test(csp)],/script-src\s+[^;]*'self'/i.test(csp)],
     ['connect-src self',/connect-src\s+[^;]*'self'/i.test(csp)],
     ['object-src none',/object-src\s+'none'/i.test(csp)],
     ['frame-src none',/frame-src\s+'none'/i.test(csp)],
