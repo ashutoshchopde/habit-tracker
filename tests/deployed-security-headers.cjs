@@ -7,8 +7,9 @@ const REQUIRED_POLICY={
   'x-content-type-options':/^nosniff$/i,
   'x-frame-options':/^(deny|sameorigin)$/i,
   'referrer-policy':/^(no-referrer|strict-origin|strict-origin-when-cross-origin)$/i,
-  'permissions-policy':/camera=\(\).*microphone=\(\).*geolocation=\(\)/i,
-  'cross-origin-opener-policy':/^same-origin$/i
+  'permissions-policy':/(?=.*camera=\(\))(?=.*microphone=\(\))(?=.*geolocation=\(\))(?=.*payment=\(\))(?=.*usb=\(\))/i,
+  'cross-origin-opener-policy':/^same-origin$/i,
+  'cross-origin-resource-policy':/^same-origin$/i
 };
 
 function parseReleaseVersion(source,expectedVersion=EXPECTED_RELEASE_VERSION){
@@ -119,7 +120,12 @@ async function main(){
   for(const finding of findings){
     const line=finding.header+': '+finding.status+' '+finding.value;
     if(finding.status==='present') console.log('  PASS '+line);
-    else console.warn('  WARN '+line);
+    else{
+      console.warn('  WARN '+line);
+      if(finding.header==='x-frame-options'){
+        console.warn('       Potential clickjacking: the deployed page is not protected against cross-origin framing by this response header.');
+      }
+    }
   }
   console.log('Note: missing response headers are reported, not silently treated as implemented. GitHub Pages does not expose per-repository custom response-header configuration; see docs/DEPLOYED_HOST_SECURITY.md.');
 }

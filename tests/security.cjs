@@ -989,6 +989,10 @@ test('Deployed security posture check is scheduled and reports HTTP response-hea
   assert.match(deployedHeadersTest,/x-content-type-options/);
   assert.match(deployedHeadersTest,/x-frame-options/);
   assert.match(deployedHeadersTest,/permissions-policy/);
+  assert.match(deployedHeadersTest,/payment=/i);
+  assert.match(deployedHeadersTest,/usb=/i);
+  assert.match(deployedHeadersTest,/cross-origin-resource-policy/);
+  assert.match(deployedHeadersTest,/Potential clickjacking/);
   assert.match(deployedHeadersTest,/Content-Security-Policy/);
   assert.match(deployedHeadersTest,/DEPLOYED_HOST_SECURITY\.md/);
 });
@@ -1191,9 +1195,17 @@ test('Dependency lockfile stays committed in sync, checked first, and keeps expr
 });
 
 
-test('Dependabot tracks GitHub Actions and CODEOWNERS assigns an owner', () => {
+test('Dependabot tracks GitHub Actions and grouped npm production/development dependencies', () => {
   assert.match(dependabot, /package-ecosystem:\s*["']?github-actions/);
   assert.match(dependabot, /interval:\s*weekly/);
+  const npmConfig = dependabot.split(/(?=^  - package-ecosystem:)/m)
+    .find(section => /package-ecosystem:\s*npm\b/.test(section));
+  assert.ok(npmConfig, 'npm dependencies must receive automated updates');
+  assert.match(npmConfig, /directory:\s*\//);
+  assert.match(npmConfig, /schedule:\s*\n\s+interval:\s*weekly/);
+  assert.match(npmConfig, /npm-production:[\s\S]*?dependency-type:\s*production/);
+  assert.match(npmConfig, /npm-development:[\s\S]*?dependency-type:\s*development/);
+  assert.match(npmConfig, /open-pull-requests-limit:\s*5/);
   assert.match(codeowners, /^\*\s+@ashutoshchopde\s*$/m);
 });
 
