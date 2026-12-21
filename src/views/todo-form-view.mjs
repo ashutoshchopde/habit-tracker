@@ -284,12 +284,12 @@ export function renderTodoFormView(container,context){
         :{};
       const items=CustomListModel.buildChecklist(selectedList,{itemIds:selectedIds,quantities,completedById});
       onSubmit({title:draft.title.trim(),dueDate:draft.dueDate,recurrence:draft.recurrence,
-        listId:selectedList.id,items});
+        listId:selectedList.id,items,templateItemIds:selectedList.items.map(item=>item.id)});
       return;
     }
     if(task&&task.items?.length){
       onSubmit({title:draft.title.trim(),dueDate:draft.dueDate,recurrence:draft.recurrence,
-        listId:task.listId||null,items:task.items});
+        listId:task.listId||null,items:task.items,templateItemIds:task.templateItemIds||[]});
       return;
     }
     onSubmit({title:draft.title.trim(),dueDate:draft.dueDate,recurrence:draft.recurrence});

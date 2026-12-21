@@ -153,3 +153,17 @@ test('repeated quantity selections remain separate so the form can restore prese
 test('quantity selection limit is exposed to form consumers',()=>{
   assert.equal(model.MAX_QUANTITIES_PER_ITEM,200);
 });
+
+
+test('template sync distinguishes unselected existing items from newly added template items',()=>{
+  const previous=[
+    {id:'carrot',sourceItemId:'carrot',name:'Carrot',quantities:[],completed:false}
+  ];
+  const list={id:'veg',name:'Vegetables',items:[
+    {id:'carrot',name:'Carrot',defaultQuantities:[]},
+    {id:'potato',name:'Potato',defaultQuantities:[]},
+    {id:'tomato',name:'Tomato',defaultQuantities:[]}
+  ]};
+  const synced=model.synchronizeChecklist(previous,list,['carrot','potato']);
+  assert.deepEqual(synced.map(item=>item.sourceItemId),['carrot','tomato']);
+});

@@ -95,6 +95,18 @@ function sanitizeTaskItems(value){
   return CustomListModel.sanitizeChecklist(value);
 }
 
+function sanitizeTemplateItemIds(value,items){
+  const source=value===undefined
+    ?(Array.isArray(items)?items.map(item=>item.sourceItemId):[])
+    :value;
+  if(!Array.isArray(source)||source.length>200)return null;
+  const output=[],seen=new Set();
+  for(const id of source){
+    if(typeof id!=='string'||!(/^[A-Za-z0-9_-]{1,64}$/).test(id)||seen.has(id))return null;
+    seen.add(id);output.push(id);
+  }
+  return output;
+}
 function validateTaskDraft(draft){
   const errors={};
   if(!draft||typeof draft!=='object'||Array.isArray(draft)){
@@ -125,6 +137,10 @@ function validateTaskDraft(draft){
       errors.items='The checklist contains invalid items';
     }
   }
+  if(draft.templateItemIds!==undefined&&
+      sanitizeTemplateItemIds(draft.templateItemIds,[])===null){
+    errors.templateItemIds='The reusable-list item snapshot is invalid';
+  }
   return {valid:Object.keys(errors).length===0,errors};
 }
 
@@ -144,6 +160,7 @@ function createTask(draft){
     lastCompletedDueDate:null,
     listId:draft.listId===undefined?null:draft.listId,
     items:sanitizeTaskItems(draft.items===undefined?[]:draft.items),
+    templateItemIds:sanitizeTemplateItemIds(draft.templateItemIds,draft.items===undefined?[]:draft.items),
     lastCompletedItems:[]
   };
 }
@@ -172,6 +189,11 @@ function sanitizeTask(value){
   const rawItems=value.items===undefined?[]:value.items;
   const items=sanitizeTaskItems(rawItems);
   if(!Array.isArray(rawItems)||items.length!==rawItems.length) return null;
+  const rawTemplateItemIds=value.templateItemIds===undefined
+    ?items.map(item=>item.sourceItemId)
+    :value.templateItemIds;
+  const templateItemIds=sanitizeTemplateItemIds(rawTemplateItemIds,items);
+  if(templateItemIds===null) return null;
   const rawLastCompletedItems=value.lastCompletedItems===undefined
     ? (status==='completed'?items:[])
     : value.lastCompletedItems;
@@ -246,6 +268,7 @@ function sanitizeTask(value){
     lastCompletionUndo,
     listId,
     items,
+    templateItemIds,
     lastCompletedItems
   };
 }
@@ -460,6 +483,8 @@ function updateTask(value,draft){
   const nextRecurrence=draft.recurrence===undefined?task.recurrence:draft.recurrence;
   const nextListId=draft.listId===undefined?task.listId:draft.listId;
   const nextItems=draft.items===undefined?task.items:sanitizeTaskItems(draft.items);
+  const nextTemplateItemIds=draft.templateItemIds===undefined
+    ?task.templateItemIds:sanitizeTemplateItemIds(draft.templateItemIds,nextItems);
   if(draft.items!==undefined&&(!Array.isArray(draft.items)||nextItems.length!==draft.items.length)){
     return {ok:false,reason:'invalid-draft',task};
   }
@@ -469,7 +494,8 @@ function updateTask(value,draft){
     dueDate:nextDueDate,
     recurrence:nextRecurrence,
     listId:nextListId,
-    items:nextItems
+    items:nextItems,
+    templateItemIds:nextTemplateItemIds
   };
   if(!validateTaskDraft(candidateDraft).valid){
     return {ok:false,reason:'invalid-draft',task};
@@ -488,6 +514,7 @@ function updateTask(value,draft){
     recurrence:nextRecurrence,
     listId:nextListId,
     items:nextItems,
+    templateItemIds:nextTemplateItemIds,
     anchorDate,
     ...(scheduleChanged?{lastCompletionUndo:null}:{})
   });
@@ -517,8 +544,9 @@ function synchronizeTaskList(value,list){
   if(!task||task.status!=='active'||task.recurrence==='none'||task.listId!==list.id){
     return {ok:false,reason:'not-linked-pending-recurring',task};
   }
-  const items=CustomListModel.synchronizeChecklist(task.items,list);
-  const updated=sanitizeTask({...task,items});
+  const templateItemIds=list.items.map(item=>item.id);
+  const items=CustomListModel.synchronizeChecklist(task.items,list,task.templateItemIds);
+  const updated=sanitizeTask({...task,items,templateItemIds});
   return updated?{ok:true,task:updated}:{ok:false,reason:'invalid-checklist',task};
 }
 

@@ -204,11 +204,19 @@ function sanitizeChecklist(value){
   }
   return output;
 }
-function synchronizeChecklist(taskItems,list){
+function synchronizeChecklist(taskItems,list,knownTemplateItemIds){
   const cleanList=sanitizeList(list);
   if(!cleanList) return sanitizeChecklist(taskItems);
-  const existing=new Map(sanitizeChecklist(taskItems).map(item=>[item.sourceItemId,item]));
-  return cleanList.items.map(source=>{
+  const cleanItems=sanitizeChecklist(taskItems);
+  const existing=new Map(cleanItems.map(item=>[item.sourceItemId,item]));
+  const knownIds=new Set(Array.isArray(knownTemplateItemIds)
+    ?knownTemplateItemIds.filter(cleanId)
+    :cleanItems.map(item=>item.sourceItemId));
+  // Items that were present in the template but deliberately not selected
+  // remain excluded. New template items flow into linked pending occurrences.
+  return cleanList.items.filter(source=>
+    existing.has(source.id)||!knownIds.has(source.id)
+  ).map(source=>{
     const prior=existing.get(source.id);
     return {
       id:source.id,sourceItemId:source.id,name:source.name,

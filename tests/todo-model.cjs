@@ -467,10 +467,12 @@ test('pending recurring task synchronization updates template and preserves matc
     items:[
       {id:'carrot',sourceItemId:'carrot',name:'Old carrot',quantities:[{amount:1,unit:'kg'}],completed:true},
       {id:'brinjal',sourceItemId:'brinjal',name:'Brinjal',quantities:[],completed:false}
-    ]
+    ],
+    templateItemIds:['carrot','brinjal','potato']
   }));
   const list={id:'vegetables',name:'Vegetables',items:[
     {id:'carrot',name:'Carrots',defaultQuantities:[{amount:500,unit:'g'}]},
+    {id:'potato',name:'Potato',defaultQuantities:[{amount:2,unit:'kg'}]},
     {id:'tomato',name:'Tomato',defaultQuantities:[{amount:1,unit:'kg'}]}
   ]};
   const result=model.synchronizeTaskList(current,list);
@@ -479,6 +481,24 @@ test('pending recurring task synchronization updates template and preserves matc
     {id:'carrot',sourceItemId:'carrot',name:'Carrots',quantities:[{amount:500,unit:'g'}],completed:true},
     {id:'tomato',sourceItemId:'tomato',name:'Tomato',quantities:[{amount:1,unit:'kg'}],completed:false}
   ]);
+  assert.deepEqual(result.task.templateItemIds,['carrot','potato','tomato']);
   const oneTime=model.createTask(task({id:'one',listId:'vegetables',items:current.items}));
   assert.equal(model.synchronizeTaskList(oneTime,list).reason,'not-linked-pending-recurring');
+});
+
+
+test('template sync does not reintroduce previously unselected items but adds new template items',()=>{
+  const current=model.createTask(task({
+    id:'selective-shop',title:'Selective shopping',recurrence:'weekly',listId:'vegetables',
+    items:[{id:'carrot',sourceItemId:'carrot',name:'Carrot',quantities:[],completed:false}],
+    templateItemIds:['carrot','potato']
+  }));
+  const list={id:'vegetables',name:'Vegetables',items:[
+    {id:'carrot',name:'Carrot',defaultQuantities:[]},
+    {id:'potato',name:'Potato',defaultQuantities:[]},
+    {id:'tomato',name:'Tomato',defaultQuantities:[]}
+  ]};
+  const result=model.synchronizeTaskList(current,list);
+  assert.deepEqual(result.task.items.map(item=>item.sourceItemId),['carrot','tomato']);
+  assert.deepEqual(result.task.templateItemIds,['carrot','potato','tomato']);
 });
