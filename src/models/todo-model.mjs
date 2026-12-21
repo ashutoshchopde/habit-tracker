@@ -1,5 +1,7 @@
 'use strict';
 
+import {CustomListModel} from './custom-list-model.mjs';
+
 const RECURRENCES=Object.freeze(['none','daily','weekly','monthly','yearly']);
 const STATUSES=Object.freeze(['active','completed','stopped']);
 const MAX_TITLE_LENGTH=160;
@@ -89,6 +91,10 @@ function isScheduledOccurrence(anchorDate,recurrence,dueDate){
   return recurrence==='none'&&dueDate===anchorDate;
 }
 
+function sanitizeTaskItems(value){
+  return CustomListModel.sanitizeChecklist(value);
+}
+
 function validateTaskDraft(draft){
   const errors={};
   if(!draft||typeof draft!=='object'||Array.isArray(draft)){
@@ -109,6 +115,16 @@ function validateTaskDraft(draft){
   if(!RECURRENCES.includes(recurrence)){
     errors.recurrence='Choose a supported recurrence';
   }
+  if(draft.listId!==undefined&&draft.listId!==null&&
+      (typeof draft.listId!=='string'||!(/^[A-Za-z0-9_-]{1,64}$/).test(draft.listId))){
+    errors.listId='Choose a valid reusable list';
+  }
+  if(draft.items!==undefined){
+    const clean=sanitizeTaskItems(draft.items);
+    if(!Array.isArray(draft.items)||clean.length!==draft.items.length){
+      errors.items='The checklist contains invalid items';
+    }
+  }
   return {valid:Object.keys(errors).length===0,errors};
 }
 
@@ -125,7 +141,10 @@ function createTask(draft){
     status:'active',
     completedCount:0,
     lastCompletedDate:null,
-    lastCompletedDueDate:null
+    lastCompletedDueDate:null,
+    listId:draft.listId===undefined?null:draft.listId,
+    items:sanitizeTaskItems(draft.items===undefined?[]:draft.items),
+    lastCompletedItems:[]
   };
 }
 
@@ -148,6 +167,16 @@ function sanitizeTask(value){
   const lastCompletedDate=value.lastCompletedDate===undefined?null:value.lastCompletedDate;
   const lastCompletedDueDate=value.lastCompletedDueDate===undefined?null:value.lastCompletedDueDate;
   const undoValue=value.lastCompletionUndo===undefined?null:value.lastCompletionUndo;
+  const listId=value.listId===undefined?null:value.listId;
+  if(listId!==null&&(typeof listId!=='string'||!(/^[A-Za-z0-9_-]{1,64}$/).test(listId))) return null;
+  const rawItems=value.items===undefined?[]:value.items;
+  const items=sanitizeTaskItems(rawItems);
+  if(!Array.isArray(rawItems)||items.length!==rawItems.length) return null;
+  const rawLastCompletedItems=value.lastCompletedItems===undefined
+    ? (status==='completed'?items:[])
+    : value.lastCompletedItems;
+  const lastCompletedItems=sanitizeTaskItems(rawLastCompletedItems);
+  if(!Array.isArray(rawLastCompletedItems)||lastCompletedItems.length!==rawLastCompletedItems.length) return null;
   if(lastCompletedDate!==null&&!isValidDateKey(lastCompletedDate)) return null;
   if(lastCompletedDueDate!==null&&!isValidDateKey(lastCompletedDueDate)) return null;
   if((lastCompletedDate===null)!==(lastCompletedDueDate===null)) return null;
@@ -164,7 +193,10 @@ function sanitizeTask(value){
     const snapshotCount=undoValue.completedCount;
     const snapshotLastDate=undoValue.lastCompletedDate;
     const snapshotLastDueDate=undoValue.lastCompletedDueDate;
-    if(!isValidDateKey(snapshotDueDate)||!Number.isInteger(snapshotCount)||
+    const rawSnapshotItems=undoValue.items===undefined?[]:undoValue.items;
+    const snapshotItems=sanitizeTaskItems(rawSnapshotItems);
+    if(!Array.isArray(rawSnapshotItems)||snapshotItems.length!==rawSnapshotItems.length||
+      !isValidDateKey(snapshotDueDate)||!Number.isInteger(snapshotCount)||
       snapshotCount<0||snapshotCount!==completedCount-1||
       (snapshotLastDate!==null&&!isValidDateKey(snapshotLastDate))||
       (snapshotLastDueDate!==null&&!isValidDateKey(snapshotLastDueDate))||
@@ -197,7 +229,8 @@ function sanitizeTask(value){
       dueDate:snapshotDueDate,
       completedCount:snapshotCount,
       lastCompletedDate:snapshotLastDate,
-      lastCompletedDueDate:snapshotLastDueDate
+      lastCompletedDueDate:snapshotLastDueDate,
+      items:snapshotItems
     };
   }
   return {
@@ -210,7 +243,10 @@ function sanitizeTask(value){
     completedCount,
     lastCompletedDate,
     lastCompletedDueDate,
-    lastCompletionUndo
+    lastCompletionUndo,
+    listId,
+    items,
+    lastCompletedItems
   };
 }
 
@@ -275,7 +311,7 @@ function completionUndoSnapshot(value){
   if(task.completedCount!==1) return null;
   if(task.recurrence==='none'){
     return task.status==='completed'&&task.dueDate===task.lastCompletedDueDate
-      ? {dueDate:task.lastCompletedDueDate,completedCount:0,lastCompletedDate:null,lastCompletedDueDate:null}
+      ? {dueDate:task.lastCompletedDueDate,completedCount:0,lastCompletedDate:null,lastCompletedDueDate:null,items:[]}
       : null;
   }
   if(task.status!=='active') return null;
@@ -283,7 +319,7 @@ function completionUndoSnapshot(value){
     const next=getNextDueDate(task.anchorDate,task.recurrence,
       task.lastCompletedDueDate,task.lastCompletedDate);
     return next===task.dueDate
-      ? {dueDate:task.lastCompletedDueDate,completedCount:0,lastCompletedDate:null,lastCompletedDueDate:null}
+      ? {dueDate:task.lastCompletedDueDate,completedCount:0,lastCompletedDate:null,lastCompletedDueDate:null,items:task.lastCompletedItems}
       : null;
   }catch(_){
     return null;
@@ -306,6 +342,7 @@ function selectCompletedTasksForMonth(tasks,monthKey){
       task.lastCompletedDueDate&&task.lastCompletedDueDate.slice(0,7)===monthKey)
     .map(task=>({
       ...task,
+      completedItems:task.lastCompletedItems.length?task.lastCompletedItems:task.items,
       completedDueDate:task.lastCompletedDueDate,
       completedDate:task.lastCompletedDate,
       activeDueDate:task.dueDate,
@@ -345,6 +382,11 @@ function completeTask(value,options){
   if(task.completedCount>=MAX_COMPLETED_COUNT){
     return {ok:false,reason:'completion-limit',task};
   }
+  const completedItems=sanitizeTaskItems(task.items);
+  if(completedItems.length&&!completedItems.every(item=>item.completed)){
+    return {ok:false,reason:'checklist-incomplete',task};
+  }
+  const undoItems=input.undoItems===undefined?completedItems:sanitizeTaskItems(input.undoItems);
   const updated={
     ...task,
     completedCount:task.completedCount+1,
@@ -354,24 +396,27 @@ function completeTask(value,options){
       dueDate:task.dueDate,
       completedCount:task.completedCount,
       lastCompletedDate:task.lastCompletedDate,
-      lastCompletedDueDate:task.lastCompletedDueDate
-    }
+      lastCompletedDueDate:task.lastCompletedDueDate,
+      items:undoItems
+    },
+    lastCompletedItems:completedItems
   };
   if(task.recurrence==='none'){
     updated.status='completed';
     return {
       ok:true,
       task:updated,
-      completedOccurrence:{dueDate:task.dueDate,title:task.title},
+      completedOccurrence:{dueDate:task.dueDate,title:task.title,items:completedItems},
       nextDueDate:null
     };
   }
   const nextDueDate=getNextDueDate(task.anchorDate,task.recurrence,task.dueDate,completedDate);
   updated.dueDate=nextDueDate;
+  updated.items=completedItems.map(item=>({...item,completed:false}));
   return {
     ok:true,
     task:updated,
-    completedOccurrence:{dueDate:task.dueDate,title:task.title},
+    completedOccurrence:{dueDate:task.dueDate,title:task.title,items:completedItems},
     nextDueDate
   };
 }
@@ -396,6 +441,7 @@ function undoLastCompletion(value,options){
     ...task,
     ...snapshot,
     status:'active',
+    lastCompletedItems:[],
     lastCompletionUndo:null
   });
   if(!restored) return {ok:false,reason:'invalid-undo',task};
@@ -412,11 +458,18 @@ function updateTask(value,draft){
   const nextTitle=draft.title===undefined?task.title:draft.title;
   const nextDueDate=draft.dueDate===undefined?task.dueDate:draft.dueDate;
   const nextRecurrence=draft.recurrence===undefined?task.recurrence:draft.recurrence;
+  const nextListId=draft.listId===undefined?task.listId:draft.listId;
+  const nextItems=draft.items===undefined?task.items:sanitizeTaskItems(draft.items);
+  if(draft.items!==undefined&&(!Array.isArray(draft.items)||nextItems.length!==draft.items.length)){
+    return {ok:false,reason:'invalid-draft',task};
+  }
   const candidateDraft={
     id:task.id,
     title:nextTitle,
     dueDate:nextDueDate,
-    recurrence:nextRecurrence
+    recurrence:nextRecurrence,
+    listId:nextListId,
+    items:nextItems
   };
   if(!validateTaskDraft(candidateDraft).valid){
     return {ok:false,reason:'invalid-draft',task};
@@ -433,11 +486,40 @@ function updateTask(value,draft){
     title:nextTitle.trim(),
     dueDate:nextDueDate,
     recurrence:nextRecurrence,
+    listId:nextListId,
+    items:nextItems,
     anchorDate,
     ...(scheduleChanged?{lastCompletionUndo:null}:{})
   });
   if(!updated) return {ok:false,reason:'invalid-update',task};
   return {ok:true,task:updated};
+}
+
+function toggleChecklistItem(value,itemId,options){
+  const task=sanitizeTask(value);
+  if(!task) return {ok:false,reason:'invalid-task',task:null};
+  if(task.status!=='active') return {ok:false,reason:'not-active',task};
+  const input=options&&typeof options==='object'?options:{};
+  const expectedDueDate=input.expectedDueDate===undefined?task.dueDate:input.expectedDueDate;
+  if(expectedDueDate!==task.dueDate) return {ok:false,reason:'stale-occurrence',task};
+  const index=task.items.findIndex(item=>item.id===itemId||item.sourceItemId===itemId);
+  if(index<0) return {ok:false,reason:'item-not-found',task};
+  const items=task.items.map((item,itemIndex)=>itemIndex===index
+    ? {...item,completed:input.completed===undefined?!item.completed:Boolean(input.completed)}
+    : item);
+  const updated=sanitizeTask({...task,items});
+  if(!updated) return {ok:false,reason:'invalid-checklist',task};
+  return {ok:true,task:updated,allCompleted:items.length>0&&items.every(item=>item.completed)};
+}
+
+function synchronizeTaskList(value,list){
+  const task=sanitizeTask(value);
+  if(!task||task.status!=='active'||task.recurrence==='none'||task.listId!==list.id){
+    return {ok:false,reason:'not-linked-pending-recurring',task};
+  }
+  const items=CustomListModel.synchronizeChecklist(task.items,list);
+  const updated=sanitizeTask({...task,items});
+  return updated?{ok:true,task:updated}:{ok:false,reason:'invalid-checklist',task};
 }
 
 function stopTask(value,options){
@@ -469,5 +551,7 @@ export const TodoModel=Object.freeze({
   canUndoLastCompletion,
   undoLastCompletion,
   updateTask,
-  stopTask
+  stopTask,
+  toggleChecklistItem,
+  synchronizeTaskList
 });
