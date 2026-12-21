@@ -173,7 +173,7 @@ function buildChecklist(list,selection){
       sourceItemId:item.id,
       name:item.name,
       quantities:chosen,
-      quantityOverride:JSON.stringify(chosen)!==JSON.stringify(item.defaultQuantities),
+      ...(JSON.stringify(chosen)!==JSON.stringify(item.defaultQuantities)?{quantityOverride:true}:{}),
       completed:false
     };
   });
@@ -191,7 +191,7 @@ function sanitizeChecklist(value){
     output.push({
       id,sourceItemId,name,
       quantities:sanitizeQuantities(raw.quantities===undefined?[]:raw.quantities),
-      quantityOverride:raw.quantityOverride===true,
+      ...(raw.quantityOverride===true?{quantityOverride:true}:{}),
       completed:raw.completed===true
     });
   }
@@ -208,7 +208,7 @@ function synchronizeChecklist(taskItems,list){
       quantities:prior&&prior.quantityOverride
         ?prior.quantities.map(item=>({...item}))
         :source.defaultQuantities.map(item=>({...item})),
-      quantityOverride:prior?prior.quantityOverride:false,
+      ...(prior&&prior.quantityOverride?{quantityOverride:true}:{}),
       completed:prior?prior.completed:false
     };
   });

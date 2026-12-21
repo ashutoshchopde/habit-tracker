@@ -91,3 +91,33 @@ test('quantity formatter emits readable compact labels',()=>{
   assert.equal(model.formatQuantity({amount:6,unit:'piece'}),'6 pcs');
   assert.equal(model.formatQuantityTotal([{amount:500,unit:'g'},{amount:500,unit:'g'}]),'1 kg');
 });
+
+
+test('item and preset factories validate and preserve custom count units',()=>{
+  assert.deepEqual(model.createItem({id:'eggs',name:'Eggs',defaultQuantities:[{amount:6,unit:'eggs'}]}),{
+    id:'eggs',name:'Eggs',defaultQuantities:[{amount:6,unit:'eggs'}]
+  });
+  assert.deepEqual(model.createPreset({id:'6-eggs',amount:6,unit:'eggs'}),{
+    id:'6-eggs',amount:6,unit:'eggs'
+  });
+  assert.equal(model.formatQuantityTotal([{amount:6,unit:'eggs'},{amount:2,unit:'loaves'}]),'6 eggs + 2 loaves');
+});
+
+test('task-level quantity overrides survive template updates while inherited quantities refresh',()=>{
+  const list={id:'groceries',name:'Groceries',items:[
+    {id:'rice',name:'Rice',defaultQuantities:[{amount:1,unit:'kg'}]},
+    {id:'milk',name:'Milk',defaultQuantities:[{amount:1,unit:'l'}]}
+  ]};
+  const current=[
+    {id:'rice',sourceItemId:'rice',name:'Rice',quantities:[{amount:2,unit:'kg'}],quantityOverride:true,completed:true},
+    {id:'milk',sourceItemId:'milk',name:'Milk',quantities:[{amount:1,unit:'l'}],completed:false}
+  ];
+  const updated=model.synchronizeChecklist(current,{...list,items:[
+    {id:'rice',name:'Rice',defaultQuantities:[{amount:500,unit:'g'}]},
+    {id:'milk',name:'Milk',defaultQuantities:[{amount:2,unit:'l'}]}
+  ]});
+  assert.deepEqual(updated,[
+    {id:'rice',sourceItemId:'rice',name:'Rice',quantities:[{amount:2,unit:'kg'}],quantityOverride:true,completed:true},
+    {id:'milk',sourceItemId:'milk',name:'Milk',quantities:[{amount:2,unit:'l'}],completed:false}
+  ]);
+});
