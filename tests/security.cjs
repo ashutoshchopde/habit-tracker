@@ -1019,6 +1019,7 @@ test('Deployed security posture check is scheduled and reports HTTP response-hea
   assert.match(deployedHeadersTest,/x-content-type-options/);
   assert.match(deployedHeadersTest,/x-frame-options/);
   assert.match(deployedHeadersTest,/permissions-policy/);
+  assert.match(deployedHeadersTest,/style-src-attr\\s+'none'/i);
   assert.match(deployedHeadersTest,/payment=/i);
   assert.match(deployedHeadersTest,/usb=/i);
   assert.match(deployedHeadersTest,/cross-origin-resource-policy/);
