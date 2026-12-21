@@ -43,13 +43,18 @@ For a production release requiring full response-header enforcement, put the sit
 
 Before enabling long-lived HSTS, verify all hostnames and subdomains under the chosen domain, configure HTTPS redirects, and test the app's service worker and backup/download flows through the proxy. Preserve same-origin asset requests and the existing CSP.
 
-## Tightening `style-src 'unsafe-inline'`
+## Inline-style CSP hardening
 
-`index.html` currently permits `'unsafe-inline'` in `style-src` because the pre-paint theme bootstrap (`src/bootstrap/theme.js`) and runtime theme/accent helpers apply dynamic CSS custom properties via an injected `<style id="theme-override">` element and `element.style.setProperty(...)`.
+The app now sets `style-src-attr 'none'` in its HTML meta CSP. This blocks inline `style="..."` attributes and style-attribute assignment paths such as `setAttribute('style', ...)` or `element.style.cssText = ...`. Runtime source is regression-tested to keep those patterns out.
 
-To remove `'unsafe-inline'` safely in a future pass:
+The policy still permits direct, property-level style updates such as `element.style.color = ...` and `element.style.setProperty(...)`; this is the supported CSSOM path for runtime presentation updates. See the [CSP `style-src-attr` reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/style-src-attr) for the distinction.
 
-1. Migrate dynamic theme preset overrides to constructed `CSSStyleSheet` instances applied via `document.adoptedStyleSheets` (or pre-generated CSS classes per built-in preset).
-2. Replace remaining inline `style` attributes in view modules with semantic CSS utility classes.
-3. Verify pre-paint light/dark rendering and custom-theme contrast in Chromium, Firefox, and WebKit before updating the CSP directive and `tests/security.cjs`.
+**Important: `style-src 'unsafe-inline'` has not been removed.** It remains temporarily necessary for validated theme preset/custom-theme CSS emitted through the dynamic `<style id="theme-override">` element by the pre-paint bootstrap and Settings controller. Theme values are normalized and contrast-checked before CSS is produced.
 
+To remove the remaining `'unsafe-inline'` permission safely in a future pass:
+
+1. Replace selector-based theme CSS generation with a validated per-mode CSS custom-property map, then apply only the active theme values through direct `document.documentElement.style.setProperty(...)` calls when the effective theme changes.
+2. Remove the dynamic `<style id="theme-override">` element once both preset and custom-theme behavior are covered without style blocks.
+3. Tighten the policy to `style-src 'self'; style-src-elem 'self'; style-src-attr 'none'` and verify pre-paint light/dark rendering, system-theme changes, custom-theme persistence, contrast, and the complete Chromium/Firefox/WebKit matrix.
+
+Do not add a static nonce or a fixed hash as a substitute for safe runtime theme handling: GitHub Pages cannot generate per-response nonces, and custom theme CSS is user-configurable.
