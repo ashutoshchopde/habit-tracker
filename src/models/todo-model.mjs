@@ -148,6 +148,7 @@ function createTask(draft){
   const validation=validateTaskDraft(draft);
   if(!validation.valid) throw new TypeError(Object.values(validation.errors).join('; '));
   const dueDate=draft.dueDate;
+  const items=sanitizeTaskItems(draft.items===undefined?[]:draft.items);
   return {
     id:draft.id.trim(),
     title:draft.title.trim(),
@@ -159,8 +160,8 @@ function createTask(draft){
     lastCompletedDate:null,
     lastCompletedDueDate:null,
     listId:draft.listId===undefined?null:draft.listId,
-    items:sanitizeTaskItems(draft.items===undefined?[]:draft.items),
-    templateItemIds:sanitizeTemplateItemIds(draft.templateItemIds,draft.items===undefined?[]:draft.items),
+    items,
+    templateItemIds:sanitizeTemplateItemIds(draft.templateItemIds,items),
     lastCompletedItems:[]
   };
 }

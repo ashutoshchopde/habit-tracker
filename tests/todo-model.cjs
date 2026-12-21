@@ -63,6 +63,7 @@ test('creating a task trims its title and creates one active anchored occurrence
     lastCompletedDueDate:null,
     listId:null,
     items:[],
+    templateItemIds:[],
     lastCompletedItems:[]
   });
 });
@@ -501,4 +502,16 @@ test('template sync does not reintroduce previously unselected items but adds ne
   const result=model.synchronizeTaskList(current,list);
   assert.deepEqual(result.task.items.map(item=>item.sourceItemId),['carrot','tomato']);
   assert.deepEqual(result.task.templateItemIds,['carrot','potato','tomato']);
+});
+
+
+test('one-time checklist task derives template membership from sanitized task items',()=>{
+  const created=model.createTask(task({
+    id:'packing',title:'Packing',items:[
+      {id:'shirt',name:'Shirt',completed:false,quantities:[]},
+      {id:'charger',name:'Charger',completed:false,quantities:[]}
+    ]
+  }));
+  assert.deepEqual(created.templateItemIds,['shirt','charger']);
+  assert.ok(model.sanitizeTask(created));
 });
