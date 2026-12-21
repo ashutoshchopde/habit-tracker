@@ -141,7 +141,7 @@ test('app imports the To-Do Form View renderer directly and passes it to TodoCon
   assert.match(app,/createCustomListStore/);
   assert.match(app,/createCustomListController/);
   assert.match(app,/CUSTOM_LIST_STORAGE_KEY/);
-  assert.match(app,/customLists:CustomListModel\.sanitizeData\(customListData\)/);
+  assert.match(app,/if\(hasCustomListConfiguration\(customListData\)\)\s*\{\s*data\.customLists=CustomListModel\.sanitizeData\(customListData\);\s*\}/);
   assert.match(moduleSource,/^export function renderTodoFormView\(/m);
   assert.doesNotMatch(moduleSource,/window\.TodoFormView|globalThis\.TodoFormView/);
 });
