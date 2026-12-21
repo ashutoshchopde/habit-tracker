@@ -165,6 +165,7 @@ test('Add Task can select a reusable list, include selected items and combine mu
   result.dateInput.value='2026-12-21';
   result.listSelect.value='vegetables';
   result.listSelect.listeners.change();
+  assert.deepEqual(result.selections.get('carrot').counts,{'250g':1,'500g':0,'1kg':0});
 
   const tomatoToggle=walk(result.checklistHost,n=>n.getAttribute?.('aria-label')==='Include Tomato')[0];
   assert.ok(tomatoToggle);
@@ -175,6 +176,7 @@ test('Add Task can select a reusable list, include selected items and combine mu
   assert.ok(carrot500);
   carrot500.checked=true;
   carrot500.listeners.change();
+  assert.deepEqual(result.selections.get('carrot').counts,{'250g':1,'500g':1,'1kg':0});
 
   result.form.listeners.submit({preventDefault(){}});
   const draft=h.calls[0];
@@ -205,6 +207,7 @@ test('editing a task restores selected checklist items and task-specific quantit
   assert.equal(result.listSelect.value,'vegetables');
   assert.equal(walk(result.checklistHost,n=>n.getAttribute?.('aria-label')==='Include Carrot')[0].checked,true);
   assert.equal(walk(result.checklistHost,n=>n.getAttribute?.('aria-label')==='Include Tomato')[0].checked,false);
+  assert.deepEqual(result.selections.get('carrot').counts,{'250g':0,'500g':1,'1kg':0});
   result.form.listeners.submit({preventDefault(){}});
   assert.deepEqual(h.calls[0].items[0].quantities,[{amount:500,unit:'g'}]);
   assert.equal(h.calls[0].items[0].completed,true,'editing a task preserves its checked items');
