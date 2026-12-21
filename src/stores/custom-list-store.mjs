@@ -20,7 +20,9 @@ export function createCustomListStore(storage,model){
     const raw=storage.getItem(CUSTOM_LIST_STORAGE_KEY);
     if(raw===null){
       const data=normalize({});
-      return Object.freeze({data,serialized:JSON.stringify(data),needsPersist:true,migrated:false});
+      // Built-in presets are an in-memory default. Persist only user-customized
+      // lists and presets so a clean install does not consume storage quota.
+      return Object.freeze({data,serialized:JSON.stringify(data),needsPersist:false,migrated:false});
     }
     let parsed;
     try{parsed=JSON.parse(raw);}

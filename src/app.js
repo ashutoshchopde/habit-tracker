@@ -165,6 +165,11 @@ function sanitizeStoredTodos(value){
   }
   return clean;
 }
+function hasCustomListConfiguration(value=customListData){
+  const clean=CustomListModel.sanitizeData(value);
+  return clean.lists.length>0 ||
+    JSON.stringify(clean.quantityPresets)!==JSON.stringify(CustomListModel.DEFAULT_QUANTITY_PRESETS);
+}
 function sanitizeImportedTodos(value){
   if(value===undefined) return [];
   if(!Array.isArray(value)) throw new Error('Invalid To-Do task list');
@@ -2093,10 +2098,12 @@ async function applyImport(clean){
   const setEntries = [
     [META_KEY,serializeMetaRecord(clean.meta)],
     [TODO_STORAGE_KEY,JSON.stringify(sanitizeStoredTodos(clean.meta.todos))],
-    [CUSTOM_LIST_STORAGE_KEY,JSON.stringify(CustomListModel.sanitizeData(clean.customLists))],
     [STATS_PREFERENCES_KEY,JSON.stringify(clean.preferences.stats)],
     [QUICK_LOG_FAVORITES_KEY,JSON.stringify(clean.preferences.quickLogFavorites)]
   ];
+  if(hasCustomListConfiguration(clean.customLists)){
+    setEntries.push([CUSTOM_LIST_STORAGE_KEY,JSON.stringify(CustomListModel.sanitizeData(clean.customLists))]);
+  }
   for (const [key,value] of Object.entries(clean.data)) setEntries.push([key,value]);
   for (const [key,value] of Object.entries(clean.notes)) setEntries.push([key,value]);
   for (const [key,value] of Object.entries(clean.activities || {})) setEntries.push([key,value]);
@@ -2145,13 +2152,15 @@ function collectExportSnapshot(snapshotState = state, options = {}){
       ...snapshotState,
       todos:sanitizeStoredTodos(snapshotState.todos)
     },
-    customLists:CustomListModel.sanitizeData(customListData),
     preferences:{
       stats:SettingsModel.sanitizeStatsPreferences(preferences.stats),
       quickLogFavorites:habitDetailController.sanitizeQuickLogFavorites(preferences.quickLogFavorites,snapshotState.habits)
     },
     data:{},notes:{},activities:{},goalEvents:{}
   };
+  if(hasCustomListConfiguration(customListData)){
+    data.customLists=CustomListModel.sanitizeData(customListData);
+  }
   const excludedHabitId=typeof options.excludeHabitId==='string' ? options.excludeHabitId : '';
   const validSnapshotIds=new Set(
     (Array.isArray(snapshotState.habits) ? snapshotState.habits : [])

@@ -15,9 +15,12 @@ function storage(initial){
   const values=new Map(initial||[]);
   return {values,getItem:key=>values.has(key)?values.get(key):null,setItem:(key,value)=>values.set(key,String(value))};
 }
-test('store persists sanitized lists and presets under a separate versioned key',()=>{
+test('built-in presets remain an in-memory default until the user customizes reusable lists',()=>{
   const adapter=storage(),store=createCustomListStore(adapter,CustomListModel);
-  assert.equal(store.read().needsPersist,true);
+  const initial=store.read();
+  assert.equal(initial.needsPersist,false);
+  assert.equal(initial.data.quantityPresets.length,CustomListModel.DEFAULT_QUANTITY_PRESETS.length);
+  assert.equal(adapter.getItem(CUSTOM_LIST_STORAGE_KEY),null);
   const saved=store.save({lists:[{id:'fruit',name:'Fruit',items:[
     {id:'apple',name:'Apple',defaultQuantities:[{amount:1,unit:'kg'}]}
   ]}],quantityPresets:[{id:'1kg',amount:1,unit:'kg'}]});
