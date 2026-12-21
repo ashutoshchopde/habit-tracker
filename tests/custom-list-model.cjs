@@ -88,6 +88,7 @@ test('template synchronization preserves completion for stable item IDs and appl
 test('quantity formatter emits readable compact labels',()=>{
   assert.equal(model.formatQuantity({amount:1,unit:'l'}),'1 L');
   assert.equal(model.formatQuantity({amount:2,unit:'bunch'}),'2 bunches');
+  assert.equal(model.formatQuantity({amount:1,unit:'piece'}),'1 pc');
   assert.equal(model.formatQuantity({amount:6,unit:'piece'}),'6 pcs');
   assert.equal(model.formatQuantityTotal([{amount:500,unit:'g'},{amount:500,unit:'g'}]),'1 kg');
 });

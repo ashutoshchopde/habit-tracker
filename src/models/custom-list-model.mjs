@@ -240,7 +240,7 @@ function formatQuantity(quantity){
   const clean=sanitizeQuantity(quantity);
   if(!clean) return '';
   const definitions={
-    piece:['piece','pieces'],pieces:['piece','pieces'],
+    piece:['pc','pcs'],pieces:['pc','pcs'],
     packet:['packet','packets'],packets:['packet','packets'],
     pack:['pack','packs'],packs:['pack','packs'],
     box:['box','boxes'],boxes:['box','boxes'],
