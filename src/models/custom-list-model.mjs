@@ -174,7 +174,7 @@ function buildChecklist(list,selection){
       name:item.name,
       quantities:chosen,
       ...(JSON.stringify(chosen)!==JSON.stringify(item.defaultQuantities)?{quantityOverride:true}:{}),
-      completed:false
+      completed:selected.completedById&&selected.completedById[item.id]===true
     };
   });
 }

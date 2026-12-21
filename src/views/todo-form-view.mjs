@@ -244,7 +244,10 @@ export function renderTodoFormView(container,context){
       const quantities=Object.fromEntries(selectedList.items.map(item=>[
         item.id,currentQuantities(item,selections.get(item.id)||{counts:{},customText:''})
       ]));
-      const items=CustomListModel.buildChecklist(selectedList,{itemIds:selectedIds,quantities});
+      const completedById=task&&task.listId===selectedList.id
+        ?Object.fromEntries(Array.from(existingItems,([id,item])=>[id,item.completed===true]))
+        :{};
+      const items=CustomListModel.buildChecklist(selectedList,{itemIds:selectedIds,quantities,completedById});
       onSubmit({title:draft.title.trim(),dueDate:draft.dueDate,recurrence:draft.recurrence,
         listId:selectedList.id,items});
       return;

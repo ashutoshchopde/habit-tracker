@@ -197,5 +197,5 @@ test('editing a task restores selected checklist items and task-specific quantit
   assert.equal(walk(result.checklistHost,n=>n.getAttribute?.('aria-label')==='Include Tomato')[0].checked,false);
   result.form.listeners.submit({preventDefault(){}});
   assert.deepEqual(h.calls[0].items[0].quantities,[{amount:500,unit:'g'}]);
-  assert.equal(h.calls[0].items[0].completed,false,'new occurrence draft resets item completion');
+  assert.equal(h.calls[0].items[0].completed,true,'editing a task preserves its checked items');
 });
