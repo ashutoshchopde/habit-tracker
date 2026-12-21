@@ -72,6 +72,7 @@ function createHarness(){
     onComplete:(id,dueDate)=>calls.push('complete:'+id+':'+dueDate),
     onUndoComplete:(id,activeDueDate,completedDueDate)=>calls.push('undo:'+id+':'+activeDueDate+':'+completedDueDate),
     onStop:(id,dueDate)=>calls.push('stop:'+id+':'+dueDate),
+    onToggleChecklistItem:(id,itemId,completed,dueDate)=>calls.push('item:'+id+':'+itemId+':'+completed+':'+dueDate),
     renderAddAction:()=>node('div',{class:'inline-add-action-slot'})
   };
   return {view:Object.freeze({render:renderTodoView,renderTodayReminderRow}),container,context,calls};
@@ -208,4 +209,49 @@ test('app imports the To-Do renderer functions directly and passes them to TodoC
   assert.match(moduleSource, /^export function renderTodoView\(/m);
   assert.match(moduleSource, /^export function renderTodayReminderRow\(/m);
   assert.doesNotMatch(moduleSource, /window\.TodoView|globalThis\.TodoView/);
+});
+
+
+test('To-Do task expands its checklist and delegates item completion independently',()=>{
+  const h=createHarness();
+  h.context.overdueTasks=[{
+    id:'weekly-shop',title:'Vegetable Shopping',dueDate:'2026-12-14',recurrence:'weekly',status:'active',
+    items:[
+      {id:'carrot',sourceItemId:'carrot',name:'Carrot',quantities:[{amount:750,unit:'g'}],completed:false},
+      {id:'tomato',sourceItemId:'tomato',name:'Tomato',quantities:[{amount:1,unit:'kg'}],completed:true}
+    ]
+  }];
+  const result=h.view.render(h.container,h.context);
+  const row=walk(h.container,n=>n.getAttribute?.('data-task-id')==='weekly-shop')[0];
+  assert.ok(row);
+  const expand=walk(row,n=>n.getAttribute?.('aria-label')==='Show checklist for Vegetable Shopping')[0];
+  assert.ok(expand);
+  const panel=walk(row,n=>n.classList?.contains('todo-checklist-panel'))[0];
+  assert.equal(panel.hidden,true);
+  expand.onclick();
+  assert.equal(panel.hidden,false);
+  assert.equal(expand.getAttribute('aria-expanded'),'true');
+  assert.match(panel.textContent,/Carrot/);
+  assert.match(panel.textContent,/750 g/);
+  const carrot=walk(panel,n=>n.getAttribute?.('aria-label')==='Mark item complete: Carrot')[0];
+  assert.ok(carrot);
+  carrot.onclick();
+  assert.equal(h.calls.at(-1),'item:weekly-shop:carrot:true:2026-12-14');
+});
+
+test('Today task reminder keeps checklist details out of Today and disables direct completion',()=>{
+  const h=createHarness();
+  const reminder=h.view.renderTodayReminderRow({
+    id:'weekly-shop',title:'Vegetable Shopping',dueDate:'2026-12-21',recurrence:'weekly',
+    items:[{id:'carrot',name:'Carrot',quantities:[{amount:250,unit:'g'}],completed:false}]
+  },{
+    el:node,todayDate:'2026-12-21',formatDate:()=> 'Dec 21',
+    onComplete:(id,date)=>h.calls.push('today-complete:'+id+':'+date)
+  });
+  const complete=walk(reminder,n=>n.classList?.contains('todo-reminder-complete'))[0];
+  assert.equal(complete.disabled,true);
+  assert.match(reminder.textContent,/Checklist in To-Do/);
+  assert.doesNotMatch(reminder.textContent,/Carrot|250 g/);
+  complete.onclick({stopPropagation(){}});
+  assert.deepEqual(h.calls,[]);
 });
