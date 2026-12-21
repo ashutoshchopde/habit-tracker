@@ -123,7 +123,11 @@ export function renderCustomListManager(container,context){
         render();return;
       }
       saving=true;save.disabled=true;save.textContent='Saving…';
-      onSave(clean);
+      Promise.resolve(onSave(clean)).then(success=>{
+        if(!success){saving=false;errorText='Could not save your changes. Review the entries and try again.';render();}
+      }).catch(()=>{
+        saving=false;errorText='Could not save your changes. Review the entries and try again.';render();
+      });
     };
     actions.appendChild(cancel);actions.appendChild(save);
     root.appendChild(actions);
