@@ -221,8 +221,10 @@ function sanitizeTask(value){
     const snapshotLastDueDate=undoValue.lastCompletedDueDate;
     const rawSnapshotItems=undoValue.items===undefined?[]:undoValue.items;
     const snapshotItems=sanitizeTaskItems(rawSnapshotItems);
+    // Older snapshots predate the template manifest. Preserve their exact
+    // checklist membership rather than borrowing a newer template manifest.
     const rawSnapshotTemplateItemIds=undoValue.templateItemIds===undefined
-      ?templateItemIds:undoValue.templateItemIds;
+      ?snapshotItems.map(item=>item.sourceItemId):undoValue.templateItemIds;
     const snapshotTemplateItemIds=sanitizeTemplateItemIds(rawSnapshotTemplateItemIds,snapshotItems);
     if(!Array.isArray(rawSnapshotItems)||snapshotItems.length!==rawSnapshotItems.length||
       snapshotTemplateItemIds===null||
@@ -344,7 +346,7 @@ function completionUndoSnapshot(value){
   if(task.recurrence==='none'){
     return task.status==='completed'&&task.dueDate===task.lastCompletedDueDate
       ? {dueDate:task.lastCompletedDueDate,completedCount:0,lastCompletedDate:null,lastCompletedDueDate:null,
-        items:[],templateItemIds:task.templateItemIds}
+        items:[],templateItemIds:[]}
       : null;
   }
   if(task.status!=='active') return null;
@@ -353,7 +355,8 @@ function completionUndoSnapshot(value){
       task.lastCompletedDueDate,task.lastCompletedDate);
     return next===task.dueDate
       ? {dueDate:task.lastCompletedDueDate,completedCount:0,lastCompletedDate:null,lastCompletedDueDate:null,
-        items:task.lastCompletedItems,templateItemIds:task.templateItemIds}
+        items:task.lastCompletedItems,
+        templateItemIds:task.lastCompletedItems.map(item=>item.sourceItemId)}
       : null;
   }catch(_){
     return null;
