@@ -12,7 +12,7 @@ function runtimeSourceFiles(directory){
   return fs.readdirSync(path.join(root,directory),{withFileTypes:true}).flatMap(entry=>{
     const relative=path.posix.join(directory,entry.name);
     if(entry.isDirectory()) return runtimeSourceFiles(relative);
-    return /\\.(?:html|js|mjs)$/.test(entry.name) ? [relative] : [];
+    return /\.(?:html|js|mjs)$/.test(entry.name) ? [relative] : [];
   });
 }
 
@@ -288,17 +288,16 @@ test('CSP blocks inline style attributes while retaining validated theme stylesh
 
   for(const sourcePath of runtimeSourcePaths){
     const source=read(sourcePath);
-    assert.doesNotMatch(source,/\\bstyle\\s*=\\s*["']/i,
+    assert.doesNotMatch(source,/\bstyle\s*=\s*["']/i,
       sourcePath+' must not introduce inline style attributes');
-    assert.doesNotMatch(source,/\\.style\\.cssText\\b|\\.setAttribute\\(\\s*['"]style['"]/i,
+    assert.doesNotMatch(source,/\.style\.cssText\b|\.setAttribute\(\s*['"]style['"]/i,
       sourcePath+' must not bypass style-src-attr through cssText or a style attribute setter');
   }
-  assert.match(theme,/document\\.createElement\\('style'\\)/,
+  assert.match(theme,/document\.createElement\('style'\)/,
     'Dynamic theme CSS remains isolated to the validated style-element path');
-  assert.match(settingsController,/style\\.textContent=buildThemeStyle\\(theme\\)/,
+  assert.match(settingsController,/style\.textContent=buildThemeStyle\(theme\)/,
     'Runtime theme CSS continues to come from the sanitized SettingsModel generator');
 });
-
 test('HTML has no inline JavaScript, inline event handlers, or third-party script sources', () => {
   const tags = parseHtmlStartTags(html);
   const scriptTags = tags.filter(entry => entry.tag === 'script');
@@ -1019,7 +1018,7 @@ test('Deployed security posture check is scheduled and reports HTTP response-hea
   assert.match(deployedHeadersTest,/x-content-type-options/);
   assert.match(deployedHeadersTest,/x-frame-options/);
   assert.match(deployedHeadersTest,/permissions-policy/);
-  assert.match(deployedHeadersTest,/style-src-attr\\s+'none'/i);
+  assert.match(deployedHeadersTest,/style-src-attr\s+'none'/i);
   assert.match(deployedHeadersTest,/payment=/i);
   assert.match(deployedHeadersTest,/usb=/i);
   assert.match(deployedHeadersTest,/cross-origin-resource-policy/);
