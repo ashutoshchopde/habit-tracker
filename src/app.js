@@ -32,6 +32,10 @@ import {
   renderStartDatePanel as renderHabitFormStartDatePanel
 } from './views/habit-form-view.mjs';
 import { TodoModel } from './models/todo-model.mjs';
+import { CustomListModel } from './models/custom-list-model.mjs';
+import { createCustomListStore, CUSTOM_LIST_STORAGE_KEY } from './stores/custom-list-store.mjs';
+import { createCustomListController } from './controllers/custom-list-controller.mjs';
+import { renderCustomListManager } from './views/custom-list-view.mjs';
 import { createTodoStore, TODO_STORAGE_KEY } from './stores/todo-store.mjs';
 import { createTodoController } from './controllers/todo-controller.mjs';
 import { createTodoControllerState } from './controllers/todo-controller-state.mjs';
@@ -190,12 +194,17 @@ function createEmptyAppState(){
   };
 }
 let state = createEmptyAppState();
+let customListData = CustomListModel.sanitizeData({});
 const todoStore = createTodoStore({
   // Resolve the active adapter on each operation so browser tests can swap
   // storage implementations without leaving this store bound to an old one.
   getItem:key=>HabitStorage.getItem(key),
   setItem:(key,value)=>HabitStorage.setItem(key,value)
 },sanitizeStoredTodos);
+const customListStore = createCustomListStore({
+  getItem:key=>HabitStorage.getItem(key),
+  setItem:(key,value)=>HabitStorage.setItem(key,value)
+},CustomListModel);
 const activityStore = HabitActivityStore.createActivityStore(HabitStorage);
 const goalStore = HabitGoalStore.createGoalStore(HabitStorage);
 const backupStore = createBackupStore(HabitStorage,{
@@ -228,6 +237,7 @@ const modalLifecycle = createModalLifecycle({ document, window });
 const viewScrollLifecycle = createViewScrollLifecycle({ window });
 const todoController = createTodoController({
   getTasks:()=>Array.isArray(state.todos) ? state.todos : [],
+  getCustomListData:()=>customListData,
   commitTasks:nextTodos=>{ saveTodos(nextTodos); },
   model:TodoModel,
   state:todoControllerState,
@@ -253,6 +263,23 @@ const todoController = createTodoController({
   recordDiagnostic:recordAppDiagnostic,
   document,
   focusViewHeading
+});
+const customListController = createCustomListController({
+  model:CustomListModel,
+  todoModel:TodoModel,
+  view:Object.freeze({renderManager:renderCustomListManager}),
+  getData:()=>customListData,
+  getTasks:()=>Array.isArray(state.todos)?state.todos:[],
+  commitChanges:commitCustomListChanges,
+  getModalHost:()=>document.getElementById('modal-content'),
+  captureModalFocusRestore:()=>modalLifecycle.captureFocusRestore(),
+  showModal:()=>showModal(),
+  hideModal,
+  el,
+  createId:newId,
+  rerender:render,
+  showToast,
+  recordDiagnostic:recordAppDiagnostic
 });
 const backupController = createBackupController({
   store:backupStore,
@@ -629,6 +656,8 @@ const settingsController=createSettingsController({
     installState,
     triggerInstall,
     openPrivacy,
+    openCustomListManager:customListController.openManager,
+    getCustomListSummary:customListController.getSummary,
     habitThemes:window.HABIT_THEMES,
     vaultEnabled:HabitStorage.isVaultEnabled,
     appVersion:HabitTrackerBuild.version
@@ -751,6 +780,8 @@ async function loadMeta(){
   // The dedicated record takes precedence. When it is absent, TodoStore uses
   // the old meta.todos array as a one-time migration source.
   const todoSnapshot=todoStore.read(hasMetadata ? parsed.todos : undefined);
+  const customListSnapshot=customListStore.read();
+  customListData=customListSnapshot.data;
   let metaChanged=false;
   if(hasMetadata){
     const themeSettings=sanitizeThemeSettings(parsed.themePreset,parsed.customTheme);
@@ -783,6 +814,9 @@ async function loadMeta(){
   const setEntries=[];
   if(todoSnapshot.needsPersist){
     setEntries.push([TODO_STORAGE_KEY,todoSnapshot.serialized]);
+  }
+  if(customListSnapshot.needsPersist){
+    setEntries.push([CUSTOM_LIST_STORAGE_KEY,customListSnapshot.serialized]);
   }
   if(metaChanged){
     setEntries.push([META_KEY,serializeMetaRecord(state)]);
@@ -891,6 +925,23 @@ function saveTodos(nextTodos=state.todos){
     state.todos=previousTodos;
     throw error;
   }
+}
+async function commitCustomListChanges(nextData,nextTodos){
+  const cleanData=CustomListModel.sanitizeData(nextData);
+  const cleanTodos=sanitizeStoredTodos(nextTodos);
+  if(!Array.isArray(nextTodos)||cleanTodos.length!==nextTodos.length){
+    throw new TypeError('Custom-list transaction contains an invalid To-Do task');
+  }
+  await HabitStorage.applyBatch({
+    setEntries:[
+      [CUSTOM_LIST_STORAGE_KEY,JSON.stringify(cleanData)],
+      [TODO_STORAGE_KEY,JSON.stringify(cleanTodos)]
+    ],
+    removeKeys:[]
+  });
+  customListData=cleanData;
+  state.todos=cleanTodos;
+  return true;
 }
 function saveMeta(){
   for (const h of state.habits){
@@ -2000,6 +2051,7 @@ function sanitizeImport(parsed){
   }
 
   const todos=sanitizeImportedTodos(parsed.meta.todos);
+  const customLists=CustomListModel.sanitizeData(parsed.customLists);
   const themeSettings = sanitizeThemeSettings(parsed.meta.themePreset, parsed.meta.customTheme);
   const sourcePreferences = parsed.preferences && typeof parsed.preferences === 'object' &&
     !Array.isArray(parsed.preferences) ? parsed.preferences : {};
@@ -2027,20 +2079,21 @@ function sanitizeImport(parsed){
       textSizeMode: sanitizeTextSizeMode(parsed.meta.textSizeMode),
       hapticsEnabled: parsed.meta.hapticsEnabled !== false
     },
-    data, notes, activities, goalEvents, preferences
+    data, notes, activities, goalEvents, preferences, customLists
   };
 }
 async function applyImport(clean){
   // Keep the safety restore points produced immediately before import. Only
   // replace the current personal datasets/preferences; never evict the only
   // recovery copy as part of the same restore operation.
-  const isAppDataKey = key => key === META_KEY || key === TODO_STORAGE_KEY || key === STATS_PREFERENCES_KEY ||
+  const isAppDataKey = key => key === META_KEY || key === TODO_STORAGE_KEY || key === CUSTOM_LIST_STORAGE_KEY || key === STATS_PREFERENCES_KEY ||
     key === QUICK_LOG_FAVORITES_KEY || key.startsWith(DATA_PREFIX) ||
     key.startsWith(NOTE_PREFIX) || key.startsWith(ACTIVITY_PREFIX) || key.startsWith(GOAL_PREFIX);
   const removeKeys = HabitStorage.keys().filter(isAppDataKey);
   const setEntries = [
     [META_KEY,serializeMetaRecord(clean.meta)],
     [TODO_STORAGE_KEY,JSON.stringify(sanitizeStoredTodos(clean.meta.todos))],
+    [CUSTOM_LIST_STORAGE_KEY,JSON.stringify(CustomListModel.sanitizeData(clean.customLists))],
     [STATS_PREFERENCES_KEY,JSON.stringify(clean.preferences.stats)],
     [QUICK_LOG_FAVORITES_KEY,JSON.stringify(clean.preferences.quickLogFavorites)]
   ];
@@ -2055,6 +2108,7 @@ async function applyImport(clean){
     const legacyCleanupComplete = HabitStorage.backend !== 'indexeddb' ||
       removeLegacyLocalAppKeys(isAppDataKey);
     state = clean.meta;
+    customListData=CustomListModel.sanitizeData(clean.customLists);
     statsController.setPreferences(clean.preferences.stats);
     saveThemeBootstrapSettings();
     applyTextSize(state.textSize || 'standard');
@@ -2091,6 +2145,7 @@ function collectExportSnapshot(snapshotState = state, options = {}){
       ...snapshotState,
       todos:sanitizeStoredTodos(snapshotState.todos)
     },
+    customLists:CustomListModel.sanitizeData(customListData),
     preferences:{
       stats:SettingsModel.sanitizeStatsPreferences(preferences.stats),
       quickLogFavorites:habitDetailController.sanitizeQuickLogFavorites(preferences.quickLogFavorites,snapshotState.habits)
@@ -2218,6 +2273,7 @@ async function eraseAllAppData(){
     window.localStorage.removeItem(THEME_CACHE_KEY);
     await HabitStorage.flush();
     state=createEmptyAppState();
+    customListData=CustomListModel.sanitizeData({});
     statsController.resetPreferences();
     _monthCache=new Map();
     currentView='today';
@@ -3252,6 +3308,8 @@ if (window.__HT_TEST__ === true) {
     createBackupInspector,
     diagnostics:LocalDiagnostics,
     getState: () => state,
+    getCustomListData:()=>CustomListModel.sanitizeData(customListData),
+    customListController,
     createEmptyAppState,
     sanitizeStoredTodos,
     sanitizeImportedTodos,
@@ -3259,7 +3317,7 @@ if (window.__HT_TEST__ === true) {
     setState: next => { state = next; _monthCache = new Map(); },
     resetMonthCache: () => { _monthCache = new Map(); },
     constants: {
-      APP_DATA_SCHEMA_VERSION, FIRST_RUN_COMPLETED_KEY, TOAST_DURATION_MS, MAX_IMPORT_ENTRIES, MAX_TODO_ENTRIES, MAX_NOTE_LENGTH, META_KEY, TODO_STORAGE_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, GOAL_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
+      APP_DATA_SCHEMA_VERSION, FIRST_RUN_COMPLETED_KEY, TOAST_DURATION_MS, MAX_IMPORT_ENTRIES, MAX_TODO_ENTRIES, MAX_NOTE_LENGTH, META_KEY, TODO_STORAGE_KEY, CUSTOM_LIST_STORAGE_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, GOAL_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
       AUTOBACKUP_2, AUTOBACKUP_TIME, BACKUP_FAILED_FLAG,
       COLORS, COLOR_NAMES, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
     },
