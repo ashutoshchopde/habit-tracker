@@ -1886,10 +1886,15 @@ function avatarInitial(name){
 }
 function makeAvatar(h, small){
   const cls = 'habit-avatar' + (small ? ' sm' : '') + (h.icon ? ' has-icon' : '');
-  const style = h.icon
-    ? 'background:rgba(0,0,0,0.06);color:var(--text)'
-    : `background:${h.color};color:${contrastTextColor(h.color)}`;
-  return el('div', { class: cls, style, 'aria-hidden': 'true' }, h.icon ? h.icon : avatarInitial(h.name));
+  const avatar = el('div', { class: cls, 'aria-hidden': 'true' }, h.icon ? h.icon : avatarInitial(h.name));
+  if(h.icon){
+    avatar.style.background = 'rgba(0,0,0,0.06)';
+    avatar.style.color = 'var(--text)';
+  }else{
+    avatar.style.background = h.color;
+    avatar.style.color = contrastTextColor(h.color);
+  }
+  return avatar;
 }
 /* Download helper: create URL, click, revoke 1s later. Delay is required —
    some browsers haven't finished reading the blob when click() returns. */
