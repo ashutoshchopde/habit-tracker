@@ -4,7 +4,7 @@ const MAX_LISTS=50;
 const MAX_ITEMS_PER_LIST=200;
 const MAX_PRESETS=100;
 const MAX_NAME_LENGTH=80;
-const MAX_QUANTITIES_PER_ITEM=20;
+const MAX_QUANTITIES_PER_ITEM=100;
 const ID_RE=/^[A-Za-z0-9_-]{1,64}$/;
 const NAME_RE=/^[\p{L}\p{N}][\p{L}\p{N} ._'’()&/-]{0,79}$/u;
 const UNIT_RE=/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,23}$/u;
@@ -174,7 +174,7 @@ function buildChecklist(list,selection){
       name:item.name,
       quantities:chosen,
       ...(JSON.stringify(chosen)!==JSON.stringify(item.defaultQuantities)?{quantityOverride:true}:{}),
-      completed:selected.completedById&&selected.completedById[item.id]===true
+      completed:Boolean(selected.completedById&&selected.completedById[item.id]===true)
     };
   });
 }
