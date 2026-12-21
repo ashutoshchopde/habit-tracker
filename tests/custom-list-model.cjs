@@ -148,3 +148,8 @@ test('repeated quantity selections remain separate so the form can restore prese
   assert.equal(model.formatQuantityTotal(selected[0].quantities),'500 g');
   assert.equal(selected[0].quantityOverride,true);
 });
+
+
+test('quantity selection limit is exposed to form consumers',()=>{
+  assert.equal(model.MAX_QUANTITIES_PER_ITEM,200);
+});

@@ -268,7 +268,7 @@ function formatQuantityTotal(quantities){
 }
 
 export const CustomListModel=Object.freeze({
-  MAX_LISTS,MAX_ITEMS_PER_LIST,MAX_PRESETS,MAX_NAME_LENGTH,
+  MAX_LISTS,MAX_ITEMS_PER_LIST,MAX_PRESETS,MAX_NAME_LENGTH,MAX_QUANTITIES_PER_ITEM,
   DEFAULT_QUANTITY_PRESETS,UNIT_DEFINITIONS,cleanName,unitDefinition,
   sanitizeQuantity,sanitizeQuantities,sanitizePreset,sanitizePresets,
   sanitizeItem,sanitizeList,sanitizeData,createList,createItem,createPreset,
