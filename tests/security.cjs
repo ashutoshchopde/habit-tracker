@@ -279,6 +279,17 @@ test('Content Security Policy keeps executable content and network access same-o
     'Inline style elements are still used for validated user-selected theme presets');
 });
 
+test('Habit avatars use CSP-compatible property-level style updates',()=>{
+  const start=app.indexOf('function makeAvatar(');
+  const end=app.indexOf('/* Download helper:',start);
+  assert.ok(start>=0 && end>start,'Habit avatar renderer must remain a named, directly testable boundary');
+  const source=app.slice(start,end);
+  assert.match(source,/avatar\\.style\\.background\\s*=/);
+  assert.match(source,/avatar\\.style\\.color\\s*=/);
+  assert.doesNotMatch(source,/\\bel\\(['"]div['"],\\s*\\{[^}]*\\bstyle\\s*[,}]/s,
+    'Do not pass a style attribute through the generic element helper under style-src-attr none');
+});
+
 test('CSP blocks inline style attributes while retaining validated theme stylesheet support',()=>{
   const csp=cspDirectives();
   assert.deepEqual(csp['style-src-attr'],["'none'"],
