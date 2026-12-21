@@ -7,7 +7,7 @@ const REQUIRED_POLICY={
   'x-content-type-options':/^nosniff$/i,
   'x-frame-options':/^(deny|sameorigin)$/i,
   'referrer-policy':/^(no-referrer|strict-origin|strict-origin-when-cross-origin)$/i,
-  'permissions-policy':/(?=.*camera=\\(\\))(?=.*microphone=\\(\\))(?=.*geolocation=\\(\\))(?=.*payment=\\(\\))(?=.*usb=\\(\\))/i,
+  'permissions-policy':/(?=.*camera=\(\))(?=.*microphone=\(\))(?=.*geolocation=\(\))(?=.*payment=\(\))(?=.*usb=\(\))/i,
   'cross-origin-opener-policy':/^same-origin$/i,
   'cross-origin-resource-policy':/^same-origin$/i
 };
