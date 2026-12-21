@@ -26,7 +26,7 @@ function harness(overrides={}){
   const calls=[],toasts=[],host={appendChild(){}};
   const controller=createCustomListController({
     model:CustomListModel,todoModel:TodoModel,
-    view:{renderManager:(mount,context)=>{calls.push(['renderManager',context]);return {rendered:true};}},
+    view:{renderManager:(_mount,context)=>{calls.push(['renderManager',context]);return {rendered:true};}},
     getData:()=>data,getTasks:()=>tasks,
     commitChanges:(nextData,nextTasks)=>{data=nextData;tasks=nextTasks;calls.push(['commit']);},
     getModalHost:()=>host,captureModalFocusRestore:()=>calls.push(['capture']),
