@@ -23,9 +23,6 @@ function validDate(value){
   const days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
   return day>=1&&day<=days[month-1];
 }
-function quantityText(quantities){
-  return (Array.isArray(quantities)?quantities:[]).map(item=>String(item.amount)+' '+item.unit).join(', ');
-}
 function parseQuantityText(value){
   if(typeof value!=='string'||!value.trim())return [];
   return value.split(',').map(entry=>{
@@ -99,7 +96,7 @@ export function renderTodoFormView(container,context){
   function currentList(){
     return customListData.lists.find(list=>list.id===selectedListId)||null;
   }
-  function currentQuantities(item,selection){
+  function currentQuantities(selection){
     const output=[];
     for(const preset of customListData.quantityPresets){
       const count=Number(selection.counts[preset.id]||0);
@@ -174,7 +171,7 @@ export function renderTodoFormView(container,context){
         customQuantity.addEventListener('input',()=>{selection.customText=customQuantity.value;});
         row.appendChild(quantityGroup);
         row.appendChild(el('label',{class:'todo-form-custom-quantity-label'},'Additional quantity (optional)',customQuantity));
-        const total=CustomListModel.formatQuantityTotal(currentQuantities(item,selection));
+        const total=CustomListModel.formatQuantityTotal(currentQuantities(selection));
         if(total) row.appendChild(el('p',{class:'habit-meta todo-form-quantity-total'},'Total: '+total));
       }
       checklistHost.appendChild(row);

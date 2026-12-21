@@ -221,7 +221,7 @@ test('To-Do task expands its checklist and delegates item completion independent
       {id:'tomato',sourceItemId:'tomato',name:'Tomato',quantities:[{amount:1,unit:'kg'}],completed:true}
     ]
   }];
-  const result=h.view.render(h.container,h.context);
+  h.view.render(h.container,h.context);
   const row=walk(h.container,n=>n.getAttribute?.('data-task-id')==='weekly-shop')[0];
   assert.ok(row);
   const expand=walk(row,n=>n.getAttribute?.('aria-label')==='Show checklist for Vegetable Shopping')[0];

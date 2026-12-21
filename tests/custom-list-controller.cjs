@@ -50,7 +50,7 @@ test('manager opens with current reusable lists and delegates save and close',()
   assert.ok(h.calls.some(call=>call[0]==='hide'));
 });
 
-test('template save synchronizes pending recurring tasks while preserving matching item completion',()=>{
+test('template save synchronizes pending recurring tasks while preserving matching item completion',async()=>{
   const h=harness();
   const updated=CustomListModel.sanitizeData({lists:[{id:'vegetables',name:'Vegetables',items:[
     {id:'carrot',name:'Carrots',defaultQuantities:[{amount:500,unit:'g'}]},
@@ -64,20 +64,23 @@ test('template save synchronizes pending recurring tasks while preserving matchi
   assert.equal(h.toasts.at(-1),'Reusable lists saved');
 });
 
-test('deleting a reusable list disconnects pending recurring tasks but retains their checklist snapshot',()=>{
+test('deleting a reusable list disconnects pending recurring tasks but retains their checklist snapshot',async()=>{
   const h=harness();
   assert.equal(await h.controller.save({lists:[],quantityPresets:[]}),true);
   assert.equal(h.tasks[0].listId,null);
   assert.equal(h.tasks[0].items.length,1);
 });
 
-test('template save leaves completed and one-time tasks unchanged',()=>{
+test('template save leaves completed and one-time tasks unchanged',async()=>{
   const h=harness();
   const current=h.tasks[0];
-  const completed=TodoModel.createTask({...current,id:'completed',status:'completed',recurrence:'none',
-    dueDate:'2026-12-21',anchorDate:'2026-12-21',completedCount:1,
-    lastCompletedDate:'2026-12-21',lastCompletedDueDate:'2026-12-21',
-    lastCompletedItems:current.items});
+  const completedBase=TodoModel.createTask({
+    id:'completed',title:'One-time shopping',dueDate:'2026-12-21',recurrence:'none',
+    listId:'vegetables',items:current.items
+  });
+  const completed=TodoModel.completeTask(completedBase,{
+    completedDate:'2026-12-21',expectedDueDate:'2026-12-21'
+  }).task;
   const once=TodoModel.createTask({id:'once',title:'One-time',dueDate:'2026-12-21',recurrence:'none',listId:'vegetables',items:current.items});
   const combined=harness({getTasks:()=>[current,completed,once]});
   const updated=CustomListModel.sanitizeData({lists:[{id:'vegetables',name:'Veg',items:[
@@ -89,7 +92,7 @@ test('template save leaves completed and one-time tasks unchanged',()=>{
   assert.deepEqual(combined.tasks[2],once);
 });
 
-test('controller rejects missing dependencies and reports an atomic commit failure',()=>{
+test('controller rejects missing dependencies and reports an atomic commit failure',async()=>{
   assert.throws(()=>createCustomListController({}),/dependencies/);
   const h=harness({commitChanges:()=>{throw new Error('quota');}});
   assert.equal(await h.controller.save({lists:[],quantityPresets:[]}),false);
