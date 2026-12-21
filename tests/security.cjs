@@ -7,6 +7,16 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
+
+function runtimeSourceFiles(directory){
+  return fs.readdirSync(path.join(root,directory),{withFileTypes:true}).flatMap(entry=>{
+    const relative=path.posix.join(directory,entry.name);
+    if(entry.isDirectory()) return runtimeSourceFiles(relative);
+    return /\.(?:html|js|mjs)$/.test(entry.name) ? [relative] : [];
+  });
+}
+
+const runtimeSourcePaths=['index.html','app-entry.js',...runtimeSourceFiles('src')];
 const html = read('index.html');
 const appEntry = read('app-entry.js');
 const packs = read('src/data/packs.mjs');
@@ -266,9 +276,38 @@ test('Content Security Policy keeps executable content and network access same-o
   assert.ok(!csp['script-src'].includes("'unsafe-inline'"));
   assert.ok(!csp['script-src'].includes("'unsafe-eval'"));
   assert.ok(csp['style-src']?.includes("'unsafe-inline'"),
-    'Inline style support is currently needed by the theme/presentation layer; its CSS values must remain validated');
+    'Inline style elements are still used for validated user-selected theme presets');
 });
 
+test('Habit avatars use CSP-compatible property-level style updates',()=>{
+  const start=app.indexOf('function makeAvatar(');
+  const end=app.indexOf('/* Download helper:',start);
+  assert.ok(start>=0 && end>start,'Habit avatar renderer must remain a named, directly testable boundary');
+  const source=app.slice(start,end);
+  assert.match(source,/avatar\.style\.background\s*=/);
+  assert.match(source,/avatar\.style\.color\s*=/);
+  assert.doesNotMatch(source,/el\(['"]div['"],\s*\{[^}]*\bstyle\s*[,}]/s,
+    'Do not pass a style attribute through the generic element helper under style-src-attr none');
+});
+test('CSP blocks inline style attributes while retaining validated theme stylesheet support',()=>{
+  const csp=cspDirectives();
+  assert.deepEqual(csp['style-src-attr'],["'none'"],
+    'Inline style attributes and CSSStyleDeclaration cssText/setAttribute paths must be blocked');
+  assert.ok(csp['style-src']?.includes("'unsafe-inline'"),
+    'Only the validated theme style element remains temporarily permitted');
+
+  for(const sourcePath of runtimeSourcePaths){
+    const source=read(sourcePath);
+    assert.doesNotMatch(source,/\bstyle\s*=\s*["']/i,
+      sourcePath+' must not introduce inline style attributes');
+    assert.doesNotMatch(source,/\.style\.cssText\b|\.setAttribute\(\s*['"]style['"]/i,
+      sourcePath+' must not bypass style-src-attr through cssText or a style attribute setter');
+  }
+  assert.match(theme,/document\.createElement\('style'\)/,
+    'Dynamic theme CSS remains isolated to the validated style-element path');
+  assert.match(settingsController,/style\.textContent=buildThemeStyle\(theme\)/,
+    'Runtime theme CSS continues to come from the sanitized SettingsModel generator');
+});
 test('HTML has no inline JavaScript, inline event handlers, or third-party script sources', () => {
   const tags = parseHtmlStartTags(html);
   const scriptTags = tags.filter(entry => entry.tag === 'script');
@@ -989,6 +1028,7 @@ test('Deployed security posture check is scheduled and reports HTTP response-hea
   assert.match(deployedHeadersTest,/x-content-type-options/);
   assert.match(deployedHeadersTest,/x-frame-options/);
   assert.match(deployedHeadersTest,/permissions-policy/);
+  assert.match(deployedHeadersTest,/style-src-attr/i);
   assert.match(deployedHeadersTest,/payment=/i);
   assert.match(deployedHeadersTest,/usb=/i);
   assert.match(deployedHeadersTest,/cross-origin-resource-policy/);

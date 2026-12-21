@@ -1886,10 +1886,15 @@ function avatarInitial(name){
 }
 function makeAvatar(h, small){
   const cls = 'habit-avatar' + (small ? ' sm' : '') + (h.icon ? ' has-icon' : '');
-  const style = h.icon
-    ? 'background:rgba(0,0,0,0.06);color:var(--text)'
-    : `background:${h.color};color:${contrastTextColor(h.color)}`;
-  return el('div', { class: cls, style, 'aria-hidden': 'true' }, h.icon ? h.icon : avatarInitial(h.name));
+  const avatar = el('div', { class: cls, 'aria-hidden': 'true' }, h.icon ? h.icon : avatarInitial(h.name));
+  if(h.icon){
+    avatar.style.background = 'rgba(0,0,0,0.06)';
+    avatar.style.color = 'var(--text)';
+  }else{
+    avatar.style.background = h.color;
+    avatar.style.color = contrastTextColor(h.color);
+  }
+  return avatar;
 }
 /* Download helper: create URL, click, revoke 1s later. Delay is required —
    some browsers haven't finished reading the blob when click() returns. */
@@ -3196,7 +3201,15 @@ function runSelfTest(){
   }
   const overlay = document.createElement('div');
   overlay.className = 'self-test-results';
-  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.9);color:#fff;z-index:9999;padding:20px;overflow:auto;font-family:monospace;font-size:0.875rem';
+  overlay.style.position = 'fixed';
+  overlay.style.inset = '0';
+  overlay.style.background = 'rgba(0,0,0,0.9)';
+  overlay.style.color = '#fff';
+  overlay.style.zIndex = '9999';
+  overlay.style.padding = '20px';
+  overlay.style.overflow = 'auto';
+  overlay.style.fontFamily = 'monospace';
+  overlay.style.fontSize = '0.875rem';
   overlay.appendChild(document.createTextNode('Self-test results (v' + (HabitTrackerBuild.version) + ')'));
   overlay.appendChild(document.createElement('br'));
   overlay.appendChild(document.createElement('br'));
