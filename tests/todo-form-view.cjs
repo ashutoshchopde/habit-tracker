@@ -40,6 +40,11 @@ function node(tag,attributes={},...children){
   children.forEach(child=>result.appendChild(child));
   return result;
 }
+function walk(root,predicate,found=[]){
+  if(predicate(root))found.push(root);
+  for(const child of root.children||[])if(child&&typeof child==='object')walk(child,predicate,found);
+  return found;
+}
 function createHarness(task=null,customListData={lists:[],quantityPresets:[]}){
   const container=node('div');
   const calls=[];
@@ -132,6 +137,10 @@ test('app imports the To-Do Form View renderer directly and passes it to TodoCon
   assert.doesNotMatch(app,/window\.TodoFormView/);
   assert.match(app,/formView:Object\.freeze\(\{render:renderTodoFormView\}\)/);
   assert.doesNotMatch(entry,/todo-form-view\.js|todo-form-view\.mjs/);
+  assert.match(app,/createCustomListStore/);
+  assert.match(app,/createCustomListController/);
+  assert.match(app,/CUSTOM_LIST_STORAGE_KEY/);
+  assert.match(app,/customLists:CustomListModel\.sanitizeData\(customListData\)/);
   assert.match(moduleSource,/^export function renderTodoFormView\(/m);
   assert.doesNotMatch(moduleSource,/window\.TodoFormView|globalThis\.TodoFormView/);
 });

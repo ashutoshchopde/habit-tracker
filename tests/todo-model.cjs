@@ -294,7 +294,8 @@ test('completed task occurrences remain selectable and expose a reversible compl
     dueDate:'2026-12-14',
     completedCount:0,
     lastCompletedDate:null,
-    lastCompletedDueDate:null
+    lastCompletedDueDate:null,
+    items:[]
   });
   const visible=model.selectCompletedTasksForMonth([completed.task],'2026-12');
   assert.equal(visible.length,1);
