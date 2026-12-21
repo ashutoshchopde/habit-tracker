@@ -2513,6 +2513,70 @@ input.settings-switch{width:51px;height:31px;min-width:51px;min-height:31px;flex
 .todo-form>input:focus-visible,.todo-form>select:focus-visible{outline:3px solid var(--blue);outline-offset:2px;}
 .todo-form-error{min-height:1.4em;margin:0;color:var(--red);font-size:var(--type-footnote);}
 .todo-form-actions{display:flex;justify-content:flex-end;gap:10px;padding-top:8px;}
+
+.todo-task-row.has-checklist{grid-template-columns:44px minmax(0,1fr) auto;}
+.todo-task-toggle:disabled{opacity:.38;cursor:not-allowed;}
+.todo-task-checklist-summary{color:var(--muted);font-size:var(--type-footnote);}
+.todo-checklist-expand{
+  min-height:40px;padding:7px 10px;border:1px solid var(--sep);
+  border-radius:var(--radius-control);background:var(--fill);color:var(--text);
+  font:inherit;font-size:var(--type-footnote);font-weight:650;cursor:pointer;
+}
+.todo-checklist-expand:focus-visible,.todo-checklist-item-toggle:focus-visible{
+  outline:3px solid var(--blue);outline-offset:2px;
+}
+.todo-checklist-panel{grid-column:2/-1;width:100%;min-width:0;padding-top:12px;border-top:1px solid var(--sep);}
+.todo-checklist-panel[hidden]{display:none;}
+.todo-checklist-list{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none;}
+.todo-checklist-row{display:flex;align-items:center;gap:10px;min-width:0;padding:7px 0;}
+.todo-checklist-item-toggle{flex:0 0 36px;width:36px;height:36px;min-width:36px;min-height:36px;}
+.todo-checklist-item-details{display:flex;flex:1;align-items:center;justify-content:space-between;gap:12px;min-width:0;}
+.todo-checklist-item-name{overflow-wrap:anywhere;font-size:var(--type-subhead);}
+.todo-checklist-item-quantity{flex:0 0 auto;color:var(--muted);font-size:var(--type-footnote);font-variant-numeric:tabular-nums;}
+.todo-checklist-row.is-complete .todo-checklist-item-name{text-decoration:line-through;color:var(--muted);}
+.todo-checklist-row.is-complete .todo-checklist-item-toggle{background:var(--blue);border-color:var(--blue);}
+.todo-checklist-row.is-complete .todo-checkmark{color:var(--blue-foreground,#fff);}
+.todo-checklist-panel .todo-checklist-row:focus-within{border-radius:var(--radius-control);}
+
+.todo-form-checklist{display:flex;flex-direction:column;gap:9px;margin:2px 0;}
+.todo-form-checklist-item{display:flex;flex-direction:column;gap:9px;padding:12px;border:1px solid var(--sep);border-radius:var(--radius-card);background:var(--fill);}
+.todo-form-checklist-item-heading{display:flex;align-items:center;gap:10px;cursor:pointer;}
+.todo-form-checklist-item-heading input{width:20px;height:20px;flex:0 0 20px;accent-color:var(--blue);}
+.todo-form-checklist-item-name{font-weight:650;}
+.todo-form-quantity-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}
+.todo-form-quantity-option{display:grid;grid-template-columns:20px minmax(0,1fr) 58px;align-items:center;gap:6px;min-height:42px;padding:5px 7px;border:1px solid var(--sep);border-radius:var(--radius-control);background:var(--card);font-size:var(--type-footnote);font-weight:500;}
+.todo-form-quantity-option input[type="checkbox"]{width:18px;height:18px;accent-color:var(--blue);}
+.todo-form-quantity-option input[type="number"]{width:100%;min-height:32px;padding:4px 5px;border:1px solid var(--sep);border-radius:7px;background:var(--card);color:var(--text);font:inherit;text-align:center;}
+.todo-form-quantity-option input:disabled{opacity:.35;}
+.todo-form-custom-quantity-label{display:flex;flex-direction:column;gap:5px;color:var(--muted);font-size:var(--type-footnote);}
+.todo-form-custom-quantity-label input{width:100%;min-height:40px;padding:8px 10px;border:1px solid var(--sep);border-radius:var(--radius-control);background:var(--card);color:var(--text);font:inherit;}
+.todo-form-quantity-total{margin:0;color:var(--blue);font-weight:650;}
+.todo-form-checklist-item [aria-invalid="true"]{border-color:var(--red);}
+
+.custom-list-manager{display:flex;flex-direction:column;gap:12px;padding:4px 0 12px;}
+.custom-list-manager>p{margin:0;}
+.custom-list-editor-card{display:flex;flex-direction:column;gap:10px;padding:12px;margin:0 0 10px;border:1px solid var(--sep);border-radius:var(--radius-card);background:var(--card);}
+.custom-list-editor-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;}
+.custom-list-editor-heading input,.custom-list-item-editor input,.custom-list-preset-row input{
+  width:100%;min-width:0;min-height:42px;padding:8px 10px;border:1px solid var(--sep);
+  border-radius:var(--radius-control);background:var(--fill);color:var(--text);font:inherit;
+}
+.custom-list-item-editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) auto;align-items:center;gap:7px;}
+.custom-list-preset-row{display:grid;grid-template-columns:100px minmax(0,1fr) auto;align-items:center;gap:7px;padding:8px 10px;}
+.custom-list-preset-row+.custom-list-preset-row{border-top:1px solid var(--sep);}
+.custom-list-add-item,.custom-list-add-list,.custom-list-add-preset{min-height:42px;}
+.custom-list-add-list,.custom-list-add-preset{width:100%;}
+.custom-list-manager .todo-form-actions{position:sticky;bottom:0;padding:12px 0 max(12px,env(safe-area-inset-bottom));background:var(--bg);}
+.custom-list-manager input:focus-visible{outline:3px solid var(--blue);outline-offset:2px;}
+@media(max-width:420px){
+  .todo-task-row.has-checklist{grid-template-columns:44px minmax(0,1fr);}
+  .todo-task-row.has-checklist .todo-checklist-expand{grid-column:2;justify-self:start;}
+  .todo-task-row.has-checklist .todo-checklist-panel{grid-column:1/-1;}
+  .todo-task-row.has-checklist .todo-task-actions{grid-column:2;}
+  .todo-form-quantity-options{grid-template-columns:minmax(0,1fr);}
+  .custom-list-item-editor{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+  .custom-list-item-editor button{grid-column:2;justify-self:end;}
+}
 @media(max-width:420px){
   .todo-row:not(.todo-task-row){align-items:flex-start;flex-direction:column;}
   .todo-task-row{grid-template-columns:44px minmax(0,1fr);}

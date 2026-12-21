@@ -68,6 +68,10 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 - Completed tasks remain visible with a strikethrough title. Newly completed occurrences can be reopened using the checked circular control, restoring the task to pending.
 - A recurring task has one active occurrence at a time, and its next occurrence is scheduled only after the current occurrence is completed.
 - The Completed section shows the latest completed occurrence per recurring task series; the app does not present an unlimited occurrence history.
+- Create generic reusable lists in Settings for shopping, packing, supplies, and other repeatable checklists. Add named items with default quantities, then choose a list and select only the items needed for a task.
+- Configure quantity presets for weight (g/kg), volume (ml/L), numeric counts, packets, bunches, and custom units. Select a preset more than once or combine presets; compatible quantities are totalled while unlike units stay separate.
+- Expand a task in the To-Do planner to check off individual items. The task completes automatically when every selected item is checked; recurring occurrences reset their checkboxes and retain the latest list selection.
+- Editing a reusable list immediately updates linked pending recurring tasks, preserving completion for unchanged items and any task-specific quantity overrides. Completed occurrences keep their historical checklist snapshot.
 
 ### Make it yours
 - Light, dark, and system appearance.

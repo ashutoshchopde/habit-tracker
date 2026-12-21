@@ -16,7 +16,8 @@ export function renderSettingsView(view, context) {
     'formatDateTime', 'formatBackupSize', 'openExportSheet', 'importData',
     'exportCSV', 'restoreAutoBackup', 'openDeviceDataProtection',
     'eraseAllDataOnThisDevice', 'loadSampleData', 'openPackPicker',
-    'installState', 'triggerInstall', 'openPrivacy'
+    'installState', 'triggerInstall', 'openPrivacy',
+    'openCustomListManager','getCustomListSummary'
   ];
   const missingCommand = requiredCommands.find(name => typeof context[name] !== 'function');
   if (missingCommand) {
@@ -52,6 +53,8 @@ export function renderSettingsView(view, context) {
     installState,
     triggerInstall,
     openPrivacy,
+    openCustomListManager,
+    getCustomListSummary,
     openVacationSheet,
     formatDate,
     habitThemes,
@@ -179,6 +182,17 @@ export function renderSettingsView(view, context) {
     if (typeof openVacationSheet === 'function') openVacationSheet();
   }, 'setting-vacation'));
   view.appendChild(gp);
+
+  view.appendChild(el('div',{class:'section-header'},'Reusable Lists'));
+  const customListSummary=getCustomListSummary()||{};
+  const customListCount=Number.isInteger(customListSummary.listCount)?customListSummary.listCount:0;
+  const customItemCount=Number.isInteger(customListSummary.itemCount)?customListSummary.itemCount:0;
+  const customPresetCount=Number.isInteger(customListSummary.presetCount)?customListSummary.presetCount:0;
+  const customListsGroup=el('div',{class:'grouped settings-grouped'});
+  customListsGroup.appendChild(mkRow('Manage reusable lists',
+    customListCount+' lists · '+customItemCount+' items · '+customPresetCount+' quantity presets',
+    openCustomListManager,'setting-custom-lists'));
+  view.appendChild(customListsGroup);
 
   view.appendChild(el('div', { class: 'section-header' }, 'Backup health'));
   const backupHealth = getBackupHealth();

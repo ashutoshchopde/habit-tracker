@@ -31,6 +31,7 @@ function node(tag,attributes={},...children){
     getAttribute(name){return this.attributes[name]??null;},
     removeAttribute(name){delete this.attributes[name];},
     get textContent(){return this.children.map(child=>typeof child==='string'?child:child?.textContent||'').join('');},
+    set textContent(value){this.children=[String(value)];},
     focus(){this.focused=true;}
   };
   for(const [key,value] of Object.entries(attributes)){
@@ -40,11 +41,16 @@ function node(tag,attributes={},...children){
   children.forEach(child=>result.appendChild(child));
   return result;
 }
-function createHarness(task=null){
+function walk(root,predicate,found=[]){
+  if(predicate(root))found.push(root);
+  for(const child of root.children||[])if(child&&typeof child==='object')walk(child,predicate,found);
+  return found;
+}
+function createHarness(task=null,customListData={lists:[],quantityPresets:[]}){
   const container=node('div');
   const calls=[];
   const context={
-    el:node,task,
+    el:node,task,customListData,
     onCancel:()=>calls.push('cancel'),
     onSubmit:draft=>calls.push(draft)
   };
@@ -132,6 +138,111 @@ test('app imports the To-Do Form View renderer directly and passes it to TodoCon
   assert.doesNotMatch(app,/window\.TodoFormView/);
   assert.match(app,/formView:Object\.freeze\(\{render:renderTodoFormView\}\)/);
   assert.doesNotMatch(entry,/todo-form-view\.js|todo-form-view\.mjs/);
+  assert.match(app,/createCustomListStore/);
+  assert.match(app,/createCustomListController/);
+  assert.match(app,/CUSTOM_LIST_STORAGE_KEY/);
+  assert.match(app,/if\(hasCustomListConfiguration\(customListData\)\)\s*\{\s*data\.customLists=CustomListModel\.sanitizeData\(customListData\);\s*\}/);
   assert.match(moduleSource,/^export function renderTodoFormView\(/m);
   assert.doesNotMatch(moduleSource,/window\.TodoFormView|globalThis\.TodoFormView/);
+});
+
+
+test('Add Task can select a reusable list, include selected items and combine multiple quantity presets',()=>{
+  const customListData={
+    lists:[{id:'vegetables',name:'Vegetables',items:[
+      {id:'carrot',name:'Carrot',defaultQuantities:[{amount:250,unit:'g'}]},
+      {id:'tomato',name:'Tomato',defaultQuantities:[{amount:1,unit:'kg'}]}
+    ]}],
+    quantityPresets:[
+      {id:'250g',amount:250,unit:'g'},
+      {id:'500g',amount:500,unit:'g'},
+      {id:'1kg',amount:1,unit:'kg'}
+    ]
+  };
+  const h=createHarness(null,customListData);
+  const result=h.view.render(h.container,h.context);
+  result.titleInput.value='Vegetable Shopping';
+  result.dateInput.value='2026-12-21';
+  result.listSelect.value='vegetables';
+  result.listSelect.listeners.change();
+  assert.deepEqual(result.selections.get('carrot').counts,{'250g':1,'500g':0,'1kg':0});
+
+  const tomatoToggle=walk(result.checklistHost,n=>n.getAttribute?.('aria-label')==='Include Tomato')[0];
+  assert.ok(tomatoToggle);
+  tomatoToggle.checked=false;
+  tomatoToggle.listeners.change();
+
+  const carrot500=walk(result.checklistHost,n=>n.getAttribute?.('aria-label')==='Carrot 500 g')[0];
+  assert.ok(carrot500);
+  carrot500.checked=true;
+  carrot500.listeners.change();
+  assert.deepEqual(result.selections.get('carrot').counts,{'250g':1,'500g':1,'1kg':0});
+
+  result.form.listeners.submit({preventDefault(){}});
+  const draft=h.calls[0];
+  assert.equal(draft.title,'Vegetable Shopping');
+  assert.equal(draft.listId,'vegetables');
+  assert.deepEqual(draft.items,[
+    {id:'carrot',sourceItemId:'carrot',name:'Carrot',
+      quantities:[{amount:250,unit:'g'},{amount:500,unit:'g'}],
+      quantityOverride:true,completed:false}
+  ]);
+});
+
+test('editing a task restores selected checklist items and task-specific quantities',()=>{
+  const customListData={
+    lists:[{id:'vegetables',name:'Vegetables',items:[
+      {id:'carrot',name:'Carrot',defaultQuantities:[{amount:250,unit:'g'}]},
+      {id:'tomato',name:'Tomato',defaultQuantities:[{amount:1,unit:'kg'}]}
+    ]}],
+    quantityPresets:[{id:'250g',amount:250,unit:'g'},{id:'500g',amount:500,unit:'g'},{id:'1kg',amount:1,unit:'kg'}]
+  };
+  const task={
+    id:'shop',title:'Vegetable Shopping',dueDate:'2026-12-21',recurrence:'weekly',listId:'vegetables',
+    items:[{id:'carrot',sourceItemId:'carrot',name:'Carrot',
+      quantities:[{amount:500,unit:'g'}],quantityOverride:true,completed:true}]
+  };
+  const h=createHarness(task,customListData);
+  const result=h.view.render(h.container,h.context);
+  assert.equal(result.listSelect.value,'vegetables');
+  assert.equal(walk(result.checklistHost,n=>n.getAttribute?.('aria-label')==='Include Carrot')[0].checked,true);
+  assert.equal(walk(result.checklistHost,n=>n.getAttribute?.('aria-label')==='Include Tomato')[0].checked,false);
+  assert.deepEqual(result.selections.get('carrot').counts,{'250g':0,'500g':1,'1kg':0});
+  result.form.listeners.submit({preventDefault(){}});
+  assert.deepEqual(h.calls[0].items[0].quantities,[{amount:500,unit:'g'}]);
+  assert.equal(h.calls[0].items[0].completed,true,'editing a task preserves its checked items');
+});
+
+
+test('Add Task requires at least one selected item from a reusable list',()=>{
+  const data={lists:[{id:'veg',name:'Vegetables',items:[{id:'carrot',name:'Carrot',defaultQuantities:[]}]}],quantityPresets:[]};
+  const h=createHarness(null,data);
+  const result=h.view.render(h.container,h.context);
+  result.titleInput.value='Shopping';
+  result.dateInput.value='2026-12-21';
+  result.listSelect.value='veg';
+  result.listSelect.listeners.change();
+  const include=walk(result.checklistHost,n=>n.getAttribute?.('aria-label')==='Include Carrot')[0];
+  include.checked=false;
+  include.listeners.change();
+  result.form.listeners.submit({preventDefault(){}});
+  assert.equal(h.calls.length,0);
+  assert.match(result.errorRegion.textContent,/Select at least one item/);
+});
+
+test('Add Task rejects malformed additional quantities instead of silently dropping them',()=>{
+  const data={lists:[{id:'veg',name:'Vegetables',items:[{id:'carrot',name:'Carrot',defaultQuantities:[]}]}],
+    quantityPresets:[{id:'250g',amount:250,unit:'g'}]};
+  const h=createHarness(null,data);
+  const result=h.view.render(h.container,h.context);
+  result.titleInput.value='Shopping';
+  result.dateInput.value='2026-12-21';
+  result.listSelect.value='veg';
+  result.listSelect.listeners.change();
+  const custom=walk(result.checklistHost,n=>n.getAttribute?.('aria-label')==='Carrot additional quantities')[0];
+  custom.value='250g';
+  custom.listeners.input();
+  result.form.listeners.submit({preventDefault(){}});
+  assert.equal(h.calls.length,0);
+  assert.match(result.errorRegion.textContent,/positive amount followed by a unit/);
 });

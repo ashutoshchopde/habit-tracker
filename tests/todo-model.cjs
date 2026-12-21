@@ -60,7 +60,11 @@ test('creating a task trims its title and creates one active anchored occurrence
     status:'active',
     completedCount:0,
     lastCompletedDate:null,
-    lastCompletedDueDate:null
+    lastCompletedDueDate:null,
+    listId:null,
+    items:[],
+    templateItemIds:[],
+    lastCompletedItems:[]
   });
 });
 
@@ -291,7 +295,9 @@ test('completed task occurrences remain selectable and expose a reversible compl
     dueDate:'2026-12-14',
     completedCount:0,
     lastCompletedDate:null,
-    lastCompletedDueDate:null
+    lastCompletedDueDate:null,
+    items:[],
+    templateItemIds:[]
   });
   const visible=model.selectCompletedTasksForMonth([completed.task],'2026-12');
   assert.equal(visible.length,1);
@@ -394,4 +400,152 @@ test('changing a recurring schedule invalidates the old completion undo snapshot
   assert.equal(changed.ok,true);
   assert.equal(changed.task.lastCompletionUndo,null);
   assert.equal(model.canUndoLastCompletion(changed.task),false);
+});
+
+
+test('checklist item toggles are date-safe and identify automatic completion',()=>{
+  const current=model.createTask(task({
+    id:'shopping',title:'Vegetable shopping',recurrence:'weekly',listId:'vegetables',
+    items:[
+      {id:'carrot',sourceItemId:'carrot',name:'Carrot',quantities:[{amount:250,unit:'g'}],completed:false},
+      {id:'tomato',sourceItemId:'tomato',name:'Tomato',quantities:[{amount:500,unit:'g'}],completed:false}
+    ]
+  }));
+  const first=model.toggleChecklistItem(current,'carrot',{expectedDueDate:'2026-12-14',completed:true});
+  assert.equal(first.ok,true);
+  assert.equal(first.allCompleted,false);
+  const second=model.toggleChecklistItem(first.task,'tomato',{expectedDueDate:'2026-12-14',completed:true});
+  assert.equal(second.ok,true);
+  assert.equal(second.allCompleted,true);
+  assert.equal(model.toggleChecklistItem(second.task,'tomato',{expectedDueDate:'2026-12-13'}).reason,'stale-occurrence');
+  assert.equal(model.toggleChecklistItem(second.task,'missing').reason,'item-not-found');
+});
+
+test('recurring checklist completion saves the finished items, resets next occurrence and supports undo',()=>{
+  const current=model.createTask(task({
+    id:'shopping',title:'Vegetable shopping',recurrence:'weekly',listId:'vegetables',
+    items:[
+      {id:'carrot',sourceItemId:'carrot',name:'Carrot',quantities:[{amount:250,unit:'g'}],completed:true},
+      {id:'tomato',sourceItemId:'tomato',name:'Tomato',quantities:[{amount:500,unit:'g'}],completed:true}
+    ]
+  }));
+  const beforeFinalToggle={...current,items:current.items.map((item,index)=>index===1?{...item,completed:false}:item)};
+  const completed=model.completeTask(current,{
+    completedDate:'2026-12-14',expectedDueDate:'2026-12-14',undoItems:beforeFinalToggle.items
+  });
+  assert.equal(completed.ok,true);
+  assert.equal(completed.task.dueDate,'2026-12-21');
+  assert.deepEqual(completed.task.items.map(item=>item.completed),[false,false]);
+  assert.deepEqual(completed.task.lastCompletedItems.map(item=>item.completed),[true,true]);
+  const restored=model.undoLastCompletion(completed.task,{
+    expectedDueDate:'2026-12-21',expectedCompletedDueDate:'2026-12-14'
+  });
+  assert.equal(restored.ok,true);
+  assert.deepEqual(restored.task.items.map(item=>item.completed),[true,false]);
+  assert.equal(restored.task.dueDate,'2026-12-14');
+});
+
+test('undo restores the previous template manifest after the next occurrence is synchronized',()=>{
+  const original=model.createTask(task({
+    id:'shopping',title:'Vegetable shopping',recurrence:'weekly',listId:'vegetables',
+    items:[{
+      id:'carrot',sourceItemId:'carrot',name:'Carrot',
+      quantities:[{amount:250,unit:'g'}],completed:true
+    }],
+    templateItemIds:['carrot','potato']
+  }));
+  const completed=model.completeTask(original,{
+    completedDate:'2026-12-14',expectedDueDate:'2026-12-14'
+  });
+  assert.equal(completed.ok,true);
+  const synchronized=model.synchronizeTaskList(completed.task,{
+    id:'vegetables',name:'Vegetables',items:[
+      {id:'carrot',name:'Carrot',defaultQuantities:[{amount:250,unit:'g'}]},
+      {id:'potato',name:'Potato',defaultQuantities:[{amount:1,unit:'kg'}]},
+      {id:'tomato',name:'Tomato',defaultQuantities:[{amount:500,unit:'g'}]}
+    ]
+  });
+  assert.equal(synchronized.ok,true);
+  assert.deepEqual(synchronized.task.templateItemIds,['carrot','potato','tomato']);
+  assert.deepEqual(synchronized.task.items.map(item=>item.sourceItemId),['carrot','tomato']);
+
+  const restored=model.undoLastCompletion(synchronized.task,{
+    expectedDueDate:'2026-12-21',expectedCompletedDueDate:'2026-12-14'
+  });
+  assert.equal(restored.ok,true);
+  assert.deepEqual(restored.task.templateItemIds,['carrot','potato']);
+  assert.deepEqual(restored.task.items.map(item=>item.sourceItemId),['carrot']);
+  assert.equal(restored.task.items[0].completed,true);
+});
+
+test('one-time checklist task is not complete until every item is checked',()=>{
+  const current=model.createTask(task({
+    id:'packing',title:'Packing',items:[
+      {id:'shirt',name:'Shirt',completed:false,quantities:[]},
+      {id:'charger',name:'Charger',completed:false,quantities:[]}
+    ]
+  }));
+  const blocked=model.completeTask(current,{completedDate:'2026-12-14'});
+  assert.equal(blocked.ok,false);
+  assert.equal(blocked.reason,'checklist-incomplete');
+  const one=model.toggleChecklistItem(current,'shirt');
+  const two=model.toggleChecklistItem(one.task,'charger');
+  const completed=model.completeTask(two.task,{completedDate:'2026-12-14',undoItems:one.task.items});
+  assert.equal(completed.ok,true);
+  assert.equal(completed.task.status,'completed');
+  assert.deepEqual(completed.task.items.map(item=>item.completed),[true,true]);
+});
+
+test('pending recurring task synchronization updates template and preserves matching completion states',()=>{
+  const current=model.createTask(task({
+    id:'shopping',title:'Vegetable shopping',recurrence:'weekly',listId:'vegetables',
+    items:[
+      {id:'carrot',sourceItemId:'carrot',name:'Old carrot',quantities:[{amount:1,unit:'kg'}],completed:true},
+      {id:'brinjal',sourceItemId:'brinjal',name:'Brinjal',quantities:[],completed:false}
+    ],
+    templateItemIds:['carrot','brinjal','potato']
+  }));
+  const list={id:'vegetables',name:'Vegetables',items:[
+    {id:'carrot',name:'Carrots',defaultQuantities:[{amount:500,unit:'g'}]},
+    {id:'potato',name:'Potato',defaultQuantities:[{amount:2,unit:'kg'}]},
+    {id:'tomato',name:'Tomato',defaultQuantities:[{amount:1,unit:'kg'}]}
+  ]};
+  const result=model.synchronizeTaskList(current,list);
+  assert.equal(result.ok,true);
+  assert.deepEqual(result.task.items,[
+    {id:'carrot',sourceItemId:'carrot',name:'Carrots',quantities:[{amount:500,unit:'g'}],completed:true},
+    {id:'tomato',sourceItemId:'tomato',name:'Tomato',quantities:[{amount:1,unit:'kg'}],completed:false}
+  ]);
+  assert.deepEqual(result.task.templateItemIds,['carrot','potato','tomato']);
+  const oneTime=model.createTask(task({id:'one',listId:'vegetables',items:current.items}));
+  assert.equal(model.synchronizeTaskList(oneTime,list).reason,'not-linked-pending-recurring');
+});
+
+
+test('template sync does not reintroduce previously unselected items but adds new template items',()=>{
+  const current=model.createTask(task({
+    id:'selective-shop',title:'Selective shopping',recurrence:'weekly',listId:'vegetables',
+    items:[{id:'carrot',sourceItemId:'carrot',name:'Carrot',quantities:[],completed:false}],
+    templateItemIds:['carrot','potato']
+  }));
+  const list={id:'vegetables',name:'Vegetables',items:[
+    {id:'carrot',name:'Carrot',defaultQuantities:[]},
+    {id:'potato',name:'Potato',defaultQuantities:[]},
+    {id:'tomato',name:'Tomato',defaultQuantities:[]}
+  ]};
+  const result=model.synchronizeTaskList(current,list);
+  assert.deepEqual(result.task.items.map(item=>item.sourceItemId),['carrot','tomato']);
+  assert.deepEqual(result.task.templateItemIds,['carrot','potato','tomato']);
+});
+
+
+test('one-time checklist task derives template membership from sanitized task items',()=>{
+  const created=model.createTask(task({
+    id:'packing',title:'Packing',items:[
+      {id:'shirt',name:'Shirt',completed:false,quantities:[]},
+      {id:'charger',name:'Charger',completed:false,quantities:[]}
+    ]
+  }));
+  assert.deepEqual(created.templateItemIds,['shirt','charger']);
+  assert.ok(model.sanitizeTask(created));
 });

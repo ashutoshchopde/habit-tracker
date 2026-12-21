@@ -42,7 +42,7 @@ function validate(dependencies){
 export function createTodoController(dependencies){
   validate(dependencies);
   const {
-    getTasks,commitTasks,model,state,view,formView,el,
+    getTasks,commitTasks,model,state,view,formView,el,getCustomListData,
     getTodayDate,isTodaySelected,formatDate,createId,getFormHost,
     captureModalFocusRestore,hideModal,showModal,rerender,showToast,
     recordDiagnostic,document,focusViewHeading
@@ -125,7 +125,8 @@ export function createTodoController(dependencies){
       onComplete:(id,expectedDueDate)=>complete(id,expectedDueDate),
       onUndoComplete:(id,expectedDueDate,expectedCompletedDueDate)=>
         undoComplete(id,expectedDueDate,expectedCompletedDueDate),
-      onStop:(id,expectedDueDate)=>stop(id,expectedDueDate)
+      onStop:(id,expectedDueDate)=>stop(id,expectedDueDate),
+      onToggleChecklistItem:(id,itemId,completed,expectedDueDate)=>toggleChecklistItem(id,itemId,completed,expectedDueDate)
     });
   }
 
@@ -138,6 +139,7 @@ export function createTodoController(dependencies){
     formView.render(getFormHost(),{
       el,
       task,
+      customListData:typeof getCustomListData==='function'?getCustomListData():{lists:[],quantityPresets:[]},
       todayDate:getTodayDate(),
       id:createId(),
       onCancel:()=>{if(isActive()) hideModal();},
@@ -194,7 +196,9 @@ export function createTodoController(dependencies){
       expectedDueDate
     });
     if(!result.ok){
-      showToast('This task has changed. Refresh the list and try again.');
+      showToast(result.reason==='checklist-incomplete'
+        ?'Complete every checklist item before finishing this task.'
+        :'This task has changed. Refresh the list and try again.');
       rerender();
       return false;
     }
@@ -203,6 +207,46 @@ export function createTodoController(dependencies){
     rerender();
     restoreActionFocus();
     showToast(result.nextDueDate?'Task completed. Next occurrence scheduled.':'Task completed');
+    return true;
+  }
+
+  function toggleChecklistItem(id,itemId,completed,expectedDueDate){
+    if(!isActive()) return false;
+    const task=findTask(id);
+    if(!task){rerender();return false;}
+    const result=model.toggleChecklistItem(task,itemId,{
+      completed,expectedDueDate
+    });
+    if(!result.ok){
+      showToast(result.reason==='stale-occurrence'
+        ?'This task has changed. Refresh the list and try again.'
+        :'This checklist item could not be updated.');
+      rerender();
+      return false;
+    }
+    let updated=result.task;
+    let message='Checklist item updated';
+    if(result.allCompleted){
+      const completion=model.completeTask(updated,{
+        completedDate:getTodayDate(),
+        expectedDueDate:task.dueDate,
+        undoItems:task.items
+      });
+      if(!completion.ok){
+        showToast('The task could not be completed. Your checklist was not changed.');
+        rerender();
+        return false;
+      }
+      updated=completion.task;
+      message=completion.nextDueDate
+        ?'All items completed. Next occurrence scheduled.'
+        :'All items completed. Task finished.';
+    }
+    const nextTasks=tasks().map(item=>item.id===id?updated:item);
+    if(!persist(nextTasks)) return false;
+    rerender();
+    restoreActionFocus();
+    showToast(message);
     return true;
   }
 
@@ -273,6 +317,7 @@ export function createTodoController(dependencies){
     render,
     openForm,
     complete,
+    toggleChecklistItem,
     undoComplete,
     stop,
     getTodayDueTasks,

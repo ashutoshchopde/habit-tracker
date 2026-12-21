@@ -2,6 +2,13 @@
 
 All notable project changes are documented here.
 
+## [Unreleased]
+
+### Added
+- Reusable generic lists managed from Settings, with editable items, configurable quantity presets, unit-aware totals, and task-level checklist snapshots.
+- Expandable To-Do checklists with individual item completion, automatic task completion, and recurring-task reset/undo support.
+- Immediate synchronization of reusable-list edits to linked pending recurring tasks, preserving checked state for unchanged items and task-specific quantity overrides; completed occurrences remain unchanged.
+
 ## [7.0.0] — 2026-12-19
 
 ### Added
