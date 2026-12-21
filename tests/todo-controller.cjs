@@ -59,6 +59,11 @@ function createHarness(overrides={}){
       calls.push(['updateTask',task,draft]);
       return {ok:true,task:{...task,...draft}};
     },
+    toggleChecklistItem(task,itemId,options){
+      calls.push(['toggleChecklistItem',task,itemId,options]);
+      const items=(task.items||[]).map(item=>item.id===itemId?{...item,completed:options.completed}:item);
+      return {ok:true,task:{...task,items},allCompleted:items.length>0&&items.every(item=>item.completed)};
+    },
     completeTask(task,options){
       calls.push(['completeTask',task,options]);
       if(overrides.completeResult) return overrides.completeResult(task,options);
@@ -104,6 +109,7 @@ function createHarness(overrides={}){
   }};
   const controller=createTodoController({
     getTasks:()=>tasksRef,
+    getCustomListData:()=>({lists:[],quantityPresets:[]}),
     commitTasks(next){
       counters.commits++;
       if(failCommit) throw new Error('simulated persistence error');
@@ -143,6 +149,7 @@ test('controller validates explicit feature dependencies and existing model/view
   assert.equal(typeof h.controller.render,'function');
   assert.equal(typeof h.controller.openForm,'function');
   assert.equal(typeof h.controller.complete,'function');
+  assert.equal(typeof h.controller.toggleChecklistItem,'function');
   assert.equal(typeof h.controller.undoComplete,'function');
   assert.equal(typeof h.controller.stop,'function');
   assert.equal(typeof h.controller.dispose,'function');
@@ -328,4 +335,30 @@ test('dispose is idempotent and rendered callbacks stop invoking app services af
   context.onStop('overdue','2026-12-14');
   assert.equal(h.counters.rerenders,previousRenders);
   assert.equal(h.counters.commits,0);
+});
+
+
+test('individual checklist completion persists progress and automatically completes the final item',()=>{
+  const h=createHarness();
+  const task={...h.tasks[0],items:[
+    {id:'carrot',sourceItemId:'carrot',name:'Carrot',quantities:[{amount:250,unit:'g'}],completed:false},
+    {id:'tomato',sourceItemId:'tomato',name:'Tomato',quantities:[{amount:500,unit:'g'}],completed:false}
+  ]};
+  h.tasks[0]=task;
+  assert.equal(h.controller.toggleChecklistItem(task.id,'carrot',true,task.dueDate),true);
+  assert.equal(h.tasks[0].items[0].completed,true);
+  assert.equal(h.tasks[0].items[1].completed,false);
+  assert.equal(h.controller.toggleChecklistItem(task.id,'tomato',true,task.dueDate),true);
+  const completeCall=h.calls.filter(item=>item[0]==='completeTask').at(-1);
+  assert.deepEqual(completeCall[2].undoItems,task.items);
+  assert.equal(h.tasks[0].dueDate,'2027-01-14');
+  assert.ok(h.notifications.at(-1).includes('All items completed'));
+  assert.equal(h.counters.commits,2);
+});
+
+test('task item completion rejects a stale or missing task without committing',()=>{
+  const h=createHarness({toggleResult:{ok:false,reason:'stale-occurrence'}});
+  assert.equal(h.controller.toggleChecklistItem('overdue','carrot',true,'2026-12-13'),false);
+  assert.equal(h.counters.commits,0);
+  assert.ok(h.notifications.at(-1).includes('changed'));
 });
