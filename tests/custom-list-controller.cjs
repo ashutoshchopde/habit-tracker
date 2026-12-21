@@ -56,7 +56,7 @@ test('template save synchronizes pending recurring tasks while preserving matchi
     {id:'carrot',name:'Carrots',defaultQuantities:[{amount:500,unit:'g'}]},
     {id:'potato',name:'Potato',defaultQuantities:[{amount:1,unit:'kg'}]}
   ]}],quantityPresets:[]});
-  assert.equal(h.controller.save(updated),true);
+  assert.equal(await h.controller.save(updated),true);
   assert.deepEqual(h.tasks[0].items,[
     {id:'carrot',sourceItemId:'carrot',name:'Carrots',quantities:[{amount:500,unit:'g'}],completed:true},
     {id:'potato',sourceItemId:'potato',name:'Potato',quantities:[{amount:1,unit:'kg'}],completed:false}
@@ -66,7 +66,7 @@ test('template save synchronizes pending recurring tasks while preserving matchi
 
 test('deleting a reusable list disconnects pending recurring tasks but retains their checklist snapshot',()=>{
   const h=harness();
-  assert.equal(h.controller.save({lists:[],quantityPresets:[]}),true);
+  assert.equal(await h.controller.save({lists:[],quantityPresets:[]}),true);
   assert.equal(h.tasks[0].listId,null);
   assert.equal(h.tasks[0].items.length,1);
 });
@@ -83,7 +83,7 @@ test('template save leaves completed and one-time tasks unchanged',()=>{
   const updated=CustomListModel.sanitizeData({lists:[{id:'vegetables',name:'Veg',items:[
     {id:'new',name:'New item',defaultQuantities:[]}
   ]}],quantityPresets:[]});
-  combined.controller.save(updated);
+  await combined.controller.save(updated);
   assert.equal(combined.tasks[0].items[0].name,'New item');
   assert.deepEqual(combined.tasks[1],completed);
   assert.deepEqual(combined.tasks[2],once);
@@ -92,6 +92,6 @@ test('template save leaves completed and one-time tasks unchanged',()=>{
 test('controller rejects missing dependencies and reports an atomic commit failure',()=>{
   assert.throws(()=>createCustomListController({}),/dependencies/);
   const h=harness({commitChanges:()=>{throw new Error('quota');}});
-  assert.equal(h.controller.save({lists:[],quantityPresets:[]}),false);
+  assert.equal(await h.controller.save({lists:[],quantityPresets:[]}),false);
   assert.ok(h.toasts.at(-1).includes('Could not save'));
 });

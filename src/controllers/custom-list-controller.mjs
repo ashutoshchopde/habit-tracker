@@ -38,7 +38,7 @@ export function createCustomListController(dependencies){
     showModal();
     return result||true;
   }
-  function save(nextData){
+  async function save(nextData){
     if(disposed) return false;
     const clean=model.sanitizeData(nextData);
     const currentTasks=getTasks();
@@ -52,7 +52,7 @@ export function createCustomListController(dependencies){
       return result.ok?result.task:task;
     });
     try{
-      commitChanges(clean,nextTasks);
+      await commitChanges(clean,nextTasks);
     }catch(_error){
       recordDiagnostic('storage-write-failed');
       showToast('Could not save reusable lists. Your existing lists and tasks were not changed.');
