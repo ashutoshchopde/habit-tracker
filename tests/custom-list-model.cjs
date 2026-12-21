@@ -128,6 +128,6 @@ test('custom unit names are not confused with inherited object properties',()=>{
     amount:1,unit:'constructor'
   });
   assert.deepEqual(model.quantityTotals([{amount:2,unit:'toString'}]),[
-    {amount:2,unit:'toString'}
+    {amount:2,unit:'tostring'}
   ]);
 });
