@@ -81,6 +81,18 @@ async function audit(page, label) {
   await page.evaluate(() => document.querySelector('#toast-stack')?.remove());
   // Audit stable, fully rendered UI. Wait for finite CSS transitions as well
   // as entry animations so axe never measures interpolated colours mid-change.
+  const avatarPaint = await page.locator('.habit-avatar').evaluateAll(nodes => nodes.map(node => {
+    const computed = getComputedStyle(node);
+    return {
+      background:computed.backgroundColor,
+      color:computed.color
+    };
+  }));
+  assert.ok(avatarPaint.every(avatar =>
+    avatar.background !== 'rgba(0, 0, 0, 0)' &&
+    avatar.color !== 'rgba(0, 0, 0, 0)'
+  ),'[a11y] ' + label + ': habit avatars must retain their explicit foreground and background colours under the active CSP');
+
   await page.evaluate(async () => {
     const animations = document.getAnimations().filter(animation => {
       const timing = animation.effect && animation.effect.getTiming();
