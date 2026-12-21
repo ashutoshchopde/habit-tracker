@@ -55,7 +55,7 @@ test('checklist creation retains selected items and their multiple quantities',(
     {amount:250,unit:'g'},{amount:500,unit:'g'}
   ]}});
   assert.deepEqual(items,[{id:'carrot',sourceItemId:'carrot',name:'Carrot',
-    quantities:[{amount:250,unit:'g'},{amount:500,unit:'g'}],completed:false}]);
+    quantities:[{amount:250,unit:'g'},{amount:500,unit:'g'}],quantityOverride:true,completed:false}]);
   assert.equal(model.formatQuantityTotal(items[0].quantities),'750 g');
 });
 
