@@ -136,3 +136,39 @@ test('changing a legacy item unit removes its old default quantities',async()=>{
   assert.equal(saved.lists[0].items[0].unit,'g');
   assert.deepEqual(saved.lists[0].items[0].defaultQuantities,[]);
 });
+
+
+test('editor rejects markup-shaped list names and item names before persistence',async()=>{
+  await ready;
+  const attacks=['<script>alert(1)</script>','"><img src=x onerror=alert(1)>'];
+
+  for(const attack of attacks){
+    const listHarness=harness({lists:[],quantityPresets:[]});
+    listHarness.render();
+    click(listHarness.host,'custom-list-add-list').onclick();
+    const listName=input(listHarness.host,'List name');
+    listName.value=attack;
+    listName.listeners.input();
+    saveButton(listHarness.host).onclick();
+    assert.equal(listHarness.calls.some(value=>value&&value.lists),false,
+      'A markup-shaped list name must never reach the persistence callback');
+    assert.ok(listHarness.host.textContent.includes('Enter a valid list name.'));
+
+    const itemHarness=harness({lists:[],quantityPresets:[]});
+    itemHarness.render();
+    click(itemHarness.host,'custom-list-add-list').onclick();
+    const safeListName=input(itemHarness.host,'List name');
+    safeListName.value='Safe groceries';
+    safeListName.listeners.input();
+    click(itemHarness.host,'custom-list-add-item').onclick();
+    const itemName=input(itemHarness.host,'Item name');
+    itemName.value=attack;
+    itemName.listeners.input();
+    saveButton(itemHarness.host).onclick();
+    assert.equal(itemHarness.calls.some(value=>value&&value.lists),false,
+      'A markup-shaped item name must never reach the persistence callback');
+    assert.ok(itemHarness.host.textContent.includes(
+      'Every item needs a valid name and measurement unit.'
+    ));
+  }
+});
