@@ -96,7 +96,7 @@ test('quantity formatter emits readable compact labels',()=>{
 
 test('item and preset factories validate and preserve custom count units',()=>{
   assert.deepEqual(model.createItem({id:'eggs',name:'Eggs',defaultQuantities:[{amount:6,unit:'eggs'}]}),{
-    id:'eggs',name:'Eggs',defaultQuantities:[{amount:6,unit:'eggs'}]
+    id:'eggs',name:'Eggs',unit:'eggs',defaultQuantities:[{amount:6,unit:'eggs'}]
   });
   assert.deepEqual(model.createPreset({id:'6-eggs',amount:6,unit:'eggs'}),{
     id:'6-eggs',amount:6,unit:'eggs'
@@ -166,4 +166,22 @@ test('template sync distinguishes unselected existing items from newly added tem
   ]};
   const synced=model.synchronizeChecklist(previous,list,['carrot','potato']);
   assert.deepEqual(synced.map(item=>item.sourceItemId),['carrot','tomato']);
+});
+
+test('new items store a measurement unit without requiring a default quantity',()=>{
+  assert.deepEqual(model.createItem({id:'milk',name:'Milk',unit:'ml'}),{
+    id:'milk',name:'Milk',unit:'ml',defaultQuantities:[]
+  });
+  assert.deepEqual(model.createItem({id:'rice',name:'Rice',unit:'kg'}),{
+    id:'rice',name:'Rice',unit:'kg',defaultQuantities:[]
+  });
+});
+
+test('legacy list items retain their quantities and infer a measurement unit',()=>{
+  const clean=model.sanitizeItem({
+    id:'rice',name:'Rice',defaultQuantities:[{amount:1,unit:'kg'}]
+  });
+  assert.equal(clean.unit,'kg');
+  assert.deepEqual(clean.defaultQuantities,[{amount:1,unit:'kg'}]);
+  assert.equal(model.sanitizeItem({id:'rice',name:'Rice',unit:'<script>'}),null);
 });
