@@ -1347,8 +1347,13 @@ test('Reusable-list modules stay within safe input, storage and DOM boundaries',
   ]){
     assert.doesNotMatch(source,/\b(?:eval|Function)\s*\(/,
       name+' must not dynamically execute user-controlled content');
-    assert.doesNotMatch(source,/\.innerHTML\s*=|\.outerHTML\s*=|\.insertAdjacentHTML\s*\(/,
+    assert.doesNotMatch(source,/\.outerHTML\s*=|\.insertAdjacentHTML\s*\(/,
       name+' must not construct UI from HTML strings');
+    const htmlAssignments=[...source.matchAll(/\.innerHTML\s*=\s*([^;\\n]+);/g)];
+    for(const [,value] of htmlAssignments){
+      assert.equal(value.trim(),"''",
+        name+' may only clear an existing mount with innerHTML, never inject content');
+    }
     assert.doesNotMatch(source,/\bdocument\.write(?:ln)?\s*\(/,
       name+' must not write HTML directly into the document');
     assert.doesNotMatch(source,/javascript\s*:/i,
