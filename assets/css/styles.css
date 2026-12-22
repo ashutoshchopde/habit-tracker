@@ -2589,6 +2589,11 @@ input.settings-switch{width:51px;height:31px;min-width:51px;min-height:31px;flex
 .custom-list-error{margin:8px 0 0;min-height:1.4em;}
 .custom-list-manager input:focus-visible,.custom-list-manager select:focus-visible,.custom-list-manager button:focus-visible{outline:3px solid var(--blue);outline-offset:2px;}
 @media(max-width:420px){
+  .todo-task-row.has-checklist{grid-template-columns:44px minmax(0,1fr);}
+  .todo-task-row.has-checklist .todo-checklist-expand{grid-column:2;justify-self:start;}
+  .todo-task-row.has-checklist .todo-checklist-panel{grid-column:1/-1;}
+  .todo-task-row.has-checklist .todo-task-actions{grid-column:2;}
+  .todo-form-quantity-options{grid-template-columns:minmax(0,1fr);}
   .custom-list-item-editor{grid-template-columns:minmax(0,1fr) minmax(104px,.85fr);}
   .custom-list-item-editor button{grid-column:2;justify-self:end;}
   .custom-list-manager-actions{flex-wrap:wrap;}
