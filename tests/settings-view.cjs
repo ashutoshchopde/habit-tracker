@@ -104,7 +104,7 @@ function createHarness(overrides = {}) {
     installState: () => 'ios-guide',
     triggerInstall: () => calls.push(['triggerInstall']),
     openPrivacy: () => calls.push(['openPrivacy']),
-    openCustomListManager:()=>calls.push(['openCustomListManager']),
+    openCustomListManager:options=>calls.push(options===undefined?['openCustomListManager']:['openCustomListManager',options]),
     getCustomListSummary:()=>({listCount:2,itemCount:7,presetCount:18,lists:[{id:'groceries',name:'Groceries',itemCount:4},{id:'household',name:'Household',itemCount:3}]}),
     habitThemes: { default: { name: 'Default' }, ocean: { name: 'Ocean' } },
     vaultEnabled: false,
