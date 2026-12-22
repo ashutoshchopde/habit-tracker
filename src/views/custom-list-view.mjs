@@ -143,7 +143,7 @@ export function renderCustomListManager(container,context){
           unit.appendChild(el('option',{value},label));
         }
         unit.value=selectedUnit;
-        unit.addEventListener('change',()=>{item.unit=unit.value;});
+        unit.addEventListener('change',()=>{item.unit=unit.value;item.defaultQuantities=[];});
         const remove=el('button',{type:'button',class:'todo-stop-button','aria-label':'Remove '+(item.name||'item')},'Remove');
         remove.onclick=()=>{draft.items=draft.items.filter(entry=>entry.id!==item.id);render();};
         row.appendChild(itemName);row.appendChild(unit);row.appendChild(remove);items.appendChild(row);
