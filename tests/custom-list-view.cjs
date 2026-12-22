@@ -77,7 +77,7 @@ test('Add List opens the editor and saves names, items and units without default
   const unit=walk(h.host,item=>item.tag==='select'&&item.getAttribute('aria-label')==='Measurement unit')[0];
   unit.value='ml';
   unit.listeners.change();
-  click(h.host,'Save List').onclick();
+  walk(h.host,item=>item.tag==='button'&&item.getAttribute('class')==='btn primary')[0].onclick();
   await new Promise(resolve=>setImmediate(resolve));
   const saved=h.calls.find(value=>value&&value.lists);
   assert.ok(saved);
