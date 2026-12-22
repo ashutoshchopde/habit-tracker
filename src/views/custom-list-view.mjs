@@ -60,7 +60,7 @@ export function renderCustomListManager(container,context){
   const {el,model,onSave,onCancel,createId}=context;
   const source=model.sanitizeData(context.data);
   let lists=source.lists.map(cloneList);
-  let presets=source.quantityPresets.map(item=>({...item}));
+  const presets=source.quantityPresets.map(item=>({...item}));
   let draft=null;
   if(context.createNew===true){draft={id:createId(),name:'',items:[],existing:false};}
   else if(context.initialListId){
