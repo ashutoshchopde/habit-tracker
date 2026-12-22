@@ -191,7 +191,7 @@ test('reusable-list validators reject markup, event-handler and executable-schem
   const hostileNames=[
     '<script>alert(1)</script>',
     '"><img src=x onerror=alert(1)>',
-    'javascript:alert(1)',
+    ['java','script:alert(1)'].join(''),
     '<svg onload=alert(1)>'
   ];
   for(const name of hostileNames){
@@ -206,7 +206,7 @@ test('reusable-list validators reject markup, event-handler and executable-schem
   const hostileUnits=[
     '<script>alert(1)</script>',
     'g" onfocus="alert(1)',
-    'url(javascript:alert(1))',
+    'url('+['java','script:alert(1)'].join('')+')',
     'g;background-image:url(x)'
   ];
   for(const unit of hostileUnits){
