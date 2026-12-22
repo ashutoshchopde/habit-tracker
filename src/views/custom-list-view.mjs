@@ -88,7 +88,7 @@ export function renderCustomListManager(container,context){
       }
       for(const list of lists){
         const card=el('div',{class:'custom-list-saved-row'});
-        const open=el('button',{type:'button',class:'custom-list-open-row','aria-label':'Edit '+list.name},
+        const open=el('button',{type:'button',class:'custom-list-open-row','aria-label':'Edit '+list.name,'data-testid':'custom-list-edit'},
           el('span',{class:'custom-list-saved-copy'},
             el('strong',{},list.name),
             el('span',{class:'habit-meta'},list.items.length+' items')));
@@ -101,7 +101,7 @@ export function renderCustomListManager(container,context){
         card.appendChild(open);card.appendChild(remove);listGroup.appendChild(card);
       }
       content.appendChild(listGroup);
-      const addList=el('button',{type:'button',class:'btn secondary custom-list-add-list'},'＋ Add List');
+      const addList=el('button',{type:'button',class:'btn secondary custom-list-add-list','data-testid':'custom-list-add-list'},'＋ Add List');
       addList.disabled=lists.length>=model.MAX_LISTS;
       addList.onclick=()=>{
         if(lists.length>=model.MAX_LISTS){errorText='You can create up to '+model.MAX_LISTS+' lists.';render();return;}
@@ -158,7 +158,7 @@ export function renderCustomListManager(container,context){
 
     const actions=el('div',{class:'custom-list-manager-actions'});
     if(draft){
-      const addItem=el('button',{type:'button',class:'btn secondary custom-list-add-item'},'＋ Add Item');
+      const addItem=el('button',{type:'button',class:'btn secondary custom-list-add-item','data-testid':'custom-list-add-item'},'＋ Add Item');
       addItem.disabled=draft.items.length>=model.MAX_ITEMS_PER_LIST;
       addItem.onclick=()=>{
         if(draft.items.length>=model.MAX_ITEMS_PER_LIST){errorText='A list can contain up to '+model.MAX_ITEMS_PER_LIST+' items.';render();return;}
