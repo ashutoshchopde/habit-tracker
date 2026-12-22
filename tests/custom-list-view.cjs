@@ -47,7 +47,7 @@ function harness(data){
   };
   return {host,calls,context,render:()=>renderCustomListManager(host,context)};
 }
-const click=(root,label)=>walk(root,item=>item.tag==='button'&&item.textContent===label)[0];
+const click=(root,label)=>walk(root,item=>item.tag==='button'&&item.getAttribute('data-testid')===label)[0];
 const input=(root,label)=>walk(root,item=>item.tag==='input'&&item.getAttribute('aria-label')===label)[0];
 
 test('manager opens with saved list names and an Add List action',async()=>{
@@ -57,8 +57,8 @@ test('manager opens with saved list names and an Add List action',async()=>{
   ]}],quantityPresets:[]});
   h.render();
   assert.ok(h.host.textContent.includes('Groceries'));
-  assert.ok(click(h.host,'＋ Add List'));
-  assert.ok(walk(h.host,item=>item.tag==='button'&&item.getAttribute('aria-label')==='Edit Groceries').length);
+  assert.ok(click(h.host,'custom-list-add-list'));
+  assert.ok(walk(h.host,item=>item.tag==='button'&&item.getAttribute('data-testid')==='custom-list-edit').length);
 });
 
 test('Add List opens the editor and saves names, items and units without default quantities',async()=>{
@@ -70,7 +70,7 @@ test('Add List opens the editor and saves names, items and units without default
   const name=input(h.host,'List name');
   name.value='Weekly groceries';
   name.listeners.input();
-  click(h.host,'＋ Add Item').onclick();
+  click(h.host,'custom-list-add-item').onclick();
   const itemName=input(h.host,'Item name');
   itemName.value='Milk';
   itemName.listeners.input();
@@ -94,7 +94,7 @@ test('selecting a saved list opens the same editor with its existing values',asy
     {id:'flour',name:'Flour',unit:'kg',defaultQuantities:[{amount:1,unit:'kg'}]}
   ]}],quantityPresets:[]});
   h.render();
-  walk(h.host,item=>item.tag==='button'&&item.getAttribute('aria-label')==='Edit Pantry')[0].onclick();
+  walk(h.host,item=>item.tag==='button'&&item.getAttribute('data-testid')==='custom-list-edit')[0].onclick();
   assert.ok(h.host.textContent.includes('Edit List'));
   assert.equal(input(h.host,'List name').value,'Pantry');
   const unit=walk(h.host,item=>item.tag==='select'&&item.getAttribute('aria-label')==='Measurement unit')[0];
@@ -109,7 +109,7 @@ test('Cancel closes the modal without saving and the fixed action area includes 
   click(h.host,'＋ Add List').onclick();
   const actions=walk(h.host,item=>item.attributes.class==='custom-list-manager-actions')[0];
   assert.ok(actions);
-  assert.ok(walk(actions,item=>item.tag==='button'&&item.textContent==='＋ Add Item').length);
+  assert.ok(walk(actions,item=>item.tag==='button'&&item.getAttribute('data-testid')==='custom-list-add-item').length);
   click(actions,'Cancel').onclick();
   assert.deepEqual(h.calls,['cancel']);
 });
