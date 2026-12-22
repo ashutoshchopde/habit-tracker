@@ -20,7 +20,7 @@ function cloneList(list){
     }))
   };
 }
-function appendQuantityPresets(el,container,presets,model,createId,setError){
+function appendQuantityPresets(el,container,presets,model,createId,setError,rerender){
   const disclosure=el('details',{class:'custom-list-preset-disclosure'});
   disclosure.appendChild(el('summary',{},'Quantity presets'));
   disclosure.appendChild(el('p',{class:'habit-meta'},
@@ -37,14 +37,14 @@ function appendQuantityPresets(el,container,presets,model,createId,setError){
     amount.addEventListener('input',()=>{preset.amount=Number(amount.value);});
     unit.addEventListener('input',()=>{preset.unit=unit.value.trim().toLowerCase();});
     const remove=el('button',{type:'button',class:'todo-stop-button','aria-label':'Remove quantity preset'},'Remove');
-    remove.onclick=()=>{const index=presets.indexOf(preset);if(index>=0)presets.splice(index,1);container();};
+    remove.onclick=()=>{const index=presets.indexOf(preset);if(index>=0)presets.splice(index,1);rerender();};
     row.appendChild(amount);row.appendChild(unit);row.appendChild(remove);group.appendChild(row);
   }
   disclosure.appendChild(group);
   const add=el('button',{type:'button',class:'btn secondary custom-list-add-preset'},'＋ Add quantity preset');
   add.onclick=()=>{
-    if(presets.length>=model.MAX_PRESETS){setError('You can configure up to '+model.MAX_PRESETS+' presets.');container();return;}
-    presets.push({id:createId(),amount:1,unit:'piece'});container();
+    if(presets.length>=model.MAX_PRESETS){setError('You can configure up to '+model.MAX_PRESETS+' presets.');rerender();return;}
+    presets.push({id:createId(),amount:1,unit:'piece'});rerender();
   };
   disclosure.appendChild(add);
   container._presetDisclosure=disclosure;
@@ -64,7 +64,6 @@ export function renderCustomListManager(container,context){
   let draft=null;
   let errorText='';
   let saving=false;
-  let invalidPreset=false;
 
   function render(){
     const root=el('div',{class:'custom-list-manager','aria-label':'Manage reusable lists'});
@@ -107,7 +106,7 @@ export function renderCustomListManager(container,context){
       };
       content.appendChild(addList);
       const presetHolder=el('div',{class:'custom-list-preset-holder'});
-      appendQuantityPresets(el,presetHolder,presets,model,createId,message=>{errorText=message;});
+      appendQuantityPresets(el,presetHolder,presets,model,createId,message=>{errorText=message;},render);
       content.appendChild(presetHolder._presetDisclosure);
     }else{
       content.appendChild(el('p',{class:'habit-meta'},
@@ -193,7 +192,6 @@ export function renderCustomListManager(container,context){
         render();return;
       }
       if(clean.quantityPresets.length!==presets.length){
-        invalidPreset=true;
         errorText='One or more quantity presets are invalid. Use a positive amount and a valid unit.';
         render();return;
       }
