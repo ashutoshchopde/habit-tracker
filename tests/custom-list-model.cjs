@@ -40,7 +40,7 @@ test('list creation validates names and unique item IDs',()=>{
   assert.deepEqual(model.createList({id:'vegetables',name:' Vegetables ',items:[
     {id:'carrot',name:'Carrot',defaultQuantities:[{amount:250,unit:'g'}]}
   ]}),{id:'vegetables',name:'Vegetables',items:[
-    {id:'carrot',name:'Carrot',defaultQuantities:[{amount:250,unit:'g'}]}
+    {id:'carrot',name:'Carrot',unit:'g',defaultQuantities:[{amount:250,unit:'g'}]}
   ]});
   assert.throws(()=>model.createList({id:'bad id',name:'Bad',items:[]}),/valid list/);
   assert.throws(()=>model.createList({id:'bad',name:'Bad',items:[{id:'x',name:''}]}),/invalid items/);
