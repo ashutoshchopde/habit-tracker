@@ -85,7 +85,7 @@ test('Add List opens the editor and saves names, items and units without default
   saveButton(h.host).onclick();
   await new Promise(resolve=>setImmediate(resolve));
   const saved=h.calls.find(value=>value&&value.lists);
-  assert.ok(saved);
+  assert.ok(saved,'Save callback did not receive a payload. Editor: '+h.host.textContent);
   assert.deepEqual(saved.lists,[{
     id:'new-list',name:'Weekly groceries',items:[{
       id:'new-item',name:'Milk',unit:'ml',defaultQuantities:[]
