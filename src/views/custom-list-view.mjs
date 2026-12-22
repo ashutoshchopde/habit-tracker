@@ -207,6 +207,7 @@ export function renderCustomListManager(container,context){
         saving=false;errorText='Could not save your changes. Review the entries and try again.';render();
       });
     };
+    actions.appendChild(save);
     root.appendChild(actions);
     if(typeof container.replaceChildren==='function')container.replaceChildren(root);
     else{container.innerHTML='';container.appendChild(root);}
