@@ -132,6 +132,7 @@ test('changing a legacy item unit removes its old default quantities',async()=>{
   saveButton(h.host).onclick();
   await new Promise(resolve=>setImmediate(resolve));
   const saved=h.calls.find(value=>value&&value.lists);
+  assert.ok(saved,'Legacy list save callback did not receive a payload. Editor: '+h.host.textContent);
   assert.equal(saved.lists[0].items[0].unit,'g');
   assert.deepEqual(saved.lists[0].items[0].defaultQuantities,[]);
 });
