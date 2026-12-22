@@ -49,6 +49,8 @@ function harness(data){
 }
 const click=(root,label)=>walk(root,item=>item.tag==='button'&&item.getAttribute('data-testid')===label)[0];
 const input=(root,label)=>walk(root,item=>item.tag==='input'&&item.getAttribute('aria-label')===label)[0];
+const saveButton=root=>walk(root,item=>item.tag==='button'&&item.attributes.class==='btn primary'&&/^Save (List|Changes)$/.test(item.textContent))[0];
+const cancelButton=root=>walk(root,item=>item.tag==='button'&&item.attributes.class==='btn secondary'&&item.textContent==='Cancel')[0];
 
 test('manager opens with saved list names and an Add List action',async()=>{
   await ready;
@@ -77,7 +79,7 @@ test('Add List opens the editor and saves names, items and units without default
   const unit=walk(h.host,item=>item.tag==='select'&&item.getAttribute('aria-label')==='Measurement unit')[0];
   unit.value='ml';
   unit.listeners.change();
-  walk(h.host,item=>item.tag==='button'&&item.getAttribute('data-testid')==='custom-list-save')[0].onclick();
+  saveButton(h.host).onclick();
   await new Promise(resolve=>setImmediate(resolve));
   const saved=h.calls.find(value=>value&&value.lists);
   assert.ok(saved);
@@ -110,7 +112,7 @@ test('Cancel closes the modal without saving and the fixed action area includes 
   const actions=walk(h.host,item=>item.attributes.class==='custom-list-manager-actions')[0];
   assert.ok(actions);
   assert.ok(walk(actions,item=>item.tag==='button'&&item.getAttribute('data-testid')==='custom-list-add-item').length);
-  click(actions,'Cancel').onclick();
+  cancelButton(actions).onclick();
   assert.deepEqual(h.calls,['cancel']);
 });
 
