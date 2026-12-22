@@ -105,7 +105,7 @@ function createHarness(overrides = {}) {
     triggerInstall: () => calls.push(['triggerInstall']),
     openPrivacy: () => calls.push(['openPrivacy']),
     openCustomListManager:()=>calls.push(['openCustomListManager']),
-    getCustomListSummary:()=>({listCount:2,itemCount:7,presetCount:18}),
+    getCustomListSummary:()=>({listCount:2,itemCount:7,presetCount:18,lists:[{id:'groceries',name:'Groceries',itemCount:4},{id:'household',name:'Household',itemCount:3}]}),
     habitThemes: { default: { name: 'Default' }, ocean: { name: 'Ocean' } },
     vaultEnabled: false,
     appVersion: '7.0.0',
@@ -414,7 +414,7 @@ test('Settings view shows Vacation disclosure row and renders habit selection sh
 
 
 
-test('Settings exposes reusable-list management and its current summary',()=>{
+test('Settings exposes saved reusable lists, summary and a direct Add List action',()=>{
   const {view,calls}=createHarness();
   const row=walk(view,node=>node.tag==='button'&&node.id==='setting-custom-lists')[0];
   assert.ok(row);
@@ -423,4 +423,13 @@ test('Settings exposes reusable-list management and its current summary',()=>{
   assert.ok(row.textContent.includes('18 quantity presets'));
   row.onclick();
   assert.deepEqual(calls.at(-1),['openCustomListManager']);
+  const saved=walk(view,node=>node.tag==='button'&&node.id==='setting-custom-list-groceries')[0];
+  assert.ok(saved);
+  assert.ok(saved.textContent.includes('Groceries'));
+  saved.onclick();
+  assert.deepEqual(calls.at(-1),['openCustomListManager',{listId:'groceries'}]);
+  const add=walk(view,node=>node.tag==='button'&&node.id==='setting-add-custom-list')[0];
+  assert.ok(add);
+  add.onclick();
+  assert.deepEqual(calls.at(-1),['openCustomListManager',{createNew:true}]);
 });
