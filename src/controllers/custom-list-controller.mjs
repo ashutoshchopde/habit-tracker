@@ -25,13 +25,15 @@ export function createCustomListController(dependencies){
   const {model,todoModel,view,getData,getTasks,commitChanges,getModalHost,
     captureModalFocusRestore,showModal,hideModal,el,createId,rerender,showToast,recordDiagnostic}=dependencies;
   let disposed=false;
-  function openManager(){
+  function openManager(options={}){
     if(disposed) return false;
     const host=getModalHost();
     if(!host||typeof host.appendChild!=='function') throw new TypeError('Custom-list manager host is unavailable');
     captureModalFocusRestore();
     const result=view.renderManager(host,{
       el,model,data:getData(),createId,
+      initialListId:typeof options==='string'?options:options.listId,
+      createNew:options.createNew===true,
       onCancel:()=>{if(!disposed)hideModal();},
       onSave:save
     });
@@ -69,7 +71,10 @@ export function createCustomListController(dependencies){
     getSummary(){
       const data=model.sanitizeData(getData());
       const itemCount=data.lists.reduce((sum,list)=>sum+list.items.length,0);
-      return {listCount:data.lists.length,itemCount,presetCount:data.quantityPresets.length};
+      return {
+        listCount:data.lists.length,itemCount,presetCount:data.quantityPresets.length,
+        lists:data.lists.map(list=>({id:list.id,name:list.name,itemCount:list.items.length}))
+      };
     },
     get isDisposed(){return disposed;}
   });

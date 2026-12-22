@@ -116,7 +116,12 @@ function sanitizeItem(value){
   const rawDefault=value.defaultQuantities===undefined
     ? (value.defaultQuantity?[value.defaultQuantity]:[])
     : value.defaultQuantities;
-  return {id,name,defaultQuantities:sanitizeQuantities(rawDefault)};
+  const defaultQuantities=sanitizeQuantities(rawDefault);
+  const unit=typeof value.unit==='string'
+    ? value.unit.trim().toLowerCase()
+    : (defaultQuantities[0]&&defaultQuantities[0].unit)||'piece';
+  if(!unitDefinition(unit)) return null;
+  return {id,name,unit,defaultQuantities};
 }
 function sanitizeList(value){
   if(!value||typeof value!=='object'||Array.isArray(value)) return null;

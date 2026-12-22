@@ -192,6 +192,15 @@ export function renderSettingsView(view, context) {
   customListsGroup.appendChild(mkRow('Manage reusable lists',
     customListCount+' lists · '+customItemCount+' items · '+customPresetCount+' quantity presets',
     openCustomListManager,'setting-custom-lists'));
+  const savedLists=Array.isArray(customListSummary.lists)?customListSummary.lists:[];
+  for(const list of savedLists){
+    if(!list||typeof list.id!=='string'||typeof list.name!=='string')continue;
+    const count=Number.isInteger(list.itemCount)?list.itemCount:0;
+    customListsGroup.appendChild(mkRow(list.name,count+' items',
+      ()=>openCustomListManager({listId:list.id}),'setting-custom-list-'+list.id));
+  }
+  customListsGroup.appendChild(mkRow('Add List','Create a reusable list',
+    ()=>openCustomListManager({createNew:true}),'setting-add-custom-list'));
   view.appendChild(customListsGroup);
 
   view.appendChild(el('div', { class: 'section-header' }, 'Backup health'));
