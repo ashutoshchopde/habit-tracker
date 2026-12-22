@@ -185,3 +185,54 @@ test('legacy list items retain their quantities and infer a measurement unit',()
   assert.deepEqual(clean.defaultQuantities,[{amount:1,unit:'kg'}]);
   assert.equal(model.sanitizeItem({id:'rice',name:'Rice',unit:'<script>'}),null);
 });
+
+
+test('reusable-list validators reject markup, event-handler and executable-scheme payloads',()=>{
+  const hostileNames=[
+    '<script>alert(1)</script>',
+    '"><img src=x onerror=alert(1)>',
+    'javascript:alert(1)',
+    '<svg onload=alert(1)>'
+  ];
+  for(const name of hostileNames){
+    assert.equal(model.cleanName(name),null);
+    assert.equal(model.sanitizeItem({id:'safe-item',name,unit:'g'}),null);
+    assert.equal(model.sanitizeList({
+      id:'safe-list',name:'Safe list',
+      items:[{id:'safe-item',name,unit:'g'}]
+    }),null);
+  }
+
+  const hostileUnits=[
+    '<script>alert(1)</script>',
+    'g" onfocus="alert(1)',
+    'url(javascript:alert(1))',
+    'g;background-image:url(x)'
+  ];
+  for(const unit of hostileUnits){
+    assert.equal(model.unitDefinition(unit),null);
+    assert.equal(model.sanitizeItem({id:'safe-item',name:'Milk',unit}),null);
+  }
+
+  assert.equal(model.cleanName('Oat milk (unsweetened)'),'Oat milk (unsweetened)');
+  assert.equal(model.unitDefinition('kg').dimension,'weight');
+});
+
+test('imported reusable lists discard hostile labels and units without mutating the source',()=>{
+  const source={
+    lists:[
+      {id:'unsafe-name',name:'<img src=x onerror=alert(1)>',items:[]},
+      {id:'unsafe-item',name:'Safe list',items:[
+        {id:'unsafe-item-name',name:'<script>alert(1)</script>',unit:'g'}
+      ]},
+      {id:'unsafe-unit',name:'Safe list 2',items:[
+        {id:'unsafe-unit-item',name:'Milk',unit:'g" onfocus="alert(1)'}
+      ]}
+    ],
+    quantityPresets:[]
+  };
+  const before=JSON.stringify(source);
+  const clean=model.sanitizeData(source);
+  assert.deepEqual(clean.lists,[]);
+  assert.equal(JSON.stringify(source),before);
+});
