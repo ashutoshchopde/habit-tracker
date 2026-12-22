@@ -1364,6 +1364,6 @@ test('Reusable-list modules stay within safe input, storage and DOM boundaries',
     'Controller writes must re-sanitize view-provided data');
   assert.match(customListViewSource,/el\('strong',\{\},list\.name\)/,
     'Saved list names must be rendered as text nodes, not HTML');
-  assert.match(customListViewSource,/el\('span',\{\},list\.items\.length\+' items'\)/,
+  assert.match(customListViewSource,/el\('span',\{class:'habit-meta'\},list\.items\.length\+' items'\)/,
     'Saved item counts must be rendered as text nodes');
 });
