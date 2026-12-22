@@ -65,7 +65,7 @@ test('Add List opens the editor and saves names, items and units without default
   await ready;
   const h=harness({lists:[],quantityPresets:[]});
   h.render();
-  click(h.host,'＋ Add List').onclick();
+  click(h.host,'custom-list-add-list').onclick();
   assert.ok(h.host.textContent.includes('New List'));
   const name=input(h.host,'List name');
   name.value='Weekly groceries';
@@ -99,14 +99,14 @@ test('selecting a saved list opens the same editor with its existing values',asy
   assert.equal(input(h.host,'List name').value,'Pantry');
   const unit=walk(h.host,item=>item.tag==='select'&&item.getAttribute('aria-label')==='Measurement unit')[0];
   assert.equal(unit.value,'kg');
-  assert.ok(click(h.host,'＋ Add Item'));
+  assert.ok(click(h.host,'custom-list-add-item'));
 });
 
 test('Cancel closes the modal without saving and the fixed action area includes Add Item',async()=>{
   await ready;
   const h=harness({lists:[],quantityPresets:[]});
   h.render();
-  click(h.host,'＋ Add List').onclick();
+  click(h.host,'custom-list-add-list').onclick();
   const actions=walk(h.host,item=>item.attributes.class==='custom-list-manager-actions')[0];
   assert.ok(actions);
   assert.ok(walk(actions,item=>item.tag==='button'&&item.getAttribute('data-testid')==='custom-list-add-item').length);
@@ -120,7 +120,7 @@ test('changing a legacy item unit removes its old default quantities',async()=>{
     {id:'flour',name:'Flour',unit:'kg',defaultQuantities:[{amount:1,unit:'kg'}]}
   ]}],quantityPresets:[]});
   h.render();
-  walk(h.host,item=>item.tag==='button'&&item.getAttribute('aria-label')==='Edit Pantry')[0].onclick();
+  walk(h.host,item=>item.tag==='button'&&item.getAttribute('data-testid')==='custom-list-edit')[0].onclick();
   const unit=walk(h.host,item=>item.tag==='select'&&item.getAttribute('aria-label')==='Measurement unit')[0];
   unit.value='g';
   unit.listeners.change();
