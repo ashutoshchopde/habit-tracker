@@ -49,7 +49,10 @@ function harness(data){
 }
 const click=(root,label)=>walk(root,item=>item.tag==='button'&&item.getAttribute('data-testid')===label)[0];
 const input=(root,label)=>walk(root,item=>item.tag==='input'&&item.getAttribute('aria-label')===label)[0];
-const saveButton=root=>walk(root,item=>item.tag==='button'&&/^Save (List|Changes)$/.test(item.textContent.trim()))[0];
+const saveButton=root=>{
+  const actions=walk(root,item=>item.attributes.class==='custom-list-manager-actions')[0];
+  return (actions?.children||[]).filter(item=>item&&item.tag==='button').at(-1);
+};
 const cancelButton=root=>walk(root,item=>item.tag==='button'&&item.attributes.class==='btn secondary'&&item.textContent==='Cancel')[0];
 
 test('manager opens with saved list names and an Add List action',async()=>{
