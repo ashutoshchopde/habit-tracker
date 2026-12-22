@@ -79,7 +79,7 @@ test('Add List opens the editor and saves names, items and units without default
   unit.listeners.change();
   click(h.host,'Save List').onclick();
   await new Promise(resolve=>setImmediate(resolve));
-  const saved=h.calls.find(value=>Array.isArray(value)&&value.lists);
+  const saved=h.calls.find(value=>value&&value.lists);
   assert.ok(saved);
   assert.deepEqual(saved.lists,[{
     id:'new-list',name:'Weekly groceries',items:[{
