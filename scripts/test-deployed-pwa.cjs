@@ -160,15 +160,17 @@ async function ensureServiceWorkerControlsPage(page,pageErrors){
     // and the assertion.
     const activeRegistration=await page.waitForFunction(async()=>{
       const current=await navigator.serviceWorker.getRegistration();
-      if(!current || !current.active || current.active.state!=='activated') return false;
-      return {
+      if(current && current.active && current.active.state==='activated'){
+        return {
         supported:true,
         scope:current.scope,
         activeState:current.active.state,
         waiting:Boolean(current.waiting),
         installing:Boolean(current.installing),
-        controlled:Boolean(navigator.serviceWorker.controller)
-      };
+          controlled:Boolean(navigator.serviceWorker.controller)
+        };
+      }
+      return false;
     },null,{timeout:60000});
     registration=await activeRegistration.jsonValue();
     await activeRegistration.dispose();
