@@ -62,6 +62,11 @@ export function renderCustomListManager(container,context){
   let lists=source.lists.map(cloneList);
   let presets=source.quantityPresets.map(item=>({...item}));
   let draft=null;
+  if(context.createNew===true){draft={id:createId(),name:'',items:[],existing:false};}
+  else if(context.initialListId){
+    const initial=lists.find(list=>list.id===context.initialListId);
+    if(initial)draft={...cloneList(initial),existing:true};
+  }
   let errorText='';
   let saving=false;
 
@@ -164,7 +169,7 @@ export function renderCustomListManager(container,context){
       actions.appendChild(addItem);
     }
     const cancel=el('button',{type:'button',class:'btn secondary'},draft?'Cancel':'Done');
-    cancel.onclick=draft?onCancel:onCancel;
+    cancel.onclick=onCancel;
     actions.appendChild(cancel);
     const save=el('button',{type:'button',class:'btn primary'},saving?'Saving…':draft?'Save List':'Save Changes');
     save.disabled=saving;
