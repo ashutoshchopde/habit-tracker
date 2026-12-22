@@ -113,3 +113,20 @@ test('Cancel closes the modal without saving and the fixed action area includes 
   click(actions,'Cancel').onclick();
   assert.deepEqual(h.calls,['cancel']);
 });
+
+test('changing a legacy item unit removes its old default quantities',async()=>{
+  await ready;
+  const h=harness({lists:[{id:'pantry',name:'Pantry',items:[
+    {id:'flour',name:'Flour',unit:'kg',defaultQuantities:[{amount:1,unit:'kg'}]}
+  ]}],quantityPresets:[]});
+  h.render();
+  walk(h.host,item=>item.tag==='button'&&item.getAttribute('aria-label')==='Edit Pantry')[0].onclick();
+  const unit=walk(h.host,item=>item.tag==='select'&&item.getAttribute('aria-label')==='Measurement unit')[0];
+  unit.value='g';
+  unit.listeners.change();
+  click(h.host,'Save List').onclick();
+  await new Promise(resolve=>setImmediate(resolve));
+  const saved=h.calls.find(value=>value&&value.lists);
+  assert.equal(saved.lists[0].items[0].unit,'g');
+  assert.deepEqual(saved.lists[0].items[0].defaultQuantities,[]);
+});
