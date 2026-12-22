@@ -171,7 +171,7 @@ export function renderCustomListManager(container,context){
     const cancel=el('button',{type:'button',class:'btn secondary'},draft?'Cancel':'Done');
     cancel.onclick=onCancel;
     actions.appendChild(cancel);
-    const save=el('button',{type:'button',class:'btn primary'},saving?'Saving…':draft?'Save List':'Save Changes');
+    const save=el('button',{type:'button',class:'btn primary','data-testid':'custom-list-save'},saving?'Saving…':draft?'Save List':'Save Changes');
     save.disabled=saving;
     save.onclick=()=>{
       errorText='';
