@@ -65,7 +65,7 @@ async function waitForHabitAppReady(page) {
   await page.waitForFunction(() =>
     window.HabitAppReady && typeof window.HabitAppReady.then === 'function'
   );
-  await page.evaluate(() => window.HabitAppReady);
+  await waitForHabitAppReady(page);
 }
 
 async function activateTodayWindow(page, slot, index) {
@@ -157,7 +157,7 @@ async function main() {
         'The selected preset CSS must be installed in the synchronous theme bootstrap');
       assert.equal(earlyTheme.expectedSurface,true,
         'The first-paint theme surface must match the selected light/dark mode');
-      await themePage.evaluate(()=>window.HabitAppReady);
+      await waitForHabitAppReady(themePage);
       assert.equal(
         await themePage.evaluate(()=>document.documentElement.getAttribute('data-theme')),
         example.expected,
@@ -261,7 +261,7 @@ async function main() {
     assert.equal(startupState.appReady,true,
       'The app bootstrap must start after the model scripts load. State: ' +
       JSON.stringify(startupState) + '. Page errors: ' + pageErrors.join(' | '));
-    await page.evaluate(() => window.HabitAppReady);
+    await waitForHabitAppReady(page);
     // This browser suite deliberately enables the localStorage test adapter for
     // deterministic UI and quota-failure scenarios. tests/storage.cjs separately
     // verifies the production IndexedDB backend in a non-test browser context.
@@ -391,7 +391,7 @@ async function main() {
     assert.equal(todoAfterOneTimeCompletion.find(task=>task.title==='Pay phone bill').status,'active');
 
     await page.reload({waitUntil:'networkidle'});
-    await page.evaluate(() => window.HabitAppReady);
+    await waitForHabitAppReady(page);
     assert.equal(await page.locator('.today-anytime-task-row').count(),0,
       'Completed one-time tasks and future recurring occurrences must remain absent after reload');
     const persistedTodos=await page.evaluate(() => window.__HT_TEST_API__.getState().todos);
@@ -417,7 +417,7 @@ async function main() {
     await reopenedElectricity.waitFor();
     assert.equal(await page.locator('.todo-task-row.todo-task-completed').filter({hasText:'Pay electricity bill'}).count(),0);
     await page.reload({waitUntil:'networkidle'});
-    await page.evaluate(() => window.HabitAppReady);
+    await waitForHabitAppReady(page);
     const reopenedState=await page.evaluate(()=>window.__HT_TEST_API__.getState().todos.find(item=>item.title==='Pay electricity bill'));
     assert.equal(reopenedState.status,'active','Undo must persist the restored pending state');
     assert.equal(reopenedState.completedCount,0);
@@ -1570,14 +1570,20 @@ async function main() {
       await window.__HT_TEST_API__.storage.flush();
     });
     await page.reload({ waitUntil: 'networkidle' });
-    await page.evaluate(() => window.HabitAppReady);
+    await waitForHabitAppReady(page);
     const starterAfterReload = await page.evaluate(() => ({
       meta: localStorage.getItem('ht:meta:v1'),
       habits: window.__HT_TEST_API__?.getState().habits.map(h => h.name) || [],
-      body: document.body.innerText.slice(0,1200)
+      body: document.body.innerText.slice(0,1200),
+      storageBackend:window.__HT_TEST_API__?.storage.backend || null,
+      initializationError:window.__HT_TEST_API__?.storage.initializationError
+        ? {name:window.__HT_TEST_API__.storage.initializationError.name,
+          message:window.__HT_TEST_API__.storage.initializationError.message}
+        : null
     }));
     assert.ok(starterAfterReload.habits.includes('Read 10 pages'),
-      'Starter habit was not restored after reload: ' + JSON.stringify(starterAfterReload));
+      'Starter habit was not restored after reload. The app readiness promise resolved, so the persisted metadata and hydrated state should agree: ' +
+      JSON.stringify({starterAfterReload,pageErrors,browserMessages}));
 
     // Create a custom habit through the real form and verify completion persists.
     await page.getByRole('button', { name: 'Add habit' }).click();
@@ -2066,7 +2072,7 @@ async function main() {
       localStorage.setItem('ht:meta:v1',JSON.stringify(metadata));
     });
     await page.reload({waitUntil:'networkidle'});
-    await page.evaluate(() => window.HabitAppReady);
+    await waitForHabitAppReady(page);
     await page.locator('#tabs [data-view="settings"]').click();
     await page.getByRole('heading',{name:'Settings',exact:true}).waitFor();
     await page.locator('#view .grouped-row').filter({hasText:'Export JSON'}).waitFor();
