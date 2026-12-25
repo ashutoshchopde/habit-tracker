@@ -160,7 +160,7 @@ Open `http://localhost:4173`. A local HTTP server is required for service-worker
 Install the test-only browser and accessibility dependencies and Chromium:
 
 ```sh
-npm install --no-save --no-audit --no-fund playwright@1.66.0 axe-core@4.14.1
+npm ci --no-audit --no-fund --no-progress
 npx playwright install chromium
 ```
 
@@ -180,48 +180,40 @@ http://localhost:4173/?selftest=1
 The CI workflow also performs JavaScript syntax checks, ESLint security linting, critical-function checks, Gitleaks history/secret scanning, Chromium unit/smoke/axe checks and WebKit (Safari-engine) smoke tests, CodeQL, and genuine screenshot/demo generation. `axe-core` and Playwright are test-only tools; the app has no runtime dependency installation or bundling step. The automated axe audit does not emulate VoiceOver or TalkBack speech, gestures, rotor, or installed-PWA screen-reader behavior.
 
 
-## 8. Current verified development checkpoint — 20 December 2026
+## 8. Current verified development checkpoint — 25 December 2026
 
-**Verified main:** `3e18b4f275a4f7b882655255cc57d326b748d248` (PR #242 merge).  
-**Application version:** `7.0.0`.  
-**Open pull requests:** 0. **Open issues:** #58 and #170.  
-**Last merged PR:** #242 — organize remaining root files.
+**Verified main:** `f818df050f076b5cde258f6583ca56253b9bafbb` (PR #261 merge).  
+**Application/package version:** `7.0.0`.  
+**Open pull requests:** 0. **Open issues:** [#170 physical-device PWA acceptance](https://github.com/ashutoshchopde/habit-tracker/issues/170) and [#58 VoiceOver/TalkBack validation](https://github.com/ashutoshchopde/habit-tracker/issues/58).  
+**Latest merged PR:** [#261 — trigger Pages deployments for nested runtime changes](https://github.com/ashutoshchopde/habit-tracker/pull/261).
 
-### Verified CI and deployment
+### Verified post-merge CI and deployment
 
-The latest main-push runs completed successfully:
+All automated post-merge checks for main commit `f818df0` completed successfully:
 
-- [CI — 50539549596](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50539549596): quality, Chromium, Firefox, WebKit, aggregate lint and demo-assets passed.
-- [GitHub Pages — 50539549620](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50539549620): build and deploy passed.
-- [Deployed security posture — 50539549586](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50539549586): passed.
+- [Main CI — 51821956581](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51821956581): quality, Chromium, Firefox, WebKit, demo-assets and aggregate lint passed.
+- [CodeQL — 51821955993](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51821955993): all configured language analyses passed.
+- [GitHub Pages — 51821956591](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51821956591): build, deploy and live clean-browser acceptance passed.
+- [Deployed security posture — 51822098641](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51822098641): passed.
 
-These are automated checks. They do not establish physical iOS/Android behavior or native screen-reader acceptance.
+The deployed-PWA check verified fresh installation, module precache, service-worker update, persistence and offline reload. These automated checks do not establish physical iOS/Android behavior or native screen-reader acceptance.
 
-### Merged architecture work
+### Merged architecture and feature work
 
-- PR #234 — domain models under `src/models/`.
-- PR #235 — stores under `src/stores/`.
-- PR #237 — views under `src/views/`.
-- PR #240 — controllers under `src/controllers/`.
-- PR #241 — shared utilities under `src/utils/` and static catalogue under `src/data/`.
-- PR #242 — application composition at `src/app.js`, synchronous bootstrap scripts under `src/bootstrap/`, styles under `assets/css/`, icons under `assets/icons/`, and the active plan under `docs/planning/`.
+- Steps 8A–8F — complete through PRs #234–#242; source modules, bootstrap scripts, styles and icons are organized by responsibility.
+- Steps 9A–9F — complete through PRs #243–#248. Today, Habit Form, Settings, Stats, startup and protected-storage orchestration have explicit module ownership. Storage remains the sole owner of encryption, vault metadata and persistent records.
+- PRs #250 and #256 — reusable lists, quantity-based checklists, editable list UI and linked pending-task synchronization.
+- PR #260 — type-compatible quantity choices, partial reusable-list selection, and parent task completion with checklist handling.
+- PR #261 — Pages workflow path filters now include src/**, assets/** and scripts/**; the merged commit was deployed and passed live acceptance.
 
-The root intentionally retains browser/PWA/build boundaries, the thin `app-entry.js` module shim, generated `release-version.mjs`, package/tooling files and conventional project documents. The pre-paint theme scripts remain synchronous and retain their order.
+The current src/app.js contains 3,510 lines on main. Avoid further extraction for line-count reduction alone; require a concrete coupling, lifecycle or testability reason.
 
-### Current next engineering work — Step 9
-
-Step 8 is complete. Step 9A–9E are complete through PRs #243–#247. PR #247 merged Stats orchestration into main at `8959fc1d117aa0ddcda4e68fb3fa540f3cdb0a20`.
-
-Main immediately after #247 measured `src/app.js` at 3,540 lines, 150 top-level function declarations and five module-scoped mutable bindings. The Step 9F branch `refactor/step-9f-bootstrap-storage-lifecycle` reduces it to 3,400 lines and 146 top-level function declarations, with four app-level mutable bindings.
-
-Step 9F adds `VaultUnlockView`, `ProtectedStorageController` and `ApplicationStartupController`. They own unlock/recovery presentation, fail-closed vault initialization and retry, cross-tab vault-state listeners, idle/background auto-lock and day rollover. `Storage` remains the sole owner of encryption, transactions, vault metadata and persistent records. The branch also makes deployed-PWA acceptance wait for the Service Worker to reach `activated`, fixing the post-#247 deployment race observed on main.
-
-See [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for the active responsibility map, sequence and acceptance tests.
-### Outstanding acceptance and hygiene
+### Outstanding release acceptance and repository hygiene
 
 - **Physical-device acceptance:** [issue #170](https://github.com/ashutoshchopde/habit-tracker/issues/170) covers iPhone/Android browser and installed-PWA behavior, layout, offline/update, backup and core workflows.
-- **Native screen readers:** [issue #58](https://github.com/ashutoshchopde/habit-tracker/issues/58) covers VoiceOver and TalkBack on actual devices. Keep it linked to the broader #170 acceptance.
-- **Remote branches:** 239 branches were visible during the audit. Review branch ancestry and unique commits before deletion. A historical-looking name or closed PR is not sufficient evidence that a branch is disposable.
+- **Native screen readers:** [issue #58](https://github.com/ashutoshchopde/habit-tracker/issues/58) covers VoiceOver and TalkBack on actual devices. Keep this linked to the broader #170 acceptance.
+- **Remote branches:** 255 branches were visible in the latest inventory. Review branch ancestry and unique commits before deletion. A historical-looking name or closed PR is not sufficient evidence that a branch is disposable.
+- **Release gate:** do not declare v7 release acceptance complete or publish the final release until real-device and screen-reader evidence is recorded. Automated browser/axe results are not substitutes.
 
 ### Product behavior to preserve
 
@@ -231,7 +223,7 @@ A recurring To-Do has at most one active occurrence. An overdue occurrence retai
 
 1. Read this file, [README.md](../README.md), [CONTRIBUTING.md](../CONTRIBUTING.md), and the active [engineering plan](planning/plan.md).
 2. Refresh the live main SHA, open PRs/issues, required checks and deployment state; this checkpoint is not a substitute for live GitHub state.
-3. Follow [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md); Steps 9A–9E are merged, and Step 9F startup/protected-storage lifecycle is under review.
+3. Treat [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) as complete (PRs #243–#248). Prioritize the outstanding physical-device acceptance in issues #170 and #58 before final v7 release sign-off.
 4. Inspect current source and tests before editing; reuse existing model/view/store/controller contracts.
 5. Create each feature branch from current main, keep the file set bounded, and merge only after required checks pass.
 6. Update the current checkpoint and responsibility inventory after each merged extraction.
