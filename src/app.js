@@ -2126,7 +2126,6 @@ async function applyImport(clean){
     applyTextSize(state.textSize || 'standard');
     applyTheme(state.theme);
     applyAccent(state.accentColor);
-    injectThemeStyle(state.themePreset || 'default');
     _monthCache = new Map();
     render();
     showToast(legacyCleanupComplete
@@ -2295,7 +2294,6 @@ async function eraseAllAppData(){
     applyTheme('system');
     applyAccent('');
     applyTextSize('standard');
-    injectThemeStyle('default');
     render();
     // Resetting theme and rendering may write fresh default bootstrap/meta
     // values. Remove those as the final operation so a completed erasure
@@ -3159,9 +3157,9 @@ function runSelfTest(){
     check('migrateAccent defined', typeof migrateAccent === 'function');
     check('applyAccent defined', typeof applyAccent === 'function');
     check('applyThemePreset defined', typeof applyThemePreset === 'function');
-    check('injectThemeStyle defined', typeof injectThemeStyle === 'function');
+    check('applyThemeVariables defined', typeof settingsController.applyThemeVariables === 'function');
     check('validateTheme defined', typeof validateTheme === 'function');
-    check('buildThemeStyle defined', typeof buildThemeStyle === 'function');
+    check('buildThemeVariables defined', typeof settingsController.buildThemeVariables === 'function');
     check('currentTimeSlot defined', typeof currentTimeSlot === 'function');
     check('isStandaloneMode defined', typeof isStandaloneMode === 'function');
     check('installState defined', typeof installState === 'function');
