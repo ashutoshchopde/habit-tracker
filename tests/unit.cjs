@@ -28,6 +28,13 @@ async function waitForServer(url) {
   throw new Error('Local server did not start');
 }
 
+async function waitForHabitAppReady(targetPage) {
+  await targetPage.waitForFunction(() =>
+    window.HabitAppReady && typeof window.HabitAppReady.then === 'function'
+  );
+  await targetPage.evaluate(() => window.HabitAppReady);
+}
+
 before(async () => {
   const port = await reservePort();
   origin = `http://127.0.0.1:${port}`;
@@ -43,7 +50,7 @@ before(async () => {
     localStorage.setItem('ht:onboarding:completed:v1', '1');
   });
   await page.goto(origin, { waitUntil: 'networkidle' });
-  await page.evaluate(() => window.HabitAppReady);
+  await waitForHabitAppReady(page);
   api = await page.evaluate(() => ({ constants: window.__HT_TEST_API__.constants }));
 });
 
@@ -430,8 +437,7 @@ test('user accent colors and imported custom theme tokens are contrast-adjusted 
       assert.equal(typeof value,'string',mode+' custom theme should generate --'+token);
       return value;
     };
-    const background=get('bg');
-    const card=get('card');
+    const background=get('bg'),card=get('card');
     for (const [token,minimum] of [['text',4.5],['muted',4.5],['blue',4.6],['green',4.6],['red',4.5],['orange',3.2]]){
       const value = get(token);
       assert.ok(contrastRatio(value,background) >= minimum,
@@ -1660,7 +1666,7 @@ test('early theme bootstrap sanitizes invalid cached custom themes before CSSOM 
   try {
     const bootstrapPage = await context.newPage();
     await bootstrapPage.goto(origin, {waitUntil:'networkidle'});
-    await bootstrapPage.evaluate(()=>window.HabitAppReady);
+    await waitForHabitAppReady(bootstrapPage);
     const bootstrapState=await bootstrapPage.evaluate(() => ({
       unsafe:window.__unsafeThemeCssInjected || false,
       injectedStyle:document.getElementById('theme-override')!==null,
