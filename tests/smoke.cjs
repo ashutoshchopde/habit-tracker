@@ -2262,16 +2262,23 @@ async function main() {
       'Unselected themes must expose their unselected state');
     await githubThemeChoice.focus();
     await managementPage.keyboard.press('Enter');
-    const githubThemeBackground = await managementPage.evaluate(() =>
-      document.documentElement.style.getPropertyValue('--bg').trim()
-    );
-    assert.equal(githubThemeBackground,'#FFFFFF',
-      'The active GitHub-inspired light palette must be applied through CSS custom properties');
+    const githubTheme = await managementPage.evaluate(() => ({
+      mode:document.documentElement.getAttribute('data-theme'),
+      background:document.documentElement.style.getPropertyValue('--bg').trim()
+    }));
+    const expectedGithubBackground=githubTheme.mode==='dark'?'#0D1117':'#FFFFFF';
+    assert.equal(githubTheme.background,expectedGithubBackground,
+      'The active GitHub-inspired palette must apply the matching light/dark CSS custom properties');
     await managementPage.reload({ waitUntil: 'networkidle' });
     await waitForHabitAppReady(managementPage);
-    assert.equal(await managementPage.evaluate(() =>
-      document.documentElement.style.getPropertyValue('--bg').trim()
-    ),'#FFFFFF','The selected preset properties must be restored after reload');
+    const reloadedGithubTheme=await managementPage.evaluate(() => ({
+      mode:document.documentElement.getAttribute('data-theme'),
+      background:document.documentElement.style.getPropertyValue('--bg').trim()
+    }));
+    assert.equal(reloadedGithubTheme.mode,githubTheme.mode,
+      'The resolved system theme must remain stable across reload');
+    assert.equal(reloadedGithubTheme.background,expectedGithubBackground,
+      'The selected preset properties must be restored after reload');
     await managementPage.locator('#tabs [data-view="settings"]').click();
     await managementPage.getByRole('button',{name:/^Theme /}).click();
     const persistedThemeChoices = managementPage.getByRole('group',{name:'Theme choices'});
