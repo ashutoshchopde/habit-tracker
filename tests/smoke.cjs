@@ -65,7 +65,7 @@ async function waitForHabitAppReady(page) {
   await page.waitForFunction(() =>
     window.HabitAppReady && typeof window.HabitAppReady.then === 'function'
   );
-  await waitForHabitAppReady(page);
+  await page.evaluate(() => window.HabitAppReady);
 }
 
 async function activateTodayWindow(page, slot, index) {
@@ -139,11 +139,11 @@ async function main() {
         window.__HT_THEME_AT_INTERACTIVE__=null;
         document.addEventListener('readystatechange',()=>{
           if(document.readyState==='interactive'){
-            const override=document.getElementById('theme-override');
+            const root=document.documentElement;
             window.__HT_THEME_AT_INTERACTIVE__={
-              theme:document.documentElement.getAttribute('data-theme'),
-              stylePresent:Boolean(override),
-              expectedSurface:Boolean(override && override.textContent.includes('--bg:'+config.background))
+              theme:root.getAttribute('data-theme'),
+              variablesPresent:root.style.getPropertyValue('--bg')!=='',
+              expectedSurface:root.style.getPropertyValue('--bg')===config.background
             };
           }
         });
@@ -153,8 +153,8 @@ async function main() {
       const earlyTheme=await themePage.evaluate(()=>window.__HT_THEME_AT_INTERACTIVE__);
       assert.equal(earlyTheme.theme,example.expected,
         'The '+example.preference+' preference must be applied before deferred app scripts execute');
-      assert.equal(earlyTheme.stylePresent,true,
-        'The selected preset CSS must be installed in the synchronous theme bootstrap');
+      assert.equal(earlyTheme.variablesPresent,true,
+        'The selected preset custom properties must be applied in the synchronous theme bootstrap');
       assert.equal(earlyTheme.expectedSurface,true,
         'The first-paint theme surface must match the selected light/dark mode');
       await waitForHabitAppReady(themePage);
@@ -2262,10 +2262,16 @@ async function main() {
       'Unselected themes must expose their unselected state');
     await githubThemeChoice.focus();
     await managementPage.keyboard.press('Enter');
-    const githubThemeCss = await managementPage.locator('#theme-override').textContent();
-    assert.match(githubThemeCss, /#0D1117/);
+    const githubThemeBackground = await managementPage.evaluate(() =>
+      document.documentElement.style.getPropertyValue('--bg').trim()
+    );
+    assert.equal(githubThemeBackground,'#FFFFFF',
+      'The active GitHub-inspired light palette must be applied through CSS custom properties');
     await managementPage.reload({ waitUntil: 'networkidle' });
-    assert.match(await managementPage.locator('#theme-override').textContent(), /#0D1117/);
+    await waitForHabitAppReady(managementPage);
+    assert.equal(await managementPage.evaluate(() =>
+      document.documentElement.style.getPropertyValue('--bg').trim()
+    ),'#FFFFFF','The selected preset properties must be restored after reload');
     await managementPage.locator('#tabs [data-view="settings"]').click();
     await managementPage.getByRole('button',{name:/^Theme /}).click();
     const persistedThemeChoices = managementPage.getByRole('group',{name:'Theme choices'});
@@ -2434,7 +2440,7 @@ async function main() {
       buffer: Buffer.from(JSON.stringify(customTheme))
     });
     await customizationPage.waitForFunction(() =>
-      document.querySelector('#theme-override')?.textContent.includes('#101820')
+      document.documentElement.style.getPropertyValue('--bg').trim()==='#F4F7FA'
     );
     const importedThemeMeta = await customizationPage.evaluate(async () => {
       await window.__HT_TEST_API__.storage.flush();
@@ -2442,9 +2448,23 @@ async function main() {
     });
     assert.equal(importedThemeMeta.themePreset, 'custom');
     assert.equal(importedThemeMeta.customTheme.name, 'E2E Custom Theme');
+    await customizationPage.evaluate(() =>
+      window.__HT_TEST_API__.settingsController.applyTheme('dark')
+    );
+    assert.equal(await customizationPage.evaluate(() =>
+      document.documentElement.style.getPropertyValue('--bg').trim()
+    ),'#101820','Switching modes must apply the matching custom-theme variables');
+    assert.equal(await customizationPage.evaluate(() =>
+      document.documentElement.style.getPropertyValue('--blue').trim()
+    ),'#89ABCD','The dark custom palette must supply its own accent token');
     await customizationPage.reload({ waitUntil: 'networkidle' });
-    assert.match(await customizationPage.locator('#theme-override').textContent(), /#101820/);
-    assert.match(await customizationPage.locator('#theme-override').textContent(), /#123456/);
+    await waitForHabitAppReady(customizationPage);
+    assert.equal(await customizationPage.evaluate(() =>
+      document.documentElement.style.getPropertyValue('--bg').trim()
+    ),'#101820','The dark custom-theme background must survive reload');
+    assert.equal(await customizationPage.evaluate(() =>
+      document.documentElement.style.getPropertyValue('--blue').trim()
+    ),'#89ABCD','The dark custom-theme accent must survive reload');
 
     // beforeinstallprompt is deferred, consumed after both userChoice outcomes, and cleared on appinstalled.
     await customizationPage.locator('#tabs [data-view="settings"]').click();
