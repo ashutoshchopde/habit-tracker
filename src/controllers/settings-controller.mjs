@@ -21,7 +21,7 @@ function validate(dependencies){
   if(!dependencies.model ||
       typeof dependencies.model.sanitizeThemeSettings!=='function' ||
       typeof dependencies.model.validateTheme!=='function' ||
-      typeof dependencies.model.buildThemeStyle!=='function' ||
+      typeof dependencies.model.buildThemeVariables!=='function' ||
       typeof dependencies.model.sanitizeTextSize!=='function' ||
       typeof dependencies.model.sanitizeTextSizeMode!=='function' ||
       typeof dependencies.model.migrateAccent!=='function' ||
@@ -385,7 +385,9 @@ export function createSettingsController(dependencies){
       state.themePreset=previous.themePreset;
       throw error;
     }
-    injectThemeStyle(state.themePreset);
+    applyThemeVariables(state.themePreset,resolveTheme(state.theme));
+    refreshAccessibleAccent();
+    syncThemeColor();
     hideModal();
     render();
     showToast('Custom theme removed');
@@ -423,7 +425,8 @@ export function createSettingsController(dependencies){
         state.accentColor=previous.accentColor;
         throw error;
       }
-      injectThemeStyle('custom');
+      applyThemeVariables('custom',resolveTheme(state.theme));
+      syncThemeColor();
       hideModal();
       render();
       showToast('Theme "'+clean.name+'" applied');
