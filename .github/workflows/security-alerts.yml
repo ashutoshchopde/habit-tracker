@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 # Read only the alert families supported by GITHUB_TOKEN.
-# Secret-scanning alerts require a separately approved GitHub App or PAT.
+# Secret-scanning alert records require a separately approved GitHub App or PAT.
 permissions:
   vulnerability-alerts: read
   security-events: read
