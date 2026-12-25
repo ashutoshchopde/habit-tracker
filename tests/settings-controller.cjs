@@ -74,9 +74,7 @@ function createHarness(options={}){
     querySelectorAll(selector){
       return selector==='meta[name="theme-color"]'?[lightMeta,darkMeta]:[];
     },
-    getElementById(id){
-      return id==='theme-override' ? (styleHost.children.find(child=>child.id==='theme-override') || null) : null;
-    },
+    getElementById(){return null;},
     getSelection(){return null;}
   };
   const windowRef={
@@ -369,7 +367,9 @@ test('valid custom theme import commits once and replaces any accent override',a
   assert.equal(h.state.accentColor,'');
   assert.equal(h.calls.save,1);
   assert.equal(h.calls.render,1);
-  assert.ok(h.styleHost.children.some(child=>child.id==='theme-override' && child.textContent.includes('--bg:')));
+  assert.equal(h.styleHost.children.length,0,'custom-theme import must not inject a style element');
+  assert.equal(h.root.style.values['--bg'],'#F5F5F5');
+  assert.equal(h.root.style.values['--blue'],'#0055AA');
 });
 
 test('iOS install guide uses view renderer; dispose invalidates delayed theme imports and future UI actions',async()=>{
