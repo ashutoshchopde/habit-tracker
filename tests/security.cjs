@@ -1019,7 +1019,8 @@ test('Deployed PWA acceptance verifies production install, module precache, upda
   assert.ok(workflow.includes('Verify fresh install, module precache, update and offline reload'));
   assert.ok(pagesWorkflow.includes('HABIT_TRACKER_URL:'));
   assert.ok(pagesWorkflow.includes('steps.deployment.outputs.page_url'));
-  assert.ok(pagesWorkflow.includes('scripts/test-deployed-pwa.cjs'));
+  assert.ok(pagesWorkflow.includes("      - 'scripts/**'"),
+    'the Pages path filter must include the deployed-PWA acceptance script through scripts/**');
 });
 
 test('Deployed security posture check is scheduled and reports HTTP response-header limitations', () => {
