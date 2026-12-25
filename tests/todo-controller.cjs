@@ -253,13 +253,28 @@ test('complete delegates the occurrence and completion date to the model, commit
   assert.equal(h.controller.complete('overdue','2026-12-14'),true);
   const call=h.calls.find(item=>item[0]==='completeTask');
   assert.equal(call[1].id,'overdue');
-  assert.deepEqual(JSON.parse(JSON.stringify(call[2])),{completedDate:'2026-12-19',expectedDueDate:'2026-12-14'});
+  assert.deepEqual(JSON.parse(JSON.stringify(call[2])),{
+    completedDate:'2026-12-19',expectedDueDate:'2026-12-14',completeChecklist:true
+  });
   assert.equal(h.tasks[0].dueDate,'2027-01-14');
   assert.equal(h.counters.commits,1);
   assert.equal(h.counters.rerenders,1);
   assert.equal(h.counters.focusRestores,0);
   assert.equal(h.counters.headingFocus,0);
   assert.equal(h.notifications.at(-1),'Task completed. Next occurrence scheduled.');
+});
+
+test('direct completion completes the entire checklist with one task-level action',()=>{
+  const h=createHarness();
+  h.tasks[0]={...h.tasks[0],items:[
+    {id:'rice',sourceItemId:'rice',name:'Rice',quantities:[],completed:false},
+    {id:'milk',sourceItemId:'milk',name:'Milk',quantities:[],completed:false}
+  ]};
+  assert.equal(h.controller.complete('overdue','2026-12-14'),true);
+  const call=h.calls.find(item=>item[0]==='completeTask');
+  assert.equal(call[2].completeChecklist,true);
+  assert.equal(h.counters.commits,1);
+  assert.equal(h.notifications.at(-1),'Task and all checklist items completed. Next occurrence scheduled.');
 });
 
 test('stale completion is rejected without changing the task list',()=>{

@@ -86,19 +86,18 @@ export function renderTodoView(container,context){
       const toggle=el('button',{
         type:'button',
         class:'check todo-task-toggle'+(completed?' on':'')+(hasChecklist?' has-checklist':''),
-        'aria-label':completed?'Reopen task: '+task.title:hasChecklist?'Complete all items in '+task.title:'Mark complete: '+task.title,
+        'aria-label':completed?'Reopen task: '+task.title:
+          hasChecklist?'Complete task and all checklist items: '+task.title:'Mark complete: '+task.title,
         'aria-pressed':String(completed),
-        'title':completed?'Undo completion':hasChecklist?'Complete all checklist items first':'Mark complete',
+        'title':completed?'Undo completion':hasChecklist?'Complete task and all checklist items':'Mark complete',
         ...(completed?{style:'background:var(--blue);border-color:var(--blue)'}:{}),
-        disabled:completed? !task.canUndo : hasChecklist
+        disabled:completed? !task.canUndo : false
       });
       if(completed){
         toggle.appendChild(el('span',{class:'todo-checkmark','aria-hidden':'true'},'✓'));
         if(task.canUndo)toggle.onclick=()=>context.onUndoComplete(task.id,task.activeDueDate,task.completedDueDate);
-      }else if(!hasChecklist){
-        toggle.onclick=()=>context.onComplete(task.id,task.dueDate);
       }else{
-        toggle.setAttribute('aria-description','Open the checklist and complete every item to finish this task.');
+        toggle.onclick=()=>context.onComplete(task.id,task.dueDate);
       }
       const dueLabel=completed
         ? 'Completed · '+context.formatDate(task.completedDate||task.completedDueDate)
@@ -193,12 +192,11 @@ export function renderTodayReminderRow(task,context){
   const complete=context.el('button',{
     class:'check todo-reminder-complete'+(hasChecklist?' is-checklist-task':''),
     type:'button',
-    'aria-label':hasChecklist?'Open To-Do to complete checklist: '+task.title:'Mark complete: '+task.title,
-    'aria-pressed':'false',title:hasChecklist?'Complete checklist in To-Do':'Mark complete',
-    disabled:hasChecklist
+    'aria-label':hasChecklist?'Complete task and all checklist items: '+task.title:'Mark complete: '+task.title,
+    'aria-pressed':'false',title:hasChecklist?'Complete task and all checklist items':'Mark complete',
+    disabled:false
   });
   complete.onclick=event=>{
-    if(hasChecklist)return;
     if(event&&typeof event.stopPropagation==='function')event.stopPropagation();
     context.onComplete(task.id,task.dueDate);
   };

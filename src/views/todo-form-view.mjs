@@ -34,6 +34,14 @@ function parseQuantityText(value){
   const clean=CustomListModel.sanitizeQuantities(parsed);
   return clean.length===parsed.length?clean:null;
 }
+function presetsForItem(item,presets){
+  const measurement=CustomListModel.unitDefinition(item.unit);
+  if(!measurement)return [];
+  return presets.filter(preset=>{
+    const candidate=CustomListModel.unitDefinition(preset.unit);
+    return candidate&&candidate.dimension===measurement.dimension;
+  });
+}
 function setText(node,text,el){
   if(typeof node.replaceChildren==='function') node.replaceChildren(text?el('span',{},text):null);
   else {node.children.length=0;if(text)node.appendChild(el('span',{},text));}
@@ -74,10 +82,14 @@ export function renderTodoFormView(container,context){
   const listLabel=el('label',{for:'todo-task-list'},'Reusable list (optional)');
   const checklistHost=el('div',{class:'todo-form-checklist',role:'group',tabindex:'-1','aria-label':'Choose checklist items'});
   const itemError=el('p',{id:'todo-task-items-error',class:'todo-field-error',role:'status','aria-live':'polite'});
-  const listHelp=el('p',{class:'habit-meta'},'Choose a saved list, then select the items and quantities for this task.');
+  const listHelp=el('p',{class:'habit-meta'},
+    'Choose a saved list, select only the items you want, and use quantities matching each item’s measurement unit.');
   form.appendChild(listLabel);form.appendChild(listSelect);form.appendChild(listHelp);form.appendChild(checklistHost);form.appendChild(itemError);
 
   const selections=new Map();
+  let selectAllButton=null;
+  let clearSelectionButton=null;
+  let selectedItemsSummary=null;
   let selectedListId=initialListId;
   const existingItems=new Map((task&&Array.isArray(task.items)?task.items:[])
     .map(item=>[item.sourceItemId||item.id,item]));
@@ -86,12 +98,13 @@ export function renderTodoFormView(container,context){
     for(const item of initialList.items){
       const existing=existingItems.get(item.id);
       const selectedQuantities=existing?existing.quantities:item.defaultQuantities;
+      const itemPresets=presetsForItem(item,customListData.quantityPresets);
       selections.set(item.id,{
-        selected:existing?true:!task?.items?.length,
-        counts:Object.fromEntries(customListData.quantityPresets.map(preset=>[
+        selected:Boolean(existing),
+        counts:Object.fromEntries(itemPresets.map(preset=>[
           preset.id,selectedQuantities.filter(quantity=>quantity.amount===preset.amount&&quantity.unit===preset.unit).length
         ])),
-        customText:selectedQuantities.filter(quantity=>!customListData.quantityPresets.some(preset=>
+        customText:selectedQuantities.filter(quantity=>!itemPresets.some(preset=>
           quantity.amount===preset.amount&&quantity.unit===preset.unit
         )).map(quantity=>String(quantity.amount)+' '+quantity.unit).join(', ')
       });
@@ -101,9 +114,9 @@ export function renderTodoFormView(container,context){
   function currentList(){
     return customListData.lists.find(list=>list.id===selectedListId)||null;
   }
-  function currentQuantities(selection){
+  function currentQuantities(selection,item){
     const output=[];
-    for(const preset of customListData.quantityPresets){
+    for(const preset of presetsForItem(item,customListData.quantityPresets)){
       const count=Number(selection.counts[preset.id]||0);
       if(Number.isInteger(count)&&count>0&&count<=CustomListModel.MAX_QUANTITIES_PER_ITEM){
         if(output.length+count>CustomListModel.MAX_QUANTITIES_PER_ITEM)return null;
@@ -118,6 +131,9 @@ export function renderTodoFormView(container,context){
   function renderChecklist(){
     if(typeof checklistHost.replaceChildren==='function') checklistHost.replaceChildren();
     else checklistHost.children.length=0;
+    selectAllButton=null;
+    clearSelectionButton=null;
+    selectedItemsSummary=null;
     const list=currentList();
     if(!list){
       if(selectedListId) checklistHost.appendChild(el('p',{class:'habit-meta'},'The original reusable list is unavailable. The existing checklist snapshot will be retained.'));
@@ -127,15 +143,49 @@ export function renderTodoFormView(container,context){
       checklistHost.appendChild(el('p',{class:'habit-meta'},'This list has no items yet. Add items in Settings.'));
       return;
     }
+    const toolbar=el('div',{class:'todo-form-checklist-toolbar','role':'group','aria-label':'Checklist item selection'});
+    selectedItemsSummary=el('span',{
+      class:'habit-meta todo-form-checklist-selected-count','role':'status','aria-live':'polite'
+    });
+    const selectionActions=el('div',{class:'todo-form-checklist-selection-actions'});
+    selectAllButton=el('button',{type:'button','aria-label':'Select all items from reusable list'},'Select all');
+    clearSelectionButton=el('button',{type:'button','aria-label':'Clear selected reusable list items'},'Clear');
+    function updateSelectionSummary(){
+      const selectedCount=list.items.filter(item=>selections.get(item.id)?.selected).length;
+      selectedItemsSummary.textContent=selectedCount+' of '+list.items.length+' selected';
+      selectAllButton.disabled=selectedCount===list.items.length;
+      clearSelectionButton.disabled=selectedCount===0;
+    }
+    selectAllButton.onclick=()=>{
+      for(const item of list.items){
+        const selection=selections.get(item.id);
+        if(selection)selection.selected=true;
+      }
+      renderChecklist();
+    };
+    clearSelectionButton.onclick=()=>{
+      for(const item of list.items){
+        const selection=selections.get(item.id);
+        if(selection)selection.selected=false;
+      }
+      renderChecklist();
+    };
+    selectionActions.appendChild(selectAllButton);
+    selectionActions.appendChild(clearSelectionButton);
+    toolbar.appendChild(selectedItemsSummary);
+    toolbar.appendChild(selectionActions);
+    checklistHost.appendChild(toolbar);
+    updateSelectionSummary();
     for(const item of list.items){
       let selection=selections.get(item.id);
+      const itemPresets=presetsForItem(item,customListData.quantityPresets);
       if(!selection){
         selection={
-          selected:true,
-          counts:Object.fromEntries(customListData.quantityPresets.map(preset=>[
+          selected:false,
+          counts:Object.fromEntries(itemPresets.map(preset=>[
             preset.id,item.defaultQuantities.filter(quantity=>quantity.amount===preset.amount&&quantity.unit===preset.unit).length
           ])),
-          customText:item.defaultQuantities.filter(quantity=>!customListData.quantityPresets.some(preset=>
+          customText:item.defaultQuantities.filter(quantity=>!itemPresets.some(preset=>
             quantity.amount===preset.amount&&quantity.unit===preset.unit
           )).map(quantity=>String(quantity.amount)+' '+quantity.unit).join(', ')
         };
@@ -149,10 +199,11 @@ export function renderTodoFormView(container,context){
         renderChecklist();
       });
       row.appendChild(el('label',{class:'todo-form-checklist-item-heading'},itemToggle,
-        el('span',{class:'todo-form-checklist-item-name'},item.name)));
+        el('span',{class:'todo-form-checklist-item-name'},item.name),
+        el('span',{class:'todo-form-checklist-item-unit'},'Unit: '+item.unit)));
       if(selection.selected){
         const quantityGroup=el('div',{class:'todo-form-quantity-options'});
-        for(const preset of customListData.quantityPresets){
+        for(const preset of itemPresets){
           const quantityRow=el('label',{class:'todo-form-quantity-option'});
           const toggle=el('input',{type:'checkbox','aria-label':item.name+' '+preset.amount+' '+preset.unit});
           const count=Number(selection.counts[preset.id]||0);
@@ -181,7 +232,7 @@ export function renderTodoFormView(container,context){
         const customQuantity=createInputForCustomQuantity(el,item.name,selection.customText);
         const totalNode=el('p',{class:'habit-meta todo-form-quantity-total'});
         function updateTotal(){
-          const total=CustomListModel.formatQuantityTotal(currentQuantities(selection)||[]);
+          const total=CustomListModel.formatQuantityTotal(currentQuantities(selection,item)||[]);
           totalNode.textContent=total?'Total: '+total:'';
           totalNode.hidden=!total;
         }
@@ -214,12 +265,13 @@ export function renderTodoFormView(container,context){
       const next=currentList();
       if(next){
         for(const item of next.items){
+          const itemPresets=presetsForItem(item,customListData.quantityPresets);
           selections.set(item.id,{
-            selected:true,
-            counts:Object.fromEntries(customListData.quantityPresets.map(preset=>[
+            selected:false,
+            counts:Object.fromEntries(itemPresets.map(preset=>[
               preset.id,item.defaultQuantities.filter(quantity=>quantity.amount===preset.amount&&quantity.unit===preset.unit).length
             ])),
-            customText:item.defaultQuantities.filter(quantity=>!customListData.quantityPresets.some(preset=>
+            customText:item.defaultQuantities.filter(quantity=>!itemPresets.some(preset=>
               quantity.amount===preset.amount&&quantity.unit===preset.unit
             )).map(quantity=>String(quantity.amount)+' '+quantity.unit).join(', ')
           });
@@ -263,7 +315,7 @@ export function renderTodoFormView(container,context){
       if(!selectedIds.length)errors.items='Select at least one item from the reusable list.';
       for(const item of selectedList.items){
         if(!selectedIds.includes(item.id))continue;
-        const value=currentQuantities(selections.get(item.id)||{counts:{},customText:''});
+        const value=currentQuantities(selections.get(item.id)||{counts:{},customText:''},item);
         if(value===null){
           errors.items='Check the additional quantities. Use a positive amount followed by a unit, such as 250 g or 1 bunch.';
           break;
@@ -298,5 +350,8 @@ export function renderTodoFormView(container,context){
   else {container.children.length=0;container.appendChild(form);}
   titleInput.focus();
   return {form,title,titleInput,dateInput,recurrenceSelect,recurrenceOptions,
-    listSelect,checklistHost,selections,saveButton,cancelButton,errorRegion,showErrors};
+    listSelect,checklistHost,selections,saveButton,cancelButton,errorRegion,showErrors,
+    get selectAllButton(){return selectAllButton;},
+    get clearSelectionButton(){return clearSelectionButton;},
+    get selectedItemsSummary(){return selectedItemsSummary;}};
 }
