@@ -2,8 +2,8 @@
 
 > **Purpose:** This file is the working handover for future development sessions. Read it together with [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md) before changing the project.
 >
-> **Last reviewed:** 20 December 2026  
-> **Latest main checkpoint:** `8959fc1d117aa0ddcda4e68fb3fa540f3cdb0a20`
+> **Last reviewed:** 25 December 2026  
+> **Latest main checkpoint:** `ec99434adec74705cbf00fc02081ff1025b016d9` (PR #262; documentation-only)
 
 ## 1. What we are creating
 
@@ -182,19 +182,20 @@ The CI workflow also performs JavaScript syntax checks, ESLint security linting,
 
 ## 8. Current verified development checkpoint — 25 December 2026
 
-**Verified main:** `f818df050f076b5cde258f6583ca56253b9bafbb` (PR #261 merge).  
+**Verified main:** `ec99434adec74705cbf00fc02081ff1025b016d9` (PR #262; documentation-only checkpoint refresh).  
+**Last deployed runtime commit:** `f818df050f076b5cde258f6583ca56253b9bafbb` (PR #261; PR #262 changed documentation only, so no Pages redeployment was required).  
 **Application/package version:** `7.0.0`.  
-**Open pull requests:** 0. **Open issues:** [#170 physical-device PWA acceptance](https://github.com/ashutoshchopde/habit-tracker/issues/170) and [#58 VoiceOver/TalkBack validation](https://github.com/ashutoshchopde/habit-tracker/issues/58).  
-**Latest merged PR:** [#261 — trigger Pages deployments for nested runtime changes](https://github.com/ashutoshchopde/habit-tracker/pull/261).
+**Open pull requests:** 0 at the time this checkpoint was verified. **Open issues:** [#170 physical-device PWA acceptance](https://github.com/ashutoshchopde/habit-tracker/issues/170) and [#58 VoiceOver/TalkBack validation](https://github.com/ashutoshchopde/habit-tracker/issues/58).  
+**Latest merged PR:** [#262 — refresh project roadmap after PR #261](https://github.com/ashutoshchopde/habit-tracker/pull/262).
 
 ### Verified post-merge CI and deployment
 
-All automated post-merge checks for main commit `f818df0` completed successfully:
+All post-merge main CI jobs for `ec99434` completed successfully:
 
-- [Main CI — 51821956581](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51821956581): quality, Chromium, Firefox, WebKit, demo-assets and aggregate lint passed.
-- [CodeQL — 51821955993](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51821955993): all configured language analyses passed.
-- [GitHub Pages — 51821956591](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51821956591): build, deploy and live clean-browser acceptance passed.
-- [Deployed security posture — 51822098641](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51822098641): passed.
+- [Main CI — 51823280626](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51823280626): quality, Chromium, Firefox, WebKit, demo-assets and aggregate lint passed.
+- [PR #262 validation — 51822914430](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51822914430): full PR CI passed; [CodeQL — 51822909608](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51822909608) passed all configured analyses.
+- [GitHub Pages — 51821956591](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51821956591): build, deploy and live clean-browser acceptance passed for deployed runtime commit `f818df0`. No Pages run was expected for the docs-only PR #262.
+- [Deployed security posture — 51822098641](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51822098641): passed for the deployed runtime.
 
 The deployed-PWA check verified fresh installation, module precache, service-worker update, persistence and offline reload. These automated checks do not establish physical iOS/Android behavior or native screen-reader acceptance.
 

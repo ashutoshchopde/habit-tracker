@@ -2,11 +2,12 @@
 
 ## Current execution checkpoint — 25 December 2026
 
-**Verified main:** `f818df050f076b5cde258f6583ca56253b9bafbb` (PR #261 merge).  
+**Verified main:** `ec99434adec74705cbf00fc02081ff1025b016d9` (PR #262 merge; documentation-only).  
+**Last deployed runtime commit:** `f818df050f076b5cde258f6583ca56253b9bafbb` (PR #261; no runtime changes in PR #262).  
 **Application/package version:** `7.0.0`.  
-**Open pull requests:** 0. **Open issues:** [#170 physical-device PWA acceptance](https://github.com/ashutoshchopde/habit-tracker/issues/170) and [#58 VoiceOver/TalkBack validation](https://github.com/ashutoshchopde/habit-tracker/issues/58).  
-**Latest post-merge CI:** [CI 51821956581](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51821956581) passed quality, Chromium, Firefox, WebKit, demo-assets and aggregate lint. [CodeQL 51821955993](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51821955993) passed.  
-**Latest deployment:** [GitHub Pages 51821956591](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51821956591) passed for this exact main SHA, including clean-install, module-precache, update, persistence and offline-reload acceptance. [Deployed security posture 51822098641](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51822098641) passed.
+**Open pull requests:** 0 at checkpoint verification. **Open issues:** [#170 physical-device PWA acceptance](https://github.com/ashutoshchopde/habit-tracker/issues/170) and [#58 VoiceOver/TalkBack validation](https://github.com/ashutoshchopde/habit-tracker/issues/58).  
+**Latest post-merge main CI:** [CI 51823280626](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51823280626) passed quality, Chromium, Firefox, WebKit, demo-assets and aggregate lint. PR #262 validation [51822914430](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51822914430) and [CodeQL 51822909608](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51822909608) also passed.  
+**Latest deployment:** [GitHub Pages 51821956591](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51821956591) passed for deployed runtime commit `f818df0`, including clean-install, module-precache, update, persistence and offline-reload acceptance. PR #262 changed documentation only, so a new Pages deployment was not required. [Deployed security posture 51822098641](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51822098641) passed.
 
 **Step 8:** Complete through PR #242. Models, stores, views, controllers, shared utilities, data, bootstrap scripts, styles and icons are organized under their dedicated directories.
 
@@ -16,12 +17,12 @@
 
 **Release acceptance still pending:** physical iPhone/Android Safari/Chrome and installed-PWA validation, plus VoiceOver/TalkBack evidence, remain open under [#170](https://github.com/ashutoshchopde/habit-tracker/issues/170) and [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58). Automated browser/axe checks do not substitute for hands-on device and screen-reader testing.
 
-**Repository hygiene:** 255 remote branches were visible in the latest inventory. Classify branch ancestry and unique commits before any deletion. Do not delete a branch solely because it looks historical or its associated PR is closed.
+**Repository hygiene:** a previous inventory recorded 255 remote branches; that count predates the current documentation branch. Classify branch ancestry and unique commits before any deletion. Do not delete a branch solely because it looks historical or its associated PR is closed.
 
 
-**Planning date:** 20 December 2026  
+**Original planning date:** 20 December 2026 (historical plan baseline).  
 **Baseline branch:** \`main\`  
-**Current execution baseline:** `8959fc1d117aa0ddcda4e68fb3fa540f3cdb0a20` (PR #247 merge)
+**Original remediation baseline:** `8959fc1d117aa0ddcda4e68fb3fa540f3cdb0a20` (PR #247 merge; historical and superseded by the verified checkpoint above)
 **Execution model:** test-first, small sequential pull requests, full CI before each merge  
 **Scope:** service-worker correctness, error visibility, cryptographic hardening, lint coverage, script loading and application-controller decomposition.
 
