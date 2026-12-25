@@ -1423,6 +1423,11 @@ test('Read-only security inventory covers Dependabot and code scanning, and disc
   assert.doesNotMatch(securityAlertWorkflow,/secret-scanning-alerts:\s*read/);
   assert.doesNotMatch(securityAlertWorkflow,/contents:\s*write|security-events:\s*write|vulnerability-alerts:\s*write/);
   assert.match(securityAlertWorkflow,/does not dismiss, resolve, close or modify alerts/);
+  const summaryEchoLines=securityAlertWorkflow.split('\n')
+    .filter(line=>/^\s+echo "/.test(line));
+  assert.ok(summaryEchoLines.length>0,'the alert inventory must write its summary explicitly');
+  assert.doesNotMatch(summaryEchoLines.join('\n'),/`/,
+    'shell summary strings must not accidentally execute backtick command substitutions');
   assert.match(securityPolicy,/security-alerts\.yml/);
 });
 
