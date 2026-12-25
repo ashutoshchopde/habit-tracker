@@ -282,8 +282,9 @@ test('Content Security Policy keeps executable content and network access same-o
   assert.ok(html.includes('<meta name="referrer" content="no-referrer">'));
   assert.ok(!csp['script-src'].includes("'unsafe-inline'"));
   assert.ok(!csp['script-src'].includes("'unsafe-eval'"));
-  assert.ok(csp['style-src']?.includes("'unsafe-inline'"),
-    'Inline style elements are still used for validated user-selected theme presets');
+  assert.deepEqual(csp['style-src'],["'self'"]);
+  assert.deepEqual(csp['style-src-elem'],["'self'"]);
+  assert.deepEqual(csp['style-src-attr'],["'none'"]);
 });
 
 test('Habit avatars use CSP-compatible property-level style updates',()=>{
