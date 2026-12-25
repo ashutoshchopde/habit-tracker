@@ -44,7 +44,11 @@ Every pull request is checked by the required `lint` status check in `.github/wo
 
 The workflow pins every third-party action to a full commit SHA, disables checkout credential persistence, and uses a read-only token. Dependabot checks the GitHub Actions ecosystem weekly.
 
-The active `main` ruleset requires pull requests, an approval, code-owner review, approval of the latest push, resolved review threads, signed commits, and the `lint` status check. The valid owner file is `.github/CODEOWNERS`. Keep the `lint` job name stable because it is the required status-check context.
+The active `main` ruleset requires pull requests, an approval, code-owner review, approval of the latest push, resolved review threads, signed commits, the `lint` status check, and CodeQL/code-quality thresholds. The valid owner file is `.github/CODEOWNERS`. Keep the `lint` job name stable because it is the required status-check context.
+
+The scheduled/manual workflow `.github/workflows/security-alerts.yml` inventories open Dependabot and code-scanning alerts with read-only `GITHUB_TOKEN` permissions and writes summary counts/links to the Actions job summary. GitHub documents that secret-scanning alert records cannot be read with `GITHUB_TOKEN`; review the repository's [Secret scanning alerts](https://github.com/ashutoshchopde/habit-tracker/security/secret-scanning) page manually or configure a separately approved GitHub App/PAT with read-only access. This workflow does not create, close, dismiss or modify alerts.
+
+GitHub Pages cannot configure custom HTTP response headers for this repository. The direct Pages deployment therefore lacks enforced `X-Frame-Options` and CSP `frame-ancestors` protection while hosted on the default GitHub Pages domain. See [the deployed-host security decision](docs/DEPLOYED_HOST_SECURITY.md); do not claim anti-clickjacking protection from the HTML meta CSP alone.
 
 These automated checks reduce risk but are not proof that code is secure. Review new network access, browser storage, import/export paths, DOM sinks, permissions, and dependencies as part of each change. Do not add a Gitleaks allowlist entry simply to make a scan pass; verify false positives and keep any exception narrowly scoped and documented.
 
