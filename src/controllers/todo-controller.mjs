@@ -193,7 +193,8 @@ export function createTodoController(dependencies){
     }
     const result=model.completeTask(task,{
       completedDate:getTodayDate(),
-      expectedDueDate
+      expectedDueDate,
+      completeChecklist:true
     });
     if(!result.ok){
       showToast(result.reason==='checklist-incomplete'
@@ -206,7 +207,11 @@ export function createTodoController(dependencies){
     if(!persist(nextTasks)) return false;
     rerender();
     restoreActionFocus();
-    showToast(result.nextDueDate?'Task completed. Next occurrence scheduled.':'Task completed');
+    const hasChecklist=Array.isArray(task.items)&&task.items.length>0;
+    const completionMessage=result.nextDueDate
+      ?(hasChecklist?'Task and all checklist items completed. Next occurrence scheduled.':'Task completed. Next occurrence scheduled.')
+      :(hasChecklist?'Task and all checklist items completed.':'Task completed');
+    showToast(completionMessage);
     return true;
   }
 

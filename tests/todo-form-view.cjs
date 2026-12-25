@@ -166,6 +166,10 @@ test('Add Task can select a reusable list, include selected items and combine mu
   result.listSelect.value='vegetables';
   result.listSelect.listeners.change();
   assert.deepEqual(result.selections.get('carrot').counts,{'250g':1,'500g':0,'1kg':0});
+  assert.equal(result.selections.get('carrot').selected,false);
+  assert.equal(result.selectedItemsSummary.textContent,'0 of 2 selected');
+  result.selectAllButton.onclick();
+  assert.equal(result.selectedItemsSummary.textContent,'2 of 2 selected');
 
   const tomatoToggle=walk(result.checklistHost,n=>n.getAttribute?.('aria-label')==='Include Tomato')[0];
   assert.ok(tomatoToggle);
@@ -187,6 +191,42 @@ test('Add Task can select a reusable list, include selected items and combine mu
       quantities:[{amount:250,unit:'g'},{amount:500,unit:'g'}],
       quantityOverride:true,completed:false}
   ]);
+});
+
+test('quantity choices are filtered to each item’s configured measurement type',()=>{
+  const data={
+    lists:[{id:'pantry',name:'Pantry',items:[
+      {id:'flour',name:'Flour',unit:'kg'},
+      {id:'milk',name:'Milk',unit:'ml'},
+      {id:'eggs',name:'Eggs',unit:'piece'}
+    ]}],
+    quantityPresets:[
+      {id:'250g',amount:250,unit:'g'},
+      {id:'1kg',amount:1,unit:'kg'},
+      {id:'100ml',amount:100,unit:'ml'},
+      {id:'1piece',amount:1,unit:'piece'}
+    ]
+  };
+  const h=createHarness(null,data);
+  const result=h.view.render(h.container,h.context);
+  result.listSelect.value='pantry';
+  result.listSelect.listeners.change();
+  for(const name of ['Flour','Milk','Eggs']){
+    const include=walk(result.checklistHost,n=>n.getAttribute?.('aria-label')==='Include '+name)[0];
+    include.checked=true;
+    include.listeners.change();
+  }
+  const labels=walk(result.checklistHost,n=>n.getAttribute?.('aria-label')).map(item=>item.getAttribute('aria-label'));
+  assert.ok(labels.includes('Flour 250 g'));
+  assert.ok(labels.includes('Flour 1 kg'));
+  assert.ok(!labels.includes('Flour 100 ml'));
+  assert.ok(!labels.includes('Flour 1 piece'));
+  assert.ok(labels.includes('Milk 100 ml'));
+  assert.ok(!labels.includes('Milk 250 g'));
+  assert.ok(!labels.includes('Milk 1 kg'));
+  assert.ok(labels.includes('Eggs 1 piece'));
+  assert.ok(!labels.includes('Eggs 250 g'));
+  assert.ok(!labels.includes('Eggs 100 ml'));
 });
 
 test('editing a task restores selected checklist items and task-specific quantities',()=>{
@@ -222,9 +262,9 @@ test('Add Task requires at least one selected item from a reusable list',()=>{
   result.dateInput.value='2026-12-21';
   result.listSelect.value='veg';
   result.listSelect.listeners.change();
-  const include=walk(result.checklistHost,n=>n.getAttribute?.('aria-label')==='Include Carrot')[0];
-  include.checked=false;
-  include.listeners.change();
+  result.selectAllButton.onclick();
+  result.clearSelectionButton.onclick();
+  assert.equal(result.selectedItemsSummary.textContent,'0 of 1 selected');
   result.form.listeners.submit({preventDefault(){}});
   assert.equal(h.calls.length,0);
   assert.match(result.errorRegion.textContent,/Select at least one item/);
@@ -239,6 +279,9 @@ test('Add Task rejects malformed additional quantities instead of silently dropp
   result.dateInput.value='2026-12-21';
   result.listSelect.value='veg';
   result.listSelect.listeners.change();
+  const include=walk(result.checklistHost,n=>n.getAttribute?.('aria-label')==='Include Carrot')[0];
+  include.checked=true;
+  include.listeners.change();
   const custom=walk(result.checklistHost,n=>n.getAttribute?.('aria-label')==='Carrot additional quantities')[0];
   custom.value='250g';
   custom.listeners.input();

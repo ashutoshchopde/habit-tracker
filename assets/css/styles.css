@@ -2539,10 +2539,17 @@ input.settings-switch{width:51px;height:31px;min-width:51px;min-height:31px;flex
 .todo-checklist-panel .todo-checklist-row:focus-within{border-radius:var(--radius-control);}
 
 .todo-form-checklist{display:flex;flex-direction:column;gap:9px;margin:2px 0;}
+.todo-form-checklist-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:2px 0;}
+.todo-form-checklist-selected-count{margin:0;font-variant-numeric:tabular-nums;}
+.todo-form-checklist-selection-actions{display:flex;align-items:center;gap:7px;}
+.todo-form-checklist-selection-actions button{min-height:36px;padding:6px 10px;border:1px solid var(--sep);border-radius:var(--radius-control);background:var(--card);color:var(--blue);font:inherit;font-size:var(--type-footnote);font-weight:650;cursor:pointer;}
+.todo-form-checklist-selection-actions button:disabled{opacity:.4;cursor:not-allowed;}
+.todo-form-checklist-selection-actions button:focus-visible{outline:3px solid var(--blue);outline-offset:2px;}
 .todo-form-checklist-item{display:flex;flex-direction:column;gap:9px;padding:12px;border:1px solid var(--sep);border-radius:var(--radius-card);background:var(--fill);}
 .todo-form-checklist-item-heading{display:flex;align-items:center;gap:10px;cursor:pointer;}
 .todo-form-checklist-item-heading input{width:20px;height:20px;flex:0 0 20px;accent-color:var(--blue);}
 .todo-form-checklist-item-name{font-weight:650;}
+.todo-form-checklist-item-unit{margin-inline-start:auto;color:var(--muted);font-size:var(--type-footnote);font-weight:500;}
 .todo-form-quantity-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}
 .todo-form-quantity-option{display:grid;grid-template-columns:20px minmax(0,1fr) 58px;align-items:center;gap:6px;min-height:42px;padding:5px 7px;border:1px solid var(--sep);border-radius:var(--radius-control);background:var(--card);font-size:var(--type-footnote);font-weight:500;}
 .todo-form-quantity-option input[type="checkbox"]{width:18px;height:18px;accent-color:var(--blue);}

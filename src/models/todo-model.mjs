@@ -419,11 +419,14 @@ function completeTask(value,options){
   if(task.completedCount>=MAX_COMPLETED_COUNT){
     return {ok:false,reason:'completion-limit',task};
   }
-  const completedItems=sanitizeTaskItems(task.items);
-  if(completedItems.length&&!completedItems.every(item=>item.completed)){
+  const previousItems=sanitizeTaskItems(task.items);
+  if(previousItems.length&&!previousItems.every(item=>item.completed)&&input.completeChecklist!==true){
     return {ok:false,reason:'checklist-incomplete',task};
   }
-  const undoItems=input.undoItems===undefined?completedItems:sanitizeTaskItems(input.undoItems);
+  const completedItems=input.completeChecklist===true
+    ?previousItems.map(item=>({...item,completed:true}))
+    :previousItems;
+  const undoItems=input.undoItems===undefined?previousItems:sanitizeTaskItems(input.undoItems);
   const updated={
     ...task,
     completedCount:task.completedCount+1,
@@ -440,6 +443,7 @@ function completeTask(value,options){
     lastCompletedItems:completedItems
   };
   if(task.recurrence==='none'){
+    updated.items=completedItems;
     updated.status='completed';
     return {
       ok:true,

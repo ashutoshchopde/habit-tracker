@@ -238,9 +238,14 @@ test('To-Do task expands its checklist and delegates item completion independent
   assert.ok(carrot);
   carrot.onclick();
   assert.equal(h.calls.at(-1),'item:weekly-shop:carrot:true:2026-12-14');
+  const completeTask=walk(row,n=>n.getAttribute?.('aria-label')==='Complete task and all checklist items: Vegetable Shopping')[0];
+  assert.ok(completeTask);
+  assert.equal(completeTask.disabled,false);
+  completeTask.onclick();
+  assert.equal(h.calls.at(-1),'complete:weekly-shop:2026-12-14');
 });
 
-test('Today task reminder keeps checklist details out of Today and disables direct completion',()=>{
+test('Today task reminder keeps checklist details out of Today and allows direct task completion',()=>{
   const h=createHarness();
   const reminder=h.view.renderTodayReminderRow({
     id:'weekly-shop',title:'Vegetable Shopping',dueDate:'2026-12-21',recurrence:'weekly',
@@ -250,9 +255,10 @@ test('Today task reminder keeps checklist details out of Today and disables dire
     onComplete:(id,date)=>h.calls.push('today-complete:'+id+':'+date)
   });
   const complete=walk(reminder,n=>n.classList?.contains('todo-reminder-complete'))[0];
-  assert.equal(complete.disabled,true);
+  assert.equal(complete.disabled,false);
+  assert.equal(complete.getAttribute('aria-label'),'Complete task and all checklist items: Vegetable Shopping');
   assert.match(reminder.textContent,/Checklist in To-Do/);
   assert.doesNotMatch(reminder.textContent,/Carrot|250 g/);
   complete.onclick({stopPropagation(){}});
-  assert.deepEqual(h.calls,[]);
+  assert.deepEqual(h.calls,['today-complete:weekly-shop:2026-12-21']);
 });

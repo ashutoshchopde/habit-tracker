@@ -478,6 +478,31 @@ test('undo restores the previous template manifest after the next occurrence is 
   assert.equal(restored.task.items[0].completed,true);
 });
 
+test('whole-task completion checks every item and Undo restores the prior checklist state',()=>{
+  const current=model.createTask(task({
+    id:'weekly-shop',title:'Weekly shopping',recurrence:'weekly',
+    items:[
+      {id:'rice',sourceItemId:'rice',name:'Rice',quantities:[{amount:1,unit:'kg'}],completed:false},
+      {id:'milk',sourceItemId:'milk',name:'Milk',quantities:[{amount:1,unit:'l'}],completed:true}
+    ],
+    templateItemIds:['rice','milk']
+  }));
+  const previousItems=plain(current.items);
+  const completed=model.completeTask(current,{
+    completedDate:'2026-12-17',expectedDueDate:'2026-12-14',completeChecklist:true
+  });
+  assert.equal(completed.ok,true);
+  assert.deepEqual(completed.completedOccurrence.items.map(item=>item.completed),[true,true]);
+  assert.deepEqual(completed.task.lastCompletedItems.map(item=>item.completed),[true,true]);
+  assert.deepEqual(completed.task.items.map(item=>item.completed),[false,false]);
+  assert.deepEqual(completed.task.lastCompletionUndo.items,previousItems);
+  const restored=model.undoLastCompletion(completed.task,{
+    expectedDueDate:'2026-12-21',expectedCompletedDueDate:'2026-12-14'
+  });
+  assert.equal(restored.ok,true);
+  assert.deepEqual(restored.task.items,previousItems);
+});
+
 test('one-time checklist task is not complete until every item is checked',()=>{
   const current=model.createTask(task({
     id:'packing',title:'Packing',items:[
