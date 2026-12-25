@@ -137,14 +137,19 @@ export function createSettingsController(dependencies){
 
   function themeSurfaceColor(mode){
     const root=documentRef.documentElement;
+    const state=requireState();
     const previous=root.getAttribute('data-theme');
+    const activeMode=resolveTheme(state.theme);
     root.setAttribute('data-theme',mode);
+    applyThemeVariables(state.themePreset || 'default',mode);
     let color='';
     try{
       color=getComputedStyleFn(root).getPropertyValue('--bg').trim();
     }finally{
       if(previous===null) root.removeAttribute('data-theme');
       else root.setAttribute('data-theme',previous);
+      applyThemeVariables(state.themePreset || 'default',activeMode);
+      refreshAccessibleAccent();
     }
     return color || (mode==='dark' ? '#000000' : '#F2F2F7');
   }
