@@ -62,6 +62,13 @@ async function waitForServer(url, child) {
   throw new Error('Timed out waiting for the local HTTP server');
 }
 
+async function waitForHabitAppReady(page) {
+  await page.waitForFunction(() =>
+    window.HabitAppReady && typeof window.HabitAppReady.then === 'function'
+  );
+  await page.evaluate(() => window.HabitAppReady);
+}
+
 async function waitForActiveTodayWindow(page) {
   await page.waitForFunction(() => {
     const carousel = document.querySelector('.today-carousel');
@@ -181,7 +188,7 @@ async function main() {
     });
 
     await page.goto(origin, { waitUntil: 'networkidle' });
-    await page.evaluate(() => window.HabitAppReady);
+    await waitForHabitAppReady(page);
     // A fresh browser profile starts at the onboarding screen. Complete the
     // explicit empty-tracker choice before auditing the empty Today view.
     await page.getByRole('heading', { name: 'Welcome' }).waitFor();
@@ -425,15 +432,11 @@ async function main() {
     for (const themeId of themeIds){
       for (const mode of ['light','dark']){
         await page.evaluate(({themeId,mode}) => {
-          const theme = window.HABIT_THEMES[themeId];
-          let style = document.getElementById('theme-override');
-          if (!style){
-            style = document.createElement('style');
-            style.id = 'theme-override';
-            document.head.appendChild(style);
+          const api=window.__HT_TEST_API__;
+          document.documentElement.setAttribute('data-theme',mode);
+          if(!api.applyThemeVariables(themeId,mode)){
+            throw new Error('Theme variables could not be applied: '+themeId+' / '+mode);
           }
-          style.textContent = window.__HT_TEST_API__.buildThemeStyle(theme);
-          document.documentElement.setAttribute('data-theme', mode);
         }, {themeId,mode});
         await page.locator('#tabs [data-view="today"]').click();
         await audit(page, 'Today view (' + themeId + ', ' + mode + ')');
@@ -450,14 +453,16 @@ async function main() {
         light:{bg:'#FFFFFF',card:'#FFFFFF',text:'#FFFFFF',muted:'#EEEEEE',blue:'#FFFFFF',green:'#FFFFFF',orange:'#FFFFFF',red:'#FFFFFF'},
         dark:{bg:'#000000',card:'#000000',text:'#000000',muted:'#111111',blue:'#000000',green:'#000000',orange:'#000000',red:'#000000'}
       };
-      let style = document.getElementById('theme-override');
-      if (!style){
-        style = document.createElement('style');
-        style.id = 'theme-override';
-        document.head.appendChild(style);
-      }
-      style.textContent = window.__HT_TEST_API__.buildThemeStyle(lowContrastTheme);
+      const api=window.__HT_TEST_API__;
+      const state=api.getState();
+      state.themePreset='custom';
+      state.customTheme=lowContrastTheme;
+      state.accentColor='';
+      api.setState(state);
       document.documentElement.setAttribute('data-theme','light');
+      if(!api.applyThemeVariables('custom','light')){
+        throw new Error('Low-contrast custom theme could not be applied through the validated CSSOM path');
+      }
     });
     await page.locator('#tabs [data-view="today"]').click();
     await audit(page,'Imported low-contrast custom theme (light)');
@@ -472,6 +477,11 @@ async function main() {
     await page.locator('#tabs [data-view="today"]').click();
     await audit(page,'Today view (prefers-contrast: more)');
     await page.emulateMedia({contrast:'no-preference'});
+    await page.evaluate(() => {
+      const api=window.__HT_TEST_API__;
+      api.applyThemePreset('default');
+      api.applyTheme('light');
+    });
 
     assert.deepEqual(
       auditFailures,
