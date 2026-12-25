@@ -161,6 +161,7 @@ const workflow = read('.github/workflows/ci.yaml');
 const pagesWorkflow = read('.github/workflows/pages.yml');
 const securityAlertWorkflow = read('.github/workflows/security-alerts.yml');
 const smoke = read('tests/smoke.cjs');
+const securityPolicy = read('SECURITY.md');
 const deployedPwaAcceptance = read('scripts/test-deployed-pwa.cjs');
 const eslintConfig = read('eslint.config.cjs');
 const gitignore = read('.gitignore');
@@ -443,8 +444,10 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Second synchronous bootstrap consumes the theme preset catalog');
   assert.match(theme,/document\.documentElement\.setAttribute\('data-theme', resolved\)/,
     'Saved/system theme must apply synchronously before the module entry');
-  assert.match(theme,/document\.head\.appendChild\(style\)/,
-    'Validated theme CSS must be installed during synchronous bootstrap');
+  assert.match(theme,/applyThemeVariables\(theme,resolved\)/,
+    'Validated theme properties must be applied during synchronous bootstrap');
+  assert.doesNotMatch(theme,/document\.createElement\(['"]style['"]\)|document\.head\.appendChild\(style\)/,
+    'The synchronous theme bootstrap must not generate an inline style element');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
   for (const [name, source] of [['app-entry.js',appEntry],['src/data/packs.mjs',packs],['src/utils/local-diagnostics.mjs',localDiagnostics],['src/utils/modal-lifecycle.mjs',modalLifecycle],['src/utils/view-scroll-lifecycle.mjs',viewScrollLifecycle],['src/controllers/pwa-install-controller.mjs',pwaInstallController],['src/views/onboarding-view.mjs',onboardingView],['src/views/floating-action-view.mjs',floatingActionView],['src/controllers/stats-controller-state.mjs',statsControllerState],['src/controllers/stats-controller.mjs',statsController],['src/controllers/today-controller-state.mjs',todayControllerStateModule],['src/controllers/today-controller.mjs',todayController],['src/controllers/habit-form-controller.mjs',habitFormController],['src/controllers/settings-controller.mjs',settingsController],['src/controllers/todo-controller-state.mjs',todoControllerStateModule],['src/controllers/todo-controller.mjs',todoController],['src/app.js',app],['src/views/today-view.mjs',todayViewModule],['src/views/habit-form-view.mjs',habitFormViewModule],['src/views/settings-view.mjs',settingsView],['src/views/todo-view.mjs',todoViewModule],['src/views/todo-form-view.mjs',todoFormViewModule],['src/views/calendar-view.mjs',calendarView],['src/views/stats-view.mjs',statsView],['backup-store.mjs',backupStore],['src/utils/backup-inspector.mjs',backupInspector],['src/utils/backup-crypto.mjs',backupCrypto],['src/views/backup-view.mjs',backupView],['src/controllers/backup-controller.mjs',backupController],['src/views/habit-detail-view.mjs',habitDetailView],['src/controllers/habit-detail-controller.mjs',habitDetailController],['src/models/custom-list-model.mjs',customListModelSource],['src/stores/custom-list-store.mjs',customListStoreSource],['src/controllers/custom-list-controller.mjs',customListControllerSource],['src/views/custom-list-view.mjs',customListViewSource],['storage.mjs',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['src/utils/forgiving-analytics.mjs',forgivingAnalytics],['src/bootstrap/theme.js',theme],['sw.js',sw]]){
