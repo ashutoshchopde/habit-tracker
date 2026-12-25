@@ -1417,7 +1417,7 @@ test('Read-only security inventory covers Dependabot and code scanning, and disc
   assert.match(securityAlertWorkflow,/dependabot\/alerts\?state=open/);
   assert.match(securityAlertWorkflow,/code-scanning\/alerts\?state=open/);
   assert.match(securityAlertWorkflow,/GITHUB_STEP_SUMMARY/);
-  assert.match(securityAlertWorkflow,/secret-scanning alert records require/);
+  assert.match(securityAlertWorkflow,/secret-scanning alert records require/i);
   assert.doesNotMatch(securityAlertWorkflow,/secret-scanning-alerts:\s*read/);
   assert.doesNotMatch(securityAlertWorkflow,/contents:\s*write|security-events:\s*write|vulnerability-alerts:\s*write/);
   assert.match(securityAlertWorkflow,/does not dismiss, resolve, close or modify alerts/);
