@@ -149,31 +149,40 @@ async function ensureServiceWorkerControlsPage(page,pageErrors){
   assert.equal(supported,true,
     'The deployed browser must support Service Workers');
 
-  // navigator.serviceWorker.ready can resolve in the small interval where the
-  // registration has an active worker object but its state is still activating.
-  // Poll for the actual activated state before asserting or proceeding to reload.
+  // Keep registration polling and snapshot creation inside one browser
+  // evaluation. This avoids passing a transient ServiceWorkerRegistration
+  // snapshot through a Playwright JSHandle, where remote object serialization
+  // can lose nested state between the wait and the Node-side assertion.
   let registration;
   try{
-    // Return the registration snapshot from the same browser evaluation that
-    // observes the activated worker. Reading it again in a separate evaluate()
-    // creates a lifecycle race if the registration changes between the poll
-    // and the assertion.
-    const activeRegistration=await page.waitForFunction(async()=>{
-      const current=await navigator.serviceWorker.getRegistration();
-      if(current && current.active && current.active.state==='activated'){
-        return {
-        supported:true,
-        scope:current.scope,
-        activeState:current.active.state,
-        waiting:Boolean(current.waiting),
-        installing:Boolean(current.installing),
-          controlled:Boolean(navigator.serviceWorker.controller)
-        };
+    registration=await page.evaluate(async()=>{
+      const deadline=Date.now()+60000;
+      let current=null;
+      while(Date.now()<deadline){
+        current=await navigator.serviceWorker.getRegistration();
+        if(current && current.active && current.active.state==='activated'){
+          return {
+            supported:true,
+            scope:current.scope,
+            activeState:current.active.state,
+            waiting:Boolean(current.waiting),
+            installing:Boolean(current.installing),
+            controlled:Boolean(navigator.serviceWorker.controller)
+          };
+        }
+        await new Promise(resolve=>setTimeout(resolve,100));
       }
-      return false;
-    },null,{timeout:60000});
-    registration=await activeRegistration.jsonValue();
-    await activeRegistration.dispose();
+      current=await navigator.serviceWorker.getRegistration();
+      return {
+        supported:true,
+        scope:current && current.scope,
+        activeState:current && current.active && current.active.state,
+        waiting:Boolean(current && current.waiting),
+        installing:Boolean(current && current.installing),
+        controlled:Boolean(navigator.serviceWorker.controller),
+        timedOut:true
+      };
+    });
   }catch(error){
     const finalState=await page.evaluate(async()=>{
       const current=await navigator.serviceWorker.getRegistration();
@@ -185,11 +194,12 @@ async function ensureServiceWorkerControlsPage(page,pageErrors){
         controlled:Boolean(navigator.serviceWorker.controller)
       };
     });
-    throw new Error('The deployed Service Worker did not become active within 60 seconds: '+
+    throw new Error('The deployed Service Worker state could not be inspected: '+
       JSON.stringify({finalState,pageErrors})+'; '+error.message);
   }
   assert.equal(registration.activeState,'activated',
-    'The deployed Service Worker must be activated before the app is tested');
+    'The deployed Service Worker must be activated before the app is tested; state='+
+    JSON.stringify({registration,pageErrors}));
 
   let reloadedForControl=false;
   // The navigation that starts a first-time registration is not guaranteed
