@@ -10,7 +10,7 @@
 
 **Step 8:** Complete through PR #242. Models, stores, views, controllers, shared utilities, data, bootstrap scripts, styles and icons are organized under their dedicated directories.
 
-**Step 9:** Complete through PRs [#243–#248](https://github.com/ashutoshchopde/habit-tracker/pulls?q=is%3Apr+%23248). Step 9F moved startup, protected-storage and day-rollover orchestration into explicit controllers/views while retaining `Storage` as the single owner of encrypted persistence and vault metadata.
+**Step 9:** Complete through PR [#248](https://github.com/ashutoshchopde/habit-tracker/pull/248), with PRs #243–#247 delivering the preceding substeps. Step 9F moved startup, protected-storage and day-rollover orchestration into explicit controllers/views while retaining `Storage` as the single owner of encrypted persistence and vault metadata.
 
 **Pages trigger correction:** PR [#261](https://github.com/ashutoshchopde/habit-tracker/pull/261) added `src/**`, `assets/**` and `scripts/**` to the Pages workflow path filters and a regression test. This ensures nested runtime, asset and build-tool changes trigger deployment; the merged commit has been deployed and passed live acceptance.
 
