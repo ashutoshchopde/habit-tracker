@@ -1,9 +1,9 @@
 # Step 9 — Decompose `src/app.js` into feature composition modules
 
-**Status:** Step 9A–9D are complete in PRs [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243)–[#246](https://github.com/ashutoshchopde/habit-tracker/pull/246); Step 9E Stats orchestration is under review in [PR #247](https://github.com/ashutoshchopde/habit-tracker/pull/247).  
-**Current main commit:** `8959fc1d117aa0ddcda4e68fb3fa540f3cdb0a20`  
-**Main source blob:** `e4f7a7f80678103c2120d0782f84d908961ebf69` (`src/app.js`)  
-**Execution model:** one feature boundary per pull request, sequential merges, full required CI after each change.
+**Status:** Step 9A–9F are complete and merged through PRs [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243)–[#248](https://github.com/ashutoshchopde/habit-tracker/pull/248). PR [#261](https://github.com/ashutoshchopde/habit-tracker/pull/261) subsequently corrected Pages path filters for nested runtime files.  
+**Current main commit:** `f818df050f076b5cde258f6583ca56253b9bafbb`  
+**Current `src/app.js` blob:** `98c4f9c4c4baf36d01f70ff2cadd907f1d89e994` (`src/app.js`, 3,510 lines)  
+**Execution model:** future work should target a concrete coupling, lifecycle or testability problem; do not continue extraction to chase a line-count target.
 
 ## Objective
 
@@ -137,7 +137,7 @@ This map is an ownership guide, not a requirement to move each function mechanic
 
 ### Step 9F — Extract startup and protected-storage lifecycle orchestration
 
-**Implemented on `refactor/step-9f-bootstrap-storage-lifecycle`:** startup, day rollover and vault bootstrap/auto-lock now have explicit modules. `src/app.js` composes three dependencies and calls `applicationStartupController.start()`; it no longer owns unlock prompting, cross-tab vault listeners, idle/background lock timers or day-rollover timers.
+**Merged in PR [#248](https://github.com/ashutoshchopde/habit-tracker/pull/248) (merge commit `c4321a091d2a5937806ae62f9e5afccdc18fdf30`):** startup, day rollover and vault bootstrap/auto-lock now have explicit modules. `src/app.js` composes three dependencies and calls `applicationStartupController.start()`; it no longer owns unlock prompting, cross-tab vault listeners, idle/background lock timers or day-rollover timers.
 
 - `src/views/vault-unlock-view.mjs` owns the unlock and two-step locked-vault recovery UI, focus/inert handling, passphrase entry and listener disposal. It clears the input after submission and never records the passphrase.
 - `src/controllers/protected-storage-controller.mjs` owns protected-storage status checks, initialization, wrong-passphrase retry, fail-closed unavailable/corrupt-storage behavior, cross-tab vault-state listeners, app-owned locked-data erasure, and five-minute idle/background auto-lock. It flushes before lock/reload, and still reloads when flush fails so the next startup enforces the lock.
@@ -184,7 +184,7 @@ Step 9 is complete when:
 - `src/app.js` is demonstrably an application composition root rather than the owner of feature rendering and workflow orchestration.
 - Today, Habit Form, Settings/theme and remaining Stats responsibilities have explicit module contracts and test coverage where extraction is justified.
 - Startup/vault responsibilities have clear ownership, or are explicitly retained with documented rationale if extraction would increase risk.
-- The six existing top-level mutable bindings have documented ownership; no duplicate persisted state is introduced.
+- The four remaining top-level mutable bindings have documented ownership; no duplicate persisted state is introduced.
 - Every extracted controller has a validated dependency contract and lifecycle disposal where needed.
 - All required CI, browser, accessibility, storage, build and applicable deployed-PWA checks pass.
 - Documentation and inventories reflect the actual merged architecture.

@@ -1,19 +1,22 @@
 # Runtime Reliability and Architecture Remediation Plan
 
-## Current execution checkpoint — 20 December 2026
+## Current execution checkpoint — 25 December 2026
 
-**Verified main:** `8959fc1d117aa0ddcda4e68fb3fa540f3cdb0a20` (PR #247 merge).  
-**Application version:** `7.0.0`.  
-**Open pull requests:** Step 9F startup/protected-storage lifecycle is being prepared on `refactor/step-9f-bootstrap-storage-lifecycle`. **Open issues:** #58 and #170.  
-**Latest main validation after PR #247:** [CI 50584251892](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50584251892) and [required analysis 50584252083](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50584252083) completed successfully; [deployed security posture 50584252002](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50584252002) passed. Pages deployment [50584251934](https://github.com/ashutoshchopde/habit-tracker/actions/runs/50584251934) failed its final deployed-PWA acceptance because the check observed the Service Worker during `activating`; Step 9F corrects the test to wait for `activated`.
+**Verified main:** `f818df050f076b5cde258f6583ca56253b9bafbb` (PR #261 merge).  
+**Application/package version:** `7.0.0`.  
+**Open pull requests:** 0. **Open issues:** [#170 physical-device PWA acceptance](https://github.com/ashutoshchopde/habit-tracker/issues/170) and [#58 VoiceOver/TalkBack validation](https://github.com/ashutoshchopde/habit-tracker/issues/58).  
+**Latest post-merge CI:** [CI 51821956581](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51821956581) passed quality, Chromium, Firefox, WebKit, demo-assets and aggregate lint. [CodeQL 51821955993](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51821955993) passed.  
+**Latest deployment:** [GitHub Pages 51821956591](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51821956591) passed for this exact main SHA, including clean-install, module-precache, update, persistence and offline-reload acceptance. [Deployed security posture 51822098641](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51822098641) passed.
 
-**Step 8:** Complete through PR #242. The application source, bootstrap scripts, styles, icons and active plan are organized under their dedicated directories.
+**Step 8:** Complete through PR #242. Models, stores, views, controllers, shared utilities, data, bootstrap scripts, styles and icons are organized under their dedicated directories.
 
-**Step 9:** In progress. PR [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) completed the architecture roadmap; PR [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244) extracted Today orchestration into `TodayController`; PR [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245) completed Step 9C by moving Habit Form interaction/session ownership into `HabitFormController`. PR [#246](https://github.com/ashutoshchopde/habit-tracker/pull/246) completed Step 9D by moving Settings preference and theme orchestration into `SettingsController`. PR [#247](https://github.com/ashutoshchopde/habit-tracker/pull/247) completed Step 9E Stats extraction. Step 9F startup and protected-storage lifecycle work is in progress on `refactor/step-9f-bootstrap-storage-lifecycle`.
+**Step 9:** Complete through PR [#248](https://github.com/ashutoshchopde/habit-tracker/pull/248), with PRs #243–#247 delivering the preceding substeps. Step 9F moved startup, protected-storage and day-rollover orchestration into explicit controllers/views while retaining `Storage` as the single owner of encrypted persistence and vault metadata.
 
-**Release acceptance still pending:** physical-device iPhone/Android PWA validation and VoiceOver/TalkBack evidence remain tracked by [#170](https://github.com/ashutoshchopde/habit-tracker/issues/170) and [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58). Automated browser checks do not close these issues.
+**Pages trigger correction:** PR [#261](https://github.com/ashutoshchopde/habit-tracker/pull/261) added `src/**`, `assets/**` and `scripts/**` to the Pages workflow path filters and a regression test. This ensures nested runtime, asset and build-tool changes trigger deployment; the merged commit has been deployed and passed live acceptance.
 
-**Repository hygiene:** 239 remote branches were observed during the audit; branch comparison and deletion must be completed conservatively. Do not delete any branch solely because its name looks historical or because a PR was closed.
+**Release acceptance still pending:** physical iPhone/Android Safari/Chrome and installed-PWA validation, plus VoiceOver/TalkBack evidence, remain open under [#170](https://github.com/ashutoshchopde/habit-tracker/issues/170) and [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58). Automated browser/axe checks do not substitute for hands-on device and screen-reader testing.
+
+**Repository hygiene:** 255 remote branches were visible in the latest inventory. Classify branch ancestry and unique commits before any deletion. Do not delete a branch solely because it looks historical or its associated PR is closed.
 
 
 **Planning date:** 20 December 2026  
@@ -74,7 +77,7 @@ The catch counts above are a working inventory, not an instruction to eliminate 
 
 ---
 
-## Current execution status — 19 December 2026
+## Historical execution status — 19 December 2026 (superseded by the current checkpoint above)
 
 | Work item | Status | Evidence |
 |---|---|---|
@@ -498,7 +501,7 @@ Steps 8A–8F are complete. The full module graph, generated precache, clean-ins
 
 ### Step 9 — Decompose src/app.js into feature composition modules
 
-**Status:** In progress. Step 9A–9C are complete (#243–#245 merged); Step 9D Settings/theme orchestration is under review in PR #246. Main after #245 is `ab3fcb12019eb076227b102570ff2389b09551a1`; its `src/app.js` measures 3,987 lines, 157 top-level function declarations and six module-scoped mutable bindings. The Step 9D branch reduces `src/app.js` to 3,639 lines (156 top-level functions) while retaining those six bindings in the composition root. Proceed sequentially: 9A inventory; 9B Today orchestration; 9C Habit Form orchestration; 9D Settings/theme orchestration; 9E Stats/shared UI ownership; 9F startup and protected-storage lifecycle. Extract only stable responsibility boundaries with dependency injection, lifecycle disposal and regression coverage. Do not target line count or duplicate models, views, stores or canonical state.
+**Status:** Complete. Steps 9A–9F are merged through PRs [#243–#248](https://github.com/ashutoshchopde/habit-tracker/pulls?q=is%3Apr+is%3Amerged+243..248). The current `src/app.js` is 3,510 lines (verified on main at `f818df0`); the Step 9F extraction leaves four module-scoped mutable bindings in the composition root. The work now has explicit Today, Habit Form, Settings, Stats, startup and protected-storage responsibility boundaries. Do not reopen extraction solely to reduce line count; make another change only when a concrete coupling, testability or lifecycle defect justifies it.
 
 ## 5. Pull-request sequence and ownership
 
@@ -519,10 +522,10 @@ Keep these PRs sequential. Do not open competing branches that edit the same hig
 | 8A–8F | Organize models, stores, views, controllers, utilities, data, app composition, bootstrap and assets | `src/`, `assets/`, `docs/planning/`, tests and docs | Complete in PRs #234–#242 |
 | 9A | Composition-root responsibility inventory and migration design — complete in [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) | `docs/planning/step-9-composition-root.md`, inventory and continuity docs | Step 8 complete |
 | 9B | Today orchestration controller — complete in [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244) | `src/app.js`, `src/controllers/today-controller.mjs`, Today view and tests | 9A review |
-| 9C | Habit Form orchestration controller — implementation in progress on `refactor/step-9c-habit-form-controller` | `src/app.js`, `src/controllers/habit-form-controller.mjs`, tests and checkpoint docs | 9B merged |
-| 9D | Settings/theme orchestration | `src/app.js`, new controller and focused tests | 9C |
-| 9E | Stats/shared UI ownership review and justified extraction | `src/app.js`, models/views/controllers and tests | 9D |
-| 9F | Startup and protected-storage lifecycle review/extraction | `src/app.js`, bootstrap/controller and tests | 9E; separate high-risk review |
+| 9C | Habit Form orchestration controller — complete in [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245) | `src/app.js`, `src/controllers/habit-form-controller.mjs`, tests and checkpoint docs | 9B merged |
+| 9D | Settings/theme orchestration — complete in [#246](https://github.com/ashutoshchopde/habit-tracker/pull/246) | `src/app.js`, `src/controllers/settings-controller.mjs`, tests | 9C merged |
+| 9E | Stats orchestration and shared UI ownership — complete in [#247](https://github.com/ashutoshchopde/habit-tracker/pull/247) | `src/app.js`, `src/controllers/stats-controller.mjs`, views and tests | 9D merged |
+| 9F | Startup and protected-storage lifecycle — complete in [#248](https://github.com/ashutoshchopde/habit-tracker/pull/248) | `src/app.js`, `src/controllers/`, `src/views/`, startup tests | 9E merged |
 
 Each PR must have one coherent purpose, a bounded file set and tests that fail before the fix. After merging, verify the protected \`main\` head and post-merge CI before beginning the next branch.
 
