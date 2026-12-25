@@ -193,7 +193,8 @@ export function renderTodayReminderRow(task,context){
     class:'check todo-reminder-complete'+(hasChecklist?' is-checklist-task':''),
     type:'button',
     'aria-label':hasChecklist?'Complete task and all checklist items: '+task.title:'Mark complete: '+task.title,
-    'aria-pressed':'false',title:hasChecklist?'Complete task and all checklist items':'Mark complete'
+    'aria-pressed':'false',title:hasChecklist?'Complete task and all checklist items':'Mark complete',
+    disabled:false
   });
   complete.onclick=event=>{
     if(event&&typeof event.stopPropagation==='function')event.stopPropagation();
