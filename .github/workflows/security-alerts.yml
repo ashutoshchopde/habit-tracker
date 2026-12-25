@@ -66,7 +66,7 @@ jobs:
             echo "- [Code scanning alerts](https://github.com/${REPOSITORY}/security/code-scanning)"
             echo "- [Secret scanning alerts](https://github.com/${REPOSITORY}/security/secret-scanning)"
             echo
-            echo "**Secret-scanning limitation:** GitHub does not allow `GITHUB_TOKEN` to read secret-scanning alert records. Review that dashboard directly; this workflow stores no personal access token or secret-scanning credential."
+            echo "**Secret-scanning limitation:** GitHub does not allow GITHUB_TOKEN to read secret-scanning alert records. Review that dashboard directly; this workflow stores no personal access token or secret-scanning credential."
             echo
             echo "This workflow is read-only. It does not dismiss, resolve, close or modify alerts."
           } >> "${GITHUB_STEP_SUMMARY}"
