@@ -522,10 +522,10 @@ Keep these PRs sequential. Do not open competing branches that edit the same hig
 | 8A–8F | Organize models, stores, views, controllers, utilities, data, app composition, bootstrap and assets | `src/`, `assets/`, `docs/planning/`, tests and docs | Complete in PRs #234–#242 |
 | 9A | Composition-root responsibility inventory and migration design — complete in [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243) | `docs/planning/step-9-composition-root.md`, inventory and continuity docs | Step 8 complete |
 | 9B | Today orchestration controller — complete in [#244](https://github.com/ashutoshchopde/habit-tracker/pull/244) | `src/app.js`, `src/controllers/today-controller.mjs`, Today view and tests | 9A review |
-| 9C | Habit Form orchestration controller — implementation in progress on `refactor/step-9c-habit-form-controller` | `src/app.js`, `src/controllers/habit-form-controller.mjs`, tests and checkpoint docs | 9B merged |
-| 9D | Settings/theme orchestration | `src/app.js`, new controller and focused tests | 9C |
-| 9E | Stats/shared UI ownership review and justified extraction | `src/app.js`, models/views/controllers and tests | 9D |
-| 9F | Startup and protected-storage lifecycle review/extraction | `src/app.js`, bootstrap/controller and tests | 9E; separate high-risk review |
+| 9C | Habit Form orchestration controller — complete in [#245](https://github.com/ashutoshchopde/habit-tracker/pull/245) | `src/app.js`, `src/controllers/habit-form-controller.mjs`, tests and checkpoint docs | 9B merged |
+| 9D | Settings/theme orchestration — complete in [#246](https://github.com/ashutoshchopde/habit-tracker/pull/246) | `src/app.js`, `src/controllers/settings-controller.mjs`, tests | 9C merged |
+| 9E | Stats orchestration and shared UI ownership — complete in [#247](https://github.com/ashutoshchopde/habit-tracker/pull/247) | `src/app.js`, `src/controllers/stats-controller.mjs`, views and tests | 9D merged |
+| 9F | Startup and protected-storage lifecycle — complete in [#248](https://github.com/ashutoshchopde/habit-tracker/pull/248) | `src/app.js`, `src/controllers/`, `src/views/`, startup tests | 9E merged |
 
 Each PR must have one coherent purpose, a bounded file set and tests that fail before the fix. After merging, verify the protected \`main\` head and post-merge CI before beginning the next branch.
 
