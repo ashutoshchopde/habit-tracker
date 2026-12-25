@@ -274,6 +274,15 @@ test('Pages release-version validation matches the generated JSON string literal
 });
 
 
+
+test('Pages deployment watches nested runtime modules, assets and build tooling',()=>{
+  const pagesWorkflow=read('.github/workflows/pages.yml');
+  for(const pattern of ["      - 'src/**'","      - 'assets/**'","      - 'scripts/**'"]){
+    assert.ok(pagesWorkflow.includes(pattern),
+      'Pages workflow must trigger when nested deployment input changes: ' + pattern.trim());
+  }
+});
+
 test('Pages publishing is test-gated and deployed security checks reject the raw source version',()=>{
   const pagesWorkflow=read('.github/workflows/pages.yml');
   const securityAudit=read('tests/deployed-security-headers.cjs');
