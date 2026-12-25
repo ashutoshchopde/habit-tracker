@@ -50,6 +50,10 @@ const todoModel = read('src/models/todo-model.mjs');
 const calendarHistoryModel = read('src/models/calendar-history-model.mjs');
 const statsModel = read('src/models/stats-model.mjs');
 const settingsModel = read('src/models/settings-model.mjs');
+const customListModelSource = read('src/models/custom-list-model.mjs');
+const customListStoreSource = read('src/stores/custom-list-store.mjs');
+const customListControllerSource = read('src/controllers/custom-list-controller.mjs');
+const customListViewSource = read('src/views/custom-list-view.mjs');
 
 for (const modelFile of [
   'calendar-history-model.mjs','habit-form-model.mjs','settings-model.mjs',
@@ -427,7 +431,7 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Validated theme CSS must be installed during synchronous bootstrap');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['src/data/packs.mjs',packs],['src/utils/local-diagnostics.mjs',localDiagnostics],['src/utils/modal-lifecycle.mjs',modalLifecycle],['src/utils/view-scroll-lifecycle.mjs',viewScrollLifecycle],['src/controllers/pwa-install-controller.mjs',pwaInstallController],['src/views/onboarding-view.mjs',onboardingView],['src/views/floating-action-view.mjs',floatingActionView],['src/controllers/stats-controller-state.mjs',statsControllerState],['src/controllers/stats-controller.mjs',statsController],['src/controllers/today-controller-state.mjs',todayControllerStateModule],['src/controllers/today-controller.mjs',todayController],['src/controllers/habit-form-controller.mjs',habitFormController],['src/controllers/settings-controller.mjs',settingsController],['src/controllers/todo-controller-state.mjs',todoControllerStateModule],['src/controllers/todo-controller.mjs',todoController],['src/app.js',app],['src/views/today-view.mjs',todayViewModule],['src/views/habit-form-view.mjs',habitFormViewModule],['src/views/settings-view.mjs',settingsView],['src/views/todo-view.mjs',todoViewModule],['src/views/todo-form-view.mjs',todoFormViewModule],['src/views/calendar-view.mjs',calendarView],['src/views/stats-view.mjs',statsView],['backup-store.mjs',backupStore],['src/utils/backup-inspector.mjs',backupInspector],['src/utils/backup-crypto.mjs',backupCrypto],['src/views/backup-view.mjs',backupView],['src/controllers/backup-controller.mjs',backupController],['src/views/habit-detail-view.mjs',habitDetailView],['src/controllers/habit-detail-controller.mjs',habitDetailController],['storage.mjs',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['src/utils/forgiving-analytics.mjs',forgivingAnalytics],['src/bootstrap/theme.js',theme],['sw.js',sw]]){
+  for (const [name, source] of [['app-entry.js',appEntry],['src/data/packs.mjs',packs],['src/utils/local-diagnostics.mjs',localDiagnostics],['src/utils/modal-lifecycle.mjs',modalLifecycle],['src/utils/view-scroll-lifecycle.mjs',viewScrollLifecycle],['src/controllers/pwa-install-controller.mjs',pwaInstallController],['src/views/onboarding-view.mjs',onboardingView],['src/views/floating-action-view.mjs',floatingActionView],['src/controllers/stats-controller-state.mjs',statsControllerState],['src/controllers/stats-controller.mjs',statsController],['src/controllers/today-controller-state.mjs',todayControllerStateModule],['src/controllers/today-controller.mjs',todayController],['src/controllers/habit-form-controller.mjs',habitFormController],['src/controllers/settings-controller.mjs',settingsController],['src/controllers/todo-controller-state.mjs',todoControllerStateModule],['src/controllers/todo-controller.mjs',todoController],['src/app.js',app],['src/views/today-view.mjs',todayViewModule],['src/views/habit-form-view.mjs',habitFormViewModule],['src/views/settings-view.mjs',settingsView],['src/views/todo-view.mjs',todoViewModule],['src/views/todo-form-view.mjs',todoFormViewModule],['src/views/calendar-view.mjs',calendarView],['src/views/stats-view.mjs',statsView],['backup-store.mjs',backupStore],['src/utils/backup-inspector.mjs',backupInspector],['src/utils/backup-crypto.mjs',backupCrypto],['src/views/backup-view.mjs',backupView],['src/controllers/backup-controller.mjs',backupController],['src/views/habit-detail-view.mjs',habitDetailView],['src/controllers/habit-detail-controller.mjs',habitDetailController],['src/models/custom-list-model.mjs',customListModelSource],['src/stores/custom-list-store.mjs',customListStoreSource],['src/controllers/custom-list-controller.mjs',customListControllerSource],['src/views/custom-list-view.mjs',customListViewSource],['storage.mjs',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['src/utils/forgiving-analytics.mjs',forgivingAnalytics],['src/bootstrap/theme.js',theme],['sw.js',sw]]){
     assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
     assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
     assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
@@ -1331,4 +1335,40 @@ test('To-Do data uses an isolated encrypted record and validated backup compatib
   assert.match(app,/TODO_STORAGE_KEY/);
   assert.match(backupInspector,/cleanTodoCount !== sourceTodoCount/,
     'Backup restore must reject snapshots that cannot preserve all task records');
+});
+
+
+test('Reusable-list modules stay within safe input, storage and DOM boundaries',()=>{
+  for(const [name,source] of [
+    ['src/models/custom-list-model.mjs',customListModelSource],
+    ['src/stores/custom-list-store.mjs',customListStoreSource],
+    ['src/controllers/custom-list-controller.mjs',customListControllerSource],
+    ['src/views/custom-list-view.mjs',customListViewSource]
+  ]){
+    assert.doesNotMatch(source,/\b(?:eval|Function)\s*\(/,
+      name+' must not dynamically execute user-controlled content');
+    assert.doesNotMatch(source,/\.outerHTML\s*=|\.insertAdjacentHTML\s*\(/,
+      name+' must not construct UI from HTML strings');
+    const htmlAssignments=[...source.matchAll(/\.innerHTML\s*=\s*([^;\\n]+);/g)];
+    for(const [,value] of htmlAssignments){
+      assert.equal(value.trim(),"''",
+        name+' may only clear an existing mount with innerHTML, never inject content');
+    }
+    assert.doesNotMatch(source,/\bdocument\.write(?:ln)?\s*\(/,
+      name+' must not write HTML directly into the document');
+    assert.doesNotMatch(source,/javascript\s*:/i,
+      name+' must not introduce executable URL schemes');
+  }
+  assert.match(customListModelSource,/const NAME_RE=/,
+    'Reusable list and item names must pass the bounded name validator');
+  assert.match(customListModelSource,/const UNIT_RE=/,
+    'Measurement units must pass the bounded unit validator');
+  assert.match(customListStoreSource,/const data=normalize\(value\)/,
+    'Saved reusable-list records must be normalized before persistence');
+  assert.match(customListControllerSource,/const clean=model\.sanitizeData\(nextData\)/,
+    'Controller writes must re-sanitize view-provided data');
+  assert.match(customListViewSource,/el\('strong',\{\},list\.name\)/,
+    'Saved list names must be rendered as text nodes, not HTML');
+  assert.match(customListViewSource,/el\('span',\{class:'habit-meta'\},list\.items\.length\+' items'\)/,
+    'Saved item counts must be rendered as text nodes');
 });
