@@ -2126,7 +2126,6 @@ async function applyImport(clean){
     applyTextSize(state.textSize || 'standard');
     applyTheme(state.theme);
     applyAccent(state.accentColor);
-    injectThemeStyle(state.themePreset || 'default');
     _monthCache = new Map();
     render();
     showToast(legacyCleanupComplete
@@ -2295,7 +2294,6 @@ async function eraseAllAppData(){
     applyTheme('system');
     applyAccent('');
     applyTextSize('standard');
-    injectThemeStyle('default');
     render();
     // Resetting theme and rendering may write fresh default bootstrap/meta
     // values. Remove those as the final operation so a completed erasure
@@ -3003,11 +3001,11 @@ function sanitizeThemeSettings(presetId,customTheme){
 function validateTheme(raw){
   return settingsController.validateTheme(raw);
 }
-function buildThemeStyle(theme){
-  return settingsController.buildThemeStyle(theme);
+function buildThemeVariables(theme,mode){
+  return settingsController.buildThemeVariables(theme,mode);
 }
-function injectThemeStyle(presetId){
-  return settingsController.injectThemeStyle(presetId);
+function applyThemeVariables(presetId,mode){
+  return settingsController.applyThemeVariables(presetId,mode);
 }
 function applyThemePreset(presetId){
   return settingsController.applyThemePreset(presetId);
@@ -3159,9 +3157,9 @@ function runSelfTest(){
     check('migrateAccent defined', typeof migrateAccent === 'function');
     check('applyAccent defined', typeof applyAccent === 'function');
     check('applyThemePreset defined', typeof applyThemePreset === 'function');
-    check('injectThemeStyle defined', typeof injectThemeStyle === 'function');
+    check('applyThemeVariables defined', typeof settingsController.applyThemeVariables === 'function');
     check('validateTheme defined', typeof validateTheme === 'function');
-    check('buildThemeStyle defined', typeof buildThemeStyle === 'function');
+    check('buildThemeVariables defined', typeof settingsController.buildThemeVariables === 'function');
     check('currentTimeSlot defined', typeof currentTimeSlot === 'function');
     check('isStandaloneMode defined', typeof isStandaloneMode === 'function');
     check('installState defined', typeof installState === 'function');
@@ -3237,7 +3235,6 @@ async function init(){
   applyTextSize(state.textSize || 'standard');
   applyTheme(state.theme || 'system');
   applyAccent(state.accentColor);
-  injectThemeStyle(state.themePreset || 'default');
   syncThemeColor();
   void backupController.checkAutoBackup();
 
@@ -3359,7 +3356,7 @@ if (window.__HT_TEST__ === true) {
     isScheduledOn, isCompletedOnDate, expectedForMonth, expectedForWeek, completedInMonth,
     countDoneInRange, statusFor, pctFor, computeStreaks,
     sanitizeHabit, sanitizeImport, applyImport, collectExportSnapshot, csvCell, buildCSVContent, icsEscape,
-    icsFold, rruleFor, validateTheme, buildThemeStyle,
+    icsFold, rruleFor, validateTheme, buildThemeVariables, applyThemeVariables,
     computeBestDayOfWeek, computeMostConsistent, computeYearActivity, computeWeekReview, filterTodayHabits:todayController.filterHabits, buildTodayCarouselSlides:todayController.buildCarouselSlides, autoBackup:backupController.createSnapshot,
     computeForgivingWindow, computeForgivingSummary, computeForgivingRecovery, activityCreditForRecord,
     formatTrackingAmount,getTrackingProgress,recordTrackedProgress,openTrackingEntry:habitDetailController.openTrackingEntry,openHabitForm,

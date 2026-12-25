@@ -1,0 +1,75 @@
+name: Security alert inventory
+
+on:
+  schedule:
+    - cron: '35 3 * * 1'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+
+# Read only the alert families supported by GITHUB_TOKEN.
+# Secret-scanning alert records require a separately approved GitHub App or PAT.
+permissions:
+  vulnerability-alerts: read
+  security-events: read
+
+concurrency:
+  group: security-alert-inventory
+  cancel-in-progress: true
+
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      vulnerability-alerts: read
+      security-events: read
+    steps:
+      - name: Inventory open Dependabot and code-scanning alerts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          gh api --paginate --slurp "/repos/${REPOSITORY}/dependabot/alerts?state=open&per_page=100" \
+            | jq '[.[][]]' > "${RUNNER_TEMP}/dependabot-alerts.json"
+          gh api --paginate --slurp "/repos/${REPOSITORY}/code-scanning/alerts?state=open&per_page=100" \
+            | jq '[.[][]]' > "${RUNNER_TEMP}/code-scanning-alerts.json"
+
+          dep_total=$(jq 'length' "${RUNNER_TEMP}/dependabot-alerts.json")
+          dep_critical=$(jq '[.[] | select(.security_advisory.severity == "critical")] | length' "${RUNNER_TEMP}/dependabot-alerts.json")
+          dep_high=$(jq '[.[] | select(.security_advisory.severity == "high")] | length' "${RUNNER_TEMP}/dependabot-alerts.json")
+          dep_medium=$(jq '[.[] | select(.security_advisory.severity == "medium")] | length' "${RUNNER_TEMP}/dependabot-alerts.json")
+          dep_low=$(jq '[.[] | select(.security_advisory.severity == "low")] | length' "${RUNNER_TEMP}/dependabot-alerts.json")
+
+          code_total=$(jq 'length' "${RUNNER_TEMP}/code-scanning-alerts.json")
+          code_critical=$(jq '[.[] | select(.rule.security_severity_level == "critical")] | length' "${RUNNER_TEMP}/code-scanning-alerts.json")
+          code_high=$(jq '[.[] | select(.rule.security_severity_level == "high")] | length' "${RUNNER_TEMP}/code-scanning-alerts.json")
+          code_medium=$(jq '[.[] | select(.rule.security_severity_level == "medium")] | length' "${RUNNER_TEMP}/code-scanning-alerts.json")
+          code_low=$(jq '[.[] | select(.rule.security_severity_level == "low")] | length' "${RUNNER_TEMP}/code-scanning-alerts.json")
+
+          {
+            echo "# Repository security alert inventory"
+            echo
+            echo "Generated: $(date -u '+%Y-%m-%d %H:%M UTC')"
+            echo
+            echo "| Alert source | Open | Critical | High | Medium | Low |"
+            echo "|---|---:|---:|---:|---:|---:|"
+            echo "| Dependabot | ${dep_total} | ${dep_critical} | ${dep_high} | ${dep_medium} | ${dep_low} |"
+            echo "| Code scanning | ${code_total} | ${code_critical} | ${code_high} | ${code_medium} | ${code_low} |"
+            echo
+            echo "- [Dependabot alerts](https://github.com/${REPOSITORY}/security/dependabot)"
+            echo "- [Code scanning alerts](https://github.com/${REPOSITORY}/security/code-scanning)"
+            echo "- [Secret scanning alerts](https://github.com/${REPOSITORY}/security/secret-scanning)"
+            echo
+            echo "**Secret-scanning limitation:** GitHub does not allow `GITHUB_TOKEN` to read secret-scanning alert records. Review that dashboard directly; this workflow stores no personal access token or secret-scanning credential."
+            echo
+            echo "This workflow is read-only. It does not dismiss, resolve, close or modify alerts."
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          echo "Dependabot: ${dep_total} open (critical ${dep_critical}, high ${dep_high})"
+          echo "Code scanning: ${code_total} open (critical ${code_critical}, high ${code_high})"

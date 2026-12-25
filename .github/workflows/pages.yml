@@ -20,10 +20,9 @@ on:
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
+# Build and browser tooling never inherit deployment credentials.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: github-pages
@@ -33,6 +32,9 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      pages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,18 +72,28 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 15
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     permissions:
-      contents: read
       pages: write
       id-token: write
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # This job contains only the narrowly scoped deployment action.
       - name: Deploy GitHub Pages artifact
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  post-deploy-acceptance:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -98,5 +110,5 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Verify the deployed Pages app after a clean browser install
         env:
-          HABIT_TRACKER_URL: ${{ steps.deployment.outputs.page_url }}
+          HABIT_TRACKER_URL: ${{ needs.deploy.outputs.page_url }}
         run: npm run test:deployed-pwa

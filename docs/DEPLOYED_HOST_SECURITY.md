@@ -1,23 +1,27 @@
 # Deployed host security headers
 
-## Current hosting constraint
+## Decision — retain GitHub Pages temporarily; do not claim complete anti-clickjacking protection
 
 The production site is published at `https://ashutoshchopde.github.io/habit-tracker/` using GitHub Pages.
 
-GitHub Pages does not provide a per-repository response-header configuration surface. A repository file such as `_headers`, `.htaccess` or a custom server config cannot inject arbitrary response headers on the hosted Pages response. GitHub staff have confirmed the limitation in the [GitHub Pages HTTP headers discussion](https://github.com/orgs/community/discussions/54257). This is a hosting limitation, not a setting that can be fixed by adding another HTML meta tag.
+GitHub Pages does not provide repository-level HTTP response-header configuration. A repository file such as `_headers`, `.htaccess` or a custom server config cannot inject arbitrary headers into the Pages response. GitHub's [Pages HTTP headers discussion](https://github.com/orgs/community/discussions/54257) documents this hosting limitation.
 
-The app already sends a restrictive HTML meta CSP and a `no-referrer` meta policy. The CSP is enforced for supported directives, but **a CSP meta tag cannot provide the `frame-ancestors` directive**. Nor can a meta tag replace `X-Frame-Options`, `X-Content-Type-Options`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` or an HTTP `Strict-Transport-Security` response header.
+Consequently, the current direct GitHub Pages deployment **does not provide effective response-header anti-clickjacking protection**. The HTML meta CSP can restrict what Habit Tracker itself embeds, but it cannot enforce `frame-ancestors`. The app may still be embedded by another origin because `X-Frame-Options` and the CSP response-header directive are absent.
 
-## Response-header target policy
+Do not add a meta `X-Frame-Options`, meta `frame-ancestors`, JavaScript frame-buster or invented `_headers` file. None is a reliable server-side replacement for the missing response headers.
 
-When the app is served through a host or edge proxy that supports response-header configuration, use a policy similar to:
+**Decision for v7 hosting:** keep the existing GitHub Pages hostname for the current rollout so installed PWA origin and existing local data are not silently changed. For a release requiring complete response-header enforcement, migrate to a header-capable host or controlled edge proxy behind a domain under the operator's control. This is a deployment/infrastructure change, not something a repository commit can enforce on `github.io`. Because browser storage is origin-scoped, the hosting migration must include an export/backup and user-led restore plan before switching origins. No DNS or production-host change is made by this code PR.
+
+## Target response-header policy
+
+Apply at the edge/host once a controlled domain and header-capable origin are selected:
 
 | Header | Target |
 |---|---|
-| `Strict-Transport-Security` | `max-age=31536000` after confirming HTTPS is stable; do not add `includeSubDomains` or `preload` until every affected subdomain is verified |
+| `Strict-Transport-Security` | `max-age=31536000` after confirming HTTPS is stable; do not add `includeSubDomains` or `preload` until every affected hostname is verified |
 | `X-Content-Type-Options` | `nosniff` |
 | `X-Frame-Options` | `DENY` |
-| CSP response header | Retain the app's directives and add `frame-ancestors 'none'` |
+| CSP response header | Retain app directives and add `frame-ancestors 'none'` |
 | `Referrer-Policy` | `no-referrer` |
 | `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=(), usb=()` |
 | `Cross-Origin-Opener-Policy` | `same-origin` |
@@ -25,7 +29,7 @@ When the app is served through a host or edge proxy that supports response-heade
 
 Do not add `Access-Control-Allow-Origin: *`; the app does not need cross-origin API access. Do not set `Cross-Origin-Embedder-Policy: require-corp` without testing every resource and PWA capability first.
 
-## Automated deployed-site audit
+## Current deployed-site audit
 
 Run:
 
@@ -33,28 +37,22 @@ Run:
 node tests/deployed-security-headers.cjs
 ```
 
-The script verifies HTTPS, a successful response, the deployed CSP directives and the no-referrer policy. It also reports the actual HTTP response headers for HSTS, MIME sniffing, framing, Permissions Policy and opener isolation. Missing response headers are emitted as warnings because the current GitHub Pages host cannot be configured per repository to add them; they are not represented as passing controls.
+The scheduled/manual workflow `.github/workflows/security-posture.yml` verifies HTTPS, the deployed version, HTML-meta CSP supported directives, no-referrer policy and actual HTTP response headers.
 
-The scheduled/manual workflow `.github/workflows/security-posture.yml` runs the same check from GitHub-hosted runners. A green result means the deployed page and meta policies passed, **not** that all recommended response headers are present.
+A green audit means the page and checked policies are available; it does **not** mean missing response headers are enforced. Missing `X-Frame-Options`, `X-Content-Type-Options`, Permissions Policy and cross-origin isolation headers must remain visible as warnings while direct GitHub Pages hosting is used.
 
-## Deployment decision
+## CSP inline-style hardening
 
-For a production release requiring full response-header enforcement, put the site behind a controlled edge proxy (for example, a Cloudflare Worker/zone with response-header rules) or move it to a static host with header-file support. That requires control of the domain/DNS and a tested deployment change; this repository cannot perform that infrastructure change on its own.
+The app now uses:
 
-Before enabling long-lived HSTS, verify all hostnames and subdomains under the chosen domain, configure HTTPS redirects, and test the app's service worker and backup/download flows through the proxy. Preserve same-origin asset requests and the existing CSP.
+```http
+style-src 'self'; style-src-elem 'self'; style-src-attr 'none'
+```
 
-## Inline-style CSP hardening
+Theme preset/custom-theme values are validated and applied only through individual CSS custom-property updates using `document.documentElement.style.setProperty(...)`. Runtime theme selection no longer creates a dynamic `<style>` block or injects CSS text. Inline style attributes, `cssText` and style-attribute setters remain prohibited by regression tests.
 
-The app now sets `style-src-attr 'none'` in its HTML meta CSP. This blocks inline `style="..."` attributes and style-attribute assignment paths such as `setAttribute('style', ...)` or `element.style.cssText = ...`. Runtime source is regression-tested to keep those patterns out.
+The Settings controller and synchronous pre-paint bootstrap both clear the known theme-token set before applying the active palette. Mode changes reapply the matching light/dark token map, preserve accessible foreground contrast, and restore the active mode after calculating both `theme-color` meta entries. The shipped stylesheet remains the fallback for tokens not specified by a custom theme.
 
-The policy still permits direct, property-level style updates such as `element.style.color = ...` and `element.style.setProperty(...)`; this is the supported CSSOM path for runtime presentation updates. See the [CSP `style-src-attr` reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/style-src-attr) for the distinction.
+Direct CSS property updates are permitted by `style-src-attr 'none'`; setting the entire style attribute or `cssText` is blocked. See [MDN's style-src-attr reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/style-src-attr) for the distinction.
 
-**Important: `style-src 'unsafe-inline'` has not been removed.** It remains temporarily necessary for validated theme preset/custom-theme CSS emitted through the dynamic `<style id="theme-override">` element by the pre-paint bootstrap and Settings controller. Theme values are normalized and contrast-checked before CSS is produced.
-
-To remove the remaining `'unsafe-inline'` permission safely in a future pass:
-
-1. Replace selector-based theme CSS generation with a validated per-mode CSS custom-property map, then apply only the active theme values through direct `document.documentElement.style.setProperty(...)` calls when the effective theme changes.
-2. Remove the dynamic `<style id="theme-override">` element once both preset and custom-theme behavior are covered without style blocks.
-3. Tighten the policy to `style-src 'self'; style-src-elem 'self'; style-src-attr 'none'` and verify pre-paint light/dark rendering, system-theme changes, custom-theme persistence, contrast, and the complete Chromium/Firefox/WebKit matrix.
-
-Do not add a static nonce or a fixed hash as a substitute for safe runtime theme handling: GitHub Pages cannot generate per-response nonces, and custom theme CSS is user-configurable.
+Do not add a static nonce or fixed hash as a substitute for safe runtime theme handling: GitHub Pages cannot generate per-response nonces, and custom theme CSS is user-configurable.

@@ -103,7 +103,7 @@ test('theme selection accepts installed presets and validates custom themes with
   });
 });
 
-test('theme CSS generation preserves contrast adjustment and gradient token generation',()=>{
+test('theme variables preserve contrast adjustment, gradients and per-mode isolation',()=>{
   const theme={
     light:{
       bg:'#FFFFFF',card:'#F5F5F5',text:'#111111',blue:'#336699',
@@ -112,26 +112,36 @@ test('theme CSS generation preserves contrast adjustment and gradient token gene
     dark:{bg:'#111111',card:'#222222',text:'#FFFFFF',red:'#FF4444'}
   };
   const calls=[];
-  const css=model.buildThemeStyle(theme,{
+  const helpers={
     contrastSafeColor:(color,surfaces,minimum)=>{
       calls.push({color,surfaces,minimum});
       return color.toUpperCase();
     },
     contrastTextColor:color=>color==='#336699'?'#FFFFFF':'#000000'
-  });
-  assert.match(css,/:root\[data-theme="light"\]/);
-  assert.match(css,/:root\[data-theme="dark"\]/);
-  assert.match(css,/--blue-foreground:#FFFFFF/);
-  assert.match(css,/--green-foreground:#000000/);
-  assert.match(css,/--grad:linear-gradient\(135deg,#336699 0%,#99AABB 100%\)/);
-  assert.equal(calls.some(call=>call.minimum===4.6),true);
+  };
+  const light=model.buildThemeVariables(theme,'light',helpers);
+  assert.equal(light['--bg'],'#FFFFFF');
+  assert.equal(light['--blue-foreground'],'#FFFFFF');
+  assert.equal(light['--green-foreground'],'#000000');
+  assert.equal(light['--grad'],'linear-gradient(135deg,#336699 0%,#99AABB 100%)');
+  assert.equal(light['--red'],undefined,'tokens absent from the active palette must remain unset');
+  const dark=model.buildThemeVariables(theme,'dark',helpers);
+  assert.equal(dark['--bg'],'#111111');
+  assert.equal(dark['--red'],'#FF4444');
+  assert.equal(dark['--blue'],undefined,'light-only tokens must not leak into the dark palette');
+  assert.ok(calls.some(call=>call.minimum===4.6));
   const primaryTextCall=calls.find(call=>call.color==='#111111' && call.minimum===4.5);
   assert.ok(primaryTextCall,'primary text must be contrast-checked');
   assert.ok(primaryTextCall.surfaces.length>2,
     'primary text must be checked against status badges and banner surfaces as well as page/card surfaces');
   assert.ok(primaryTextCall.surfaces.includes('#F5F5F5'),
     'the configured card surface remains part of the contrast guard');
-  assert.throws(()=>model.buildThemeStyle(theme,{}),/contrast helpers/);
+  assert.throws(()=>model.buildThemeVariables(theme,'light',{}),/contrast helpers/);
+  assert.deepEqual(plain(model.THEME_VARIABLE_NAMES),[
+    '--bg','--card','--text','--muted','--blue','--green','--orange','--red',
+    '--sep','--fill','--tabbar-bg','--blue-foreground','--green-foreground',
+    '--today-progress-count-color','--grad'
+  ]);
 });
 
 test('theme resolution is deterministic for explicit and system preferences',()=>{

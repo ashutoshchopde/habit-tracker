@@ -28,6 +28,13 @@ async function waitForServer(url) {
   throw new Error('Local server did not start');
 }
 
+async function waitForHabitAppReady(targetPage) {
+  await targetPage.waitForFunction(() =>
+    window.HabitAppReady && typeof window.HabitAppReady.then === 'function'
+  );
+  await targetPage.evaluate(() => window.HabitAppReady);
+}
+
 before(async () => {
   const port = await reservePort();
   origin = `http://127.0.0.1:${port}`;
@@ -43,7 +50,7 @@ before(async () => {
     localStorage.setItem('ht:onboarding:completed:v1', '1');
   });
   await page.goto(origin, { waitUntil: 'networkidle' });
-  await page.evaluate(() => window.HabitAppReady);
+  await waitForHabitAppReady(page);
   api = await page.evaluate(() => ({ constants: window.__HT_TEST_API__.constants }));
 });
 
@@ -341,17 +348,19 @@ test('built-in theme foreground tokens meet WCAG contrast in light and dark mode
             ' is ' + value.toFixed(2) + ':1; expected at least ' + minimum + ':1');
         }
       }
-      const generatedCss = await call('buildThemeStyle', theme);
+      const variables = await call('buildThemeVariables',theme,mode);
       for (const token of ['blue','green']){
-        const foreground = await call('contrastTextColor', palette[token]);
-        const value = contrastRatio(foreground, palette[token]);
+        const visible = await call('contrastSafeColor',palette[token],[palette.bg,palette.card],4.6);
+        const foreground = await call('contrastTextColor',visible);
+        const value = contrastRatio(foreground,visible);
         assert.ok(value >= 4.5,
           themeName + ' ' + mode + ' foreground on --' + token +
           ' is ' + value.toFixed(2) + ':1; expected at least 4.5:1');
-        assert.ok(generatedCss.includes('--' + token + '-foreground:' + foreground + ';'),
-          themeName + ' ' + mode + ' theme CSS must emit the contrast-safe --' + token + '-foreground token');
+        assert.equal(variables['--'+token+'-foreground'],foreground,
+          themeName + ' ' + mode + ' must emit its contrast-safe --' + token + '-foreground token');
       }
-      assert.ok(generatedCss.includes('--today-progress-count-color:' + palette.green + ';'),
+      const visibleGreen = await call('contrastSafeColor',palette.green,[palette.bg,palette.card],4.6);
+      assert.equal(variables['--today-progress-count-color'],visibleGreen,
         themeName + ' ' + mode + ' progress counter must use the contrast-safe success shade');
     }
   }
@@ -421,28 +430,26 @@ test('user accent colors and imported custom theme tokens are contrast-adjusted 
       blue:'#0066CC',green:'#16833B',orange:'#FF9500',red:'#FF453A'
     }
   };
-  const generated = await call('buildThemeStyle',customTheme);
   for (const mode of ['light','dark']){
-    const rule = generated.match(new RegExp(':root\\[data-theme="' + mode + '"\\]\\{([^}]*)\\}'));
-    assert.ok(rule,mode + ' custom theme CSS rule should be generated');
-    const extract = token => {
-      const value = rule[1].match(new RegExp('--' + token + ':(#[0-9A-F]{6});','i'));
-      assert.ok(value,mode + ' custom theme should generate --' + token);
-      return value[1];
+    const variables = await call('buildThemeVariables',customTheme,mode);
+    const get = token => {
+      const value=variables['--'+token];
+      assert.equal(typeof value,'string',mode+' custom theme should generate --'+token);
+      return value;
     };
-    const surfaces = [customTheme[mode].bg,customTheme[mode].card];
+    const background=get('bg'),card=get('card');
     for (const [token,minimum] of [['text',4.5],['muted',4.5],['blue',4.6],['green',4.6],['red',4.5],['orange',3.2]]){
-      const value = extract(token);
-      assert.ok(contrastRatio(value,surfaces[0]) >= minimum,
+      const value = get(token);
+      assert.ok(contrastRatio(value,background) >= minimum,
         mode + ' custom --' + token + ' must meet contrast on bg');
-      assert.ok(contrastRatio(value,surfaces[1]) >= minimum,
+      assert.ok(contrastRatio(value,card) >= minimum,
         mode + ' custom --' + token + ' must meet contrast on card');
     }
     for(const token of ['blue','green']){
-      assert.ok(contrastRatio(extract(token+'-foreground'),extract(token))>=4.5,
+      assert.ok(contrastRatio(get(token+'-foreground'),get(token))>=4.5,
         mode + ' custom --' + token + ' fill must receive a readable foreground');
     }
-    assert.ok(contrastRatio(extract('today-progress-count-color'),surfaces[0])>=4.6,
+    assert.ok(contrastRatio(get('today-progress-count-color'),background)>=4.6,
       mode + ' custom progress counter must use the adjusted success shade');
   }
 });
@@ -1569,9 +1576,10 @@ test('theme validation rejects unsafe CSS and accepts valid theme palettes', asy
   const valid = {name:'Test',light:{bg:'#000000'},dark:{bg:'#FFFFFF'}};
   assert.deepEqual((await call('validateTheme', valid)).name, 'Test');
   assert.equal(await call('validateTheme', {name:'Bad',light:{bg:'url(evil)'},dark:{bg:'#FFFFFF'}}), null);
-  const css = await call('buildThemeStyle', valid);
-  assert.ok(css.includes('[data-theme="light"]'));
-  assert.ok(css.includes('[data-theme="dark"]'));
+  const light = await call('buildThemeVariables',valid,'light');
+  const dark = await call('buildThemeVariables',valid,'dark');
+  assert.equal(light['--bg'],'#000000');
+  assert.equal(dark['--bg'],'#FFFFFF');
 });
 
 test('backup imports validate custom themes and reject unknown preset names', async () => {
@@ -1627,7 +1635,7 @@ test('persisted custom themes are validated and unsafe settings are rewritten', 
   assert.equal(stored.customTheme, null);
 });
 
-test('early theme bootstrap sanitizes invalid cached custom CSS before injection', async () => {
+test('early theme bootstrap sanitizes invalid cached custom themes before CSSOM application', async () => {
   const context = await browser.newContext();
   await context.addInitScript(() => {
     localStorage.setItem('ht:theme:v1', JSON.stringify({
@@ -1638,16 +1646,40 @@ test('early theme bootstrap sanitizes invalid cached custom CSS before injection
         dark:{bg:'#FFFFFF'}
       }
     }));
-    const observer = new MutationObserver(() => {
-      const style = document.getElementById('theme-override');
-      if (style && style.textContent.includes('background-image:')) window.__unsafeThemeCssInjected = true;
+    const observer = new MutationObserver(records => {
+      for(const record of records){
+        for(const node of record.addedNodes || []){
+          if(node.nodeType===1 && node.tagName==='STYLE' &&
+              /background-image|url\s*\(/i.test(node.textContent || '')){
+            window.__unsafeThemeCssInjected = true;
+          }
+        }
+        const inlineStyle=document.documentElement.getAttribute('style') || '';
+        if(/background-image|url\s*\(/i.test(inlineStyle)){
+          window.__unsafeThemeCssInjected = true;
+        }
+      }
     });
-    observer.observe(document, {childList:true,subtree:true,characterData:true});
+    observer.observe(document,{childList:true,subtree:true});
+    observer.observe(document.documentElement,{attributes:true,attributeFilter:['style']});
   });
   try {
     const bootstrapPage = await context.newPage();
     await bootstrapPage.goto(origin, {waitUntil:'networkidle'});
-    assert.equal(await bootstrapPage.evaluate(() => window.__unsafeThemeCssInjected || false), false);
+    await waitForHabitAppReady(bootstrapPage);
+    const bootstrapState=await bootstrapPage.evaluate(() => ({
+      unsafe:window.__unsafeThemeCssInjected || false,
+      injectedStyle:document.getElementById('theme-override')!==null,
+      activeBackground:document.documentElement.style.getPropertyValue('--bg'),
+      resolvedTheme:document.documentElement.getAttribute('data-theme')
+    }));
+    assert.equal(bootstrapState.unsafe,false,
+      'Invalid theme values must never enter an inline style block or CSSOM custom property');
+    assert.equal(bootstrapState.injectedStyle,false,
+      'The bootstrap must not create a dynamic style element');
+    assert.equal(bootstrapState.activeBackground,'',
+      'Invalid theme values must be rejected before the active custom-property map is applied');
+    assert.equal(bootstrapState.resolvedTheme,'dark');
     const stored = await bootstrapPage.evaluate(() => JSON.parse(localStorage.getItem('ht:theme:v1')));
     assert.equal(stored.themePreset, 'default');
     assert.equal(stored.customTheme, null);
@@ -1656,6 +1688,7 @@ test('early theme bootstrap sanitizes invalid cached custom CSS before injection
     await context.close();
   }
 });
+
 test('AES-GCM encrypted backup round-trips and rejects wrong passwords', async () => {
   const encrypted = await call('encryptData', 'private habit data', 'correct horse');
   assert.equal(encrypted.encrypted, true);

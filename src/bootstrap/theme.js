@@ -90,44 +90,75 @@
     };
     return worst('#000000') >= worst('#FFFFFF') ? '#000000' : '#FFFFFF';
   }
-  function buildThemeCSS(theme){
-    const css = [];
-    ['light','dark'].forEach(function(mode){
-      const p = theme[mode]; if (!p) return;
-      const rules = [];
-      const defaultSurfaces = mode === 'dark' ? ['#000000','#1C1C1E'] : ['#F2F2F7','#FFFFFF'];
-      const surfaces = [
-        /^#[0-9a-f]{6}$/i.test(p.bg || '') ? p.bg : defaultSurfaces[0],
-        /^#[0-9a-f]{6}$/i.test(p.card || '') ? p.card : defaultSurfaces[1]
-      ];
-      const contrastMinimum = {text:4.5,muted:4.5,blue:4.6,green:4.6,orange:3.2,red:4.5};
-      ['bg','card','text','muted','blue','green','orange','red',
-       'sep','fill','tabbar-bg'].forEach(function(k){
-        if (!p[k]) return;
-        const value = contrastMinimum[k]
-          ? contrastSafeColor(p[k],surfaces,contrastMinimum[k])
-          : p[k];
-        rules.push('--' + k + ':' + value + ';');
-      });
-      const visibleBlue = p.blue ? contrastSafeColor(p.blue,surfaces,contrastMinimum.blue) : null;
-      const visibleGreen = p.green ? contrastSafeColor(p.green,surfaces,contrastMinimum.green) : null;
-      if (visibleBlue) rules.push('--blue-foreground:' + contrastTextColor(visibleBlue) + ';');
-      if (visibleGreen){
-        rules.push('--green-foreground:' + contrastTextColor(visibleGreen) + ';');
-        rules.push('--today-progress-count-color:' + visibleGreen + ';');
-      }
-      if (p.gradColors && p.gradColors.length >= 2) {
-        const stops = p.gradColors.map(function(c, i){
-          return c + ' ' + Math.round(i * 100 / (p.gradColors.length - 1)) + '%';
-        }).join(',');
-        rules.push('--grad:linear-gradient(135deg,' + stops + ');');
-      }
-      if (rules.length) {
-        css.push(':root' + (mode === 'dark' ? '[data-theme="dark"]' : '[data-theme="light"]') + '{' + rules.join('') + '}');
-      }
-    });
-    return css.join('\n');
+  const themeVariableNames = [
+    '--bg','--card','--text','--muted','--blue','--green','--orange','--red',
+    '--sep','--fill','--tabbar-bg','--blue-foreground','--green-foreground',
+    '--today-progress-count-color','--grad'
+  ];
+  function mixHexColors(foreground,background,amount){
+    const parse = color => /^#[0-9a-f]{6}$/i.test(color || '')
+      ? [0,2,4].map(offset=>parseInt(color.slice(offset+1,offset+3),16))
+      : null;
+    const front=parse(foreground),back=parse(background);
+    if(!front || !back) return null;
+    return '#'+front.map((value,index)=>
+      Math.round(value*amount+back[index]*(1-amount)).toString(16).padStart(2,'0')
+    ).join('').toUpperCase();
   }
+  function themeTextSurfaces(card,mode){
+    const categoryColors=mode==='dark'
+      ? ['#425A78','#48634A','#5C4C75','#4D5275','#3D665B','#755A43','#4F4F52']
+      : ['#B8CBE5','#BFD8BE','#D0C2E7','#C1C4E2','#B9DCD2','#E7C6AA','#C6C6C6'];
+    const overlays=[
+      ['#FF9500',0.15],['#34C759',0.15],['#FF3B30',0.15],['#FF9500',0.25]
+    ];
+    const surfaces=categoryColors.map(color=>mixHexColors(color,card,0.34)).filter(Boolean);
+    overlays.forEach(([color,amount])=>{
+      const blended=mixHexColors(color,card,amount);
+      if(blended) surfaces.push(blended);
+    });
+    return surfaces;
+  }
+  function buildThemeVariables(theme,mode){
+    const p=theme && theme[mode];
+    if(!p || typeof p!=='object') return {};
+    const defaults=mode==='dark' ? ['#000000','#1C1C1E'] : ['#F2F2F7','#FFFFFF'];
+    const surfaces=[
+      /^#[0-9a-f]{6}$/i.test(p.bg || '') ? p.bg : defaults[0],
+      /^#[0-9a-f]{6}$/i.test(p.card || '') ? p.card : defaults[1]
+    ];
+    const minimum={text:4.5,muted:4.5,blue:4.6,green:4.6,orange:3.2,red:4.5};
+    const textSurfaces=surfaces.concat(themeTextSurfaces(surfaces[1],mode));
+    const variables={};
+    ['bg','card','text','muted','blue','green','orange','red','sep','fill','tabbar-bg'].forEach(key=>{
+      if(!p[key]) return;
+      variables['--'+key]=minimum[key]
+        ? contrastSafeColor(p[key],key==='text'?textSurfaces:surfaces,minimum[key])
+        : p[key];
+    });
+    const visibleBlue=p.blue ? contrastSafeColor(p.blue,surfaces,minimum.blue) : null;
+    const visibleGreen=p.green ? contrastSafeColor(p.green,surfaces,minimum.green) : null;
+    if(visibleBlue) variables['--blue-foreground']=contrastTextColor(visibleBlue);
+    if(visibleGreen){
+      variables['--green-foreground']=contrastTextColor(visibleGreen);
+      variables['--today-progress-count-color']=visibleGreen;
+    }
+    if(p.gradColors && p.gradColors.length>=2){
+      const stops=p.gradColors.map((color,index)=>
+        color+' '+Math.round(index*100/(p.gradColors.length-1))+'%'
+      ).join(',');
+      variables['--grad']='linear-gradient(135deg,'+stops+')';
+    }
+    return variables;
+  }
+  function applyThemeVariables(theme,mode){
+    const root=document.documentElement;
+    themeVariableNames.forEach(name=>root.style.removeProperty(name));
+    if(!theme) return;
+    const variables=buildThemeVariables(theme,mode);
+    Object.keys(variables).forEach(name=>root.style.setProperty(name,variables[name]));
+  }
+
   try{
     const m = JSON.parse(localStorage.getItem('ht:theme:v1') || '{}');
     const pref = m.theme || 'system';
@@ -158,6 +189,7 @@
       } catch { /* Theme preference normalization is best-effort when storage is unavailable. */ }
     }
     if (preset === 'default') {
+      applyThemeVariables(null,resolved);
       if (typeof m.accentColor === 'string'
           && /^#[0-9A-Fa-f]{6}$/.test(m.accentColor)
           && m.accentColor.toLowerCase() !== '#007aff') {
@@ -167,10 +199,7 @@
         document.documentElement.style.setProperty('--blue-foreground', contrastTextColor(visibleAccent));
       }
     } else if (theme) {
-      const style = document.createElement('style');
-      style.id = 'theme-override';
-      style.textContent = buildThemeCSS(theme);
-      document.head.appendChild(style);
+      applyThemeVariables(theme,resolved);
     }
   } catch { /* Early theme bootstrap must not prevent the app from starting. */ }
 })();

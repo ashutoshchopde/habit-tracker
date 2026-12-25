@@ -226,6 +226,12 @@ export function renderSettingsView(view, context) {
   view.appendChild(healthCard);
 
   view.appendChild(el('div', { class: 'section-header' }, 'Data & Backup'));
+  view.appendChild(el('p',{
+    class:'settings-security-note',
+    role:'note'
+  },vaultEnabled
+    ? 'Device encryption is on: app records are encrypted before storage and the vault auto-locks after five minutes. Keep a separate encrypted JSON backup.'
+    : 'Browser records are not encrypted at rest by default. Enable Device data protection to encrypt local records with a passphrase. Create a separate encrypted JSON backup first; a forgotten vault passphrase cannot be recovered.'));
   const g1 = el('div', { class: 'grouped settings-grouped' });
   g1.appendChild(mkRow('Export JSON', 'Saves a file on this device', openExportSheet));
   g1.appendChild(mkRow('Import', 'Restore from file', importData));

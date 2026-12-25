@@ -21,7 +21,7 @@ function validate(dependencies){
   if(!dependencies.model ||
       typeof dependencies.model.sanitizeThemeSettings!=='function' ||
       typeof dependencies.model.validateTheme!=='function' ||
-      typeof dependencies.model.buildThemeStyle!=='function' ||
+      typeof dependencies.model.buildThemeVariables!=='function' ||
       typeof dependencies.model.sanitizeTextSize!=='function' ||
       typeof dependencies.model.sanitizeTextSizeMode!=='function' ||
       typeof dependencies.model.migrateAccent!=='function' ||
@@ -119,9 +119,11 @@ export function createSettingsController(dependencies){
   function refreshAccessibleAccent(){
     if(!ensureActive()) return false;
     const state=requireState();
+    // Preset and custom themes own their --blue token. Accent overrides apply
+    // only to the Default palette.
+    if((state.themePreset || 'default')!=='default') return true;
     const root=documentRef.documentElement;
-    const presetIsDefault=(state.themePreset || 'default')==='default';
-    const cleaned=presetIsDefault ? model.migrateAccent(state.accentColor) : '';
+    const cleaned=model.migrateAccent(state.accentColor);
     if(cleaned){
       const visibleAccent=contrastSafeColor(cleaned,currentThemeSurfaceColors(),4.6);
       root.style.setProperty('--blue',visibleAccent);
@@ -135,14 +137,19 @@ export function createSettingsController(dependencies){
 
   function themeSurfaceColor(mode){
     const root=documentRef.documentElement;
+    const state=requireState();
     const previous=root.getAttribute('data-theme');
+    const activeMode=resolveTheme(state.theme);
     root.setAttribute('data-theme',mode);
+    applyThemeVariables(state.themePreset || 'default',mode);
     let color='';
     try{
       color=getComputedStyleFn(root).getPropertyValue('--bg').trim();
     }finally{
       if(previous===null) root.removeAttribute('data-theme');
       else root.setAttribute('data-theme',previous);
+      applyThemeVariables(state.themePreset || 'default',activeMode);
+      refreshAccessibleAccent();
     }
     return color || (mode==='dark' ? '#000000' : '#F2F2F7');
   }
@@ -182,7 +189,9 @@ export function createSettingsController(dependencies){
       state.theme=previous;
       throw error;
     }
-    documentRef.documentElement.setAttribute('data-theme',resolveTheme(state.theme));
+    const resolved=resolveTheme(state.theme);
+    documentRef.documentElement.setAttribute('data-theme',resolved);
+    applyThemeVariables(state.themePreset || 'default',resolved);
     refreshAccessibleAccent();
     syncThemeColor();
     return state.theme;
@@ -207,8 +216,8 @@ export function createSettingsController(dependencies){
     return model.validateTheme(raw);
   }
 
-  function buildThemeStyle(theme){
-    return model.buildThemeStyle(theme,{
+  function buildThemeVariables(theme,mode){
+    return model.buildThemeVariables(theme,mode,{
       contrastSafeColor,
       contrastTextColor
     });
@@ -218,18 +227,14 @@ export function createSettingsController(dependencies){
     return model.sanitizeThemeSettings(presetId,customTheme,getThemeCatalog());
   }
 
-  function injectThemeStyle(presetId){
+  function applyThemeVariables(presetId,mode=resolveTheme(requireState().theme)){
     if(!ensureActive()) return false;
-    let style=documentRef.getElementById('theme-override');
-    if(!style){
-      style=documentRef.createElement('style');
-      style.id='theme-override';
-      documentRef.head.appendChild(style);
+    const root=documentRef.documentElement;
+    for(const name of model.THEME_VARIABLE_NAMES){
+      root.style.removeProperty(name);
     }
-    if(presetId==='default'){
-      style.textContent='';
-      return true;
-    }
+    if(presetId==='default') return true;
+
     let theme=null;
     if(presetId==='custom') theme=validateTheme(requireState().customTheme);
     else{
@@ -238,11 +243,11 @@ export function createSettingsController(dependencies){
         theme=catalog[presetId];
       }
     }
-    if(!theme){
-      style.textContent='';
-      return false;
+    if(!theme) return false;
+    const variables=buildThemeVariables(theme,mode);
+    for(const [name,value] of Object.entries(variables)){
+      root.style.setProperty(name,value);
     }
-    style.textContent=buildThemeStyle(theme);
     return true;
   }
 
@@ -257,20 +262,19 @@ export function createSettingsController(dependencies){
     const settings=sanitizeThemeSettings(presetId,state.customTheme);
     state.themePreset=settings.themePreset;
     state.customTheme=settings.customTheme;
-    if(state.themePreset!=='default'){
-      state.accentColor='';
-      documentRef.documentElement.style.removeProperty('--blue');
-    }
+    if(state.themePreset!=='default') state.accentColor='';
     try{
       saveMeta();
     }catch(error){
       state.themePreset=previous.themePreset;
       state.customTheme=previous.customTheme;
       state.accentColor=previous.accentColor;
+      applyThemeVariables(previous.themePreset,resolveTheme(state.theme));
       refreshAccessibleAccent();
       throw error;
     }
-    injectThemeStyle(state.themePreset);
+    applyThemeVariables(state.themePreset,resolveTheme(state.theme));
+    refreshAccessibleAccent();
     syncThemeColor();
     render();
     return state.themePreset;
@@ -381,7 +385,9 @@ export function createSettingsController(dependencies){
       state.themePreset=previous.themePreset;
       throw error;
     }
-    injectThemeStyle(state.themePreset);
+    applyThemeVariables(state.themePreset,resolveTheme(state.theme));
+    refreshAccessibleAccent();
+    syncThemeColor();
     hideModal();
     render();
     showToast('Custom theme removed');
@@ -419,7 +425,8 @@ export function createSettingsController(dependencies){
         state.accentColor=previous.accentColor;
         throw error;
       }
-      injectThemeStyle('custom');
+      applyThemeVariables('custom',resolveTheme(state.theme));
+      syncThemeColor();
       hideModal();
       render();
       showToast('Theme "'+clean.name+'" applied');
@@ -660,9 +667,9 @@ export function createSettingsController(dependencies){
     syncThemeColor,
     resolveTheme,
     validateTheme,
-    buildThemeStyle,
+    buildThemeVariables,
     sanitizeThemeSettings,
-    injectThemeStyle,
+    applyThemeVariables,
     applyThemePreset,
     openTextSizePicker,
     openThemePresetPicker,

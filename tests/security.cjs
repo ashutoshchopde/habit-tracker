@@ -159,6 +159,9 @@ const themes = read('src/bootstrap/themes.js');
 const sw = read('sw.js');
 const workflow = read('.github/workflows/ci.yaml');
 const pagesWorkflow = read('.github/workflows/pages.yml');
+const securityAlertWorkflow = read('.github/workflows/security-alerts.yml');
+const smoke = read('tests/smoke.cjs');
+const securityPolicy = read('SECURITY.md');
 const deployedPwaAcceptance = read('scripts/test-deployed-pwa.cjs');
 const eslintConfig = read('eslint.config.cjs');
 const gitignore = read('.gitignore');
@@ -279,8 +282,9 @@ test('Content Security Policy keeps executable content and network access same-o
   assert.ok(html.includes('<meta name="referrer" content="no-referrer">'));
   assert.ok(!csp['script-src'].includes("'unsafe-inline'"));
   assert.ok(!csp['script-src'].includes("'unsafe-eval'"));
-  assert.ok(csp['style-src']?.includes("'unsafe-inline'"),
-    'Inline style elements are still used for validated user-selected theme presets');
+  assert.deepEqual(csp['style-src'],["'self'"]);
+  assert.deepEqual(csp['style-src-elem'],["'self'"]);
+  assert.deepEqual(csp['style-src-attr'],["'none'"]);
 });
 
 test('Habit avatars use CSP-compatible property-level style updates',()=>{
@@ -293,13 +297,18 @@ test('Habit avatars use CSP-compatible property-level style updates',()=>{
   assert.doesNotMatch(source,/el\(['"]div['"],\s*\{[^}]*\bstyle\s*[,}]/s,
     'Do not pass a style attribute through the generic element helper under style-src-attr none');
 });
-test('CSP blocks inline style attributes while retaining validated theme stylesheet support',()=>{
+test('CSP blocks inline style attributes and inline style elements while allowing safe property updates',()=>{
   const csp=cspDirectives();
+  assert.deepEqual(csp['style-src'],["'self'"],
+    'Inline style blocks must not be allowed by the base style policy');
+  assert.deepEqual(csp['style-src-elem'],["'self'"],
+    'Only same-origin stylesheets and elements are allowed');
   assert.deepEqual(csp['style-src-attr'],["'none'"],
     'Inline style attributes and CSSStyleDeclaration cssText/setAttribute paths must be blocked');
-  assert.ok(csp['style-src']?.includes("'unsafe-inline'"),
-    'Only the validated theme style element remains temporarily permitted');
-
+  for(const directive of Object.values(csp)){
+    assert.equal(directive.includes("'unsafe-inline'"),false,
+      'No CSP directive may re-enable unsafe inline style or script content');
+  }
   for(const sourcePath of runtimeSourcePaths){
     const source=read(sourcePath);
     assert.doesNotMatch(source,/\bstyle\s*=\s*["']/i,
@@ -307,11 +316,20 @@ test('CSP blocks inline style attributes while retaining validated theme stylesh
     assert.doesNotMatch(source,/\.style\.cssText\b|\.setAttribute\(\s*['"]style['"]/i,
       sourcePath+' must not bypass style-src-attr through cssText or a style attribute setter');
   }
-  assert.match(theme,/document\.createElement\('style'\)/,
-    'Dynamic theme CSS remains isolated to the validated style-element path');
-  assert.match(settingsController,/style\.textContent=buildThemeStyle\(theme\)/,
-    'Runtime theme CSS continues to come from the sanitized SettingsModel generator');
+  assert.match(theme,/root\.style\.setProperty\(name,variables\[name\]\)/,
+    'the pre-paint theme bootstrap must use individual CSS custom-property updates');
+  assert.doesNotMatch(theme,/document\.createElement\(['"]style['"]\)|document\.head\.appendChild\(style\)|style\.textContent/,
+    'the pre-paint theme bootstrap must not generate or inject a style element');
+  assert.match(settingsController,/root\.style\.setProperty\(name,value\)/,
+    'the Settings controller must apply validated CSS tokens through CSSOM property updates');
+  assert.doesNotMatch(settingsController,/documentRef\.createElement\(['"]style['"]\)|style\.textContent/,
+    'runtime theme selection must not generate a style block');
+  assert.match(settingsModel,/function buildThemeVariables\(/,
+    'theme tokens must be returned as validated properties, not serialized CSS');
+  assert.doesNotMatch(html,/theme-override/);
+  assert.doesNotMatch(app,/theme-override|buildThemeStyle/);
 });
+
 test('HTML has no inline JavaScript, inline event handlers, or third-party script sources', () => {
   const tags = parseHtmlStartTags(html);
   const scriptTags = tags.filter(entry => entry.tag === 'script');
@@ -427,8 +445,10 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     'Second synchronous bootstrap consumes the theme preset catalog');
   assert.match(theme,/document\.documentElement\.setAttribute\('data-theme', resolved\)/,
     'Saved/system theme must apply synchronously before the module entry');
-  assert.match(theme,/document\.head\.appendChild\(style\)/,
-    'Validated theme CSS must be installed during synchronous bootstrap');
+  assert.match(theme,/applyThemeVariables\(theme,resolved\)/,
+    'Validated theme properties must be applied during synchronous bootstrap');
+  assert.doesNotMatch(theme,/document\.createElement\(['"]style['"]\)|document\.head\.appendChild\(style\)/,
+    'The synchronous theme bootstrap must not generate an inline style element');
 });
 test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
   for (const [name, source] of [['app-entry.js',appEntry],['src/data/packs.mjs',packs],['src/utils/local-diagnostics.mjs',localDiagnostics],['src/utils/modal-lifecycle.mjs',modalLifecycle],['src/utils/view-scroll-lifecycle.mjs',viewScrollLifecycle],['src/controllers/pwa-install-controller.mjs',pwaInstallController],['src/views/onboarding-view.mjs',onboardingView],['src/views/floating-action-view.mjs',floatingActionView],['src/controllers/stats-controller-state.mjs',statsControllerState],['src/controllers/stats-controller.mjs',statsController],['src/controllers/today-controller-state.mjs',todayControllerStateModule],['src/controllers/today-controller.mjs',todayController],['src/controllers/habit-form-controller.mjs',habitFormController],['src/controllers/settings-controller.mjs',settingsController],['src/controllers/todo-controller-state.mjs',todoControllerStateModule],['src/controllers/todo-controller.mjs',todoController],['src/app.js',app],['src/views/today-view.mjs',todayViewModule],['src/views/habit-form-view.mjs',habitFormViewModule],['src/views/settings-view.mjs',settingsView],['src/views/todo-view.mjs',todoViewModule],['src/views/todo-form-view.mjs',todoFormViewModule],['src/views/calendar-view.mjs',calendarView],['src/views/stats-view.mjs',statsView],['backup-store.mjs',backupStore],['src/utils/backup-inspector.mjs',backupInspector],['src/utils/backup-crypto.mjs',backupCrypto],['src/views/backup-view.mjs',backupView],['src/controllers/backup-controller.mjs',backupController],['src/views/habit-detail-view.mjs',habitDetailView],['src/controllers/habit-detail-controller.mjs',habitDetailController],['src/models/custom-list-model.mjs',customListModelSource],['src/stores/custom-list-store.mjs',customListStoreSource],['src/controllers/custom-list-controller.mjs',customListControllerSource],['src/views/custom-list-view.mjs',customListViewSource],['storage.mjs',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['src/utils/forgiving-analytics.mjs',forgivingAnalytics],['src/bootstrap/theme.js',theme],['sw.js',sw]]){
@@ -1372,4 +1392,50 @@ test('Reusable-list modules stay within safe input, storage and DOM boundaries',
     'Saved list names must be rendered as text nodes, not HTML');
   assert.match(customListViewSource,/el\('span',\{class:'habit-meta'\},list\.items\.length\+' items'\)/,
     'Saved item counts must be rendered as text nodes');
+});
+
+
+test('Pages deployment permissions are isolated from build and post-deployment acceptance',()=>{
+  const buildJob=pagesWorkflow.split('  build:')[1]?.split('\n  deploy:')[0] || '';
+  const deployJob=pagesWorkflow.split('  deploy:')[1]?.split('\n  post-deploy-acceptance:')[0] || '';
+  const acceptanceJob=pagesWorkflow.split('  post-deploy-acceptance:')[1] || '';
+  assert.match(pagesWorkflow,/^permissions:\s*\n\s+contents: read/m);
+  assert.match(buildJob,/permissions:\s*\n\s+contents: read\s*\n\s+pages: read/);
+  assert.doesNotMatch(buildJob,/pages: write|id-token: write/,
+    'the build/test job must not receive deployment credentials');
+  assert.match(deployJob,/permissions:\s*\n\s+pages: write\s*\n\s+id-token: write/);
+  assert.doesNotMatch(deployJob,/npm ci|setup-node|playwright|actions\/checkout/,
+    'the privileged deploy job must contain only the pinned deployment action');
+  assert.match(acceptanceJob,/contents: read/);
+  assert.doesNotMatch(acceptanceJob,/pages: write|id-token: write/,
+    'post-deployment browser tooling must not retain deployment credentials');
+  assert.match(acceptanceJob,/npm ci/);
+  assert.match(acceptanceJob,/test:deployed-pwa/);
+});
+
+test('Read-only security inventory covers Dependabot and code scanning, and discloses secret-scan limits',()=>{
+  assert.match(securityAlertWorkflow,/workflow_run:[\s\S]*?workflows:\s*\["CI"\][\s\S]*?branches:\s*\[main\]/);
+  assert.match(securityAlertWorkflow,/^permissions:\s*\n\s+vulnerability-alerts: read\s*\n\s+security-events: read/m);
+  assert.match(securityAlertWorkflow,/dependabot\/alerts\?state=open/);
+  assert.match(securityAlertWorkflow,/code-scanning\/alerts\?state=open/);
+  assert.match(securityAlertWorkflow,/GITHUB_STEP_SUMMARY/);
+  assert.match(securityAlertWorkflow,/secret-scanning alert records require/i);
+  assert.doesNotMatch(securityAlertWorkflow,/secret-scanning-alerts:\s*read/);
+  assert.doesNotMatch(securityAlertWorkflow,/contents:\s*write|security-events:\s*write|vulnerability-alerts:\s*write/);
+  assert.match(securityAlertWorkflow,/does not dismiss, resolve, close or modify alerts/);
+  assert.match(securityPolicy,/security-alerts\.yml/);
+});
+
+test('Browser smoke waits for HabitAppReady before inspecting post-reload state',()=>{
+  const helper=smoke.match(/async function waitForHabitAppReady\(page\) \{[\s\S]*?\n\}/)?.[0] || '';
+  assert.ok(helper,'the shared readiness helper must exist');
+  assert.match(helper,/await page\.waitForFunction\([\s\S]*?window\.HabitAppReady/);
+  assert.match(helper,/await page\.evaluate\(\(\) => window\.HabitAppReady\);/);
+  assert.doesNotMatch(helper,/await waitForHabitAppReady\(page\)/,
+    'the readiness helper must not recursively call itself');
+  const directWaits=[...smoke.matchAll(/await page\.evaluate\(\(\) => window\.HabitAppReady\);/g)];
+  assert.equal(directWaits.length,1,
+    'the raw promise await belongs only inside the readiness helper; reload assertions must use the helper');
+  assert.ok((smoke.match(/await waitForHabitAppReady\(/g)||[]).length>=8,
+    'the browser smoke suite must use the readiness helper across browser startup/reload paths');
 });

@@ -74,9 +74,7 @@ function createHarness(options={}){
     querySelectorAll(selector){
       return selector==='meta[name="theme-color"]'?[lightMeta,darkMeta]:[];
     },
-    getElementById(id){
-      return id==='theme-override' ? (styleHost.children.find(child=>child.id==='theme-override') || null) : null;
-    },
+    getElementById(){return null;},
     getSelection(){return null;}
   };
   const windowRef={
@@ -239,20 +237,43 @@ test('system theme keeps light and dark theme-color meta entries synchronized',a
   assert.equal(h.darkMeta.getAttribute('content'),'#101820');
 });
 
-test('theme preset applies validated model output, injects CSS and rerenders',async()=>{
+test('theme preset applies validated CSS custom properties, switches modes and clears stale tokens',async()=>{
   await modulesReady;
   const h=createHarness();
   assert.equal(h.controller.applyThemePreset('ocean'),'ocean');
   assert.equal(h.state.themePreset,'ocean');
   assert.equal(h.state.accentColor,'');
-  const style=h.styleHost.children.find(child=>child.id==='theme-override');
-  assert.ok(style);
-  assert.match(style.textContent,/--bg:#F2F7FA/);
+  assert.equal(h.root.style.values['--bg'],'#F2F7FA');
+  assert.equal(h.root.style.values['--blue'],'#0066CC');
+  assert.equal(h.styleHost.children.length,0,'theme application must not create a dynamic style element');
   assert.equal(h.calls.save,1);
   assert.equal(h.calls.render,1);
+
+  assert.equal(h.controller.applyTheme('dark'),'dark');
+  assert.equal(h.root.style.values['--bg'],'#101820',
+    'changing appearance must replace the active token map with the selected dark palette');
+  assert.equal(h.root.style.values['--blue'],'#66AAFF');
+
+  assert.equal(h.controller.applyThemePreset('default'),'default');
+  assert.equal(h.root.style.values['--bg'],undefined,
+    'returning to Default must clear theme-owned overrides and fall back to the shipped CSS');
+  assert.equal(h.root.style.values['--blue'],undefined);
+  assert.equal(h.styleHost.children.length,0);
   assert.deepEqual(h.controller.sanitizeThemeSettings('unknown',null),{
     themePreset:'default',customTheme:null
   });
+});
+
+test('system theme-color preview temporarily applies both theme modes and restores the active mode',async()=>{
+  await modulesReady;
+  const h=createHarness({state:{theme:'system',themePreset:'ocean'}});
+  assert.equal(h.controller.syncThemeColor(),true);
+  assert.equal(h.lightMeta.getAttribute('content'),'#F2F7FA');
+  assert.equal(h.darkMeta.getAttribute('content'),'#101820');
+  assert.equal(h.root.getAttribute('data-theme'),null,
+    'theme-color preview must restore the original absent data-theme attribute');
+  assert.equal(h.root.style.values['--bg'],'#F2F7FA',
+    'theme-color preview must leave the effective light palette active in this harness');
 });
 
 test('failed preference persistence restores state before throwing',async()=>{
@@ -346,7 +367,9 @@ test('valid custom theme import commits once and replaces any accent override',a
   assert.equal(h.state.accentColor,'');
   assert.equal(h.calls.save,1);
   assert.equal(h.calls.render,1);
-  assert.ok(h.styleHost.children.some(child=>child.id==='theme-override' && child.textContent.includes('--bg:')));
+  assert.equal(h.styleHost.children.length,0,'custom-theme import must not inject a style element');
+  assert.equal(h.root.style.values['--bg'],'#F5F5F5');
+  assert.equal(h.root.style.values['--blue'],'#0055AA');
 });
 
 test('iOS install guide uses view renderer; dispose invalidates delayed theme imports and future UI actions',async()=>{
