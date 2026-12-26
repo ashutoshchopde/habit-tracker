@@ -360,6 +360,15 @@ test('non-GET and cross-origin requests are not intercepted', () => {
   assert.equal(harness.fetchCalls.length,0);
 });
 
+test('service worker leaves same-origin requests outside its registration scope untouched', () => {
+  const harness=createHarness({scope:ORIGIN+'/habit-tracker/'});
+  const outside=request('/other-app/index.html','navigate');
+  const event=harness.dispatch(outside);
+  assert.equal(event.respondWithCalls,0);
+  assert.equal(event.waitUntilPromises.length,0);
+  assert.equal(harness.fetchCalls.length,0);
+});
+
 test('cache trimming protects precache assets relative to the GitHub Pages scope', async () => {
   const scope='https://habit.test/habit-tracker/';
   const req=request('/habit-tracker/runtime/state.json?v=123');
