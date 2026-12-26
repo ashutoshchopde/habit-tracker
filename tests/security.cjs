@@ -161,6 +161,7 @@ const workflow = read('.github/workflows/ci.yaml');
 const pagesWorkflow = read('.github/workflows/pages.yml');
 const securityAlertWorkflow = read('.github/workflows/security-alerts.yml');
 const securityAlertInventory = read('scripts/security-alert-inventory.cjs');
+const demoGifBuilder = read('tests/build-demo-gif.py');
 const smoke = read('tests/smoke.cjs');
 const securityPolicy = read('SECURITY.md');
 const deployedPwaAcceptance = read('scripts/test-deployed-pwa.cjs');
@@ -1446,6 +1447,12 @@ test('Pages deployment permissions are isolated from build and post-deployment a
     'post-deployment browser tooling must not retain deployment credentials');
   assert.match(acceptanceJob,/npm ci/);
   assert.match(acceptanceJob,/test:deployed-pwa/);
+});
+
+test('GIF build accepts only PNG screenshots and does not call vulnerable ImageMath operators',()=>{
+  assert.match(demoGifBuilder,/PNG_SIGNATURE/);
+  assert.match(demoGifBuilder,/source\.format !== "PNG"/);
+  assert.doesNotMatch(demoGifBuilder,/ImageMath/);
 });
 
 test('Read-only security inventory covers Dependabot and code scanning, and discloses secret-scan limits',()=>{
