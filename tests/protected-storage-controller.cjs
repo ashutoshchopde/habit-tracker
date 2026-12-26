@@ -52,8 +52,14 @@ test('background and pagehide events immediately lock protected storage with a b
   const pagehideDocument=new Target();
   const pagehideWindow=new Target();
   pagehideDocument.visibilityState='visible';
-  const pagehideStorage={...storage,isLocked:false};
   const pagehideCalls=[];
+  const pagehideStorage={
+    isVaultEnabled:true,isLocked:false,
+    getVaultStatus:storage.getVaultStatus,
+    initialize:storage.initialize,
+    async lock(options){pagehideCalls.push(options);this.isLocked=true;return true;},
+    discardLockedVaultData:storage.discardLockedVaultData
+  };
   let pagehideReloads=0;
   const pagehideController=createProtectedStorageController({
     getStorage:()=>pagehideStorage,view,documentRef:pagehideDocument,windowRef:pagehideWindow,
