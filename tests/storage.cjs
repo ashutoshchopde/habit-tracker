@@ -347,6 +347,57 @@ async function main(){
       window.__HT_TEST_API__.storage.getItem('ht:test:cross-tab')==='cross-tab protected note'
     );
     assert.equal(await peer.evaluate(()=>window.__HT_TEST_API__.storage.isVaultEnabled),true);
+
+    // A remote clear must be ignored when authoritative vault metadata no longer
+    // matches the session that originally populated the in-memory cache.
+    const savedVaultMetadata=await page.evaluate(async()=>{
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('habit-tracker-data');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      const record=await new Promise((resolve,reject)=>{
+        const request=db.transaction('records','readonly').objectStore('records').get('ht:__vault_meta:v1');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      const metadata=JSON.parse(record.value);
+      metadata.salt=metadata.salt.slice(0,-1)+(metadata.salt.endsWith('A')?'B':'A');
+      await new Promise((resolve,reject)=>{
+        const transaction=db.transaction('records','readwrite');
+        transaction.objectStore('records').put({...record,value:JSON.stringify(metadata)});
+        transaction.oncomplete=resolve;
+        transaction.onerror=()=>reject(transaction.error);
+        transaction.onabort=()=>reject(transaction.error || new Error('metadata fixture update aborted'));
+      });
+      db.close();
+      return record.value;
+    });
+    await peer.evaluate(async()=>{
+      const channel=new BroadcastChannel('habit-tracker-storage:habit-tracker-data');
+      channel.postMessage({type:'mutations',operations:[{type:'clear'}]});
+      await new Promise(resolve=>setTimeout(resolve,150));
+      channel.close();
+    });
+    assert.equal(await page.evaluate(()=>window.__HT_TEST_API__.storage.getItem('integration:protected')),
+      'private data should not be visible in IndexedDB','a stale remote clear must not erase this tab cache');
+    assert.equal(await peer.evaluate(()=>window.__HT_TEST_API__.storage.getItem('integration:protected')),
+      'private data should not be visible in IndexedDB','a stale remote clear must not erase the peer cache');
+    await page.evaluate(async originalValue=>{
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('habit-tracker-data');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      await new Promise((resolve,reject)=>{
+        const transaction=db.transaction('records','readwrite');
+        transaction.objectStore('records').put({key:'ht:__vault_meta:v1',value:originalValue});
+        transaction.oncomplete=resolve;
+        transaction.onerror=()=>reject(transaction.error);
+        transaction.onabort=()=>reject(transaction.error || new Error('metadata fixture restore aborted'));
+      });
+      db.close();
+    },savedVaultMetadata);
     await peer.close();
 
     // Passphrase rotation re-encrypts the entire store; the old passphrase must no longer work.
