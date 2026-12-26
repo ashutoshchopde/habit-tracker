@@ -85,7 +85,9 @@ jobs:
             echo
             echo "Open alerts for refs/pull/267/head: ${pr_code_total}"
             if [[ "$pr_code_total" -gt 0 ]]; then
-              jq -c '.[]' "${RUNNER_TEMP}/pr-code-scanning-alerts.json" | tee -a "${GITHUB_STEP_SUMMARY}"
+              alert_payload=$(jq -c '.' "${RUNNER_TEMP}/pr-code-scanning-alerts.json")
+              echo "PR code-scanning alert payload: ${alert_payload}"
+              echo "${alert_payload}" >> "${GITHUB_STEP_SUMMARY}"
             fi
             echo
             echo "This workflow is read-only. It does not dismiss, resolve, close or modify alerts."
