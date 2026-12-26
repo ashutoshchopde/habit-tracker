@@ -289,7 +289,7 @@ Keep your export somewhere safe. The app cannot recover data after browser stora
 
 ## Contributing
 
-For maintainers and future contributors, see the [project context and step-by-step continuation guide](docs/PROJECT_CONTEXT.md) for the architecture, product principles, validation workflow, and next priorities.
+For maintainers and future contributors, see the [project context and step-by-step continuation guide](docs/PROJECT_CONTEXT.md) for the architecture, product principles, validation workflow, and next priorities. The [current architecture and developer setup guide](docs/ARCHITECTURE_AND_SETUP.md) documents the implemented module boundaries, storage model, PWA build/deployment flow, technology stack, and local setup commands.
 
 Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
