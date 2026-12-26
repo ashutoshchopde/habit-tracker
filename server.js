@@ -8,7 +8,10 @@ const { buildPwa } = require('./scripts/build-pwa.cjs');
 const PORT = Number(process.env.PORT) || 3000;
 const DEFAULT_HOST = '127.0.0.1';
 // Bind to loopback by default. Set HOST=0.0.0.0 explicitly for containers or LAN access.
-const HOST = process.env.HOST || DEFAULT_HOST;
+function resolveHost(value) {
+  return typeof value === 'string' && value.trim() ? value.trim() : DEFAULT_HOST;
+}
+const HOST = resolveHost(process.env.HOST);
 const ROOT_DIR = __dirname;
 const SITE_DIR = path.join(ROOT_DIR, '_site');
 
@@ -100,6 +103,7 @@ module.exports = {
   createApp,
   startServer,
   DEFAULT_HOST,
+  resolveHost,
   HOST,
   PORT,
   SECURITY_HEADERS
