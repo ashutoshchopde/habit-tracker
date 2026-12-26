@@ -234,6 +234,7 @@ export function createHabitDetailController(dependencies){
   function toggleDay(habitId,date,completionSlot){
     if(!active()) return false;
     const habit=findHabit(habitId);
+    if(!habit) return false;
     const previousMask=loadMonth(habit.id,date.getFullYear(),date.getMonth());
     const plan=todayModel.planCompletionToggle(habit,date,{
       isScheduledOn,
