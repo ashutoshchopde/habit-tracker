@@ -62,6 +62,9 @@ const storageFactories = (() => {
     let initialized = false;
     let initializationPromise = null;
     let broadcastChannel = null;
+    // Preserve BroadcastChannel delivery order even when a message needs an
+    // asynchronous vault-metadata check before its cache mutation is applied.
+    let crossTabMessageQueue = Promise.resolve();
     let lastWriteError = null;
     let initializationError = null;
     /* HT_TEST_ONLY_START */
@@ -470,7 +473,8 @@ const storageFactories = (() => {
             return;
           }
           if (message.type !== 'mutations' || !Array.isArray(message.operations)) return;
-          Promise.resolve().then(async()=>{
+          crossTabMessageQueue = crossTabMessageQueue.then(async()=>{
+          if(locked) return;
           const containsClear=message.operations.some(operation=>operation && operation.type==='clear');
           if(containsClear && !await hasCurrentVaultSessionForRemoteClear()) return;
           for (const operation of message.operations){
