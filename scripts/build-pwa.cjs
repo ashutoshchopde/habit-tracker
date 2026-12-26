@@ -55,7 +55,7 @@ function discoverAssets(rootDir = DEFAULT_ROOT){
   function add(reference, fromFile){
     const asset = normalizeLocalAsset(reference,fromFile);
     if(!asset || assets.has(asset)) return;
-    const file = resolveAssetFile(root,asset);
+    resolveAssetFile(root,asset);
     if(assets.has(asset)) return;
     assets.add(asset);
     if(asset.endsWith('.css')) pendingCss.push(asset);
