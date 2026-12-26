@@ -41,11 +41,12 @@ test('grace-day history is bounded and accepts only legacy-compatible date keys'
     'bad-date':true,
     '2026-01-01-extra':true
   };
+  const cursor=new Date(2026,0,1);
   for(let index=0;index<305;index++){
-    const month=Math.floor(index/31)+1;
-    const day=(index%31)+1;
-    const key='2026-'+month+'-'+day;
+    const key=cursor.getFullYear()+'-'+String(cursor.getMonth()+1).padStart(2,'0')+'-'+
+      String(cursor.getDate()).padStart(2,'0');
     values[key]=true;
+    cursor.setDate(cursor.getDate()+1);
   }
   const clean=model.sanitizeGraceUsed(values);
   assert.equal(Object.keys(clean).length,300);
@@ -54,8 +55,9 @@ test('grace-day history is bounded and accepts only legacy-compatible date keys'
   assert.equal(Object.prototype.hasOwnProperty.call(clean,'2026-99-99'),false,
     'impossible calendar dates must not enter grace-day history');
   assert.equal(Object.prototype.hasOwnProperty.call(clean,'bad-date'),false);
+  assert.equal(clean['2026-10-25'],true);
   assert.equal(Object.prototype.hasOwnProperty.call(clean,'2026-10-26'),false,
-    'stop accepting additional entries after the 300-key safety cap');
+    'stop accepting additional valid entries after the 300-key safety cap');
 });
 
 test('custom theme validation sanitizes palettes and rejects unsafe color syntax',()=>{
