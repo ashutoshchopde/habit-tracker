@@ -149,7 +149,7 @@ test('module graph rejects DEL and C1 control characters in import specifiers',(
     withFixture(root=>{
       const control=String.fromCharCode(codePoint);
       fs.writeFileSync(path.join(root,'src','app-entry.js'),
-        "import './local"+control+".js';\\n");
+        "import './local"+control+".js';\n");
       assert.throws(
         ()=>discoverStaticModuleGraph(root,['./src/app-entry.js']),
         /must not contain whitespace, query, fragment, percent encoding or backslashes/
@@ -161,7 +161,7 @@ test('module graph rejects DEL and C1 control characters in import specifiers',(
 test('module graph rejects ASTs deeper than its bounded traversal limit',()=>{
   withFixture(root=>{
     const depth=300;
-    const nested='const deep = '+'['.repeat(depth)+'0'+']'.repeat(depth)+';\\n';
+    const nested='const deep = '+'['.repeat(depth)+'0'+']'.repeat(depth)+';\n';
     fs.writeFileSync(path.join(root,'src','app-entry.js'),nested);
     assert.throws(
       ()=>discoverStaticModuleGraph(root,['./src/app-entry.js']),
@@ -170,4 +170,3 @@ test('module graph rejects ASTs deeper than its bounded traversal limit',()=>{
   });
 });
 
-});
