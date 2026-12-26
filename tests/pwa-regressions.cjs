@@ -294,7 +294,6 @@ test('confetti canvas presentation is controlled by a stylesheet class', () => {
 });
 test('Pages release-version validation matches the generated JSON string literal',()=>{
   const fs=require('node:fs');
-  const os=require('node:os');
   const pagesWorkflow=read('.github/workflows/pages.yml');
   const packageJson=JSON.parse(read('package.json'));
   const {buildPwa}=require('../scripts/build-pwa.cjs');
