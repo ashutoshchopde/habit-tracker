@@ -76,7 +76,7 @@ test('local server rejects dotfile paths instead of returning the SPA shell', as
   const origin = 'http://127.0.0.1:' + server.address().port;
 
   try {
-    for (const pathname of ['/.env', '/.git', '/.git/config', '/nested/.secret', '/%2Eenv']) {
+    for (const pathname of ['/.env', '/.git', '/.git/config', '/nested/.secret', '/%2Eenv', '/%252Eenv', '/%25252Eenv']) {
       const response = await fetch(origin + pathname);
       assert.equal(response.status, 404, pathname + ' must not fall through to index.html');
       assert.equal(await response.text(), 'Not Found');
