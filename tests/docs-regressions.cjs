@@ -124,7 +124,7 @@ test('current architecture guide covers implemented layers, storage, PWA and loc
     'HOST=0.0.0.0',
     'frame-ancestors'
   ]) assert.ok(architecture.includes(detail),'Architecture guide must explain '+detail);
-  assert.match(read('README.md'),/docs\\/ARCHITECTURE_AND_SETUP\\.md/);
+  assert.match(read('README.md'),/ARCHITECTURE_AND_SETUP\.md/);
 });
 
 test('storage architecture page describes IndexedDB as primary and localStorage as a compatibility fallback',()=>{
