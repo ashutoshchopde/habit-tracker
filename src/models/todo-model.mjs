@@ -426,6 +426,10 @@ function completeTask(value,options){
   const completedItems=input.completeChecklist===true
     ?previousItems.map(item=>({...item,completed:true}))
     :previousItems;
+  if(input.undoItems!==undefined &&
+      (!Array.isArray(input.undoItems) || sanitizeTaskItems(input.undoItems).length!==input.undoItems.length)){
+    return {ok:false,reason:'invalid-undo-items',task};
+  }
   const undoItems=input.undoItems===undefined?previousItems:sanitizeTaskItems(input.undoItems);
   const updated={
     ...task,
@@ -560,6 +564,11 @@ function toggleChecklistItem(value,itemId,options){
 
 function synchronizeTaskList(value,list){
   const task=sanitizeTask(value);
+  if(!list || typeof list!=='object' || Array.isArray(list) ||
+      typeof list.id!=='string' || !Array.isArray(list.items) ||
+      !list.items.every(item=>item && typeof item==='object' && typeof item.id==='string' && item.id)){
+    return {ok:false,reason:'invalid-list',task};
+  }
   if(!task||task.status!=='active'||task.recurrence==='none'||task.listId!==list.id){
     return {ok:false,reason:'not-linked-pending-recurring',task};
   }
