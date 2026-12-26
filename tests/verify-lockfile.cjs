@@ -1,0 +1,118 @@
+'use strict';
+
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
+const {verifyLockfile,isIgnoredByGitignore}=require('../scripts/verify-lockfile.cjs');
+
+const integrity='sha512-'+Buffer.alloc(64,7).toString('base64');
+const dependencies={
+  express:'^5.0.0',
+  'express-rate-limit':'^8.0.0'
+};
+const devDependencies={espree:'^11.0.0'};
+
+function packageEntry(name,version,dev=false){
+  return {
+    version,
+    resolved:'https://registry.npmjs.org/'+name+'/-/'+name+'-'+version+'.tgz',
+    integrity,
+    ...(dev?{dev:true}:{})
+  };
+}
+
+function createFixture(gitignore=''){
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'habit-lockfile-fixture-'));
+  const packageJson={
+    name:'lockfile-fixture',
+    version:'1.0.0',
+    scripts:{test:'npm run test:lockfile && node --test'},
+    dependencies,
+    devDependencies
+  };
+  const packages={
+    '':{
+      name:packageJson.name,
+      version:packageJson.version,
+      dependencies,
+      devDependencies
+    },
+    'node_modules/express':packageEntry('express','5.0.0'),
+    'node_modules/express/node_modules/transitive-fixture':packageEntry('transitive-fixture','2.0.0'),
+    'node_modules/express-rate-limit':packageEntry('express-rate-limit','8.0.0'),
+    'node_modules/espree':packageEntry('espree','11.0.0',true)
+  };
+  const lockfile={
+    name:packageJson.name,
+    version:packageJson.version,
+    lockfileVersion:3,
+    requires:true,
+    packages
+  };
+  fs.writeFileSync(path.join(root,'package.json'),JSON.stringify(packageJson));
+  fs.writeFileSync(path.join(root,'package-lock.json'),JSON.stringify(lockfile));
+  if(gitignore) fs.writeFileSync(path.join(root,'.gitignore'),gitignore);
+  return {root,packageJson,lockfile,cleanup:()=>fs.rmSync(root,{recursive:true,force:true})};
+}
+
+function withFixture(callback,gitignore=''){
+  const fixture=createFixture(gitignore);
+  try{return callback(fixture);}finally{fixture.cleanup();}
+}
+
+test('lockfile verifier checks direct and transitive npm packages with SHA-512 integrity',()=>{
+  withFixture(({root})=>{
+    const summary=verifyLockfile(root);
+    assert.equal(summary.name,'lockfile-fixture');
+    assert.equal(summary.transitivePackages,4);
+  });
+});
+
+test('lockfile verifier rejects missing transitive integrity hashes',()=>{
+  withFixture(({root,lockfile})=>{
+    delete lockfile.packages['node_modules/express/node_modules/transitive-fixture'].integrity;
+    fs.writeFileSync(path.join(root,'package-lock.json'),JSON.stringify(lockfile));
+    assert.throws(()=>verifyLockfile(root),/SHA-512 integrity hash/);
+  });
+});
+
+test('lockfile verifier restricts every transitive resolved URL to the official HTTPS registry',()=>{
+  const invalidUrls=[
+    'http://registry.npmjs.org/transitive-fixture/-/transitive-fixture-2.0.0.tgz',
+    'https://packages.example.test/transitive-fixture.tgz',
+    'git+https://registry.npmjs.org/transitive-fixture.git',
+    'file:../transitive-fixture.tgz'
+  ];
+  for(const resolved of invalidUrls){
+    withFixture(({root,lockfile})=>{
+      lockfile.packages['node_modules/express/node_modules/transitive-fixture'].resolved=resolved;
+      fs.writeFileSync(path.join(root,'package-lock.json'),JSON.stringify(lockfile));
+      assert.throws(()=>verifyLockfile(root),/must use HTTPS|registry.npmjs.org/);
+    });
+  }
+});
+
+test('lockfile verifier rejects SHA-1-only package integrity',()=>{
+  withFixture(({root,lockfile})=>{
+    lockfile.packages['node_modules/express/node_modules/transitive-fixture'].integrity='sha1-deadbeef';
+    fs.writeFileSync(path.join(root,'package-lock.json'),JSON.stringify(lockfile));
+    assert.throws(()=>verifyLockfile(root),/SHA-512 integrity hash/);
+  });
+});
+
+test('gitignore matcher detects wildcard and recursive lockfile exclusions',()=>{
+  assert.equal(isIgnoredByGitignore('*.json\n','package.json'),true);
+  assert.equal(isIgnoredByGitignore('**/package-lock.json\n','package-lock.json'),true);
+  assert.equal(isIgnoredByGitignore('/package.json\n','package.json'),true);
+  assert.equal(isIgnoredByGitignore('*.json\n!package.json\n!package-lock.json\n','package.json'),false);
+  assert.equal(isIgnoredByGitignore('*.json\n!package.json\n!package-lock.json\n','package-lock.json'),false);
+});
+
+test('lockfile verifier rejects wildcard ignores that hide package manifests',()=>{
+  withFixture(({root},gitignore)=>{},'*.json\n');
+  withFixture(({root})=>{
+    assert.throws(()=>verifyLockfile(root),/must remain tracked/);
+  },'**/package-lock.json\n');
+});
