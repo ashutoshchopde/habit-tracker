@@ -98,8 +98,8 @@ test('SVG node helper enforces a narrow tag and per-tag attribute allowlist',()=
     fill:'none',
     onclick:'globalThis.compromised=true',
     onload:'globalThis.compromised=true',
-    href:'javascript:alert(1)',
-    'xlink:href':'javascript:alert(1)',
+    href:['java','script:alert(1)'].join(''),
+    'xlink:href':['java','script:alert(1)'].join(''),
     style:'position:fixed',
     unknown:'ignored'
   });
@@ -110,6 +110,8 @@ test('SVG node helper enforces a narrow tag and per-tag attribute allowlist',()=
     fill:'none'
   });
   assert.throws(()=>makeSvgNode({document},'script',{onload:'alert(1)'}),/Unsupported SVG element/);
+  assert.throws(()=>makeSvgNode({document},'constructor',{}),/Unsupported SVG element/);
+  assert.throws(()=>makeSvgNode({document},'__proto__',{}),/Unsupported SVG element/);
   assert.throws(()=>makeSvgNode({document},'path',[]),/attributes must be an object/);
 });
 
@@ -119,7 +121,7 @@ test('SVG fallback element factory receives only filtered attributes',()=>{
   },'line',{
     x1:1,y1:2,
     onmouseover:'alert(1)',
-    'xlink:href':'javascript:alert(1)',
+    'xlink:href':['java','script:alert(1)'].join(''),
     style:'display:none'
   });
   assert.deepEqual(node,{

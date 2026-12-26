@@ -919,7 +919,9 @@ const SVG_ALLOWED_ATTRIBUTES=Object.freeze({
 });
 
 export function makeSvgNode(context,tag,attrs={},...kids){
-  const allowed=SVG_ALLOWED_ATTRIBUTES[tag];
+  const allowed=Object.prototype.hasOwnProperty.call(SVG_ALLOWED_ATTRIBUTES,tag)
+    ? SVG_ALLOWED_ATTRIBUTES[tag]
+    : null;
   if(!allowed) throw new TypeError('Unsupported SVG element');
   if(!attrs || typeof attrs!=='object' || Array.isArray(attrs)){
     throw new TypeError('SVG attributes must be an object');
