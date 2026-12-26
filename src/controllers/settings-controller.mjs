@@ -345,6 +345,7 @@ export function createSettingsController(dependencies){
       onSelectSystem:()=>setTextSize(requireState().textSize,'system'),
       onSelectSize:value=>setTextSize(value,'manual'),
       onDone:()=>{
+        if(!ensureActive()) return false;
         closeAndRender();
         const row=documentRef.getElementById('setting-text-size');
         if(row) row.focus();
@@ -354,6 +355,7 @@ export function createSettingsController(dependencies){
   }
 
   function openThemePresetPicker(){
+    if(!ensureActive()) return false;
     const state=requireState();
     return openSheet(view.renderThemePresetPicker,{
       el:dependencies.el,
@@ -361,7 +363,7 @@ export function createSettingsController(dependencies){
       themes:getThemeCatalog() || {},
       themePreset:state.themePreset,
       customTheme:state.customTheme,
-      onClose:hideModal,
+      onClose:()=>{if(ensureActive()) hideModal();},
       onSelect:presetId=>{
         if(!ensureActive()) return;
         applyThemePreset(presetId);
@@ -396,7 +398,8 @@ export function createSettingsController(dependencies){
 
   async function importThemeFile(file){
     if(!ensureActive() || !file) return false;
-    if(Number(file.size)>50*1024){
+    const size=Number(file.size);
+    if(!Number.isFinite(size) || size<0 || size>50*1024){
       await showAppAlert('Theme file too large (max 50KB).',{title:'Theme file too large'});
       return false;
     }
@@ -462,19 +465,22 @@ export function createSettingsController(dependencies){
       el:dependencies.el,
       colors:accentColors,
       currentColor:state.accentColor,
-      onClose:hideModal,
+      onClose:()=>{if(ensureActive()) hideModal();},
       onApply:async value=>{
         if(!ensureActive()) return false;
         if(typeof value!=='string' || !/^#[0-9A-Fa-f]{6}$/.test(value)){
           await showAppAlert('Use #RRGGBB',{title:'Invalid accent color'});
+          if(!ensureActive()) return false;
           return false;
         }
+        if(!ensureActive()) return false;
         applyAccent(value);
         hideModal();
         render();
         return true;
       },
       onReset:()=>{
+        if(!ensureActive()) return false;
         applyAccent('');
         hideModal();
         render();
@@ -488,15 +494,16 @@ export function createSettingsController(dependencies){
     const input=openSheet(view.renderNameForm,{
       el:dependencies.el,
       value:state.userName,
-      onCancel:hideModal,
+      onCancel:()=>{if(ensureActive()) hideModal();},
       onSave:value=>{
+        if(!ensureActive()) return false;
         setPreference('userName',sanitizeName(value),false);
         hideModal();
         render();
       }
     });
     if(input && typeof input.focus==='function'){
-      dependencies.scheduleFocus(()=>input.focus(),60);
+      dependencies.scheduleFocus(()=>{if(ensureActive()) input.focus();},60);
     }
     return Boolean(input);
   }
@@ -507,8 +514,9 @@ export function createSettingsController(dependencies){
       el:dependencies.el,
       icon:dependencies.icon,
       value:requireState().theme,
-      onClose:hideModal,
+      onClose:()=>{if(ensureActive()) hideModal();},
       onSelect:value=>{
+        if(!ensureActive()) return false;
         applyTheme(value);
         hideModal();
         render();
@@ -522,8 +530,9 @@ export function createSettingsController(dependencies){
       el:dependencies.el,
       icon:dependencies.icon,
       value:requireState().weekStart,
-      onClose:hideModal,
+      onClose:()=>{if(ensureActive()) hideModal();},
       onSelect:value=>{
+        if(!ensureActive()) return false;
         setWeekStart(value);
         hideModal();
       }
@@ -535,7 +544,7 @@ export function createSettingsController(dependencies){
     return openSheet(view.renderIOSInstallGuide,{
       el:dependencies.el,
       installShareSvg,
-      onClose:hideModal
+      onClose:()=>{if(ensureActive()) hideModal();}
     });
   }
 
@@ -576,7 +585,9 @@ export function createSettingsController(dependencies){
   function endVacation(){
     if(!ensureActive()) return false;
     const state=requireState();
-    const allIds=new Set((Array.isArray(state.habits) ? state.habits : []).map(habit=>habit.id));
+    const allIds=new Set((Array.isArray(state.habits) ? state.habits : [])
+      .filter(habit=>habit && typeof habit.id==='string')
+      .map(habit=>habit.id));
     const today=currentToday();
     const yesterday=new Date(today);
     yesterday.setDate(yesterday.getDate()-1);
@@ -620,7 +631,7 @@ export function createSettingsController(dependencies){
         : undefined,
       onSave:saveVacation,
       onEnd:endVacation,
-      onCancel:hideModal
+      onCancel:()=>{if(ensureActive()) hideModal();}
     },'#vacation-start-date');
   }
 
