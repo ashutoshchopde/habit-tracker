@@ -103,18 +103,18 @@ test('lockfile verifier rejects Bun root dependency drift',()=>{
   });
 });
 
-test('lockfile verifier rejects Bun package version drift',()=>{
-  withFixture(({root,bunLock})=>{
-    bunLock.packages['express-rate-limit'][0]='express-rate-limit@8.0.1';
-    fs.writeFileSync(path.join(root,'bun.lock'),JSON.stringify(bunLock,null,2));
+test('lockfile verifier rejects Bun and npm package version drift',()=>{
+  withFixture(({root,lockfile})=>{
+    lockfile.packages['node_modules/express-rate-limit'].version='8.0.1';
+    fs.writeFileSync(path.join(root,'package-lock.json'),JSON.stringify(lockfile));
     assert.throws(()=>verifyLockfile(root),/version must match npm package-lock/);
   });
 });
 
-test('lockfile verifier rejects Bun package integrity drift',()=>{
-  withFixture(({root,bunLock})=>{
-    bunLock.packages['express-rate-limit'][3]='sha512-short';
-    fs.writeFileSync(path.join(root,'bun.lock'),JSON.stringify(bunLock,null,2));
+test('lockfile verifier rejects Bun and npm package integrity drift',()=>{
+  withFixture(({root,lockfile})=>{
+    lockfile.packages['node_modules/express-rate-limit'].integrity='sha512-short';
+    fs.writeFileSync(path.join(root,'package-lock.json'),JSON.stringify(lockfile));
     assert.throws(()=>verifyLockfile(root),/integrity must match npm package-lock/);
   });
 });
