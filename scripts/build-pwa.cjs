@@ -28,7 +28,7 @@ function isPathWithin(root, candidate){
 }
 
 function resolveAssetFile(root,asset){
-  const file = path.resolve(root,asset.replace(/^\\.\\//,''));
+  const file = path.resolve(root,asset.replace(/^\.\//,''));
   if(!isPathWithin(root,file)){
     throw new Error('Asset path escaped repository root: ' + asset);
   }

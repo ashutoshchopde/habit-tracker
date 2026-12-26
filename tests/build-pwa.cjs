@@ -18,9 +18,9 @@ function createFixture(t, html = '<!doctype html><html><head></head><body></body
   fs.writeFileSync(path.join(root, 'index.html'), html);
   fs.writeFileSync(
     path.join(root, 'sw.js'),
-    "const CACHE = 'habit-tracker-v1.0.0-000000000000';\\n" +
-      'const NAVIGATION_TIMEOUT_MS = 2500;\\n' +
-      'const ASSETS = [];\\n'
+    "const CACHE = 'habit-tracker-v1.0.0-000000000000';\n" +
+      'const NAVIGATION_TIMEOUT_MS = 2500;\n' +
+      'const ASSETS = [];\n'
   );
   return root;
 }
@@ -49,7 +49,7 @@ test('service-worker rendering treats generated content literally', () => {
     'const NAVIGATION_TIMEOUT_MS = 2500;',
     'const ASSETS = [];',
     ''
-  ].join('\\n');
+  ].join('\n');
   const rendered = renderServiceWorker(template, {
     cacheName: 'habit-tracker-v1.0.0-testfingerprint',
     assets: [asset]
