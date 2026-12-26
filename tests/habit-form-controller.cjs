@@ -180,7 +180,7 @@ function createHarness(options={}){
     model:HabitFormModel,
     view,
     getHabits:()=>habits,
-    createDraftDefaults:()=>({id:'new-'+(calls.commit.length+1),color:options.draftColor || '#E7B0B8',order:habits.length,startDate:'2026-12-20'}),
+    createDraftDefaults:()=>({id:'new-'+(calls.commit.length+1),color:'#E7B0B8',order:habits.length,startDate:'2026-12-20'}),
     getModalHost:()=>host,
     getModalSheet:()=>modalSheet,
     el,
@@ -260,8 +260,11 @@ test('controller validates its dependency and model/view contracts',async()=>{
 
 test('habit form preview falls back safely when a live draft color is invalid',async()=>{
   await modulesReady;
-  const h=createHarness({draftColor:'url(javascript:alert(1))'});
+  const h=createHarness();
   assert.equal(h.controller.open(),true);
+  h.contexts.sheet.draft.color='url(javascript:alert(1))';
+  h.contexts.schedule.select.value='weekdays';
+  h.contexts.schedule.select.onchange();
   assert.equal(h.contexts.summary.colorDot.style.background,'var(--blue)');
 });
 
