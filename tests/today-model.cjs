@@ -189,7 +189,7 @@ test('completion toggle plan sets and clears only the selected day bit',()=>{
     isScheduledOn:()=>{ calls.push('schedule'); return true; },
     isCompletedOnDate:()=>{ calls.push('completion'); return false; },
     readMonthMask:()=>{ calls.push('read'); return 5; },
-    setBit:(mask,index,value)=>{
+    setBit:(mask,_index,_value)=>{
       calls.push('bit');
       const bit = 1 << index;
       return value ? (mask | bit) >>> 0 : (mask & ~bit) >>> 0;
