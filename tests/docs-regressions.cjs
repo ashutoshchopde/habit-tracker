@@ -142,3 +142,56 @@ test('README distinguishes the dependency-free browser app from its optional Exp
   assert.match(readme,/Express[^.]*optional local (?:Node(?:\.js)? )?server/i);
   assert.match(readme,/HOST=0\.0\.0\.0/);
 });
+
+
+test('architecture guide version-sensitive facts stay aligned with runtime configuration',()=>{
+  const architecture=read('docs/ARCHITECTURE_AND_SETUP.md');
+  const packageJson=JSON.parse(read('package.json'));
+  const storage=read('src/stores/storage.mjs');
+  const crypto=read('src/utils/backup-crypto.mjs');
+  const server=read('server.js');
+  const workflow=read('.github/workflows/ci.yaml');
+
+  const capture=(source,pattern,label)=>{
+    const match=source.match(pattern);
+    assert.ok(match,label+' must be defined in its source of truth');
+    return match[1];
+  };
+
+  const database=capture(storage,/const DATABASE_NAME = '([^']+)'/,'IndexedDB database name');
+  const databaseVersion=capture(storage,/const DATABASE_VERSION = (\\d+)/,'IndexedDB database version');
+  const objectStore=capture(storage,/const RECORDS_STORE = '([^']+)'/,'IndexedDB object store');
+  assert.ok(architecture.includes('\\x60'+database+'\\x60'),'Guide must match the configured IndexedDB database');
+  assert.ok(architecture.includes('version: \\x60'+databaseVersion+'\\x60'),'Guide must match the configured IndexedDB version');
+  assert.ok(architecture.includes('\\x60'+objectStore+'\\x60'),'Guide must match the configured IndexedDB object store');
+
+  assert.ok(architecture.includes(packageJson.engines.node),
+    'Guide must match the package.json Node engine range');
+
+  const backupVersion=capture(crypto,/const ENCRYPTED_BACKUP_VERSION = (\\d+)/,'Encrypted backup format version');
+  const legacyBackupVersion=capture(crypto,/const LEGACY_VERSIONED_BACKUP_VERSION = (\\d+)/,'Legacy encrypted backup version');
+  const iterations=capture(crypto,/const CURRENT_PBKDF2_ITERATIONS = (\\d+)/,'Encrypted backup PBKDF2 iteration count');
+  assert.ok(architecture.includes('format version '+backupVersion),
+    'Guide must identify the current encrypted-backup format');
+  assert.ok(architecture.includes('version '+legacyBackupVersion),
+    'Guide must document the retained legacy encrypted-backup format');
+  assert.ok(architecture.includes(Number(iterations).toLocaleString('en-US')+' iterations'),
+    'Guide must match the current PBKDF2 work factor');
+  assert.match(architecture,/additional authenticated data|\\bAAD\\b/i,
+    'Guide must explain authenticated encrypted-backup metadata');
+
+  const defaultHost=capture(server,/const DEFAULT_HOST = '([^']+)'/,'Local server default host');
+  assert.ok(architecture.includes(defaultHost),
+    'Guide must match the local server loopback default');
+
+  const runner=capture(workflow,/runs-on: (ubuntu-[0-9.]+)/,'CI runner image').replace('ubuntu-','Ubuntu ');
+  const nodeVersion=capture(workflow,/node-version: '([^']+)'/,'CI Node version');
+  const browserMatrix=capture(workflow,/browser: \\[([^\\]]+)\\]/,'CI browser matrix')
+    .split(',').map(value=>value.trim());
+  assert.ok(architecture.includes(runner),'Guide must match the CI runner image');
+  assert.ok(architecture.includes('Node.js '+nodeVersion),'Guide must match the CI Node version');
+  for(const browser of browserMatrix){
+    const documented=browser==='webkit' ? 'WebKit' : browser[0].toUpperCase()+browser.slice(1);
+    assert.ok(architecture.includes(documented),'Guide must document the '+browser+' CI browser');
+  }
+});
