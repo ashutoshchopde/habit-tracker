@@ -226,14 +226,12 @@ test('service-worker navigation uses the active versioned app shell without reva
   assert.equal(response,cachedIndex,'the cached app shell for the active worker must win');
 });
 
-test('service-worker update activation is user-gated and reloads controlled tabs', () => {
+test('service-worker activation follows validated precaching and coordinates tab reloads', () => {
   const worker = read('sw.js');
   const application = read('src/app.js');
-  assert.match(worker,/SKIP_WAITING[\s\S]{0,500}skipWaiting/);
-  assert.doesNotMatch(worker, /\.then\(\(\)\s*=>\s*self\.skipWaiting\(\)\)/,
-    'install must not activate a new worker without explicit approval');
-  assert.match(application,/waiting\.postMessage\(\{type:'SKIP_WAITING'\}\)/);
-  assert.match(application,/controllerchange[\s\S]{0,400}window\.location\.reload\(\)/,
+  assert.match(worker,/\\.then\\(\\(\\)\\s*=>\\s*self\\.skipWaiting\\(\\)\\)/,
+    'the worker must activate only after successful precaching');
+  assert.match(application,/controllerchange[\\s\\S]{0,400}window\\.location\\.reload\\(\\)/,
     'updated app tabs must reload immediately after the new worker takes control');
 });
 
