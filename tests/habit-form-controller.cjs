@@ -180,7 +180,7 @@ function createHarness(options={}){
     model:HabitFormModel,
     view,
     getHabits:()=>habits,
-    createDraftDefaults:()=>({id:'new-'+(calls.commit.length+1),color:'#E7B0B8',order:habits.length,startDate:'2026-12-20'}),
+    createDraftDefaults:()=>({id:'new-'+(calls.commit.length+1),color:options.draftColor || '#E7B0B8',order:habits.length,startDate:'2026-12-20'}),
     getModalHost:()=>host,
     getModalSheet:()=>modalSheet,
     el,
@@ -256,6 +256,13 @@ test('controller validates its dependency and model/view contracts',async()=>{
   const harness=createHarness();
   assert.throws(()=>createHabitFormController({...harness.dependencies,model:{}}),/Habit Form model/);
   assert.throws(()=>createHabitFormController({...harness.dependencies,view:{}}),/all Habit Form view panels/);
+});
+
+test('habit form preview falls back safely when a live draft color is invalid',async()=>{
+  await modulesReady;
+  const h=createHarness({draftColor:'url(javascript:alert(1))'});
+  assert.equal(h.controller.open(),true);
+  assert.equal(h.contexts.summary.colorDot.style.background,'var(--blue)');
 });
 
 test('new habit flow creates a draft, wires panels, saves once and closes cleanly',async()=>{
