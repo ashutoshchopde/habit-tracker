@@ -83,7 +83,8 @@ function cachedResponse(request) {
 }
 
 function storeSuccessfulResponse(request, response) {
-  if (!response || !response.ok) return Promise.resolve();
+  // Same-origin requests can redirect elsewhere; cache only same-origin basic responses.
+  if (!response || !response.ok || response.type !== 'basic') return Promise.resolve();
   // Clone before the response is handed to the page and may be consumed.
   const cacheableResponse = response.clone();
   const key = normalizeCacheKey(request);

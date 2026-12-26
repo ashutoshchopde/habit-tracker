@@ -10,6 +10,16 @@ const root = path.resolve(__dirname, '..');
 const serviceWorkerSource = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 const ORIGIN = 'https://habit.test';
 
+function typedResponse(body, init, type) {
+  const response = new Response(body, init);
+  Object.defineProperty(response, 'type', { value: type });
+  return response;
+}
+
+function basicResponse(body, init) {
+  return typedResponse(body, init, 'basic');
+}
+
 function cacheKey(request) {
   return typeof request === 'string' ? request : request.url;
 }
@@ -160,7 +170,7 @@ async function responseText(promise) {
 test('non-navigation fetch registers its lifetime synchronously and refreshes cache', async () => {
   const req = request('/assets/app.js');
   const harness = createHarness({
-    fetchImpl: async () => new Response('network asset', { status: 200 })
+    fetchImpl: async () => basicResponse('network asset', { status: 200 })
   });
 
   const event = harness.dispatch(req);
@@ -178,7 +188,7 @@ test('non-navigation fetch registers its lifetime synchronously and refreshes ca
 test('cache hit is returned immediately while a successful network response refreshes it', async () => {
   const req = request('/assets/app.js');
   const harness = createHarness({
-    fetchImpl: async () => new Response('fresh asset', { status: 200 })
+    fetchImpl: async () => basicResponse('fresh asset', { status: 200 })
   });
   harness.seed(req, new Response('cached asset', { status: 200 }));
 
@@ -215,7 +225,7 @@ test('offline cache miss resolves to a Response.error rather than null', async (
 test('cache write failure does not hide a successful network response', async () => {
   const req = request('/assets/app.js');
   const harness = createHarness({
-    fetchImpl: async () => new Response('still available', { status: 200 }),
+    fetchImpl: async () => basicResponse('still available', { status: 200 }),
     cachePutError: new Error('simulated cache write failure')
   });
 
@@ -226,10 +236,24 @@ test('cache write failure does not hide a successful network response', async ()
   await Promise.all(event.waitUntilPromises);
 });
 
+test('same-origin fetch does not cache a non-basic redirected response', async () => {
+  const req = request('/assets/redirected.js');
+  const harness = createHarness({
+    fetchImpl: async () => typedResponse('redirected response', { status: 200 }, 'cors')
+  });
+
+  const event = harness.dispatch(req);
+
+  assert.equal(await responseText(event.responsePromise), 'redirected response');
+  await Promise.all(event.waitUntilPromises);
+  assert.equal(harness.putCalls.length, 0);
+  assert.equal(await harness.cache.match(req), undefined);
+});
+
 test('non-success network responses are returned but never cached', async () => {
   const req = request('/assets/missing.js');
   const harness = createHarness({
-    fetchImpl: async () => new Response('not found', { status: 404 })
+    fetchImpl: async () => basicResponse('not found', { status: 404 })
   });
 
   const event = harness.dispatch(req);
@@ -243,7 +267,7 @@ test('non-success network responses are returned but never cached', async () => 
 test('cache lookup failure falls back to the network response', async () => {
   const req = request('/assets/app.js');
   const harness = createHarness({
-    fetchImpl: async () => new Response('network fallback', { status: 200 }),
+    fetchImpl: async () => basicResponse('network fallback', { status: 200 }),
     cacheOpenError: new Error('simulated cache open failure')
   });
 
@@ -258,7 +282,7 @@ test('cache lookup failure falls back to the network response', async () => {
 test('navigation registers its cache lifetime synchronously and caches a winning response', async () => {
   const req = request('/', 'navigate');
   const harness = createHarness({
-    fetchImpl: async () => new Response('online app shell', { status: 200 })
+    fetchImpl: async () => basicResponse('online app shell', { status: 200 })
   });
 
   const event = harness.dispatch(req);
@@ -327,7 +351,7 @@ test('non-navigation cache keys normalize away query strings and evict oldest no
   const expectedKey = new URL('/assets/app.js', ORIGIN).href;
   const deleted = [];
   const harness = createHarness({
-    fetchImpl: async () => new Response('normalized asset', { status: 200 })
+    fetchImpl: async () => basicResponse('normalized asset', { status: 200 })
   });
   harness.cache.keys = async () => Array.from(harness.entries.keys());
   harness.cache.delete = async key => {

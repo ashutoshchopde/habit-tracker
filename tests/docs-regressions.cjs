@@ -99,3 +99,10 @@ test('contributor guide uses package-managed checks and generated PWA versions',
   assert.match(contributing,/generated release-version asset/i);
   assert.doesNotMatch(contributing,/increment `CACHE` in `sw\.js` and `APP_VERSION` in `app\.js`/i);
 });
+
+test('README distinguishes the dependency-free browser app from its optional Express server',()=>{
+  const readme=read('README.md');
+  assert.match(readme,/browser application[^.]*no runtime package dependencies/i);
+  assert.match(readme,/Express[^.]*optional local (?:Node(?:\.js)? )?server/i);
+  assert.match(readme,/HOST=0\.0\.0\.0/);
+});
