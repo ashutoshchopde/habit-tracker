@@ -1,3 +1,4 @@
+import { setPercentageStyle,setGridColumnCount } from '../utils/view-style.mjs';
 export function renderStatsView(view, context) {
     if (!context || typeof context !== 'object') {
       throw new TypeError('Stats view requires an application context');
@@ -226,7 +227,9 @@ function renderWeeklyReview(view, active, today){
       const track = el('div', { class:'week-review-track', role:'progressbar',
         'aria-label':habit.name + ' weekly completion',
         'aria-valuemin':'0','aria-valuemax':'100','aria-valuenow':String(habit.completionRate) });
-      track.appendChild(el('span', { style:'width:' + habit.completionRate + '%' }));
+      const fill=el('span');
+      setPercentageStyle(fill,'width',habit.completionRate);
+      track.appendChild(fill);
       row.appendChild(track);
     }
     list.appendChild(row);
@@ -322,7 +325,9 @@ function statsHabitRow(h,stats){
       'aria-valuemax':'100',
       'aria-valuenow':String(stats.completionRate)
     });
-    progress.appendChild(el('span', { style:'width:' + stats.completionRate + '%' }));
+    const fill=el('span');
+    setPercentageStyle(fill,'width',stats.completionRate);
+    progress.appendChild(fill);
     main.appendChild(progress);
   }
   row.appendChild(main);
@@ -785,10 +790,9 @@ function renderStatsTasks(view,tasks,today=todayDate()){
       });
       const addSeg=(count,key)=>{
         if(count<=0) return;
-        bar.appendChild(el('span',{
-          class:'task-month-seg is-'+key,
-          style:'width:'+((count/total)*100).toFixed(2)+'%'
-        }));
+        const segment=el('span',{class:'task-month-seg is-'+key});
+        setPercentageStyle(segment,'width',(count/total)*100);
+        bar.appendChild(segment);
       };
       addSeg(bucket.completed,'completed');
       addSeg(bucket.pending,'pending');
@@ -906,20 +910,43 @@ function clearNode(node){
   }
 }
 
-function makeSvgNode(context,tag,attrs={},...kids){
+const SVG_ALLOWED_ATTRIBUTES=Object.freeze({
+  svg:Object.freeze(['class','viewBox','role','aria-label']),
+  path:Object.freeze(['class','d','fill','stroke-width','stroke-linecap','stroke-dasharray']),
+  line:Object.freeze(['class','x1','y1','x2','y2','stroke-width','stroke-dasharray']),
+  rect:Object.freeze(['class','x','y','width','height','rx','data-label','data-rate']),
+  polyline:Object.freeze(['class','fill','stroke-width','stroke-linejoin','stroke-linecap','points'])
+});
+
+export function makeSvgNode(context,tag,attrs={},...kids){
+  const allowed=Object.prototype.hasOwnProperty.call(SVG_ALLOWED_ATTRIBUTES,tag)
+    ? SVG_ALLOWED_ATTRIBUTES[tag]
+    : null;
+  if(!allowed) throw new TypeError('Unsupported SVG element');
+  if(!attrs || typeof attrs!=='object' || Array.isArray(attrs)){
+    throw new TypeError('SVG attributes must be an object');
+  }
+  const safeAttrs={};
+  for(const [key,value] of Object.entries(attrs)){
+    const normalized=key.toLowerCase();
+    if(normalized.startsWith('on') || normalized==='href' || normalized==='xlink:href') continue;
+    if(!allowed.includes(key) || value===false || value==null) continue;
+    safeAttrs[key]=String(value);
+  }
   const doc=context && context.document;
   let node;
   if(doc && typeof doc.createElementNS==='function'){
     node=doc.createElementNS('http://www.w3.org/2000/svg',tag);
-    for(const [k,v] of Object.entries(attrs)){
-      if(v!==false && v!=null) node.setAttribute(k,String(v));
-    }
+    for(const [key,value] of Object.entries(safeAttrs)) node.setAttribute(key,value);
     for(const kid of kids){
       if(kid!=null) node.appendChild(kid);
     }
     return node;
   }
-  return context.el(tag,attrs,...kids);
+  if(!context || typeof context.el!=='function'){
+    throw new TypeError('SVG rendering requires a document or element factory');
+  }
+  return context.el(tag,safeAttrs,...kids);
 }
 
 function setSelectOptions(el,select,options,selectedValue){
@@ -1066,10 +1093,10 @@ function buildSreUptimeStrip(habit,today,windowDays,eventsByDate,context){
   const barCount=Math.ceil(windowDays/bucketSize);
   const strip=el('div',{
     class:'sre-uptime-strip',
-    style:'grid-template-columns:repeat('+barCount+',minmax(0,1fr))',
     role:'group',
     'aria-label':habit.name+' last '+windowDays+' complete days availability'
   });
+  setGridColumnCount(strip,barCount);
 
   for(let bucket=0;bucket<barCount;bucket++){
     const startOffset=windowDays - bucket*bucketSize;
@@ -1624,10 +1651,9 @@ export function renderSreReliabilityOverview(view,habits,today,context){
       const total=entries.length;
       const addSegment=(count,key)=>{
         if(count<=0) return;
-        bar.appendChild(el('span',{
-          class:'sre-health-seg is-'+key,
-          style:'width:'+((count/total)*100).toFixed(2)+'%'
-        }));
+        const segment=el('span',{class:'sre-health-seg is-'+key});
+        setPercentageStyle(segment,'width',(count/total)*100);
+        bar.appendChild(segment);
       };
       addSegment(healthyCount,'healthy');
       addSegment(warningCount,'warning');
@@ -1659,6 +1685,8 @@ export function renderSreReliabilityOverview(view,habits,today,context){
         el('strong',{class:'stats-sre-metric-value'},value)
       );
       if(barInfo){
+        const meterFill=el('span',{class:'sre-mini-meter-fill is-'+barInfo.tone});
+        setPercentageStyle(meterFill,'width',barInfo.value);
         cell.appendChild(el('span',{
           class:'sre-mini-meter',
           role:'progressbar',
@@ -1666,10 +1694,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
           'aria-valuemin':'0',
           'aria-valuemax':'100',
           'aria-valuenow':String(barInfo.value)
-        },el('span',{
-          class:'sre-mini-meter-fill is-'+barInfo.tone,
-          style:'width:'+barInfo.value+'%'
-        })));
+        },meterFill));
       }
       group.appendChild(cell);
     };
