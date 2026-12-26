@@ -44,7 +44,7 @@ test('asset discovery rejects a symlink whose real path escapes the repository r
 
 test('service-worker rendering treats generated content literally', () => {
   const asset = './asset-$&-$' + String.fromCharCode(96) + "-$$-$'.js";
-  const generatedBlock = 'const ASSETS = ' + JSON.stringify([asset]) + ';';
+  const generatedBlock = 'const ASSETS = ' + JSON.stringify([asset], null, 2) + ';';
   const template = [
     "const CACHE = 'old-cache';",
     'const NAVIGATION_TIMEOUT_MS = 2500;',
