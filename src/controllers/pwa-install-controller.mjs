@@ -10,6 +10,7 @@ export function createPwaInstallController(options = {}){
   let deferredPrompt = null;
   let started = false;
   let prompting = false;
+  let promptGeneration = 0;
 
   function isStandaloneMode(){
     try {
@@ -67,6 +68,7 @@ export function createPwaInstallController(options = {}){
     windowRef.removeEventListener('appinstalled', handleAppInstalled);
     started = false;
     deferredPrompt = null;
+    promptGeneration++;
     prompting = false;
     notifyChange();
     return true;
@@ -75,6 +77,7 @@ export function createPwaInstallController(options = {}){
   async function prompt(){
     if (prompting || !deferredPrompt) return null;
     const event = deferredPrompt;
+    const generation=++promptGeneration;
     // Consume the one-shot browser event before awaiting user input so rapid
     // repeat activation cannot invoke the prompt more than once.
     deferredPrompt = null;
@@ -87,8 +90,10 @@ export function createPwaInstallController(options = {}){
     } catch (_) {
       return 'failed';
     } finally {
-      prompting = false;
-      notifyChange();
+      if(generation===promptGeneration){
+        prompting = false;
+        if(started) notifyChange();
+      }
     }
   }
 
