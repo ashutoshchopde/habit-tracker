@@ -15,7 +15,7 @@ function readBunLock(filePath){
   try{
     // Bun v2 writes JSON with trailing commas. Strip only syntactic trailing
     // commas before parsing so string contents are not rewritten.
-    return JSON.parse(source.replace(/,\\s*([}\\]])/g,'$1'));
+    return JSON.parse(source.replace(/,\s*([}\]])/g,'$1'));
   }catch(error){
     assert.fail('bun.lock must be a valid Bun v2 lockfile: '+error.message);
   }
