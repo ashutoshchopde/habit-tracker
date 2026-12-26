@@ -1,6 +1,7 @@
 'use strict';
 
-const MAX_IMPORT_BYTES=2*1024*1024;
+const MAX_IMPORT_BYTES=3_100_000;
+const MAX_EXPORT_BYTES=MAX_IMPORT_BYTES;
 const BACKUP_INTERVAL_MS=86400000;
 const MIN_PASSWORD_LENGTH=12;
 
@@ -88,7 +89,16 @@ export function createBackupController(dependencies){
     try{
       await flushStorage();
       if(!active()) return null;
-      const file=saveExportFile(JSON.stringify(createSnapshot(),null,2));
+      const serialized=JSON.stringify(createSnapshot(),null,2);
+      const exportBytes=new TextEncoder().encode(serialized).length;
+      if(exportBytes>MAX_EXPORT_BYTES){
+        await showAppAlert(
+          'This backup exceeds the 3,100,000-byte backup file limit. Reduce stored history and try again.',
+          {title:'Backup too large'}
+        );
+        return null;
+      }
+      const file=saveExportFile(serialized);
       showToast('Backup saved');
       rerender();
       return file;
@@ -136,7 +146,16 @@ export function createBackupController(dependencies){
     try{
       const encrypted=await encryptData(serialized,password);
       if(!active()) return null;
-      const file=saveExportFile(JSON.stringify(encrypted,null,2));
+      const encryptedSerialized=JSON.stringify(encrypted,null,2);
+      const encryptedBytes=new TextEncoder().encode(encryptedSerialized).length;
+      if(encryptedBytes>MAX_EXPORT_BYTES){
+        await showAppAlert(
+          'This encrypted backup exceeds the 3,100,000-byte backup file limit. Reduce stored history and try again.',
+          {title:'Backup too large'}
+        );
+        return null;
+      }
+      const file=saveExportFile(encryptedSerialized);
       if(payloadBytes >= WARN_ENCRYPTED_PLAINTEXT_BYTES){
         showToast('Encrypted backup saved (approaching the ~2.25 MB encrypted-backup limit)');
       }else{
@@ -199,7 +218,7 @@ export function createBackupController(dependencies){
   async function importFile(file){
     if(!active()||!file) return false;
     if(file.size>MAX_IMPORT_BYTES){
-      await showAppAlert('File too large (max 2MB).',{title:'File too large'});
+      await showAppAlert('File too large (max 3,100,000 bytes).',{title:'File too large'});
       return false;
     }
     try{
