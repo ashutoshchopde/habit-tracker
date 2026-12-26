@@ -380,9 +380,9 @@ async function main(){
       channel.close();
     });
     assert.equal(await page.evaluate(()=>window.__HT_TEST_API__.storage.getItem('integration:protected')),
-      'private data should not be visible in IndexedDB','a stale remote clear must not erase this tab cache');
+      'private habit data should not be visible in IndexedDB','a stale remote clear must not erase this tab cache');
     assert.equal(await peer.evaluate(()=>window.__HT_TEST_API__.storage.getItem('integration:protected')),
-      'private data should not be visible in IndexedDB','a stale remote clear must not erase the peer cache');
+      'private habit data should not be visible in IndexedDB','a stale remote clear must not erase the peer cache');
     await page.evaluate(async originalValue=>{
       const db=await new Promise((resolve,reject)=>{
         const request=indexedDB.open('habit-tracker-data');
