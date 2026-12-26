@@ -398,7 +398,7 @@ export function createSettingsController(dependencies){
 
   async function importThemeFile(file){
     if(!ensureActive() || !file) return false;
-    const size=Number(file.size);
+    const size=file.size;
     if(!Number.isFinite(size) || size<0 || size>50*1024){
       await showAppAlert('Theme file too large (max 50KB).',{title:'Theme file too large'});
       return false;
