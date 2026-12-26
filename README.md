@@ -21,7 +21,7 @@ Habit Tracker is designed to make daily consistency easier while keeping your da
 - **Private by design:** habit data is stored in browser IndexedDB (with a localStorage compatibility fallback if IndexedDB is unavailable). The app does not send habit content to an application backend.
 - **Offline-capable:** a service worker caches the app shell and assets.
 - **No account required:** no registration, subscription, or cloud account.
-- **Lightweight:** built with HTML, CSS, and vanilla JavaScript, with no runtime package dependencies.
+- **Lightweight:** built with HTML, CSS, and vanilla JavaScript. The browser application has no runtime package dependencies; Express is used only by the optional local Node.js server.
 
 ## Features
 
@@ -165,16 +165,15 @@ The Content Security Policy restricts connections to the app's own origin. The a
 
 ## Technology
 
-- HTML5
-- CSS3
-- Vanilla JavaScript
+- HTML5, CSS3, and vanilla JavaScript in the browser (no browser-side package dependencies)
 - Browser IndexedDB (with a localStorage fallback if IndexedDB is unavailable)
 - Versioned local activity records (`src/stores/activity-store.mjs`)
 - Service Workers
 - Web App Manifest
 - Web Crypto API
+- Optional local Node.js preview server using Express 5 (`express` is a server runtime dependency)
 
-No framework, build step, or runtime package installation is required.
+The browser application needs no framework, build step, Node.js runtime, or package installation when served from GitHub Pages. The optional local Node.js server uses Express.
 
 ## Run locally
 
@@ -185,13 +184,22 @@ git clone https://github.com/ashutoshchopde/habit-tracker.git
 cd habit-tracker
 ```
 
-Start a local server:
+Start a simple static server:
 
 ```bash
 python3 -m http.server 4173
 ```
 
 Open http://localhost:4173 in your browser.
+
+Alternatively, run the optional Express preview server with the production-style HTTP security headers:
+
+```bash
+npm ci
+npm run dev
+```
+
+It listens on `127.0.0.1` by default. For an intentional LAN or container bind, set `HOST=0.0.0.0` explicitly (for example, `HOST=0.0.0.0 npm start`) and apply the network firewall controls appropriate to that environment.
 
 A local HTTP server is required for service-worker and PWA functionality; opening `index.html` directly through `file://` will not provide the full PWA experience.
 
