@@ -46,7 +46,7 @@ self.addEventListener('install', event => {
         const request = new Request(new URL(asset, self.registration.scope).href, {cache:'reload'});
         const response = await fetch(request);
         const valid = asset === './' || asset === './index.html'
-          ? await isValidAppShellResponse(request, response)
+          ? await isValidAppShellResponse(response)
           : isBasicSuccessfulResponse(request, response);
         if (!valid) {
           throw new Error('[Habit Tracker SW] Refusing to precache an unexpected response for ' + asset);
@@ -104,7 +104,8 @@ function expectedContentTypes(request) {
   try { url = requestUrl(request); }
   catch (_error) { return null; }
   const extension = url.pathname.toLowerCase().match(/\.([a-z0-9]+)$/);
-  return extension ? EXPECTED_CONTENT_TYPES[extension[1]] || null : null;
+  return extension && Object.prototype.hasOwnProperty.call(EXPECTED_CONTENT_TYPES, extension[1])
+    ? EXPECTED_CONTENT_TYPES[extension[1]] : null;
 }
 
 function isNoStoreResponse(response) {
@@ -116,7 +117,7 @@ function isNoStoreResponse(response) {
 }
 
 function isBasicSuccessfulResponse(request, response) {
-  if (!response || response.status !== 200 || !response.ok || response.type !== 'basic' ||
+  if (!response || response.redirected || response.status !== 200 || !response.ok || response.type !== 'basic' ||
       !response.headers || isNoStoreResponse(response)) return false;
 
   let requested;
@@ -144,7 +145,7 @@ function isBasicSuccessfulResponse(request, response) {
   return true;
 }
 
-async function isValidAppShellResponse(request, response) {
+async function isValidAppShellResponse(response) {
   if (!isBasicSuccessfulResponse('./index.html', response)) return false;
   try {
     const body = await response.clone().text();
@@ -166,7 +167,7 @@ function storeSuccessfulResponse(request, response) {
   }
 
   const validResponse = documentRequest
-    ? isValidAppShellResponse(request, response)
+    ? isValidAppShellResponse(response)
     : Promise.resolve(isBasicSuccessfulResponse(request, response));
 
   return Promise.resolve(validResponse).then(valid => {
@@ -233,7 +234,7 @@ function handleNavigation(event) {
     const response = await Promise.race([fetchWithFallback(event.request), timeoutPromise]);
     if (timeoutId !== null) clearTimeout(timeoutId);
 
-    if (await isValidAppShellResponse(event.request, response)) {
+    if (await isValidAppShellResponse(response)) {
       try { await storeSuccessfulResponse('./index.html', response); }
       catch (_error) { /* A cache failure must not hide a valid network document. */ }
       return response;
