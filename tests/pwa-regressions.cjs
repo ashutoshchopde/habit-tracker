@@ -235,7 +235,6 @@ test('service-worker activation follows validated precaching and flushes writes 
     'each already-controlled tab must prepare its update when the controller changes');
   assert.match(application,/flushAndReloadForUpdate[\s\S]{0,600}HabitStorage\.flush\(\)/,
     'pending writes must be flushed before reload even when the vault is locked');
-    'unlocked storage must be flushed before reload; a locked vault must not block an update');
 });
 
 test('bottom sheet sizing follows visualViewport and scrolls focused controls into view', () => {
