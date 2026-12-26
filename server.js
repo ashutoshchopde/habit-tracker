@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { rateLimit } = require('express-rate-limit');
 const { buildPwa } = require('./scripts/build-pwa.cjs');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -35,6 +36,14 @@ const CONTENT_SECURITY_POLICY = [
   "form-action 'none'"
 ].join('; ');
 
+const REQUEST_RATE_LIMIT = Object.freeze({
+  windowMs: 15 * 60 * 1000,
+  limit: 600,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: 'Too many requests. Please try again later.'
+});
+
 const SECURITY_HEADERS = Object.freeze({
   'Content-Security-Policy': CONTENT_SECURITY_POLICY,
   'X-Frame-Options': 'DENY',
@@ -58,6 +67,10 @@ function createApp() {
 
   const app = express();
   app.disable('x-powered-by');
+  // Use the socket peer IP; never trust client-supplied X-Forwarded-For values.
+  app.set('trust proxy', false);
+
+  app.use(rateLimit(REQUEST_RATE_LIMIT));
 
   app.use((req, res, next) => {
     applySecurityHeaders(res);
@@ -109,6 +122,7 @@ module.exports = {
   DEFAULT_HOST,
   resolveHost,
   applySecurityHeaders,
+  REQUEST_RATE_LIMIT,
   HOST,
   PORT,
   SECURITY_HEADERS
