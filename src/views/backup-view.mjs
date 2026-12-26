@@ -105,7 +105,7 @@ export function renderExportSheet(container,context){
     if(savedFile) return context.onShare(savedFile);
   };
   container.appendChild(share);
-  return {savePlain,password,confirmation,saveEncrypted,share};
+  return {savePlain,password,confirmation,saveEncrypted,share,status};
 }
 
 export function renderRestoreCenter(container,context){
