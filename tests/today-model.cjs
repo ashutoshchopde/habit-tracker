@@ -186,6 +186,7 @@ test('completion toggle plan sets and clears only the selected day bit',()=>{
   const habitValue = habit('toggle','Read');
   const calls = [];
   const selectors = {
+    isRestDay:()=>false,
     isScheduledOn:()=>{ calls.push('schedule'); return true; },
     isCompletedOnDate:()=>{ calls.push('completion'); return false; },
     readMonthMask:()=>{ calls.push('read'); return 5; },
@@ -217,6 +218,7 @@ test('completion toggle plan blocks missing, archived, paused, unscheduled, and 
   const date = new Date(2026,11,17);
   let reads = 0;
   const selectors = {
+    isRestDay:()=>false,
     isScheduledOn:habitValue=>habitValue.scheduled !== false,
     isCompletedOnDate:()=>false,
     readMonthMask:()=>{ reads++; return 0; },
@@ -232,9 +234,19 @@ test('completion toggle plan blocks missing, archived, paused, unscheduled, and 
 });
 
 test('completion toggle plan requires explicit side-effect selectors',()=>{
+  const habitValue=habit('toggle','Read');
   assert.throws(
-    ()=>model.planCompletionToggle(habit('toggle','Read'),new Date(),{}),
+    ()=>model.planCompletionToggle(habitValue,new Date(),{}),
     /requires scheduling/
+  );
+  assert.throws(
+    ()=>model.planCompletionToggle(habitValue,new Date(),{
+      isScheduledOn:()=>true,
+      isCompletedOnDate:()=>false,
+      readMonthMask:()=>0,
+      setBit:mask=>mask
+    }),
+    /rest-day/
   );
 });
 
