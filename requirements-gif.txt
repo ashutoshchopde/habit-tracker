@@ -1,2 +1,5 @@
+# CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9): no patched stable PyPI release is available yet.
+# Pillow is restricted to the CI demo-GIF build; that builder accepts only repository-generated PNG captures and does not use ImageMath.
+# Revisit this exact hash-pinned dependency after the upstream 13.1.0 release and update only to a verified fixed wheel.
 Pillow==13.0.0 \
     --hash=sha256:42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca
