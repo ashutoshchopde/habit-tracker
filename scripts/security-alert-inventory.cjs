@@ -8,13 +8,12 @@ function cleanText(value){
   return String(value).replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim() || 'not reported';
 }
 function markdownCell(value){
-  return cleanText(value)
-    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
-    .replace(/\|/g,'&#124;').replace(/\u0060/g,'&#96;')
-    .replace(/\[/g,'&#91;').replace(/\]/g,'&#93;')
-    .replace(/\(/g,'&#40;').replace(/\)/g,'&#41;')
-    .replace(/\*/g,'&#42;').replace(/_/g,'&#95;')
-    .replace(/!/g,'&#33;').replace(/#/g,'&#35;').replace(/\\/g,'&#92;');
+  const escapes={
+    '&':'&amp;','<':'&lt;','>':'&gt;','|':'&#124;','`':'&#96;',
+    '[':'&#91;',']':'&#93;','(':'&#40;',')':'&#41;','*':'&#42;',
+    '_':'&#95;','!':'&#33;','#':'&#35;','\\':'&#92;'
+  };
+  return Array.from(cleanText(value),character=>escapes[character]||character).join('');
 }
 function severityOf(alert,source){
   const value=source==='dependabot'
