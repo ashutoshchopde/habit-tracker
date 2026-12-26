@@ -100,6 +100,42 @@ test('contributor guide uses package-managed checks and generated PWA versions',
   assert.doesNotMatch(contributing,/increment `CACHE` in `sw\.js` and `APP_VERSION` in `app\.js`/i);
 });
 
+
+test('current architecture guide covers implemented layers, storage, PWA and local setup',()=>{
+  const architecture=read('docs/ARCHITECTURE_AND_SETUP.md');
+  for(const section of [
+    '## 2. Technology stack',
+    '## 3. Runtime architecture',
+    '## 5. Application startup and request flow',
+    '## 6. Persistence and data model',
+    '## 8. PWA build, offline behavior, and updates',
+    '## 9. Security and privacy boundaries',
+    '## 10. CI/CD and release process',
+    '## 11. Local development setup',
+    '## 14. Current architectural status and known limitations'
+  ]) assert.ok(architecture.includes(section),'Architecture guide must include '+section);
+  for(const detail of [
+    'src/stores/storage.mjs',
+    'IndexedDB',
+    'ht:todo:v1',
+    'PBKDF2-HMAC-SHA-256',
+    'npm ci',
+    'npm run dev',
+    'HOST=0.0.0.0',
+    'frame-ancestors'
+  ]) assert.ok(architecture.includes(detail),'Architecture guide must explain '+detail);
+  assert.match(read('README.md'),/docs\\/ARCHITECTURE_AND_SETUP\\.md/);
+});
+
+test('storage architecture page describes IndexedDB as primary and localStorage as a compatibility fallback',()=>{
+  const storage=read('docs/storage-architecture.md');
+  assert.match(storage,/createIndexedDBStorage/);
+  assert.match(storage,/IndexedDB is the normal production backend/);
+  assert.match(storage,/localStorage compatibility backend/);
+  assert.doesNotMatch(storage,/The localStorage adapter is selected only when the automated test harness/);
+  assert.doesNotMatch(storage,/This app is not production-live/);
+});
+
 test('README distinguishes the dependency-free browser app from its optional Express server',()=>{
   const readme=read('README.md');
   assert.match(readme,/browser application[^.]*no runtime package dependencies/i);
