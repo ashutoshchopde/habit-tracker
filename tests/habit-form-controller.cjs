@@ -418,10 +418,13 @@ test('custom habit icons are length-bounded and delete confirmation locks agains
   assert.equal(icons.contexts.sheet.draft.icon, 'x'.repeat(32));
   assert.equal(customInput.value,'x'.repeat(32));
 
-  let resolveConfirmation;
+  let resolveConfirmation,confirmationCalls=0;
   const deleting=createHarness({
     habits:[{id:'edit-me',name:'Walk',type:'daily',specificDays:[],startDate:'2026-12-01',trackingType:'binary',goalDirection:'build',paused:false,archived:false}],
-    showAppConfirm:()=>new Promise(resolve=>{resolveConfirmation=resolve;})
+    showAppConfirm:()=>{
+      confirmationCalls++;
+      return new Promise(resolve=>{resolveConfirmation=resolve;});
+    }
   });
   deleting.controller.open(deleting.habits[0]);
   const actions=deleting.host.children.find(child=>child.attributes?.class==='habit-edit-actions');
@@ -430,7 +433,7 @@ test('custom habit icons are length-bounded and delete confirmation locks agains
   assert.equal(deleteButton.disabled,true);
   await deleteButton.onclick();
   assert.equal(resolveConfirmation instanceof Function,true);
-  assert.equal(deleting.calls.confirm,0,'the injected confirmation should be pending exactly once');
+  assert.equal(confirmationCalls,1,'only one confirmation dialog may be opened while the first is pending');
   resolveConfirmation(false);
   await first;
   assert.equal(deleting.calls.delete,0);
