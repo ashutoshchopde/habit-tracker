@@ -58,6 +58,17 @@ test('pre-paint bootstrap allowlists theme preference and canonicalizes unsafe a
   assert.equal(result.properties['--blue'],undefined);
 });
 
+test('pre-paint bootstrap normalizes non-object persisted theme state',()=>{
+  const result=runBootstrap(null);
+  assert.equal(result.attributes['data-theme'],'light');
+  assert.deepEqual(result.persisted,{
+    theme:'system',
+    accentColor:'',
+    themePreset:'default',
+    customTheme:null
+  });
+});
+
 test('pre-paint custom theme validation rejects out-of-range RGB channels',()=>{
   const result=runBootstrap({
     theme:'light',
