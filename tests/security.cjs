@@ -1207,7 +1207,7 @@ test('Required CI gate is reproducible, parallel, least-privilege and immutable'
   assert.match(workflow, /^permissions:\n  contents: read$/m);
   const qualityJob=workflow.split('  quality:\n')[1].split('  browser-compatibility:\n')[0];
   assert.match(qualityJob,/^    permissions:\n      contents: read\n      pull-requests: read$/m);
-  assert.doesNotMatch(workflow.split('  quality:\\n')[0],/pull-requests: read/);
+  assert.doesNotMatch(workflow.split('  quality:\n')[0],/pull-requests: read/);
   assert.match(workflow, /^  pull_request:$/m);
   assert.doesNotMatch(workflow, /pull_request_target|write-all|contents:\s*write|pull-requests:\s*write/);
   assert.match(workflow, /persist-credentials:\s*false/);
