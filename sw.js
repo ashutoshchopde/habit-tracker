@@ -53,25 +53,13 @@ self.addEventListener('install', event => {
         }
         await cache.put(request, response);
       }));
-    })
+    }).then(() => self.skipWaiting())
   );
 });
 
-// A newly installed worker remains waiting until a user accepts the update.
+// A fully precached worker activates immediately; controllerchange coordinates tab reloads.
 // This is deliberately a message-driven skipWaiting: an update must not take
 // control of existing pages merely because its installation finished.
-self.addEventListener('message', event => {
-  if (!event || !event.data || event.data.type !== 'SKIP_WAITING') return;
-  const scope = new URL(self.registration.scope);
-  const sourceUrl = event.source && event.source.url;
-  if (!sourceUrl) return;
-  let source;
-  try { source = new URL(sourceUrl); }
-  catch (_error) { return; }
-  if (source.origin !== scope.origin || !source.pathname.startsWith(scope.pathname)) return;
-  event.waitUntil(self.skipWaiting());
-});
-
 self.addEventListener('activate', event => {
   event.waitUntil(
     // Claim pages first; controllerchange makes the app reload against this
