@@ -68,10 +68,10 @@ function createHarness(overrides={}){
     saveExportFile:json=>{const file={json};saved.push(file);return file;},
     flushStorage:async()=>{calls.push(['flush']);if(overrides.flushError) throw new Error('flush failed');},
     encryptData:async(contents,password)=>({encrypted:true,contents,password}),
-    decryptData:overrides.decryptData||async(_payload,password)=>{
+    decryptData:overrides.decryptData||(async(_payload,password)=>{
       if(password!=='right password') throw new Error('unlock failed');
       return JSON.stringify({valid:true,fromEncrypted:true});
-    },
+    }),
     getModalHost:()=>({}),createFileInput:()=>{fileInput={addEventListener(_name,fn){this.change=fn;},click(){calls.push(['inputClick']);}};return fileInput;},
     FileReaderCtor:FakeReader,captureModalFocusRestore:()=>calls.push(['captureFocus']),
     showModal:()=>calls.push(['showModal']),hideModal:()=>calls.push(['hideModal']),
