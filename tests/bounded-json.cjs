@@ -12,9 +12,9 @@ test('bounded JSON parser accepts normal backup JSON and braces inside escaped s
 
 test('bounded JSON parser measures UTF-8 bytes before parsing',()=>{
   const source='{"value":"é"}';
-  assert.equal(Buffer.byteLength(source,'utf8'),13);
-  assert.throws(()=>parseBoundedJson(source,{maxBytes:12}),/maximum byte limit/);
-  assert.deepEqual(parseBoundedJson(source,{maxBytes:13}),{value:'é'});
+  assert.equal(Buffer.byteLength(source,'utf8'),14);
+  assert.throws(()=>parseBoundedJson(source,{maxBytes:13}),/maximum byte limit/);
+  assert.deepEqual(parseBoundedJson(source,{maxBytes:14}),{value:'é'});
 });
 
 test('bounded JSON parser rejects excessive nesting before JSON.parse',()=>{
