@@ -88,6 +88,12 @@ export function createProtectedStorageController(dependencies){
     if(lockPromise) return lockPromise;
     locking=true;
     clearLockTimer();
+    if(!lockReloadRequested){
+      // Cover previously rendered private content before waiting for any
+      // persistence work or browser lifecycle transition.
+      lockReloadRequested=true;
+      view.showError('Your protected data is locked. Unlock to continue.');
+    }
     lockPromise=(async()=>{
       try{
         const storage=requireStorage();
@@ -96,11 +102,7 @@ export function createProtectedStorageController(dependencies){
       }catch(_error){
         recordDiagnostic('vault-lock-failed');
       }finally{
-        if(!disposed && !lockReloadRequested){
-          lockReloadRequested=true;
-          view.showError('Your protected data is locked. Unlock to continue.');
-          reloadWindow();
-        }
+        if(!disposed) reloadWindow();
         locking=false;
         lockPromise=null;
       }

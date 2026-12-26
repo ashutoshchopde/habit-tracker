@@ -41,6 +41,8 @@ test('background and pagehide events immediately lock protected storage with a b
 
   documentRef.visibilityState='hidden';
   documentRef.dispatch('visibilitychange');
+  assert.ok(calls.includes('Your protected data is locked. Unlock to continue.'),
+    'the unlock gate must cover previously rendered private content synchronously');
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(storage.isLocked,true);
   assert.equal(reloads,1);
