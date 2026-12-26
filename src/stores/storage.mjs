@@ -715,8 +715,16 @@ const storageFactories = (() => {
       pendingWrites.add(tracked);
       // Observe the derivative promises to prevent unhandled-rejection noise;
       // the tracked promise remains in pendingWrites and flush() rethrows it.
-      tracked.finally(() => pendingWrites.delete(tracked)).catch(() => {});
-      tracked.catch(() => {});
+      tracked.finally(() => pendingWrites.delete(tracked)).catch(() => {
+        // finally() creates a separate promise that mirrors tracked's rejection.
+        // Consume only that cleanup-chain rejection; tracked remains observable
+        // through callers and settlePendingWrites()/flush().
+      });
+      tracked.catch(() => {
+        // Mark fire-and-forget writes as handled to avoid unhandled-rejection
+        // noise. The original tracked promise remains in pendingWrites, and
+        // settlePendingWrites()/flush() still surfaces its failure.
+      });
       return tracked;
     }
 

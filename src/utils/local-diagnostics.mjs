@@ -17,6 +17,7 @@ export const EVENT_CODES = Object.freeze([
   'vault-storage-unavailable',
   'vault-marker-write-failed',
   'vault-marker-cleanup-failed',
+  'vault-kdf-upgrade-failed',
   'app-preferences-read-failed',
   'app-preferences-write-failed',
   'app-backup-failed',
