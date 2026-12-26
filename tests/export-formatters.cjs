@@ -28,6 +28,19 @@ test('csvCell strips non-whitelisted ASCII controls before formula detection', (
     'tabs and embedded line breaks must remain intact');
 });
 
+test('icsFold limits UTF-8 physical lines to 75 octets without splitting Unicode code points', () => {
+  for (const value of ['é'.repeat(80),'漢'.repeat(50),'😀'.repeat(40)]) {
+    const folded=mod.icsFold(value);
+    const physicalLines=folded.split('\r\n');
+    for (const line of physicalLines) {
+      assert.ok(Buffer.byteLength(line,'utf8')<=75,
+        'each folded physical line, including its continuation space, must fit within 75 octets');
+    }
+    assert.equal(folded.replace(/\r\n /g,''),value,
+      'unfolding must preserve every original Unicode code point');
+  }
+});
+
 test('icsEscape escapes special RFC 5545 characters', () => {
   assert.equal(mod.icsEscape('a,b;c\\d\ne'), 'a\\,b\\;c\\\\d\\ne');
 });

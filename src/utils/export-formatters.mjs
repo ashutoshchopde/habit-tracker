@@ -20,14 +20,21 @@ export function icsEscape(s){
 }
 
 export function icsFold(line){
-  if (line.length <= 75) return line;
-  let out = line.slice(0, 75);
-  let rest = line.slice(75);
-  while (rest.length > 0){
-    out += '\r\n ' + rest.slice(0, 74);
-    rest = rest.slice(74);
+  let output='';
+  let segment='';
+  let octets=0;
+  for(const character of String(line)){
+    const codePoint=character.codePointAt(0);
+    const characterOctets=codePoint<=0x7F?1:codePoint<=0x7FF?2:codePoint<=0xFFFF?3:4;
+    if(segment && octets+characterOctets>75){
+      output+=segment+'\r\n ';
+      segment='';
+      octets=1;
+    }
+    segment+=character;
+    octets+=characterOctets;
   }
-  return out;
+  return output+segment;
 }
 
 export function rruleFor(h){
