@@ -608,6 +608,30 @@ test('input sanitizers reject invalid values and normalize user input', async ()
   assert.equal(clean.order, 0);
 });
 
+
+test('imported habit start dates require a real calendar date from year 0001 through 9999', async () => {
+  const leapDay=await call('sanitizeHabit',habit({startDate:'2024-02-29'}),0);
+  assert.equal(leapDay.startDate,'2024-02-29','a valid leap day must remain unchanged');
+
+  for(const startDate of [
+    '2025-02-29',
+    '2025-02-30',
+    '2025-13-01',
+    '0000-01-01',
+    '10000-01-01',
+    'not-a-date'
+  ]){
+    const clean=await call('sanitizeHabit',habit({startDate}),0);
+    assert.notEqual(clean.startDate,startDate,startDate+' must not survive import sanitization');
+    const [year,month,day]=clean.startDate.split('-').map(Number);
+    assert.ok(year>=1&&year<=9999,'sanitized start year must be in the supported range');
+    const roundTrip=new Date(Date.UTC(year,month-1,day));
+    assert.equal(roundTrip.getUTCFullYear(),year,startDate+' fallback year must be valid');
+    assert.equal(roundTrip.getUTCMonth()+1,month,startDate+' fallback month must be valid');
+    assert.equal(roundTrip.getUTCDate(),day,startDate+' fallback day must be valid');
+  }
+});
+
 test('habit scheduling supports weekdays, weekends, selected days and pause/start dates', async () => {
   const monday = {__date:'2025-01-06T00:00:00'}, saturday = {__date:'2025-01-04T00:00:00'};
   assert.equal(await call('isScheduledOn', habit({type:'weekdays'}), monday), true);
