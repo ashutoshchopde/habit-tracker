@@ -4217,7 +4217,7 @@ test('IndexedDB aborted quota-like writes roll back cache, avoid broadcasts, and
 });
 
 
-test('legacy metadata migrates to an empty dedicated To-Do record and persists the new schema', async () => {
+test('legacy metadata loads an empty To-Do list without creating a pointless dedicated record', async () => {
   const result = await page.evaluate(async () => {
     const api = window.__HT_TEST_API__;
     const storage = api.storage;
@@ -4259,7 +4259,8 @@ test('legacy metadata migrates to an empty dedicated To-Do record and persists t
   });
 
   assert.deepEqual(result.stateTodos,[]);
-  assert.deepEqual(result.persistedTodos,[]);
+  assert.equal(result.persistedTodos,null,
+    'empty legacy data must not create a dedicated To-Do storage record');
   assert.equal(result.metadataHasTodos,false);
   assert.equal(result.version,34);
   assert.equal(result.schemaVersion,34);
