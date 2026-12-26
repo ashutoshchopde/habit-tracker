@@ -1625,7 +1625,10 @@ function applyInlineStyleProperties(element,declarations){
     if(!/^(?:--[a-z][a-z0-9_-]*|[a-z][a-z0-9-]*)$/i.test(property) || !rawValue) continue;
     const important=rawValue.toLowerCase().endsWith('!important');
     const value=important?rawValue.slice(0,-10).trim():rawValue;
-    if(value) element.style.setProperty(property,value,important?'important':'');
+    if(value){
+      if(important) element.style.setProperty(property,value,'important');
+      else element.style.setProperty(property,value);
+    }
   }
 }
 function el(tag, attrs = {}, ...kids){
