@@ -1449,7 +1449,12 @@ test('Pages deployment permissions are isolated from build and post-deployment a
 
 test('Read-only security inventory covers Dependabot and code scanning, and discloses secret-scan limits',()=>{
   assert.match(securityAlertWorkflow,/workflow_run:[\s\S]*?workflows:\s*\["CI"\][\s\S]*?branches:\s*\[main\]/);
-  assert.match(securityAlertWorkflow,/^permissions:\s*\n\s+vulnerability-alerts: read\s*\n\s+security-events: read/m);
+  assert.match(securityAlertWorkflow,/^permissions:\s*\n\s+contents: read\s*\n\s+vulnerability-alerts: read\s*\n\s+security-events: read/m);
+  const inventoryJob=securityAlertWorkflow.split('  inventory:')[1] || '';
+  assert.match(inventoryJob,/permissions:\s*\n\s+contents: read\s*\n\s+vulnerability-alerts: read\s*\n\s+security-events: read/);
+  assert.match(inventoryJob,/actions\/checkout@[a-f0-9]{40}/);
+  assert.match(inventoryJob,/persist-credentials: false/);
+  assert.match(inventoryJob,/node scripts\/security-alert-inventory\.cjs/);
   assert.match(securityAlertWorkflow,/dependabot\/alerts\?state=open/);
   assert.match(securityAlertWorkflow,/code-scanning\/alerts\?state=open/);
   assert.match(securityAlertWorkflow,/GITHUB_STEP_SUMMARY/);
