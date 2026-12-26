@@ -45,6 +45,12 @@ const SECURITY_HEADERS = Object.freeze({
   'Cross-Origin-Resource-Policy': 'same-origin'
 });
 
+function applySecurityHeaders(res) {
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    res.setHeader(name, value);
+  }
+}
+
 function createApp() {
   if (!fs.existsSync(path.join(SITE_DIR, 'index.html'))) {
     buildPwa({ rootDir: ROOT_DIR, outputDir: SITE_DIR });
@@ -54,9 +60,7 @@ function createApp() {
   app.disable('x-powered-by');
 
   app.use((req, res, next) => {
-    for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
-      res.setHeader(name, value);
-    }
+    applySecurityHeaders(res);
     if (req.path === '/sw.js' || req.path === '/' || req.path === '/index.html') {
       res.setHeader('Cache-Control', 'no-cache');
     }
@@ -104,6 +108,7 @@ module.exports = {
   startServer,
   DEFAULT_HOST,
   resolveHost,
+  applySecurityHeaders,
   HOST,
   PORT,
   SECURITY_HEADERS
