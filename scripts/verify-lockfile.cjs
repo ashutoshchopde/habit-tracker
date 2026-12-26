@@ -140,7 +140,7 @@ function verifyLockfile(rootDir=path.resolve(__dirname,'..')){
     const integrityTokens=typeof entry.integrity==='string'
       ?entry.integrity.trim().split(/\s+/)
       :[];
-    assert.ok(integrityTokens.some(token=>/^sha512-[A-Za-z0-9+/]+={0,2}$/.test(token)),
+    assert.ok(integrityTokens.some(token=>/^sha512-[A-Za-z0-9+/]{86}==$/.test(token)),
       'installed package "'+packagePath+'" must have a SHA-512 integrity hash');
   }
 
