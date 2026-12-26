@@ -184,7 +184,6 @@ function verifyLockfile(rootDir=path.resolve(__dirname,'..')){
   const installedPackages=Object.entries(packages).filter(([packagePath])=>
     packagePath.startsWith('node_modules/')
   );
-  verifyBunPackageGraph(bunPackages,installedPackages);
   assert.ok(installedPackages.length>0,'lockfile must contain installed package entries');
   for(const [packagePath,entry] of installedPackages){
     assert.ok(entry&&typeof entry==='object'&&!Array.isArray(entry),
@@ -210,6 +209,7 @@ function verifyLockfile(rootDir=path.resolve(__dirname,'..')){
     assert.ok(integrityTokens.some(token=>/^sha512-[A-Za-z0-9+/]{86}==$/.test(token)),
       'installed package "'+packagePath+'" must have a SHA-512 integrity hash');
   }
+  verifyBunPackageGraph(bunPackages,installedPackages);
 
   const testScript=(packageJson.scripts||{}).test||'';
   assert.ok(testScript.startsWith('npm run test:lockfile && '),
