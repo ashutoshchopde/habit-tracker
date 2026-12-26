@@ -1,5 +1,7 @@
 'use strict';
 
+import {setHexColorStyle} from '../utils/view-style.mjs';
+
 function validate(dependencies){
   if(!dependencies || typeof dependencies !== 'object' || Array.isArray(dependencies)){
     throw new TypeError('Habit form controller dependencies are required');
@@ -282,7 +284,9 @@ export function createHabitFormController(dependencies){
       categoryChip.textContent = categoryText;
       categoryChip.setAttribute('aria-label','Category: '+categoryText);
       colorChip.setAttribute('aria-label','Color: '+colorText);
-      colorDot.style.backgroundColor = draft.color;
+      if(!setHexColorStyle(colorDot,'background',draft.color)){
+        colorDot.style.background='var(--blue)';
+      }
       if(startChip){
         startChip.textContent = 'Start: '+summaryDate();
         startChip.setAttribute('aria-label','Start date: '+summaryDate());
