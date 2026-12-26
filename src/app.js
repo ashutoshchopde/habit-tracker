@@ -3403,11 +3403,11 @@ function openDeviceDataProtection(){
     'Before enabling, save a separate encrypted JSON backup. Use at least 12 characters; a memorable passphrase made from four or more random words is stronger than a short predictable password. The app does not store or recover this passphrase; if you lose it, the protected local data cannot be unlocked.'));
   const password=el('input',{
     id:'device-vault-passphrase',type:'password',autocomplete:'new-password',
-    placeholder:'At least 12 characters',minLength:12,maxLength:256,required:true
+    placeholder:'At least 12 characters (up to 1,024 UTF-8 bytes)',minLength:12,maxLength:1024,required:true
   });
   const confirm=el('input',{
     id:'device-vault-passphrase-confirm',type:'password',autocomplete:'new-password',
-    placeholder:'Confirm passphrase',minLength:12,maxLength:256,required:true
+    placeholder:'Confirm passphrase',minLength:12,maxLength:1024,required:true
   });
   const status=el('p',{id:'device-vault-status',class:'habit-meta','aria-live':'polite'});
   const action=el('button',{
@@ -3417,6 +3417,11 @@ function openDeviceDataProtection(){
     const value=password.value;
     if(value.length<12){
       status.textContent='Use at least 12 characters.';
+      password.focus();
+      return;
+    }
+    if(new TextEncoder().encode(value).length>1024){
+      status.textContent='Passphrases must be 1,024 UTF-8 bytes or fewer.';
       password.focus();
       return;
     }

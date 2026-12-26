@@ -2,6 +2,9 @@
 
   const LEGACY_PBKDF2_ITERATIONS = 100000;
   const CURRENT_PBKDF2_ITERATIONS = 600000;
+  // Reserved bounded headroom for future device-vault policy increases.
+  // Versioned backup readers below continue to enforce their exact historical values.
+  const FUTURE_VAULT_PBKDF2_ITERATIONS = 1200000;
   const KDF_NAME = 'PBKDF2-HMAC-SHA-256';
   const LEGACY_VERSIONED_BACKUP_VERSION = 2;
   const ENCRYPTED_BACKUP_VERSION = 3;
@@ -50,7 +53,8 @@
   async function deriveKey(password,salt,iterations){
     if(typeof password!=='string') throw new TypeError('Backup password must be text');
     const workFactor=iterations===undefined ? CURRENT_PBKDF2_ITERATIONS : iterations;
-    if(workFactor!==LEGACY_PBKDF2_ITERATIONS && workFactor!==CURRENT_PBKDF2_ITERATIONS){
+    if(workFactor!==LEGACY_PBKDF2_ITERATIONS && workFactor!==CURRENT_PBKDF2_ITERATIONS &&
+        workFactor!==FUTURE_VAULT_PBKDF2_ITERATIONS){
       throw new RangeError('Unsupported encrypted backup work factor');
     }
     if(!(salt instanceof Uint8Array) || salt.length!==SALT_BYTES){
@@ -141,12 +145,16 @@
     const algorithm={name:'AES-GCM',iv};
     if(additionalData) algorithm.additionalData=additionalData;
     const plaintext = await globalThis.crypto.subtle.decrypt(algorithm,key,ciphertext);
-    return new TextDecoder().decode(plaintext);
+    try{
+      return new TextDecoder('utf-8',{fatal:true}).decode(plaintext);
+    }catch(_error){
+      throw new TypeError('Encrypted backup plaintext is not valid UTF-8');
+    }
   }
 
 export const BackupCrypto = Object.freeze({
   u8ToB64,b64ToU8,deriveKey,encryptData,decryptData,
-  LEGACY_PBKDF2_ITERATIONS,CURRENT_PBKDF2_ITERATIONS,
+  LEGACY_PBKDF2_ITERATIONS,CURRENT_PBKDF2_ITERATIONS,FUTURE_VAULT_PBKDF2_ITERATIONS,
   LEGACY_VERSIONED_BACKUP_VERSION,ENCRYPTED_BACKUP_VERSION,
   KDF_NAME,BASE64_CHUNK_BYTES,MAX_BASE64_FIELD_LENGTH,MAX_PLAINTEXT_BYTES
 });

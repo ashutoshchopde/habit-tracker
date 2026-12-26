@@ -12,6 +12,14 @@ const storageFactories = (() => {
   const VAULT_VERSION = 1;
   const VAULT_KDF = 'PBKDF2-HMAC-SHA-256';
   const VAULT_ITERATIONS = 600000;
+  // KDF version 0 represents existing metadata without an explicit version.
+  // Version 1 keeps the same work factor; future versions add bounded policies
+  // here and advance VAULT_CURRENT_KDF_VERSION.
+  const VAULT_CURRENT_KDF_VERSION = 1;
+  const VAULT_KDF_POLICIES = Object.freeze({
+    0:Object.freeze({kdf:VAULT_KDF,iterations:VAULT_ITERATIONS}),
+    1:Object.freeze({kdf:VAULT_KDF,iterations:VAULT_ITERATIONS})
+  });
   const VAULT_CHECK_TEXT = 'habit-tracker-local-vault-check:v1';
 
   function recordLocalDiagnostic(code){
@@ -175,18 +183,28 @@ const storageFactories = (() => {
         return null;
       }
       if(!metadata || metadata.enabled!==true || metadata.version!==VAULT_VERSION ||
-          metadata.kdf!==VAULT_KDF || metadata.iterations!==VAULT_ITERATIONS ||
           !['indexeddb','localstorage'].includes(metadata.backend) ||
           typeof metadata.salt!=='string' || !metadata.check ||
           typeof metadata.check.iv!=='string' || typeof metadata.check.data!=='string'){
         return null;
       }
-      return metadata;
+      // Missing KDF versions are the original metadata format. Only a fixed
+      // allowlist is accepted; never derive with attacker-selected work factors.
+      const kdfVersion=metadata.kdfVersion===undefined ? 0 : metadata.kdfVersion;
+      if(!Number.isSafeInteger(kdfVersion) || kdfVersion<0 ||
+          kdfVersion>VAULT_CURRENT_KDF_VERSION ||
+          !Object.prototype.hasOwnProperty.call(VAULT_KDF_POLICIES,kdfVersion)){
+        return null;
+      }
+      const policy=VAULT_KDF_POLICIES[kdfVersion];
+      if(metadata.kdf!==policy.kdf || metadata.iterations!==policy.iterations) return null;
+      return {...metadata,kdfVersion};
     }
 
     function isCurrentVaultMetadata(metadata){
       return Boolean(vaultEnabled && vaultMetadata && metadata &&
         metadata.version===vaultMetadata.version &&
+        metadata.kdfVersion===vaultMetadata.kdfVersion &&
         metadata.kdf===vaultMetadata.kdf &&
         metadata.iterations===vaultMetadata.iterations &&
         metadata.salt===vaultMetadata.salt &&
@@ -206,14 +224,20 @@ const storageFactories = (() => {
       return cryptoApi;
     }
 
-    async function deriveVaultKey(passphrase,salt){
+    async function deriveVaultKey(passphrase,salt,kdfVersion){
       if(typeof passphrase!=='string' || passphrase.length<12){
         throw new TypeError('Use a device-vault passphrase with at least 12 characters.');
       }
       if(new TextEncoder().encode(passphrase).length>1024){
         throw new TypeError('Device-vault passphrases must be 1,024 UTF-8 bytes or fewer.');
       }
-      return vaultCrypto().deriveKey(passphrase,salt,VAULT_ITERATIONS);
+      const version=kdfVersion===undefined ? VAULT_CURRENT_KDF_VERSION : kdfVersion;
+      if(!Number.isSafeInteger(version) ||
+          !Object.prototype.hasOwnProperty.call(VAULT_KDF_POLICIES,version) ||
+          version>VAULT_CURRENT_KDF_VERSION){
+        throw vaultError('VAULT_METADATA_INVALID','The device-vault KDF version is unsupported.');
+      }
+      return vaultCrypto().deriveKey(passphrase,salt,VAULT_KDF_POLICIES[version].iterations);
     }
 
     function vaultAdditionalData(recordKey){
@@ -256,7 +280,7 @@ const storageFactories = (() => {
           iv,
           additionalData:vaultAdditionalData(recordKey)
         },key,ciphertext);
-        return new TextDecoder().decode(plaintext);
+        return new TextDecoder('utf-8',{fatal:true}).decode(plaintext);
       } catch (_decryptError) {
         // Authentication failures must never expose WebCrypto's low-level detail.
         throw vaultError('VAULT_CORRUPT','Protected browser data failed its integrity check.');
@@ -266,7 +290,7 @@ const storageFactories = (() => {
     async function createVaultMetadata(passphrase,storageBackend){
       const cryptoApi=vaultCrypto();
       const salt=global.crypto.getRandomValues(new Uint8Array(16));
-      const key=await deriveVaultKey(passphrase,salt);
+      const key=await deriveVaultKey(passphrase,salt,VAULT_CURRENT_KDF_VERSION);
       const iv=global.crypto.getRandomValues(new Uint8Array(12));
       const check=await global.crypto.subtle.encrypt({
         name:'AES-GCM',iv,additionalData:vaultAdditionalData('__vault_check__')
@@ -276,8 +300,9 @@ const storageFactories = (() => {
         metadata:{
           enabled:true,
           version:VAULT_VERSION,
-          kdf:VAULT_KDF,
-          iterations:VAULT_ITERATIONS,
+          kdfVersion:VAULT_CURRENT_KDF_VERSION,
+          kdf:VAULT_KDF_POLICIES[VAULT_CURRENT_KDF_VERSION].kdf,
+          iterations:VAULT_KDF_POLICIES[VAULT_CURRENT_KDF_VERSION].iterations,
           backend:storageBackend,
           salt:cryptoApi.u8ToB64(salt),
           check:{
@@ -304,13 +329,13 @@ const storageFactories = (() => {
         if(salt.length!==16 || checkIv.length!==12 || checkData.length<16){
           throw vaultError('VAULT_METADATA_INVALID','The device-vault metadata contains invalid cryptographic fields.');
         }
-        const key=await deriveVaultKey(passphrase,salt);
+        const key=await deriveVaultKey(passphrase,salt,metadata.kdfVersion);
         const check=await global.crypto.subtle.decrypt({
           name:'AES-GCM',
           iv:checkIv,
           additionalData:vaultAdditionalData('__vault_check__')
         },key,checkData);
-        if(new TextDecoder().decode(check)!==VAULT_CHECK_TEXT+':'+metadata.backend){
+        if(new TextDecoder('utf-8',{fatal:true}).decode(check)!==VAULT_CHECK_TEXT+':'+metadata.backend){
           throw new Error('Vault verification failed');
         }
         const decrypted=new Map();
@@ -330,6 +355,51 @@ const storageFactories = (() => {
       } catch (error) {
         if(error && error.code==='VAULT_CORRUPT') throw error;
         throw vaultError('VAULT_UNLOCK_FAILED','That passphrase could not unlock this device’s protected data. Your saved data has not been changed.');
+      }
+    }
+
+    async function migrateVaultKdf(passphrase){
+      if(!vaultEnabled || !vaultMetadata || vaultMetadata.kdfVersion===VAULT_CURRENT_KDF_VERSION) return false;
+      try{
+        const currentPolicy=VAULT_KDF_POLICIES[VAULT_CURRENT_KDF_VERSION];
+        const requiresRekey=vaultMetadata.kdf!==currentPolicy.kdf ||
+          vaultMetadata.iterations!==currentPolicy.iterations;
+        let nextKey=vaultKey;
+        let nextMetadata;
+        const operations=[];
+        if(requiresRekey){
+          // Future work-factor increases get a fresh salt/key; every record
+          // is encrypted before the new ciphertext and metadata are committed.
+          const created=await createVaultMetadata(passphrase,backend);
+          nextKey=created.key;
+          nextMetadata=created.metadata;
+          for(const [key,value] of cache.entries()){
+            if(backend==='indexeddb' || (key.startsWith('ht:') && key!=='ht:theme:v1')){
+              operations.push({type:'put',key,value:await encryptVaultValue(value,nextKey,key)});
+            }
+          }
+        }else{
+          // Version 0 and 1 intentionally share the same work factor today;
+          // upgrade only metadata, preserving all existing ciphertext bytes.
+          nextMetadata={...vaultMetadata,kdfVersion:VAULT_CURRENT_KDF_VERSION,updatedAt:new Date().toISOString()};
+        }
+        operations.push({type:'put',key:VAULT_META_KEY,value:JSON.stringify(nextMetadata)});
+        await persistOperations(operations);
+        if(backend==='indexeddb' && fallback){
+          try { fallback.setItem(VAULT_META_KEY,JSON.stringify(nextMetadata)); }
+          catch(_error){ recordLocalDiagnostic('vault-marker-write-failed'); }
+        }
+        vaultKey=nextKey;
+        vaultMetadata=nextMetadata;
+        if(broadcastChannel){
+          try { broadcastChannel.postMessage({type:'vault-state-changed'}); }
+          catch(_error){ /* The metadata transaction is authoritative. */ }
+        }
+        return true;
+      }catch(_error){
+        // A failed upgrade leaves the old authenticated vault and active key intact.
+        recordLocalDiagnostic('vault-kdf-upgrade-failed');
+        return false;
       }
     }
 
@@ -715,6 +785,7 @@ const storageFactories = (() => {
       vaultKey=unlocked.key;
       vaultMetadata=unlocked.metadata;
       for(const [key,value] of unlocked.decrypted) cache.set(key,value);
+      await migrateVaultKdf(passphrase);
     }
 
     function initialize(options){
@@ -743,6 +814,7 @@ const storageFactories = (() => {
               vaultMetadata=unlocked.metadata;
               for(const [key,value] of unlocked.decrypted) cache.set(key,value);
               backend='indexeddb';
+              await migrateVaultKdf(config.passphrase);
             }else if(markerRaw){
               if(!localMarker) throw vaultError('VAULT_METADATA_INVALID','The browser vault marker is invalid. Data was not opened.');
               if(localMarker.backend==='indexeddb'){
