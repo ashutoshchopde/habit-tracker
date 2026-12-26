@@ -224,3 +224,11 @@ test('Stats view state is isolated, resettable and invalidated after disposal',a
   assert.equal(first.controller.savePreferences(),false);
   assert.equal(first.controller.isDisposed,true);
 });
+
+
+test('reduce usage and reliability controller methods reject null habits clearly',async()=>{
+  await modulesReady;
+  const h=createHarness();
+  assert.throws(()=>h.controller.getReduceUsage(null,new Date(2026,11,20)),/habit/i);
+  assert.throws(()=>h.controller.getSreReliabilityMetrics(null,new Date(2026,11,20)),/habit/i);
+});
