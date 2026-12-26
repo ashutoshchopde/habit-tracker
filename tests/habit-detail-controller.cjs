@@ -231,6 +231,8 @@ test('completion transition delegates planning to TodayModel then commits month 
   assert.equal(plan[2],date);
   const selectors=plan[3];
   assert.equal(selectors.isScheduledOn(h.habits[0],date),true);
+  assert.equal(selectors.isRestDay(h.habits[0],date),false);
+  assert.equal(selectors.isRestDay({id:'rest'},date),true);
   assert.equal(selectors.isCompletedOnDate(h.habits[0],date),true);
   assert.equal(selectors.readMonthMask(h.habits[0],date),0);
   assert.equal(selectors.setBit(0,0,1),1);
