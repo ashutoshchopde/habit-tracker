@@ -222,6 +222,16 @@ test('failed tracked-progress persistence leaves the entry open and reports a sa
   assert.ok(h.notices.some(item=>/Progress could not be saved/.test(item[0])));
 });
 
+
+test('completion transition safely ignores a stale or missing habit id',()=>{
+  const h=createHarness();
+  assert.equal(
+    h.controller.toggleDay('missing-habit',new Date(2026,11,19),'morning'),
+    false
+  );
+  assert.equal(h.calls.length,0,'a missing habit must not reach month or activity writes');
+});
+
 test('completion transition delegates planning to TodayModel then commits month and activity state',()=>{
   const h=createHarness({completed:new Set(['quantity','timer','binary'])});
   const date=new Date(2026,11,19);
