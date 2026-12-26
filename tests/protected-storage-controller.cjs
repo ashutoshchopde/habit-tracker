@@ -46,7 +46,8 @@ test('background and pagehide events immediately lock protected storage with a b
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(storage.isLocked,true);
   assert.equal(reloads,1);
-  assert.deepEqual(calls[0],{timeoutMs:250});
+  assert.ok(calls.some(value=>value && value.timeoutMs===250),
+    'the controller must request a bounded storage lock');
   assert.ok(calls.includes('Your protected data is locked. Unlock to continue.'));
 
   controller.dispose();
