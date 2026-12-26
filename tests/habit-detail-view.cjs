@@ -177,3 +177,59 @@ test('view rejects missing context and malformed rows',()=>{
     el:h.el,rows:null,makeAvatar:()=>{},contrastTextColor:()=> '#000',onCancel:()=>{},onToggle:()=>false,onOpenTracking:()=>{},checkmarkSvg:()=>{}
   }),/Quick backfill requires rows/);
 });
+
+test('tracking handlers enforce the same upper bounds as the input max attribute',async()=>{
+  const h=createHarness(),calls=[];
+  const quantitative=h.view.renderTrackingEntry(h.root,{
+    el:h.el,
+    habit:{id:'pages',name:'Read pages',unit:'pages'},
+    progress:{current:0,target:100,complete:false},
+    isTimer:false,
+    favorites:[],
+    formatTrackingAmount:value=>String(value),
+    onCancel:()=>{},
+    onSubmit:value=>calls.push(['submit',value]),
+    onSaveFavorite:async value=>{calls.push(['favorite',value]);return 'saved';},
+    onRemoveFavorite:async()=>true,
+    getFavorites:()=>[],
+    onInvalidAmount:()=>calls.push(['invalid-amount']),
+    onInvalidFavoriteInput:()=>calls.push(['invalid-favorite'])
+  });
+  assert.equal(quantitative.input.attributes.max,'1000000000');
+  quantitative.input.value='1000000001';
+  quantitative.addButton.onclick();
+  assert.deepEqual(calls,[['invalid-amount']]);
+  quantitative.input.value='1000000001';
+  await quantitative.saveFavoriteButton.onclick();
+  assert.deepEqual(calls,[['invalid-amount'],['invalid-favorite']]);
+
+  const timerCalls=[];
+  const timer=h.view.renderTrackingEntry(h.root,{
+    el:h.el,
+    habit:{id:'timer',name:'Meditate',unit:'minutes'},
+    progress:{current:86370,target:86400,complete:false},
+    isTimer:true,
+    favorites:[],
+    formatTrackingAmount:value=>String(value),
+    onCancel:()=>{},
+    onSubmit:value=>timerCalls.push(['submit',value]),
+    onSaveFavorite:async value=>{timerCalls.push(['favorite',value]);return 'saved';},
+    onRemoveFavorite:async()=>true,
+    getFavorites:()=>[31],
+    onInvalidAmount:()=>timerCalls.push(['invalid-amount']),
+    onInvalidFavoriteInput:()=>timerCalls.push(['invalid-favorite'])
+  });
+  assert.equal(timer.input.attributes.max,'0.5');
+  timer.input.value='1';
+  timer.addButton.onclick();
+  await timer.saveFavoriteButton.onclick();
+  const savedFavourite=h.all(timer.favoriteSection,node=>
+    node.tagName==='button'&&node.classNames.has('quick-log-preset')
+  )[0];
+  savedFavourite.onclick();
+  assert.deepEqual(timerCalls,[
+    ['invalid-amount'],
+    ['invalid-favorite'],
+    ['invalid-amount']
+  ]);
+});
