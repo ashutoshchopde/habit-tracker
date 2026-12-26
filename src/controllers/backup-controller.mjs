@@ -235,7 +235,7 @@ export function createBackupController(dependencies){
         try{
           const plaintext=await decryptData(parsed,password);
           if(!active()) return false;
-          parsed=parseBoundedJson(plaintext,{maxBytes:MAX_ENCRYPTED_PLAINTEXT_BYTES});
+          parsed=parseBoundedJson(plaintext,{maxBytes:MAX_ENCRYPTED_BACKUP_PLAINTEXT_BYTES});
         }catch(_error){
           if(!active()) return false;
           await showAppAlert('Incorrect password or corrupt file.',{title:'Unable to unlock backup'});
