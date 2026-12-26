@@ -15,14 +15,16 @@ test('csvCell neutralizes formula prefixes and escapes double quotes', () => {
 });
 
 test('csvCell strips non-whitelisted ASCII controls before formula detection', () => {
-  for (const prefix of ['\\x00','\\x01','\\x08','\\x0E','\\x1F','\\x7F']) {
-    assert.equal(mod.csvCell(prefix+'=1+1'), '"\\'=1+1"',
+  for (const code of [0,1,8,14,31,127]) {
+    const prefix=String.fromCharCode(code);
+    assert.equal(mod.csvCell(prefix+'=1+1'), '"'+"'"+"=1+1"+'"',
       'control prefixes must not bypass spreadsheet formula neutralization');
   }
-  assert.equal(mod.csvCell('left\\x00middle\\x1Fright'), '"leftmiddleright"',
+  const embedded='left'+String.fromCharCode(0)+'middle'+String.fromCharCode(31)+'right';
+  assert.equal(mod.csvCell(embedded), '"leftmiddleright"',
     'control characters inside a cell must be removed');
-  assert.equal(mod.csvCell('first\\nsecond\\rthird\\tfourth'),
-    '"first\\nsecond\\rthird\\tfourth"',
+  assert.equal(mod.csvCell('first\nsecond\rthird\tfourth'),
+    '"first\nsecond\rthird\tfourth"',
     'tabs and embedded line breaks must remain intact');
 });
 
