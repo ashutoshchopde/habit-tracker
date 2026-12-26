@@ -6,7 +6,21 @@ const os = require('node:os');
 const path = require('node:path');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
-const { buildPwa } = require('../scripts/build-pwa.cjs');
+const { buildPwa, discoverAssets } = require('../scripts/build-pwa.cjs');
+
+function createIsolatedBuildRoot(sourceRoot){
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(),'habit-tracker-smoke-fixture-'));
+  for(const asset of discoverAssets(sourceRoot)){
+    if(asset === './') continue;
+    const relative = asset.slice(2);
+    const source = path.join(sourceRoot,relative);
+    const target = path.join(temporary,relative);
+    fs.mkdirSync(path.dirname(target),{recursive:true});
+    fs.copyFileSync(source,target);
+  }
+  fs.copyFileSync(path.join(sourceRoot,'package.json'),path.join(temporary,'package.json'));
+  return temporary;
+}
 const packageJson = require('../package.json');
 const { chromium, firefox, webkit } = require('playwright');
 
@@ -104,8 +118,9 @@ async function completeFirstRun(page) {
 
 async function main() {
   const rootDir = path.resolve(__dirname,'..');
-  const siteDir = fs.mkdtempSync(path.join(os.tmpdir(),'habit-tracker-smoke-'));
-  buildPwa({rootDir,outputDir:siteDir,includeTestHooks:true});
+  const buildRoot = createIsolatedBuildRoot(rootDir);
+  const siteDir = path.join(buildRoot,'_site');
+  buildPwa({rootDir:buildRoot,outputDir:siteDir,includeTestHooks:true});
   const port = await reservePort();
   const origin = `http://127.0.0.1:${port}`;
   const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], {
@@ -3811,7 +3826,7 @@ async function main() {
   } finally {
     if (browser) await browser.close();
     server.kill('SIGTERM');
-    fs.rmSync(siteDir,{recursive:true,force:true});
+    fs.rmSync(buildRoot,{recursive:true,force:true});
   }
 }
 
