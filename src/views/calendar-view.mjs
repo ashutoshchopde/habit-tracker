@@ -1,3 +1,4 @@
+import { setHexColorStyle,setPercentageStyle } from '../utils/view-style.mjs';
 export function openCalendarView(habitId, context) {
   if (!context || typeof context !== 'object') throw new TypeError('Calendar view requires an application context');
   const { state, document, setFocusRestore, todayDate, computeStreaks, el, hideModal, makeAvatar, openHabitForm, logReduceMeasurement, logBreakOccurrence, getReduceUsage, goalStore, formatLocalDate, showAppConfirm, showToast, exportICS, openStreakCardModal, icon, CalendarHistoryModel, getWeekdayLabels, formatDate, getActivityRecordForDate, getTrackingProgress, formatTrackingAmount, isCompletedOnDate, isSameDay, isScheduledOn, isHabitOnVacation, HabitStorage, maxNoteLength, noteKey, toggleDay, openTrackingEntry, activityStore, activitySchemaVersion, haptic, render, showModal } = context;
@@ -30,8 +31,9 @@ export function openCalendarView(habitId, context) {
       const unit = h.trackingType === 'timer' ? 'minutes' : (h.unit || 'units');
       c.appendChild(el('div',{class:'habit-meta',style:'text-align:center;margin-top:10px'},
         usage.total+' / '+usage.limit+' '+unit+' · '+(usage.withinLimit ? usage.remaining+' remaining' : 'limit exceeded')));
-      c.appendChild(el('div',{class:'habit-progress-track',role:'progressbar','aria-label':'Usage against limit','aria-valuemin':'0','aria-valuemax':'100','aria-valuenow':String(usage.percent)},
-        el('div',{class:'habit-progress-fill',style:'width:'+usage.percent+'%'})));
+      const progressFill=el('div',{class:'habit-progress-fill'});
+      setPercentageStyle(progressFill,'width',usage.percent);
+      c.appendChild(el('div',{class:'habit-progress-track',role:'progressbar','aria-label':'Usage against limit','aria-valuemin':'0','aria-valuemax':'100','aria-valuenow':String(usage.percent)},progressFill));
     }
     if (h.goalDirection === 'break'){
       const logOccurrence = el('button',{class:'btn primary',type:'button',style:'margin-top:0'},'＋ Log occurrence');
@@ -143,11 +145,11 @@ export function openCalendarView(habitId, context) {
       const cell = el('button', {
         type:'button',
         class:dayState.className,
-        style:done ? 'background:' + h.color : '',
         disabled:dayState.disabled,
         'aria-label':dateLabel + ', ' + dayState.stateLabels.join(', '),
         'aria-current':dayState.ariaCurrent
       },String(d));
+      if(done) setHexColorStyle(cell,'background',h.color);
       if (!dayState.disabled){
         cell.onclick = () => {
           // Selecting a rest day or measured-habit date must never create

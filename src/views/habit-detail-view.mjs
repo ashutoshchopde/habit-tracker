@@ -1,3 +1,4 @@
+import { isHexColor,setHexColorStyle } from '../utils/view-style.mjs';
 function validateContainer(container){
   if(!container || typeof container.appendChild!=='function'){
     throw new TypeError('Habit detail view requires a container');
@@ -200,26 +201,26 @@ export function renderQuickBackfill(container,context){
     }
 
     row.appendChild(main);
+    const habitColor=isHexColor(habit.color) ? habit.color : null;
     const check=el('button',{
       class:'check'+(item.done?' on':''),
       type:'button',
-      style:item.done
-        ? 'background:'+habit.color+';border-color:'+habit.color
-        : 'border-color:'+habit.color,
       'aria-label':item.done?'Mark '+habit.name+' not done':'Mark '+habit.name+' done',
       'aria-pressed':String(item.done)
     });
-    if(item.done) check.appendChild(context.checkmarkSvg(context.contrastTextColor(habit.color)));
+    setHexColorStyle(check,'borderColor',habitColor);
+    if(item.done) setHexColorStyle(check,'background',habitColor);
+    if(item.done) check.appendChild(context.checkmarkSvg(context.contrastTextColor(habitColor || '#000000')));
     check.onclick=()=>{
       const nextDone=context.onToggle(habit.id,item.done);
       if(typeof nextDone!=='boolean') return;
       item.done=nextDone;
       check.classList.toggle('on',nextDone);
       check.setAttribute('aria-pressed',String(nextDone));
-      check.style.background=nextDone?habit.color:'';
-      check.style.borderColor=habit.color;
+      setHexColorStyle(check,'background',nextDone?habitColor:null);
+      setHexColorStyle(check,'borderColor',habitColor);
       check.replaceChildren();
-      if(nextDone) check.appendChild(context.checkmarkSvg(context.contrastTextColor(habit.color)));
+      if(nextDone) check.appendChild(context.checkmarkSvg(context.contrastTextColor(habitColor || '#000000')));
       check.setAttribute('aria-label',nextDone?'Mark '+habit.name+' not done':'Mark '+habit.name+' done');
     };
     row.appendChild(check);

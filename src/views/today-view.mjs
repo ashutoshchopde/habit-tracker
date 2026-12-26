@@ -1,3 +1,4 @@
+import { isHexColor,setHexColorStyle,setPercentageStyle } from '../utils/view-style.mjs';
   'use strict';
 
   function requireContext(context,required){
@@ -84,18 +85,19 @@
       : remaining === 0 ? 'All scheduled habits completed!' :
       remaining + ' habit' + (remaining === 1 ? '' : 's') + ' remaining';
 
+    const progressRing=context.el('div',{
+      class:'today-progress-ring',role:'progressbar',
+      'aria-label':'Scheduled habits completed',
+      'aria-valuemin':'0','aria-valuemax':'100',
+      'aria-valuenow':String(percent),
+      'aria-valuetext':completed + ' of ' + total + ' completed'
+    },context.el('span',{class:'today-progress-ring-value'},percent + '%'));
+    setPercentageStyle(progressRing,'--progress',percent);
     return context.el('section',{
       class:'today-progress-card',id:'today-progress-card','aria-label':'Daily progress'
     },
       context.el('div',{class:'today-progress-layout'},
-        context.el('div',{
-          class:'today-progress-ring',role:'progressbar',
-          'aria-label':'Scheduled habits completed',
-          'aria-valuemin':'0','aria-valuemax':'100',
-          'aria-valuenow':String(percent),
-          'aria-valuetext':completed + ' of ' + total + ' completed',
-          style:'--progress:' + percent + '%'
-        },context.el('span',{class:'today-progress-ring-value'},percent + '%')),
+        progressRing,
         context.el('div',{class:'today-progress-details'},
           context.el('div',{class:'today-progress-top'},
             context.el('span',{},title),
@@ -743,6 +745,8 @@ function renderHabitRow(habit,today,year,month,options={},context){
   );
   if(trackingProgress){
     habitMain.appendChild(el('div',{class:'habit-tracking-detail'},trackingLabel));
+    const progressFill=el('span');
+    setPercentageStyle(progressFill,'width',Math.round(trackingProgress.ratio*100));
     habitMain.appendChild(el('div',{
       class:'habit-tracking-progress',
       role:'progressbar',
@@ -751,10 +755,12 @@ function renderHabitRow(habit,today,year,month,options={},context){
       'aria-valuemax':'100',
       'aria-valuenow':String(Math.round(trackingProgress.ratio*100)),
       'aria-valuetext':trackingLabel
-    },el('span',{style:'width:'+Math.round(trackingProgress.ratio*100)+'%'})));
+    },progressFill));
   }else if(nonBuildDetail){
     habitMain.appendChild(el('div',{class:'habit-tracking-detail'},nonBuildDetail));
     if(nonBuildProgress){
+      const progressFill=el('span');
+      setPercentageStyle(progressFill,'width',Math.round(nonBuildProgress.ratio*100));
       habitMain.appendChild(el('div',{
         class:'habit-tracking-progress'+(nonBuildProgress.overLimit?' is-over-limit':''),
         role:'progressbar',
@@ -763,7 +769,7 @@ function renderHabitRow(habit,today,year,month,options={},context){
         'aria-valuemax':'100',
         'aria-valuenow':String(Math.round(nonBuildProgress.ratio*100)),
         'aria-valuetext':nonBuildProgress.text
-      },el('span',{style:'width:'+Math.round(nonBuildProgress.ratio*100)+'%'})));
+      },progressFill));
     }
   }
   if(options.showWeekDots){
@@ -827,17 +833,17 @@ function renderHabitRow(habit,today,year,month,options={},context){
     };
     row.appendChild(logButton);
   }else{
+    const habitColor=isHexColor(habit.color) ? habit.color : null;
     const toggle=el('button',{
       class:'check'+(done?' on':''),
       type:'button',
-      style:done
-        ?'background:'+habit.color+';border-color:'+habit.color
-        :'border-color:'+habit.color,
       disabled:!scheduled,
       'aria-label':done?'Mark '+habit.name+' not done':'Mark '+habit.name+' done',
       'aria-pressed':done?'true':'false'
     });
-    if(done) toggle.appendChild(context.checkmarkSvg(context.contrastTextColor(habit.color)));
+    setHexColorStyle(toggle,'borderColor',habitColor);
+    if(done) setHexColorStyle(toggle,'background',habitColor);
+    if(done) toggle.appendChild(context.checkmarkSvg(context.contrastTextColor(habitColor || '#000000')));
     toggle.onclick=event=>{
       event.stopPropagation();
       context.toggleHabitDay(habit.id,today,options.completionSlot);

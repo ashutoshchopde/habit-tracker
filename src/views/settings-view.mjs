@@ -1,3 +1,4 @@
+import { isHexColor,setHexColorStyle } from '../utils/view-style.mjs';
 /**
  * Render the Settings view using explicit application dependencies.
  *
@@ -411,12 +412,16 @@ export function renderThemePresetPicker(host, context){
     if(theme){
       const dots=el('span',{class:'theme-dots','aria-hidden':'true'});
       const palette=theme.light || {};
-      if(palette.bg) dots.appendChild(el('span',{
-        class:'theme-dot',
-        style:'background:'+palette.bg+';border:1px solid var(--sep)'
-      }));
-      if(palette.blue) dots.appendChild(el('span',{class:'theme-dot',style:'background:'+palette.blue}));
-      if(palette.green) dots.appendChild(el('span',{class:'theme-dot',style:'background:'+palette.green}));
+      const addThemeDot=(color,withBorder=false)=>{
+        if(!isHexColor(color)) return;
+        const dot=el('span',{class:'theme-dot'});
+        setHexColorStyle(dot,'background',color);
+        if(withBorder) dot.style.border='1px solid var(--sep)';
+        dots.appendChild(dot);
+      };
+      addThemeDot(palette.bg,true);
+      addThemeDot(palette.blue);
+      addThemeDot(palette.green);
       main.appendChild(dots);
     }
     const row=el('button',{
@@ -488,11 +493,11 @@ export function renderAccentPicker(host, context){
     const button=el('button',{
       type:'button',
       class:'accent-swatch'+(selected?' sel':''),
-      style:'background:'+color,
       'aria-label':'Accent '+color,
       'aria-pressed':String(selected),
       onclick:()=>context.onApply(color)
     });
+    setHexColorStyle(button,'background',color);
     grid.appendChild(button);
   }
   host.appendChild(grid);
@@ -875,11 +880,15 @@ export function renderVacationSheet(host, context){
       const metaText=streakValue>0
         ? scheduleLabel+' · '+streakValue+'d streak'
         : scheduleLabel;
+      const avatar=typeof makeAvatar==='function'
+        ? makeAvatar(habit,false)
+        : el('span',{class:'vacation-color-dot'});
+      if(typeof makeAvatar!=='function' && !setHexColorStyle(avatar,'background',habit.color)){
+        avatar.style.background='var(--blue)';
+      }
       const option=el('label',{class:'grouped-row vacation-habit-option'},
         checkbox,
-        typeof makeAvatar==='function'
-          ? makeAvatar(habit,false)
-          : el('span',{class:'vacation-color-dot',style:'background:'+(habit.color || 'var(--blue)')}),
+        avatar,
         el('span',{class:'vacation-habit-copy'},
           el('span',{class:'habit-name'},habit.name),
           el('span',{class:'habit-meta'},metaText)));
