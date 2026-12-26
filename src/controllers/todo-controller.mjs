@@ -95,11 +95,13 @@ export function createTodoController(dependencies){
       month:'long',year:'numeric'
     }).format(new Date(year,month-1,1));
     const currentTasks=tasks();
-    const overdueTasks=model.selectOverdueTasks(currentTasks,todayKey);
+    const overdueTasks=model.selectOverdueTasks(currentTasks,todayKey)
+      .filter(task=>task && typeof task.id==='string');
     const overdueIds=new Set(overdueTasks.map(task=>task.id));
     const monthTasks=model.selectTasksForMonth(currentTasks,selectedMonth)
-      .filter(task=>task.dueDate>=todayKey&&!overdueIds.has(task.id));
-    const completedTasks=model.selectCompletedTasksForMonth(currentTasks,selectedMonth);
+      .filter(task=>task && typeof task.id==='string' && task.dueDate>=todayKey&&!overdueIds.has(task.id));
+    const completedTasks=model.selectCompletedTasksForMonth(currentTasks,selectedMonth)
+      .filter(task=>task && typeof task.id==='string');
 
     return view.render(container,{
       el,
@@ -166,7 +168,7 @@ export function createTodoController(dependencies){
           showToast('Could not save this task. Your existing task list was not changed.');
           return false;
         }
-        nextTasks=currentTasks.map(item=>item.id===taskId?result.task:item);
+        nextTasks=currentTasks.map(item=>item && item.id===taskId?result.task:item);
         message='Task updated';
       }else{
         const created=model.createTask({...draft,id:createId()});
@@ -191,19 +193,26 @@ export function createTodoController(dependencies){
       rerender();
       return false;
     }
-    const result=model.completeTask(task,{
-      completedDate:getTodayDate(),
-      expectedDueDate,
-      completeChecklist:true
-    });
-    if(!result.ok){
-      showToast(result.reason==='checklist-incomplete'
+    let result;
+    try{
+      result=model.completeTask(task,{
+        completedDate:getTodayDate(),
+        expectedDueDate,
+        completeChecklist:true
+      });
+    }catch(_error){
+      showToast('This task could not be completed. Your existing task list was not changed.');
+      rerender();
+      return false;
+    }
+    if(!result || !result.ok){
+      showToast(result && result.reason==='checklist-incomplete'
         ?'Complete every checklist item before finishing this task.'
         :'This task has changed. Refresh the list and try again.');
       rerender();
       return false;
     }
-    const nextTasks=tasks().map(item=>item.id===id?result.task:item);
+    const nextTasks=tasks().map(item=>item && item.id===id?result.task:item);
     if(!persist(nextTasks)) return false;
     rerender();
     restoreActionFocus();
@@ -219,11 +228,18 @@ export function createTodoController(dependencies){
     if(!isActive()) return false;
     const task=findTask(id);
     if(!task){rerender();return false;}
-    const result=model.toggleChecklistItem(task,itemId,{
-      completed,expectedDueDate
-    });
-    if(!result.ok){
-      showToast(result.reason==='stale-occurrence'
+    let result;
+    try{
+      result=model.toggleChecklistItem(task,itemId,{
+        completed,expectedDueDate
+      });
+    }catch(_error){
+      showToast('This checklist item could not be updated. Your existing task list was not changed.');
+      rerender();
+      return false;
+    }
+    if(!result || !result.ok){
+      showToast(result && result.reason==='stale-occurrence'
         ?'This task has changed. Refresh the list and try again.'
         :'This checklist item could not be updated.');
       rerender();
@@ -232,12 +248,19 @@ export function createTodoController(dependencies){
     let updated=result.task;
     let message='Checklist item updated';
     if(result.allCompleted){
-      const completion=model.completeTask(updated,{
-        completedDate:getTodayDate(),
-        expectedDueDate:task.dueDate,
-        undoItems:task.items
-      });
-      if(!completion.ok){
+      let completion;
+      try{
+        completion=model.completeTask(updated,{
+          completedDate:getTodayDate(),
+          expectedDueDate:task.dueDate,
+          undoItems:task.items
+        });
+      }catch(_error){
+        showToast('The task could not be completed. Your checklist was not changed.');
+        rerender();
+        return false;
+      }
+      if(!completion || !completion.ok){
         showToast('The task could not be completed. Your checklist was not changed.');
         rerender();
         return false;
@@ -247,7 +270,7 @@ export function createTodoController(dependencies){
         ?'All items completed. Next occurrence scheduled.'
         :'All items completed. Task finished.';
     }
-    const nextTasks=tasks().map(item=>item.id===id?updated:item);
+    const nextTasks=tasks().map(item=>item && item.id===id?updated:item);
     if(!persist(nextTasks)) return false;
     rerender();
     restoreActionFocus();
@@ -262,18 +285,25 @@ export function createTodoController(dependencies){
       rerender();
       return false;
     }
-    const result=model.undoLastCompletion(task,{
-      expectedDueDate,
-      expectedCompletedDueDate
-    });
-    if(!result.ok){
-      showToast(result.reason==='undo-unavailable'
+    let result;
+    try{
+      result=model.undoLastCompletion(task,{
+        expectedDueDate,
+        expectedCompletedDueDate
+      });
+    }catch(_error){
+      showToast('This completion could not be reversed. Your task list was not changed.');
+      rerender();
+      return false;
+    }
+    if(!result || !result.ok){
+      showToast(result && result.reason==='undo-unavailable'
         ?'This older completion cannot be safely reversed.'
         :'This completion has changed. Refresh the list and try again.');
       rerender();
       return false;
     }
-    const nextTasks=tasks().map(item=>item.id===id?result.task:item);
+    const nextTasks=tasks().map(item=>item && item.id===id?result.task:item);
     if(!persist(nextTasks)) return false;
     rerender();
     restoreActionFocus();
@@ -285,12 +315,19 @@ export function createTodoController(dependencies){
     if(!isActive()) return false;
     const task=findTask(id);
     if(!task) return false;
-    const result=model.stopTask(task,{expectedDueDate});
-    if(!result.ok){
+    let result;
+    try{
+      result=model.stopTask(task,{expectedDueDate});
+    }catch(_error){
+      showToast('This recurring task could not be stopped. Your task list was not changed.');
+      rerender();
+      return false;
+    }
+    if(!result || !result.ok){
       showToast('This task has changed. Refresh the list and try again.');
       return false;
     }
-    const nextTasks=tasks().map(item=>item.id===id?result.task:item);
+    const nextTasks=tasks().map(item=>item && item.id===id?result.task:item);
     if(!persist(nextTasks)) return false;
     rerender();
     showToast('Recurring task stopped');

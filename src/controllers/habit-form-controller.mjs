@@ -412,13 +412,14 @@ export function createHabitFormController(dependencies){
     } = view.renderIconPanel(host,{el,draft,quickIcons,initial:currentInitial()});
     function setIcon(value){
       if(!active()) return;
-      draft.icon = value;
+      const cleanValue=typeof value==='string' ? Array.from(value.trim()).slice(0,32).join('') : '';
+      draft.icon = cleanValue;
       iconOpts.forEach(option => {
-        const selected = option.val === value;
+        const selected = option.val === cleanValue;
         option.el.classList.toggle('sel',selected);
         option.el.setAttribute('aria-pressed',String(selected));
       });
-      customInput.value = value && !quickIcons.includes(value) ? value : '';
+      customInput.value = cleanValue && !quickIcons.includes(cleanValue) ? cleanValue : '';
       updateSummary();
     }
     iconOpts.forEach(option => {
@@ -565,7 +566,7 @@ export function createHabitFormController(dependencies){
     sloTargetInput.addEventListener('input',updateSloExplanation);
 
     function updateStatus(field,value){
-      if(!active()) return;
+      if(!active() || !['paused','archived'].includes(field) || typeof value!=='boolean') return;
       try{
         if(!updateHabitStatus(draft.id,field,value)) return;
         draft[field] = value;
@@ -625,6 +626,8 @@ export function createHabitFormController(dependencies){
       const del = el('button',{class:'btn danger',type:'button'},'Delete');
       del.onclick = async () => {
         if(!active() || session.deleting) return;
+        session.deleting = true;
+        del.disabled = true;
         let shouldDelete = false;
         try{
           shouldDelete = await showAppConfirm(
@@ -632,12 +635,19 @@ export function createHabitFormController(dependencies){
             {title:'Delete habit and history?',confirmLabel:'Delete',cancelLabel:'Keep habit',destructive:true}
           );
         }catch{
-          if(active()) showToast('The delete confirmation could not be opened. Please retry.');
+          if(active()){
+            session.deleting = false;
+            del.disabled = false;
+            showToast('The delete confirmation could not be opened. Please retry.');
+          }
           return;
         }
-        if(!active() || !shouldDelete) return;
-        session.deleting = true;
-        del.disabled = true;
+        if(!active()) return;
+        if(!shouldDelete){
+          session.deleting = false;
+          del.disabled = false;
+          return;
+        }
         try{
           const result = await deleteHabitAndHistory(draft.id);
           if(!active()) return;

@@ -98,3 +98,19 @@ test('controller rejects missing dependencies and reports an atomic commit failu
   assert.equal(await h.controller.save({lists:[],quantityPresets:[]}),false);
   assert.ok(h.toasts.at(-1).includes('Could not save'));
 });
+
+
+test('a save completing after dispose does not invoke stale modal or UI callbacks',async()=>{
+  let resolveCommit;
+  const h=harness({
+    commitChanges:()=>new Promise(resolve=>{resolveCommit=resolve;})
+  });
+  const saving=h.controller.save({lists:[],quantityPresets:[]});
+  assert.equal(typeof resolveCommit,'function');
+  h.controller.dispose();
+  resolveCommit();
+  assert.equal(await saving,true);
+  assert.equal(h.calls.some(call=>call[0]==='hide'),false);
+  assert.equal(h.calls.some(call=>call[0]==='render'),false);
+  assert.equal(h.toasts.length,0);
+});

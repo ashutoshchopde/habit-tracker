@@ -379,3 +379,26 @@ test('task item completion rejects a stale or missing task without committing',(
   assert.equal(h.counters.commits,0);
   assert.ok(h.notifications.at(-1).includes('changed'));
 });
+
+
+test('render tolerates stale null rows in model results and model errors never escape task actions',()=>{
+  const renderHarness=createHarness();
+  renderHarness.model.selectOverdueTasks=()=>[null,renderHarness.tasks[0]];
+  renderHarness.model.selectTasksForMonth=()=>[];
+  renderHarness.model.selectCompletedTasksForMonth=()=>[];
+  assert.doesNotThrow(()=>renderHarness.controller.render({}));
+
+  const cases=[
+    ['complete','completeTask',['overdue','2026-12-14']],
+    ['toggleChecklistItem','toggleChecklistItem',['overdue','item',true,'2026-12-14']],
+    ['undoComplete','undoLastCompletion',['completed','2026-12-08','2026-12-08']],
+    ['stop','stopTask',['overdue','2026-12-14']]
+  ];
+  for(const [action,modelMethod,args] of cases){
+    const h=createHarness();
+    h.model[modelMethod]=()=>{throw new RangeError('simulated recurrence date overflow');};
+    assert.equal(h.controller[action](...args),false,action+' should be contained');
+    assert.equal(h.counters.commits,0,action+' must not persist a partial transition');
+    assert.ok(h.notifications.at(-1),action+' should report a recoverable failure');
+  }
+});

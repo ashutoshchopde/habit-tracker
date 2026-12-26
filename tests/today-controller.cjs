@@ -76,8 +76,11 @@ function createHarness(options={}){
     querySelector(){return null;},
     appendChild(child){this.children.push(child);}
   };
+  let documentLookups=0;
   const document={
+    get lookups(){return documentLookups;},
     getElementById(id){
+      documentLookups++;
       if(id==='backfill-slot') return options.backfillSlot===false?null:backfillSlot;
       if(id==='today-habit-search'||id==='today-habit-category') return focusNode(id);
       return null;
@@ -400,3 +403,38 @@ test('Today controller hides vacation-paused habits, keeps To-Do tasks visible, 
   assert.equal(ended,1);
 });
 
+
+
+test('Today controller rejects malformed vacation dates and keeps habit ordering deterministic',()=>{
+  const ordered=createHarness({
+    habits:[
+      {id:'invalid-first',name:'Invalid first',order:NaN,type:'daily',timeOfDay:'morning'},
+      {id:'later',name:'Later',order:2,type:'daily',timeOfDay:'morning'},
+      {id:'first',name:'First',order:1,type:'daily',timeOfDay:'morning'},
+      {id:'invalid-last',name:'Invalid last',order:undefined,type:'daily',timeOfDay:'morning'}
+    ]
+  });
+  ordered.controller.render(createNode('main'));
+  assert.deepEqual(ordered.calls.progress[0].active.map(habit=>habit.id),
+    ['first','later','invalid-first','invalid-last']);
+
+  const vacation=createHarness();
+  let renderedBanner=null;
+  vacation.dependencies.view.renderVacationBanner=(_container,context)=>{renderedBanner=context;};
+  const controller=createTodayController({
+    ...vacation.dependencies,
+    getVacationState:()=>({active:true,startDate:'2026-02-30',endDate:'2026-13-01'}),
+    isVacationActiveOnDate:()=>true,
+    isHabitOnVacation:()=>true
+  });
+  controller.render(createNode('main'));
+  assert.equal(renderedBanner.rangeLabel,' – ');
+});
+
+test('syncBackfillButton performs no DOM work after the Today controller is disposed',()=>{
+  const h=createHarness();
+  const before=h.document.lookups;
+  h.controller.dispose();
+  h.controller.syncBackfillButton(h.habits,new Date(2026,11,20));
+  assert.equal(h.document.lookups,before);
+});

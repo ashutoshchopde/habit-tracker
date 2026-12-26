@@ -312,3 +312,25 @@ test('weekly review excludes vacation days when isVacationDay selector is provid
 });
 
 
+
+
+test('weekly review treats non-finite expected counts and malformed habit dates as zero opportunities',()=>{
+  const active=[
+    {id:'infinite',name:'Infinite target',type:'weekly',startDate:'2025-01-01'},
+    {id:'nan',name:'NaN target',type:'weekly',startDate:'2025-01-01'},
+    {id:'invalid-date',name:'Invalid start',type:'weekly',startDate:'2024-02-30'}
+  ];
+  const selectors={
+    isScheduledOn:()=>true,
+    expectedForWeek:habit=>habit.id==='infinite'?Infinity:NaN,
+    countDoneInRange:()=>Infinity,
+    isCompletedOnDate:()=>true,
+    sanitizeCategory:()=> 'Personal',
+    getWeekStart:date=>new Date(date.getFullYear(),date.getMonth(),date.getDate()-((date.getDay()+6)%7))
+  };
+  const result=model.computeWeekReview(active,new Date(2025,0,6),new Date(2025,0,8),selectors);
+  assert.deepEqual(plain(result.habits.map(habit=>habit.expected)),[0,0,0]);
+  assert.equal(result.totalExpected,0);
+  assert.equal(result.totalCompleted,0);
+  assert.equal(result.completionRate,0);
+});

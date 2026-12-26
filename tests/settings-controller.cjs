@@ -444,3 +444,39 @@ test('Settings controller manages vacation mode setup, validation rollback, and 
   assert.match(h.calls.toasts.at(-1),/Vacation ended/);
 });
 
+
+
+test('theme file import rejects missing, non-finite and negative byte sizes before reading',async()=>{
+  await modulesReady;
+  const invalidFiles=[
+    {content:'{}'},
+    {size:null,content:'{}'},
+    {size:'10',content:'{}'},
+    {size:NaN,content:'{}'},
+    {size:Infinity,content:'{}'},
+    {size:-1,content:'{}'},
+    {size:'not-a-number',content:'{}'}
+  ];
+  for(const file of invalidFiles){
+    let reads=0;
+    const h=createHarness({readThemeFile:async()=>{reads++;return '{}';}});
+    assert.equal(await h.controller.importThemeFile(file),false);
+    assert.equal(reads,0,'invalid byte metadata must be rejected before reading the file');
+    assert.match(h.calls.alerts.at(-1).message,/50KB/);
+    assert.equal(h.state.themePreset,'default');
+  }
+});
+
+test('retained Settings modal callbacks become inert after controller disposal',async()=>{
+  await modulesReady;
+  const h=createHarness();
+  h.controller.openAccentPicker();
+  const context=h.viewCalls.accent.context;
+  h.controller.dispose();
+  assert.equal(await context.onApply('#123456'),false);
+  context.onClose();
+  context.onReset();
+  assert.equal(h.calls.hide,0);
+  assert.equal(h.calls.render,0);
+  assert.equal(h.calls.save,0);
+});

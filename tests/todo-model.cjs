@@ -574,3 +574,28 @@ test('one-time checklist task derives template membership from sanitized task it
   assert.deepEqual(created.templateItemIds,['shirt','charger']);
   assert.ok(model.sanitizeTask(created));
 });
+
+
+test('linked-list synchronization rejects malformed list values without dereferencing them',()=>{
+  const recurring=model.createTask(task({id:'weekly',recurrence:'weekly',listId:'groceries'}));
+  for(const list of [null,undefined,[],{}, {id:'groceries'}, {id:'groceries',items:null} ]){
+    const result=model.synchronizeTaskList(recurring,list);
+    assert.equal(result.ok,false);
+    assert.equal(result.reason,'invalid-list');
+    assert.equal(result.task.id,'weekly');
+  }
+});
+
+test('task completion rejects malformed undo item snapshots instead of silently dropping them',()=>{
+  const recurring=model.createTask(task({id:'weekly',recurrence:'weekly'}));
+  for(const undoItems of ['not-an-array',[null],[{id:'',name:'Invalid',quantities:[]}]]){
+    const result=model.completeTask(recurring,{
+      completedDate:'2026-12-14',
+      expectedDueDate:'2026-12-14',
+      undoItems
+    });
+    assert.equal(result.ok,false);
+    assert.equal(result.reason,'invalid-undo-items');
+    assert.equal(result.task.id,'weekly');
+  }
+});

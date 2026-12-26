@@ -274,3 +274,48 @@ test('To-Do occurrences are appended to each Today time-slot list and create a l
     {morning:[],afternoon:[],evening:[],anytime:[]},()=>true,()=>null,{},[]
   )),[]);
 });
+
+
+test('Today view date offsets are bounded and invalid offsets never create invalid Date values',()=>{
+  const reference=new Date(2026,0,1,12);
+  assert.throws(()=>model.getViewDate(reference,3661),/offset.*range|bounded/i);
+  assert.throws(()=>model.getViewDate(reference,-3661),/offset.*range|bounded/i);
+  assert.throws(()=>model.getViewDate(reference,Number.MAX_SAFE_INTEGER),/offset.*range|bounded/i);
+  assert.equal(model.getViewDate(reference,NaN).getTime(),reference.getTime());
+});
+
+test('carousel excludes impossible calendar dates even when they match the ISO date shape',()=>{
+  const valid={id:'valid',title:'Valid',dueDate:'2024-02-29'};
+  const invalid=[
+    {id:'feb',title:'Impossible February',dueDate:'2026-02-30'},
+    {id:'month',title:'Invalid month',dueDate:'2026-13-01'},
+    {id:'day',title:'Invalid day',dueDate:'2026-04-31'}
+  ];
+  const slides=model.buildCarouselSlides(
+    {morning:[],afternoon:[],evening:[],anytime:[]},()=>true,()=>null,{},[valid,...invalid]
+  );
+  assert.deepEqual(plain(slides),[{key:'anytime',rows:[{task:valid}]}]);
+});
+
+test('completion toggle rejects invalid dates and rest days before reading or writing a month mask',()=>{
+  const habitValue=habit('toggle','Read');
+  let reads=0,bitWrites=0;
+  const selectors={
+    isScheduledOn:()=>true,
+    isRestDay:()=>true,
+    isCompletedOnDate:()=>false,
+    readMonthMask:()=>{reads++;return 0;},
+    setBit:(mask,_index,_value)=>{bitWrites++;return mask;}
+  };
+  assert.equal(model.planCompletionToggle(habitValue,new Date('invalid'),selectors),null);
+  assert.equal(model.planCompletionToggle(habitValue,'2026-12-17',selectors),null);
+  assert.equal(model.planCompletionToggle(habitValue,new Date(2026,11,17),selectors),null);
+  assert.equal(reads,0);
+  assert.equal(bitWrites,0);
+
+  selectors.isRestDay=()=>false;
+  const plan=model.planCompletionToggle(habitValue,new Date(2026,11,17),selectors);
+  assert.equal(plan.completed,true);
+  assert.equal(reads,1);
+  assert.equal(bitWrites,1);
+});

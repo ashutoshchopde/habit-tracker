@@ -168,3 +168,23 @@ test('app imports PWA Install Controller directly and delegates install behavior
   assert.doesNotMatch(moduleSource, /window\.HabitPWAInstall|globalThis\.HabitPWAInstall/);
   assert.doesNotMatch(app, /deferredInstallPrompt/);
 });
+
+
+test('a prompt settling after stop does not emit a second stale lifecycle notification',async()=>{
+  const h=createHarness();
+  let resolvePrompt;
+  h.controller.start();
+  const event={
+    preventDefault(){},
+    prompt(){return new Promise(resolve=>{resolvePrompt=resolve;});},
+    userChoice:Promise.resolve({outcome:'accepted'})
+  };
+  h.windowRef.dispatch('beforeinstallprompt',event);
+  const pending=h.controller.prompt();
+  assert.equal(typeof resolvePrompt,'function');
+  assert.equal(h.controller.stop(),true);
+  const changesAfterStop=h.changes.length;
+  resolvePrompt();
+  assert.equal(await pending,'accepted');
+  assert.equal(h.changes.length,changesAfterStop);
+});

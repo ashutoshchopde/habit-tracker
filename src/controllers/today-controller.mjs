@@ -245,6 +245,7 @@ export function createTodayController(dependencies){
   }
 
   function syncBackfillButton(active,today){
+    if(!isActive()) return false;
     const scheduled=active.filter(habit=>
       isScheduledOn(habit,today)&&!isRestDay(habit,today)
     );
@@ -283,9 +284,17 @@ export function createTodayController(dependencies){
     const sourceHabits=getHabits();
     const habits=Array.isArray(sourceHabits)?sourceHabits:[];
     const active=habits.filter(habit=>!habit.archived)
-      .sort((first,second)=>first.order-second.order);
+      .sort((first,second)=>{
+        const firstOrder=first && Number.isFinite(first.order) ? first.order : Number.POSITIVE_INFINITY;
+        const secondOrder=second && Number.isFinite(second.order) ? second.order : Number.POSITIVE_INFINITY;
+        return firstOrder-secondOrder;
+      });
     const archived=habits.filter(habit=>habit.archived)
-      .sort((first,second)=>first.order-second.order);
+      .sort((first,second)=>{
+        const firstOrder=first && Number.isFinite(first.order) ? first.order : Number.POSITIVE_INFINITY;
+        const secondOrder=second && Number.isFinite(second.order) ? second.order : Number.POSITIVE_INFINITY;
+        return firstOrder-secondOrder;
+      });
     const filteredActive=filterHabits(active,state.searchQuery,state.categoryFilter);
     const filteredArchived=filterHabits(archived,state.searchQuery,state.categoryFilter);
 
@@ -331,7 +340,9 @@ export function createTodayController(dependencies){
     if(typeof view.renderVacationBanner==='function' && vacationActiveOnView && pausedOnViewDate.length>0){
       const formatShort=iso=>{
         if(typeof iso!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
-        return formatDate(new Date(iso+'T00:00:00'),{month:'short',day:'numeric'});
+        const parsed=new Date(iso+'T00:00:00');
+        if(!Number.isFinite(parsed.getTime()) || formatLocalDate(parsed)!==iso) return '';
+        return formatDate(parsed,{month:'short',day:'numeric'});
       };
       const rangeLabel=vacation.endDate
         ? formatShort(vacation.startDate)+' – '+formatShort(vacation.endDate)

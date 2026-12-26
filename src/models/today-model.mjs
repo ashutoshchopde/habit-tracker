@@ -27,10 +27,23 @@ function filterHabits(habits,query,category,sanitizeCategory){
   });
 }
 
+const MAX_VIEW_DATE_OFFSET_DAYS=3660;
+
+function isValidCalendarDateKey(value){
+  if(typeof value!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date=new Date(value+'T00:00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10)===value;
+}
+
 function getViewDate(today,offset){
   const date = new Date(today);
   if (!Number.isFinite(date.getTime())) throw new TypeError('A valid reference date is required');
-  date.setDate(date.getDate() + (Number.isInteger(offset) ? offset : 0));
+  const days=Number.isInteger(offset)?offset:0;
+  if(Math.abs(days)>MAX_VIEW_DATE_OFFSET_DAYS){
+    throw new RangeError('Date offset is outside the supported range of +/-3660 days');
+  }
+  date.setDate(date.getDate()+days);
+  if(!Number.isFinite(date.getTime())) throw new RangeError('Date offset produced an invalid view date');
   return date;
 }
 
@@ -39,7 +52,7 @@ function buildCarouselSlides(bySlot,isPending,completedInSlotFor,slotOptions,due
   const tasks = Array.isArray(dueTasks) ? dueTasks.filter(task =>
     task && typeof task.id === 'string' && task.id &&
     typeof task.title === 'string' && task.title &&
-    typeof task.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(task.dueDate)
+    isValidCalendarDateKey(task.dueDate)
   ) : [];
   const populatedSlots = FIXED_SLOT_KEYS.filter(key =>
     Array.isArray(slots[key]) && slots[key].length > 0
@@ -119,13 +132,15 @@ function summarizeProgress(habits,date,isScheduledOn,isRestDay,isCompletedOnDate
 
 function planCompletionToggle(habit,date,selectors){
   if (!habit || habit.archived || habit.paused) return null;
+  if(!date || typeof date.getTime!=='function' || !Number.isFinite(date.getTime())) return null;
   if (!selectors || typeof selectors.isScheduledOn !== 'function' ||
       typeof selectors.isCompletedOnDate !== 'function' ||
       typeof selectors.readMonthMask !== 'function' ||
       typeof selectors.setBit !== 'function'){
     throw new TypeError('Completion toggle requires scheduling, completion, storage, and bit selectors');
   }
-  if (!selectors.isScheduledOn(habit,date) ||
+  if ((typeof selectors.isRestDay==='function' && selectors.isRestDay(habit,date)) ||
+      !selectors.isScheduledOn(habit,date) ||
       ['quantitative','timer'].includes(habit.trackingType)) return null;
 
   const year = date.getFullYear();
