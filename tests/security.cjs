@@ -1014,7 +1014,10 @@ test('Encrypted device-vault storage authenticates each record and never persist
   assert.match(protectedStorageController,/async function initialize\(/);
   assert.match(protectedStorageController,/VAULT_UNLOCK_FAILED/);
   assert.match(protectedStorageController,/const IDLE_TIMEOUT_MS=5\*60\*1000/);
-  assert.match(protectedStorageController,/await requireStorage\(\)\.flush\(\)/);
+  assert.match(protectedStorageController,/LOCK_FLUSH_TIMEOUT_MS=250/);
+  assert.match(protectedStorageController,/storage\.lock\(\{timeoutMs:LOCK_FLUSH_TIMEOUT_MS\}\)/);
+  assert.doesNotMatch(protectedStorageController,/await requireStorage\(\)\.flush\(\)/,
+    'vault auto-lock must not wait on an unbounded storage flush');
   assert.match(protectedStorageController,/reloadWindow\(\)/);
   assert.match(applicationStartupController,/await protectedStorageController\.initialize\(\)/);
   assert.match(applicationStartupController,/protectedStorageController\.startAutoLock\(\)/);
