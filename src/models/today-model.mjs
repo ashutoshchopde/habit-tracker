@@ -133,13 +133,14 @@ function summarizeProgress(habits,date,isScheduledOn,isRestDay,isCompletedOnDate
 function planCompletionToggle(habit,date,selectors){
   if (!habit || habit.archived || habit.paused) return null;
   if(!date || typeof date.getTime!=='function' || !Number.isFinite(date.getTime())) return null;
-  if (!selectors || typeof selectors.isScheduledOn !== 'function' ||
+  if (!selectors || typeof selectors.isRestDay !== 'function' ||
+      typeof selectors.isScheduledOn !== 'function' ||
       typeof selectors.isCompletedOnDate !== 'function' ||
       typeof selectors.readMonthMask !== 'function' ||
       typeof selectors.setBit !== 'function'){
-    throw new TypeError('Completion toggle requires scheduling, completion, storage, and bit selectors');
+    throw new TypeError('Completion toggle requires scheduling, rest-day, completion, storage, and bit selectors');
   }
-  if ((typeof selectors.isRestDay==='function' && selectors.isRestDay(habit,date)) ||
+  if (selectors.isRestDay(habit,date) ||
       !selectors.isScheduledOn(habit,date) ||
       ['quantitative','timer'].includes(habit.trackingType)) return null;
 

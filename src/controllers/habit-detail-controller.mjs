@@ -237,6 +237,7 @@ export function createHabitDetailController(dependencies){
     const previousMask=loadMonth(habit.id,date.getFullYear(),date.getMonth());
     const plan=todayModel.planCompletionToggle(habit,date,{
       isScheduledOn,
+      isRestDay,
       isCompletedOnDate,
       readMonthMask:()=>previousMask,
       setBit
