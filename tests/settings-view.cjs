@@ -25,6 +25,7 @@ function createNode(tag, attributes = {}, ...children) {
     attributes: { ...attributes },
     children: [],
     listeners: Object.create(null),
+    style: {},
     appendChild(child) { this.children.push(child); return child; },
     addEventListener(name, callback) { this.listeners[name] = callback; },
     setAttribute(name, value) { this.attributes[name] = String(value); },
