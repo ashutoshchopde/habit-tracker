@@ -9,7 +9,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const DEFAULT_HOST = '127.0.0.1';
 // Bind to loopback by default. Set HOST=0.0.0.0 explicitly for containers or LAN access.
 function resolveHost(value) {
-  return typeof value === 'string' && value.trim() ? value.trim() : DEFAULT_HOST;
+  return value === '0.0.0.0' ? '0.0.0.0' : DEFAULT_HOST;
 }
 const HOST = resolveHost(process.env.HOST);
 const ROOT_DIR = __dirname;
