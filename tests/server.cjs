@@ -20,7 +20,6 @@ test('local server defaults to loopback and requires an explicit host override',
   assert.equal(resolveHost(undefined), '127.0.0.1');
   assert.equal(resolveHost(''), '127.0.0.1');
   assert.equal(resolveHost('0.0.0.0'), '0.0.0.0');
-  assert.equal(resolveHost('0.0.0.0'), '0.0.0.0');
   assert.equal(resolveHost('192.168.1.10'), '127.0.0.1');
   assert.equal(resolveHost('  0.0.0.0  '), '127.0.0.1');
   assert.match(serverSource, /const HOST = resolveHost\(process\.env\.HOST\)/);
@@ -33,6 +32,11 @@ test('local Express server limits per-IP request volume without trusting forward
   assert.equal(REQUEST_RATE_LIMIT.legacyHeaders, false);
   assert.match(serverSource, /app\.set\('trust proxy', false\)/);
   assert.match(serverSource, /app\.use\(rateLimit\(REQUEST_RATE_LIMIT\)\)/);
+  assert.ok(
+    serverSource.indexOf('applySecurityHeaders(res)') <
+      serverSource.indexOf('app.use(rateLimit(REQUEST_RATE_LIMIT))'),
+    'security headers must be applied before the rate limiter can return 429'
+  );
   assert.ok(
     serverSource.indexOf('app.use(rateLimit(REQUEST_RATE_LIMIT))') <
       serverSource.indexOf('app.use(express.static'),
