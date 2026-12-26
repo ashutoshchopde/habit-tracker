@@ -172,3 +172,73 @@ test('editor rejects markup-shaped list names and item names before persistence'
     ));
   }
 });
+
+test('invalid quantity presets reject a new list without persisting the draft',async()=>{
+  await ready;
+  const h=harness({lists:[],quantityPresets:[]});
+  h.render();
+  const addPreset=walk(h.host,item=>
+    item.tag==='button'&&item.attributes.class==='btn secondary custom-list-add-preset'
+  )[0];
+  addPreset.onclick();
+  const amount=input(h.host,'Preset amount');
+  amount.value='0';
+  amount.listeners.input();
+
+  click(h.host,'custom-list-add-list').onclick();
+  const listName=input(h.host,'List name');
+  listName.value='Weekly groceries';
+  listName.listeners.input();
+  click(h.host,'custom-list-add-item').onclick();
+  const itemName=input(h.host,'Item name');
+  itemName.value='Rice';
+  itemName.listeners.input();
+  saveButton(h.host).onclick();
+  await new Promise(resolve=>setImmediate(resolve));
+
+  assert.equal(h.calls.some(value=>value&&value.lists),false);
+  assert.ok(h.host.textContent.includes('One or more quantity presets are invalid.'));
+});
+
+test('custom list sanitization is matched by stable IDs rather than array order',async()=>{
+  await ready;
+  const h=harness({
+    lists:[{id:'existing',name:'Existing',items:[{id:'one',name:'One',unit:'piece',defaultQuantities:[]}]}],
+    quantityPresets:[]
+  });
+  h.context.model={
+    ...CustomListModel,
+    sanitizeData(value){
+      const clean=CustomListModel.sanitizeData(value);
+      return {...clean,lists:clean.lists.slice().reverse()};
+    }
+  };
+  h.render();
+  click(h.host,'custom-list-add-list').onclick();
+  const name=input(h.host,'List name');
+  name.value='New list';
+  name.listeners.input();
+  click(h.host,'custom-list-add-item').onclick();
+  const itemName=input(h.host,'Item name');
+  itemName.value='New item';
+  itemName.listeners.input();
+  saveButton(h.host).onclick();
+  await new Promise(resolve=>setImmediate(resolve));
+  const saved=h.calls.find(value=>value&&value.lists);
+  assert.ok(saved,'A valid reordered sanitized result should be saved');
+  assert.deepEqual(saved.lists.map(list=>list.id),['new-list','existing']);
+});
+
+test('custom list editor catches model creation errors before saving',async()=>{
+  await ready;
+  const h=harness({lists:[],quantityPresets:[]});
+  h.context.model={...CustomListModel,createList(){throw new Error('model failure');}};
+  h.render();
+  click(h.host,'custom-list-add-list').onclick();
+  const name=input(h.host,'List name');
+  name.value='Valid name';
+  name.listeners.input();
+  saveButton(h.host).onclick();
+  assert.equal(h.calls.some(value=>value&&value.lists),false);
+  assert.ok(h.host.textContent.includes('Check the list name and item details before saving.'));
+});

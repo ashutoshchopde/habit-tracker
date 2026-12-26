@@ -29,6 +29,9 @@ export function renderTrackingEntry(container,context){
     addButton
   ));
 
+  const currentProgress=Number.isFinite(progress.current)?Math.max(0,progress.current):0;
+  const maxIncrement=isTimer?Math.max(0,86400-currentProgress):1000000000;
+  const maxAmount=isTimer?maxIncrement/60:maxIncrement;
   const currentText=isTimer
     ? context.formatTrackingAmount(progress.current,'timer')+' / '+
       context.formatTrackingAmount(progress.target,'timer')+' min'
@@ -43,7 +46,7 @@ export function renderTrackingEntry(container,context){
     id:'habit-progress-amount',
     type:'number',
     min:isTimer?'0.1':'0.01',
-    max:isTimer?String(Math.max(0,(86400-progress.current)/60)):'1000000000',
+    max:String(maxAmount),
     step:isTimer?'0.1':'0.01',
     inputmode:'decimal',
     placeholder:isTimer?'e.g. 15':'e.g. 500',
@@ -52,6 +55,26 @@ export function renderTrackingEntry(container,context){
   container.appendChild(el('label',{for:'habit-progress-amount'},
     isTimer?'Minutes to add':'Amount to add ('+habit.unit+')'));
   container.appendChild(input);
+
+  function manualIncrement(){
+    const amount=Number(input.value);
+    const increment=isTimer?Math.round(amount*60):amount;
+    if(!Number.isFinite(amount)||amount<=0||amount>maxAmount||
+        !Number.isFinite(increment)||increment<=0||increment>maxIncrement){
+      return null;
+    }
+    return increment;
+  }
+
+  function submitIncrement(increment){
+    if(!Number.isFinite(increment)||increment<=0||increment>maxIncrement){
+      context.onInvalidAmount?.();
+      return false;
+    }
+    context.onSubmit(increment);
+    return true;
+  }
+
   container.appendChild(el('p',{id:'habit-progress-help',class:'habit-meta'},
     isTimer
       ? 'Enter elapsed minutes. Time is added to this day, up to 24 hours.'
@@ -87,7 +110,7 @@ export function renderTrackingEntry(container,context){
         'data-quick-log-favorite':String(amount),
         'aria-label':'Add '+displayAmount+' from favourites'
       },el('strong',{},'+'+displayAmount),el('span',{},'Favourite · tap to add'));
-      button.onclick=()=>context.onSubmit(amount);
+      button.onclick=()=>submitIncrement(amount);
       const remove=el('button',{
         class:'quick-log-favorite-remove',
         type:'button',
@@ -126,7 +149,7 @@ export function renderTrackingEntry(container,context){
       class:'quick-log-preset',type:'button',
       'data-quick-log-preset':String(Math.round(preset.fraction*100))
     },el('strong',{},preset.label),el('span',{},'+'+displayAmount));
-    button.onclick=()=>context.onSubmit(increment);
+    button.onclick=()=>submitIncrement(increment);
     presetButtons.push(button);
     quickPresets.appendChild(button);
   }
@@ -138,9 +161,8 @@ export function renderTrackingEntry(container,context){
     type:'button'
   },'Save entered amount as favourite');
   saveFavoriteButton.onclick=async()=>{
-    const amount=Number(input.value);
-    const increment=isTimer?Math.round(amount*60):amount;
-    if(!Number.isFinite(amount)||amount<=0||!Number.isFinite(increment)||increment<=0){
+    const increment=manualIncrement();
+    if(increment===null){
       context.onInvalidFavoriteInput?.();
       input.focus();
       return;
@@ -156,14 +178,13 @@ export function renderTrackingEntry(container,context){
   container.appendChild(saveFavoriteButton);
 
   addButton.onclick=()=>{
-    const amount=Number(input.value);
-    const increment=isTimer?Math.round(amount*60):amount;
-    if(!Number.isFinite(amount)||amount<=0||(isTimer&&(!Number.isFinite(increment)||increment<1))){
+    const increment=manualIncrement();
+    if(increment===null){
       context.onInvalidAmount?.();
       input.focus();
       return;
     }
-    context.onSubmit(increment);
+    submitIncrement(increment);
   };
 
   return {container,input,addButton,saveFavoriteButton,favoriteSection,quickPresets,presetButtons};

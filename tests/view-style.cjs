@@ -10,12 +10,15 @@ const read=name=>fs.readFileSync(path.join(root,name),'utf8');
 
 let viewStyle;
 let makeSvgNode;
+let colorContrast;
 const modulesReady=Promise.all([
   import('../src/utils/view-style.mjs'),
-  import('../src/views/stats-view.mjs')
-]).then(([styleModule,statsModule])=>{
+  import('../src/views/stats-view.mjs'),
+  import('../src/utils/color-contrast.mjs')
+]).then(([styleModule,statsModule,colorModule])=>{
   viewStyle=styleModule;
   makeSvgNode=statsModule.makeSvgNode;
+  colorContrast=colorModule;
 });
 const test=(name,callback)=>nodeTest(name,async()=>{
   await modulesReady;
@@ -131,4 +134,16 @@ test('SVG fallback element factory receives only filtered attributes',()=>{
     attributes:{x1:'1',y1:'2'},
     children:[]
   });
+});
+
+test('contrast-safe color fails closed on invalid colors and bounded thresholds',()=>{
+  assert.equal(colorContrast.contrastSafeColor('red',[]),'#000000');
+  assert.equal(colorContrast.contrastSafeColor('red',['#FFFFFF']),'#000000');
+  assert.equal(colorContrast.contrastSafeColor('#abc123',[]),'#ABC123');
+  assert.equal(colorContrast.contrastSafeColor('#AABBCC',['invalid-surface']),'#AABBCC');
+
+  for(const minimum of [Number.NaN,Number.POSITIVE_INFINITY,-10,0,4.5,21,100]){
+    const result=colorContrast.contrastSafeColor('#777777',['#FFFFFF'],minimum);
+    assert.match(result,/^#[0-9A-F]{6}$/);
+  }
 });

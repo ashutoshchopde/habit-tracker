@@ -5,6 +5,7 @@ const path = require('node:path');
 const espree = require('espree');
 
 const MODULE_EXTENSION = /\.(?:js|mjs)$/;
+const MAX_AST_DEPTH = 512;
 
 function describeLocation(filename,location){
   if(!location || !location.start) return filename;
@@ -22,7 +23,7 @@ function assertRelativeSpecifier(specifier,filename,location){
   if(!specifier.startsWith('./') && !specifier.startsWith('../')){
     fail(filename,location,'only relative same-origin module imports are supported: ' + specifier);
   }
-  if(/[\u0000-\u0020?#%\\]/.test(specifier)){
+  if(/[\u0000-\u0020\u007f-\u009f?#%\\]/.test(specifier)){
     fail(filename,location,'module imports must not contain whitespace, query, fragment, percent encoding or backslashes: ' + specifier);
   }
   if(!MODULE_EXTENSION.test(specifier)){
@@ -87,31 +88,40 @@ function resolveFile(root,asset){
 
 function collectStaticImports(ast,filename){
   const specifiers = [];
-  function visit(node){
-    if(!node || typeof node !== 'object') return;
-    if(Array.isArray(node)){
-      for(const item of node) visit(item);
-      return;
+  const pending = [{node:ast,depth:0}];
+  while(pending.length){
+    const current=pending.pop();
+    const node=current.node;
+    if(!node||typeof node!=='object') continue;
+    if(current.depth>MAX_AST_DEPTH){
+      fail(filename,node.loc,'module syntax exceeds the maximum AST depth of '+MAX_AST_DEPTH);
     }
-    if(node.type === 'ImportExpression'){
+    if(Array.isArray(node)){
+      for(let index=node.length-1;index>=0;index--){
+        pending.push({node:node[index],depth:current.depth+1});
+      }
+      continue;
+    }
+    if(node.type==='ImportExpression'){
       fail(filename,node.loc,'dynamic import() is not supported until dynamic chunks have an explicit precache contract');
     }
-    if(node.type === 'ImportDeclaration' ||
-        node.type === 'ExportNamedDeclaration' ||
-        node.type === 'ExportAllDeclaration'){
+    if(node.type==='ImportDeclaration'||
+        node.type==='ExportNamedDeclaration'||
+        node.type==='ExportAllDeclaration'){
       if(node.source){
-        if(typeof node.source.value !== 'string'){
+        if(typeof node.source.value!=='string'){
           fail(filename,node.source.loc,'module dependency must use a string-literal specifier');
         }
         specifiers.push({value:node.source.value,location:node.source.loc});
       }
     }
     for(const [key,value] of Object.entries(node)){
-      if(key === 'loc' || key === 'range') continue;
-      visit(value);
+      if(key==='loc'||key==='range') continue;
+      if(value&&typeof value==='object'){
+        pending.push({node:value,depth:current.depth+1});
+      }
     }
   }
-  visit(ast);
   return specifiers;
 }
 

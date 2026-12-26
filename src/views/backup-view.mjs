@@ -25,19 +25,36 @@ export function renderExportSheet(container,context){
     el('button',{class:'sheet-btn primary',type:'button',onclick:context.onCancel},'Done')));
   container.appendChild(el('div',{class:'backup-center-intro'},
     'Saves a JSON file on this device. Nothing is shared unless you tap Share after the file is saved.'));
+  const status=el('p',{
+    class:'habit-meta backup-export-status',
+    role:'status',
+    'aria-live':'polite'
+  });
+  container.appendChild(status);
 
   const share=el('button',{class:'btn secondary',type:'button',style:'margin-top:10px',disabled:true},'Share saved file');
   const savePlain=el('button',{class:'btn',type:'button'},'Save JSON');
   savePlain.onclick=async()=>{
+    if(savePlain.disabled||saveEncrypted.disabled) return;
+    savedFile=null;
+    share.disabled=true;
+    status.textContent='';
     savePlain.disabled=true;
+    saveEncrypted.disabled=true;
     try{
       const nextFile=await context.onSavePlain();
       if(nextFile){
         savedFile=nextFile;
         share.disabled=false;
+        status.textContent='Backup saved on this device.';
+      }else{
+        status.textContent='No backup file was created. Please try again.';
       }
+    }catch(_error){
+      status.textContent='Could not save the backup. Please try again.';
     }finally{
       savePlain.disabled=false;
+      saveEncrypted.disabled=false;
     }
   };
   container.appendChild(savePlain);
@@ -61,6 +78,11 @@ export function renderExportSheet(container,context){
     class:'btn secondary',type:'button',style:'margin-top:10px'
   },'Save encrypted JSON');
   saveEncrypted.onclick=async()=>{
+    if(savePlain.disabled||saveEncrypted.disabled) return;
+    savedFile=null;
+    share.disabled=true;
+    status.textContent='';
+    savePlain.disabled=true;
     saveEncrypted.disabled=true;
     try{
       const nextFile=await context.onSaveEncrypted(password.value,confirmation.value,{
@@ -70,16 +92,26 @@ export function renderExportSheet(container,context){
       if(nextFile){
         savedFile=nextFile;
         share.disabled=false;
+        password.value='';
+        confirmation.value='';
+        status.textContent='Encrypted backup saved on this device.';
+      }else{
+        status.textContent='No encrypted backup file was created. Please try again.';
       }
+    }catch(_error){
+      status.textContent='Could not save the encrypted backup. Please try again.';
     }finally{
+      savePlain.disabled=false;
       saveEncrypted.disabled=false;
     }
   };
   container.appendChild(saveEncrypted);
 
-  share.onclick=()=>context.onShare(savedFile);
+  share.onclick=()=>{
+    if(savedFile) return context.onShare(savedFile);
+  };
   container.appendChild(share);
-  return {savePlain,password,confirmation,saveEncrypted,share};
+  return {savePlain,password,confirmation,saveEncrypted,share,status};
 }
 
 export function renderRestoreCenter(container,context){
