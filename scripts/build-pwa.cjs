@@ -6,7 +6,6 @@ const path = require('node:path');
 const { discoverStaticModuleGraph } = require('./module-graph.cjs');
 
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
-const DEFAULT_OUTPUT = path.join(DEFAULT_ROOT, '_site');
 
 function normalizeLocalAsset(reference, fromFile = './index.html'){
   if(typeof reference !== 'string' || !reference.trim()) return null;
@@ -22,26 +21,49 @@ function normalizeLocalAsset(reference, fromFile = './index.html'){
   return './' + resolved.replace(/^\.\//,'');
 }
 
+function isPathWithin(root, candidate){
+  const relative = path.relative(root,candidate);
+  return relative === '' ||
+    (relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative));
+}
+
+function resolveAssetFile(root,asset){
+  const file = path.resolve(root,asset.replace(/^\\.\\//,''));
+  if(!isPathWithin(root,file)){
+    throw new Error('Asset path escaped repository root: ' + asset);
+  }
+  let realFile;
+  try {
+    realFile = fs.realpathSync(file);
+  } catch(error) {
+    throw new Error('Unable to resolve app-shell asset: ' + asset, {cause:error});
+  }
+  if(!isPathWithin(root,realFile)){
+    throw new Error('Asset symlink resolves outside the repository root: ' + asset);
+  }
+  if(!fs.statSync(realFile).isFile()){
+    throw new Error('Referenced app-shell asset is not a file: ' + asset);
+  }
+  return realFile;
+}
+
 function discoverAssets(rootDir = DEFAULT_ROOT){
-  const root = path.resolve(rootDir);
-  const assets = new Set(['./','./index.html','./sw.js']);
+  const root = fs.realpathSync(path.resolve(rootDir));
+  const assets = new Set(['./']);
   const pendingCss = [];
 
   function add(reference, fromFile){
     const asset = normalizeLocalAsset(reference,fromFile);
     if(!asset || assets.has(asset)) return;
-    const file = path.resolve(root,asset.replace(/^\.\//,''));
-    if(!file.startsWith(root + path.sep) && file !== root){
-      throw new Error('Asset path escaped repository root: ' + asset);
-    }
-    if(!fs.existsSync(file) || !fs.statSync(file).isFile()){
-      throw new Error('Referenced app-shell asset does not exist: ' + asset);
-    }
+    const file = resolveAssetFile(root,asset);
+    if(assets.has(asset)) return;
     assets.add(asset);
     if(asset.endsWith('.css')) pendingCss.push(asset);
   }
 
-  const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
+  add('./index.html','./index.html');
+  add('./sw.js','./index.html');
+  const html = fs.readFileSync(resolveAssetFile(root,'./index.html'),'utf8');
   const moduleEntries = [];
   for(const match of html.matchAll(/<(?:script|link|img|source)\b[^>]*?\b(?:src|href|poster)\s*=\s*["']([^"']+)["']/gi)){
     add(match[1],'./index.html');
@@ -65,7 +87,7 @@ function discoverAssets(rootDir = DEFAULT_ROOT){
 
   const manifestPath = assets.has('./manifest.json') ? './manifest.json' : null;
   if(manifestPath){
-    const manifest = JSON.parse(fs.readFileSync(path.join(root,'manifest.json'),'utf8'));
+    const manifest = JSON.parse(fs.readFileSync(resolveAssetFile(root,'./manifest.json'),'utf8'));
     for(const icon of manifest.icons || []) add(icon.src,manifestPath);
     for(const screenshot of manifest.screenshots || []) add(screenshot.src,manifestPath);
     for(const shortcut of manifest.shortcuts || []){
@@ -76,7 +98,7 @@ function discoverAssets(rootDir = DEFAULT_ROOT){
 
   while(pendingCss.length){
     const cssPath = pendingCss.shift();
-    const css = fs.readFileSync(path.join(root,cssPath.replace(/^\.\//,'')),'utf8');
+    const css = fs.readFileSync(resolveAssetFile(root,cssPath),'utf8');
     for(const match of css.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/gi)){
       add(match[1],cssPath);
     }
@@ -103,14 +125,15 @@ function renderServiceWorker(template,metadata){
   const generated = 'const CACHE = ' + JSON.stringify(metadata.cacheName) + ';\n' +
     'const NAVIGATION_TIMEOUT_MS = ' + timeout[1] + ';\n' +
     'const ASSETS = ' + JSON.stringify(metadata.assets,null,2) + ';';
-  return template.replace(block,generated);
+  return template.replace(block,() => generated);
 }
 
 function assetFingerprint(rootDir,assets){
+  const root = fs.realpathSync(path.resolve(rootDir));
   const hash = crypto.createHash('sha256');
   for(const asset of assets){
     if(asset === './') continue;
-    const filename = path.join(rootDir,asset.replace(/^\.\//,''));
+    const filename = resolveAssetFile(root,asset);
     hash.update(asset);
     hash.update('\0');
     hash.update(fs.readFileSync(filename));
@@ -140,12 +163,24 @@ function stripProductionTestHooks(relative,source){
 }
 
 function buildPwa(options = {}){
-  const root = path.resolve(options.rootDir || DEFAULT_ROOT);
-  const output = path.resolve(options.outputDir || DEFAULT_OUTPUT);
-  if(output === root || output.startsWith(root + path.sep) && output.split(path.sep).includes('.git')){
-    throw new Error('Build output must not overwrite the source tree or Git metadata');
+  const root = fs.realpathSync(path.resolve(options.rootDir || DEFAULT_ROOT));
+  const output = path.resolve(options.outputDir || path.join(root,'_site'));
+  const allowedOutput = path.join(root,'_site');
+  if(output !== allowedOutput){
+    throw new Error('Build output is restricted to the repository _site directory');
   }
-  const packageJson = JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
+  try {
+    const outputStats = fs.lstatSync(output);
+    if(outputStats.isSymbolicLink()){
+      throw new Error('Build output directory must not be a symbolic link');
+    }
+    if(!outputStats.isDirectory()){
+      throw new Error('Build output path must be a directory');
+    }
+  } catch(error) {
+    if(error.code !== 'ENOENT') throw error;
+  }
+  const packageJson = JSON.parse(fs.readFileSync(resolveAssetFile(root,'./package.json'),'utf8'));
   if(!/^\d+\.\d+\.\d+$/.test(packageJson.version)){
     throw new Error('package.json must contain a stable semantic product version');
   }
@@ -153,7 +188,7 @@ function buildPwa(options = {}){
   const assets = discoverAssets(root);
   const fingerprint = assetFingerprint(root,assets);
   const cacheName = 'habit-tracker-v' + packageJson.version + '-' + fingerprint;
-  const workerTemplate = fs.readFileSync(path.join(root,'sw.js'),'utf8');
+  const workerTemplate = fs.readFileSync(resolveAssetFile(root,'./sw.js'),'utf8');
   const worker = renderServiceWorker(workerTemplate,{cacheName,assets});
 
   fs.rmSync(output,{recursive:true,force:true});
@@ -161,7 +196,7 @@ function buildPwa(options = {}){
   for(const asset of assets){
     if(asset === './') continue;
     const relative = asset.replace(/^\.\//,'');
-    const source = path.join(root,relative);
+    const source = resolveAssetFile(root,asset);
     const target = path.join(output,relative);
     fs.mkdirSync(path.dirname(target),{recursive:true});
     if(relative === 'sw.js') fs.writeFileSync(target,worker);
