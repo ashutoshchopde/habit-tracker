@@ -111,7 +111,9 @@ test('gitignore matcher detects wildcard and recursive lockfile exclusions',()=>
 });
 
 test('lockfile verifier rejects wildcard ignores that hide package manifests',()=>{
-  withFixture(({root},gitignore)=>{},'*.json\n');
+  withFixture(({root})=>{
+    assert.throws(()=>verifyLockfile(root),/must remain tracked/);
+  },'*.json\n');
   withFixture(({root})=>{
     assert.throws(()=>verifyLockfile(root),/must remain tracked/);
   },'**/package-lock.json\n');
