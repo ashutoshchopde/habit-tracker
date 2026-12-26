@@ -147,9 +147,9 @@ test('module graph rejects inline, remote, absolute or query-bearing module entr
 test('module graph rejects DEL and C1 control characters in import specifiers',()=>{
   for(const codePoint of [0x7f,0x80,0x9f]){
     withFixture(root=>{
-      const escaped=codePoint.toString(16).padStart(4,'0');
+      const control=String.fromCharCode(codePoint);
       fs.writeFileSync(path.join(root,'src','app-entry.js'),
-        "import './local\\u"+escaped+".js';\\n");
+        "import './local"+control+".js';\\n");
       assert.throws(
         ()=>discoverStaticModuleGraph(root,['./src/app-entry.js']),
         /must not contain whitespace, query, fragment, percent encoding or backslashes/
@@ -168,4 +168,6 @@ test('module graph rejects ASTs deeper than its bounded traversal limit',()=>{
       /maximum AST depth/
     );
   });
+});
+
 });
