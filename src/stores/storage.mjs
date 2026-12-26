@@ -910,9 +910,15 @@ const storageFactories = (() => {
     async function lock(options){
       if(!vaultEnabled) return false;
       if(locked) return true;
-      // Block reads and mutations synchronously before waiting for pending writes.
+      // Block reads/mutations and revoke application-owned plaintext/key references
+      // synchronously. Never leave decrypted records resident during the flush window.
       locked=true;
       closeCrossTabSync();
+      for(const key of cache.keys()) nextVersion(key);
+      cache.clear();
+      vaultKey=null;
+      initialized=false;
+      initializationPromise=null;
       const requested=options && Number.isFinite(options.timeoutMs) ? options.timeoutMs : 250;
       const timeoutMs=Math.max(0,Math.min(1000,requested));
       let timeoutHandle=null;
@@ -931,14 +937,8 @@ const storageFactories = (() => {
         if(timeoutHandle!==null && typeof global.clearTimeout==='function'){
           global.clearTimeout(timeoutHandle);
         }
-        // Clear app-owned plaintext and the active key reference even if an
-        // IndexedDB operation remains pending. Such operations only persist
-        // ciphertext prepared before this lock started.
-        for(const key of cache.keys()) nextVersion(key);
-        cache.clear();
-        vaultKey=null;
-        initialized=false;
-        initializationPromise=null;
+        // Earlier failures are no longer actionable once this locked instance
+        // has dropped its in-memory state.
         lastWriteError=null;
       }
       return true;

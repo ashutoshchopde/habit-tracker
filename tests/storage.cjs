@@ -257,11 +257,16 @@ async function main(){
 
     const locked=await page.evaluate(async()=>{
       const storage=window.__HT_TEST_API__.storage;
-      await storage.lock({timeoutMs:100});
+      const lockPromise=storage.lock({timeoutMs:100});
+      const immediate={
+        locked:storage.isLocked,
+        cacheLength:storage.length
+      };
       let readCode='';
       try{storage.getItem('integration:protected');}
       catch(error){readCode=error.code || error.name;}
-      return {locked:storage.isLocked,enabled:storage.isVaultEnabled,cacheLength:storage.length,readCode};
+      await lockPromise;
+      return {...immediate,enabled:storage.isVaultEnabled,readCode};
     });
     assert.deepEqual(locked,{locked:true,enabled:true,cacheLength:0,readCode:'VAULT_LOCKED'},
       'locking must block reads and clear decrypted cache entries');
