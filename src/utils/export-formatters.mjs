@@ -9,7 +9,11 @@ export function csvCell(v){
 }
 
 export function icsEscape(s){
-  return String(s).replace(/\\/g, '\\\\').replace(/,/g, '\\,').replace(/;/g, '\\;').replace(/\n/g, '\\n');
+  return String(s)
+    .replace(/\\/g, '\\\\')
+    .replace(/,/g, '\\,')
+    .replace(/;/g, '\\;')
+    .replace(/\r\n|\r|\n/g, '\\n');
 }
 
 export function icsFold(line){
@@ -43,8 +47,11 @@ export function rruleFor(h){
       return `FREQ=WEEKLY;BYDAY=${days.join(',')}`;
     }
     case 'specific_days': {
-      if (!h.specificDays || h.specificDays.length === 0) return 'FREQ=DAILY';
-      return `FREQ=WEEKLY;BYDAY=${h.specificDays.map(d => dayMap[d]).join(',')}`;
+      const selectedDays = Array.isArray(h.specificDays)
+        ? [...new Set(h.specificDays.filter(day => Number.isInteger(day) && day >= 0 && day <= 6))]
+        : [];
+      if (selectedDays.length === 0) return 'FREQ=DAILY';
+      return `FREQ=WEEKLY;BYDAY=${selectedDays.map(day => dayMap[day]).join(',')}`;
     }
     default: return 'FREQ=DAILY';
   }
