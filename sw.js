@@ -58,8 +58,6 @@ self.addEventListener('install', event => {
 });
 
 // A fully precached worker activates immediately; controllerchange coordinates tab reloads.
-// This is deliberately a message-driven skipWaiting: an update must not take
-// control of existing pages merely because its installation finished.
 self.addEventListener('activate', event => {
   event.waitUntil(
     // Claim pages first; controllerchange makes the app reload against this
