@@ -10,7 +10,23 @@ const { discoverAssets } = require('./build-pwa.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const SITE_ROOT = path.join(ROOT, '_site');
-const DEPLOYED_URL = process.env.HABIT_TRACKER_URL || '';
+function validateDeployedUrl(value){
+  if(!value) return '';
+  let url;
+  try{url=new URL(value);}catch(_error){
+    throw new Error('HABIT_TRACKER_URL must be an absolute HTTPS URL or a loopback HTTP URL');
+  }
+  if(url.username||url.password||url.hash){
+    throw new Error('HABIT_TRACKER_URL must not contain credentials or a fragment');
+  }
+  const isHttps=url.protocol==='https:'&&Boolean(url.hostname);
+  const isLoopbackHttp=url.protocol==='http:'&&url.hostname==='127.0.0.1';
+  if(!isHttps&&!isLoopbackHttp){
+    throw new Error('HABIT_TRACKER_URL must use HTTPS (or HTTP on 127.0.0.1 for local testing)');
+  }
+  return url.href;
+}
+const DEPLOYED_URL = validateDeployedUrl(process.env.HABIT_TRACKER_URL || '');
 // Derive the complete transitive module graph from the same asset discovery
 // routine used by the PWA builder. The explicit list guards critical entrypoints.
 const EXPECTED_MODULES = [...new Set(
@@ -73,18 +89,9 @@ const MIME_TYPES = {
   '.webp':'image/webp'
 };
 
-async function reservePort(){
-  const server = net.createServer();
-  await new Promise((resolve,reject)=>{
-    server.once('error',reject);
-    server.listen(0,'127.0.0.1',resolve);
-  });
-  const port = server.address().port;
-  await new Promise(resolve=>server.close(resolve));
-  return port;
-}
 
 function createStaticServer(){
+  const realSiteRoot=fs.realpathSync(SITE_ROOT);
   let serveUpdatedWorker = false;
   const server = http.createServer((request,response)=>{
     let pathname;
@@ -94,18 +101,33 @@ function createStaticServer(){
       response.writeHead(400).end('Bad request');
       return;
     }
+    if(pathname.includes('\\0')||pathname.includes('\\\\')){
+      response.writeHead(400).end('Bad request');
+      return;
+    }
     if(pathname === '/') pathname = '/index.html';
-    const file = path.resolve(SITE_ROOT,'.'+pathname);
-    if(!file.startsWith(SITE_ROOT + path.sep) && file !== SITE_ROOT){
+    const file = path.resolve(realSiteRoot,'.'+pathname);
+    const relative=path.relative(realSiteRoot,file);
+    if(!relative||relative==='..'||relative.startsWith('..'+path.sep)||path.isAbsolute(relative)){
       response.writeHead(403).end('Forbidden');
       return;
     }
-    if(!fs.existsSync(file) || !fs.statSync(file).isFile()){
+    let realFile;
+    try{realFile=fs.realpathSync(file);}catch(_error){
       response.writeHead(404).end('Not found');
       return;
     }
-    let body = fs.readFileSync(file);
-    if(path.basename(file)==='sw.js' && serveUpdatedWorker){
+    const realRelative=path.relative(realSiteRoot,realFile);
+    if(!realRelative||realRelative==='..'||realRelative.startsWith('..'+path.sep)||path.isAbsolute(realRelative)){
+      response.writeHead(403).end('Forbidden');
+      return;
+    }
+    if(!fs.statSync(realFile).isFile()){
+      response.writeHead(404).end('Not found');
+      return;
+    }
+    let body = fs.readFileSync(realFile);
+    if(path.basename(realFile)==='sw.js' && serveUpdatedWorker){
       body = Buffer.concat([body,Buffer.from('\n// deployed-pwa-acceptance-update-v2\n')]);
     }
     const headers = {
@@ -125,7 +147,7 @@ async function waitForDeployedSite(url){
   let lastError = null;
   for(let attempt=0;attempt<24;attempt++){
     try{
-      const response = await fetch(url,{cache:'no-store',redirect:'follow',signal:AbortSignal.timeout(10000)});
+      const response = await fetch(url,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
       if(response.ok && /text\/html/i.test(response.headers.get('content-type') || '')) return;
       lastError = new Error('GitHub Pages returned HTTP '+response.status);
     }catch(error){
@@ -402,12 +424,13 @@ async function main(){
   if(origin && !origin.endsWith('/')) origin += '/';
   if(localUpdateServer){
     serverHandle = createStaticServer();
-    const port = await reservePort();
     await new Promise((resolve,reject)=>{
       serverHandle.server.once('error',reject);
-      serverHandle.server.listen(port,'127.0.0.1',resolve);
+      serverHandle.server.listen(0,'127.0.0.1',resolve);
     });
-    origin = 'http://127.0.0.1:'+port+'/';
+    const address=serverHandle.server.address();
+    if(!address||typeof address==='string') throw new Error('Unable to determine the local acceptance server port');
+    origin = 'http://127.0.0.1:'+address.port+'/';
   }else{
     await waitForDeployedSite(origin);
   }
