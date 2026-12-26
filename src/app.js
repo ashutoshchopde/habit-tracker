@@ -2001,9 +2001,42 @@ function sanitizeHabit(h, i){
     timeOfDay: ['morning','afternoon','evening','anytime'].includes(h.timeOfDay) ? h.timeOfDay : 'anytime'
   };
 }
+function isValidCalendarDate(year,month,day){
+  if(!Number.isInteger(year)||!Number.isInteger(month)||!Number.isInteger(day)||
+      month<1||month>12||day<1) return false;
+  const leapYear=year%4===0&&(year%100!==0||year%400===0);
+  const daysInMonth=[31,leapYear?29:28,31,30,31,30,31,31,30,31,30,31];
+  return day<=daysInMonth[month-1];
+}
 function sanitizeImport(parsed){
-  if (!parsed || typeof parsed !== 'object' || !parsed.meta || !Array.isArray(parsed.meta.habits)) return null;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) ||
+      !parsed.meta || typeof parsed.meta !== 'object' || Array.isArray(parsed.meta) ||
+      !Array.isArray(parsed.meta.habits)) return null;
   if (parsed.meta.habits.length > 100) throw new Error('Too many habits (max 100)');
+
+  const historySections=['data','notes','activities','goalEvents'];
+  for(const section of historySections){
+    if(Object.prototype.hasOwnProperty.call(parsed,section) &&
+        (!parsed[section] || typeof parsed[section] !== 'object' || Array.isArray(parsed[section]))){
+      throw new TypeError(section+' must be a JSON object');
+    }
+  }
+
+  // A malformed habit ID is repairable only when it has no associated history.
+  // Otherwise regenerating the ID would silently detach and discard those records.
+  const historyPrefixes={data:'ht:d:',notes:'ht:n:',activities:'ht:a:',goalEvents:'ht:g:'};
+  for(const rawHabit of parsed.meta.habits){
+    if(!rawHabit||typeof rawHabit!=='object'||typeof rawHabit.id!=='string'||
+        /^[A-Za-z0-9_-]{1,64}$/.test(rawHabit.id)) continue;
+    for(const section of historySections){
+      const records=parsed[section];
+      if(!records) continue;
+      const prefix=historyPrefixes[section]+rawHabit.id+':';
+      if(Object.keys(records).some(key=>key.startsWith(prefix))){
+        throw new TypeError('Invalid habit id cannot be restored with its history');
+      }
+    }
+  }
 
   const validIds = new Set();
   const seen = new Set();
@@ -2017,64 +2050,67 @@ function sanitizeImport(parsed){
     habits.push(h);
   }
 
+  const sourceData=parsed.data===undefined?{}:parsed.data;
   const data = {};
   let dataCount = 0;
-  if (parsed.data && typeof parsed.data === 'object'){
-    for (const [k, v] of Object.entries(parsed.data)){
-      const match = k.match(/^ht:d:([A-Za-z0-9_-]+):\d{4}-\d{2}$/);
-      if (match && validIds.has(match[1]) && typeof v === 'string' && /^[0-9a-z]{1,10}$/i.test(v)){
-        const num = parseInt(v, 36);
-        if (Number.isFinite(num) && num <= 0xFFFFFFFF){
-          if (dataCount >= MAX_IMPORT_ENTRIES) throw new Error('Too many completion buckets (max ' + MAX_IMPORT_ENTRIES + ')');
-          data[k] = v;
-          dataCount++;
-        }
-      }
-    }
+  for (const [k, v] of Object.entries(sourceData)){
+    const match = k.match(/^ht:d:([A-Za-z0-9_-]{1,64}):(\d{4})-(\d{2})$/);
+    if (!match || !validIds.has(match[1])) continue;
+    const monthNumber=Number(match[3]);
+    if(monthNumber<1||monthNumber>12) throw new Error('Invalid completion month');
+    if(typeof v!=='string'||!/^[0-9a-z]{1,10}$/i.test(v)) throw new Error('Invalid completion record bucket');
+    const num = parseInt(v, 36);
+    if (!Number.isFinite(num) || num > 0xFFFFFFFF) throw new Error('Invalid completion record bucket');
+    if (dataCount >= MAX_IMPORT_ENTRIES) throw new Error('Too many completion buckets (max ' + MAX_IMPORT_ENTRIES + ')');
+    data[k] = v;
+    dataCount++;
   }
+
+  const sourceActivities=parsed.activities===undefined?{}:parsed.activities;
   const activities = {};
   let activityCount = 0;
-  if (parsed.activities && typeof parsed.activities === 'object' && !Array.isArray(parsed.activities)){
-    for (const [k, v] of Object.entries(parsed.activities)){
-      const match = k.match(/^ht:a:([A-Za-z0-9_-]{1,64}):(\d{4})-(\d{2})$/);
-      if (!match || !validIds.has(match[1])) continue;
-      const month = match[2] + '-' + match[3];
-      const monthNumber = Number(match[3]);
-      if (monthNumber < 1 || monthNumber > 12 || typeof v !== 'string') throw new Error('Invalid activity record bucket');
-      const cleanBucket = activityStore.sanitizeBucketString(v, month);
-      if (!cleanBucket) throw new Error('Activity history failed validation');
-      if (activityCount >= MAX_IMPORT_ENTRIES) throw new Error('Too many activity buckets (max ' + MAX_IMPORT_ENTRIES + ')');
-      activities[k] = cleanBucket;
-      activityCount++;
-    }
+  for (const [k, v] of Object.entries(sourceActivities)){
+    const match = k.match(/^ht:a:([A-Za-z0-9_-]{1,64}):(\d{4})-(\d{2})$/);
+    if (!match || !validIds.has(match[1])) continue;
+    const month = match[2] + '-' + match[3];
+    const monthNumber = Number(match[3]);
+    if (monthNumber < 1 || monthNumber > 12 || typeof v !== 'string') throw new Error('Invalid activity record bucket');
+    const cleanBucket = activityStore.sanitizeBucketString(v, month);
+    if (!cleanBucket) throw new Error('Activity history failed validation');
+    if (activityCount >= MAX_IMPORT_ENTRIES) throw new Error('Too many activity buckets (max ' + MAX_IMPORT_ENTRIES + ')');
+    activities[k] = cleanBucket;
+    activityCount++;
   }
+
+  const sourceGoalEvents=parsed.goalEvents===undefined?{}:parsed.goalEvents;
   const goalEvents = {};
   let goalEventCount = 0;
-  if (parsed.goalEvents && typeof parsed.goalEvents === 'object' && !Array.isArray(parsed.goalEvents)){
-    for (const [k, v] of Object.entries(parsed.goalEvents)){
-      const match = k.match(/^ht:g:([A-Za-z0-9_-]{1,64}):(\d{4})-(\d{2})$/);
-      if (!match || !validIds.has(match[1])) continue;
-      const month = match[2] + '-' + match[3];
-      if (Number(match[3]) < 1 || Number(match[3]) > 12 || typeof v !== 'string') throw new Error('Invalid goal event bucket');
-      const cleanBucket = goalStore.sanitizeBucketString(v, match[1], month);
-      if (!cleanBucket) throw new Error('Goal event history failed validation');
-      if (goalEventCount >= MAX_IMPORT_ENTRIES) throw new Error('Too many goal event buckets (max ' + MAX_IMPORT_ENTRIES + ')');
-      goalEvents[k] = cleanBucket;
-      goalEventCount++;
-    }
+  for (const [k, v] of Object.entries(sourceGoalEvents)){
+    const match = k.match(/^ht:g:([A-Za-z0-9_-]{1,64}):(\d{4})-(\d{2})$/);
+    if (!match || !validIds.has(match[1])) continue;
+    const month = match[2] + '-' + match[3];
+    if (Number(match[3]) < 1 || Number(match[3]) > 12 || typeof v !== 'string') throw new Error('Invalid goal event bucket');
+    const cleanBucket = goalStore.sanitizeBucketString(v, match[1], month);
+    if (!cleanBucket) throw new Error('Goal event history failed validation');
+    if (goalEventCount >= MAX_IMPORT_ENTRIES) throw new Error('Too many goal event buckets (max ' + MAX_IMPORT_ENTRIES + ')');
+    goalEvents[k] = cleanBucket;
+    goalEventCount++;
   }
+
+  const sourceNotes=parsed.notes===undefined?{}:parsed.notes;
   const notes = {};
   let noteCount = 0;
-  if (parsed.notes && typeof parsed.notes === 'object'){
-    for (const [k, v] of Object.entries(parsed.notes)){
-      const match = k.match(/^ht:n:([A-Za-z0-9_-]+):\d{4}-\d{2}-\d{2}$/);
-      if (match && validIds.has(match[1]) && typeof v === 'string'){
-        if (v.length > MAX_NOTE_LENGTH) throw new Error('Note exceeds maximum length (' + MAX_NOTE_LENGTH + ' characters)');
-        if (noteCount >= MAX_IMPORT_ENTRIES) throw new Error('Too many notes (max ' + MAX_IMPORT_ENTRIES + ')');
-        notes[k] = v;
-        noteCount++;
-      }
+  for (const [k, v] of Object.entries(sourceNotes)){
+    const match = k.match(/^ht:n:([A-Za-z0-9_-]{1,64}):(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match || !validIds.has(match[1])) continue;
+    if(!isValidCalendarDate(Number(match[2]),Number(match[3]),Number(match[4]))){
+      throw new Error('Invalid note date');
     }
+    if(typeof v!=='string') throw new Error('Invalid note record');
+    if (v.length > MAX_NOTE_LENGTH) throw new Error('Note exceeds maximum length (' + MAX_NOTE_LENGTH + ' characters)');
+    if (noteCount >= MAX_IMPORT_ENTRIES) throw new Error('Too many notes (max ' + MAX_IMPORT_ENTRIES + ')');
+    notes[k] = v;
+    noteCount++;
   }
 
   const todos=sanitizeImportedTodos(parsed.meta.todos);

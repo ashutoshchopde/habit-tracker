@@ -1955,8 +1955,8 @@ async function main() {
     await restoredHabit.waitFor();
     assert.equal(await restoredHabit.getAttribute('aria-pressed'), 'true');
 
-    // Exercise the byte-exact 2 MiB guard once in Chromium. A valid backup padded
-    // with JSON whitespace remains valid at the upper boundary without huge fixtures.
+    // Exercise the shared 3,100,000-byte export/import cap once in Chromium.
+    // A valid backup padded with JSON whitespace remains valid at the boundary.
     if (browserName === 'chromium'){
       const readAppSnapshot = () => page.evaluate(() => ({
         state:JSON.stringify(window.__HT_TEST_API__.getState()),
@@ -1964,11 +1964,11 @@ async function main() {
           .map(key => [key,window.__HT_TEST_API__.storage.getItem(key)])
       }));
       const beforeSizeGuard = await readAppSnapshot();
-      const maxImportBytes = 2 * 1024 * 1024;
+      const maxImportBytes = 3_100_000;
       const backupText = fs.readFileSync(backupPath,'utf8');
       const backupBytes = Buffer.byteLength(backupText,'utf8');
       assert.ok(backupBytes < maxImportBytes - 1,
-        'the normal backup fixture must fit below the 2 MiB import guard');
+        'the normal backup fixture must fit below the shared backup file-size cap');
       const underLimitText = backupText + ' '.repeat(maxImportBytes - 1 - backupBytes);
       assert.equal(Buffer.byteLength(underLimitText,'utf8'),maxImportBytes - 1);
       await page.locator('#tabs [data-view="settings"]').click();
@@ -1976,7 +1976,7 @@ async function main() {
       await page.getByText('Import',{exact:true}).click();
       const underLimitChooser = await underLimitChooserPromise;
       await underLimitChooser.setFiles({
-        name:'backup-under-2-mib.json',
+        name:'backup-under-3-1-mb.json',
         mimeType:'application/json',
         buffer:Buffer.from(underLimitText,'utf8')
       });
@@ -1990,7 +1990,7 @@ async function main() {
       await page.getByText('Import',{exact:true}).click();
       const overLimitChooser = await overLimitChooserPromise;
       await overLimitChooser.setFiles({
-        name:'backup-over-2-mib.json',
+        name:'backup-over-3-1-mb.json',
         mimeType:'application/json',
         buffer:Buffer.alloc(maxImportBytes + 1,0x20)
       });
@@ -1998,7 +1998,7 @@ async function main() {
       await overLimitAlert.waitFor();
       await overLimitAlert.getByRole('button',{name:'OK',exact:true}).click();
       assert.deepEqual(await readAppSnapshot(),beforeSizeGuard,
-        'an import just over 2 MiB must be rejected without mutating existing data');
+        'an import just over the shared 3,100,000-byte limit must be rejected without mutating existing data');
     }
 
     // Create an automatic snapshot, remove active app data, and restore the snapshot.
