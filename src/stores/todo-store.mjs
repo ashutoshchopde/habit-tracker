@@ -1,5 +1,7 @@
 'use strict';
 
+import {setStorageItem} from '../utils/storage-write-error.mjs';
+
 export const TODO_STORAGE_KEY = 'ht:todo:v1';
 
 export function createTodoStore(storage, sanitizeTasks){
@@ -23,11 +25,12 @@ export function createTodoStore(storage, sanitizeTasks){
     const raw=storage.getItem(TODO_STORAGE_KEY);
     if(raw===null){
       const tasks=normalize(legacyTasks);
+      const hasLegacyTasks=tasks.length>0;
       return Object.freeze({
         tasks,
         serialized:JSON.stringify(tasks),
-        needsPersist:true,
-        migrated:true
+        needsPersist:hasLegacyTasks,
+        migrated:hasLegacyTasks
       });
     }
 
@@ -52,7 +55,7 @@ export function createTodoStore(storage, sanitizeTasks){
 
   function save(tasks){
     const clean=normalize(tasks);
-    storage.setItem(TODO_STORAGE_KEY,JSON.stringify(clean));
+    setStorageItem(storage,TODO_STORAGE_KEY,JSON.stringify(clean),'To-Do list');
     return clean;
   }
 

@@ -158,11 +158,14 @@ export function createHabitFormController(dependencies){
       }
       if(draft.type === 'custom_week') return (draft.customTarget || 4)+'×/week';
       if(draft.type === 'weekend') return 'Sat–Sun';
-      return typeLabels[draft.type] || 'Daily';
+      return Object.prototype.hasOwnProperty.call(typeLabels,draft.type)
+        ?typeLabels[draft.type]:'Daily';
     }
 
     function summaryTime(){
-      return timeOfDayByValue[draft.timeOfDay || 'anytime']?.label || 'Anytime';
+      const value=draft.timeOfDay||'anytime';
+      return Object.prototype.hasOwnProperty.call(timeOfDayByValue,value)
+        ?timeOfDayByValue[value]?.label||'Anytime':'Anytime';
     }
 
     function summaryDate(){

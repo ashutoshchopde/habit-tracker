@@ -269,8 +269,9 @@ function formatQuantity(quantity){
     jar:['jar','jars'],jars:['jar','jars']
   };
   const fixed={g:'g',kg:'kg',ml:'ml',l:'L',dozen:'dozen'};
-  const label=fixed[clean.unit]||(
-    definitions[clean.unit]
+  const hasOwn=(value,key)=>Object.prototype.hasOwnProperty.call(value,key);
+  const label=hasOwn(fixed,clean.unit)?fixed[clean.unit]:(
+    hasOwn(definitions,clean.unit)
       ? definitions[clean.unit][clean.amount===1?0:1]
       : clean.unit
   );

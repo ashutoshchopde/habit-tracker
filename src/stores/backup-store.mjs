@@ -20,7 +20,7 @@ export function createBackupStore(storage, keys, options){
     const logger = settings.logger || globalThis.console;
     const now = typeof settings.now === 'function' ? settings.now : Date.now;
 
-    async function writeSnapshot(snapshotSource){
+    async function writeSnapshotExclusive(snapshotSource){
       try {
         // Do not serialize a snapshot until all queued app writes are durable.
         await storage.flush();
@@ -50,8 +50,8 @@ export function createBackupStore(storage, keys, options){
           });
         } catch (metadataError) {
           try {
-            await storage.applyBatch({setEntries:[],removeKeys:[config.failedKey]});
-          } catch { /* The warning marker is best-effort and must not replace the primary backup result. */ }
+            await storage.applyBatch({setEntries:[[config.failedKey,'1']],removeKeys:[]});
+          } catch { /* The degraded marker is best-effort. */ }
           if (logger && typeof logger.warn === 'function'){
             logger.warn('Backup metadata update deferred; latest snapshot is safe.',metadataError);
           }
@@ -66,6 +66,9 @@ export function createBackupStore(storage, keys, options){
               removeKeys:[]
             });
           } catch (rotationError) {
+            try{
+              await storage.applyBatch({setEntries:[[config.failedKey,'1']],removeKeys:[]});
+            }catch{/* The degraded marker is best-effort. */}
             if (logger && typeof logger.warn === 'function'){
               logger.warn('Previous backup rotation deferred; latest snapshot is safe.',rotationError);
             }
@@ -84,9 +87,23 @@ export function createBackupStore(storage, keys, options){
       }
     }
 
+    let writeQueue=Promise.resolve();
+
+    function writeSnapshot(snapshotSource){
+      const pending=writeQueue.then(
+        ()=>writeSnapshotExclusive(snapshotSource),
+        ()=>writeSnapshotExclusive(snapshotSource)
+      );
+      writeQueue=pending.then(()=>undefined,()=>undefined);
+      return pending;
+    }
+
     function lastSavedAt(){
-      const value = Number.parseInt(storage.getItem(config.timestampKey) || '0',10);
-      return Number.isFinite(value) && value >= 0 ? value : 0;
+      const raw=storage.getItem(config.timestampKey);
+      if(raw===null||raw==='') return 0;
+      if(typeof raw!=='string'||!/^\d+$/.test(raw)) return 0;
+      const value=Number(raw);
+      return Number.isSafeInteger(value)&&value>=0?value:0;
     }
 
     return Object.freeze({writeSnapshot,lastSavedAt});

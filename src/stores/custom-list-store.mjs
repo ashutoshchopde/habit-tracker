@@ -1,5 +1,7 @@
 'use strict';
 
+import {setStorageItem} from '../utils/storage-write-error.mjs';
+
 export const CUSTOM_LIST_STORAGE_KEY='ht:custom_lists:v1';
 
 export function createCustomListStore(storage,model){
@@ -36,7 +38,7 @@ export function createCustomListStore(storage,model){
   }
   function save(value){
     const data=normalize(value);
-    storage.setItem(CUSTOM_LIST_STORAGE_KEY,JSON.stringify(data));
+    setStorageItem(storage,CUSTOM_LIST_STORAGE_KEY,JSON.stringify(data),'Custom lists');
     return data;
   }
   return Object.freeze({read,save});
