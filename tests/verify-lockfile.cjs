@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
-const {verifyLockfile,isIgnoredByGitignore}=require('../scripts/verify-lockfile.cjs');
+const {verifyLockfile,isIgnoredByGitignore,verifyBunDirectDependency,verifyBunPackageGraph}=require('../scripts/verify-lockfile.cjs');
 
 const integrity='sha512-'+Buffer.alloc(64,7).toString('base64');
 const dependencies={
@@ -51,10 +51,28 @@ function createFixture(gitignore=''){
     requires:true,
     packages
   };
+  const bunLock={
+    lockfileVersion:2,
+    configVersion:1,
+    workspaces:{
+      "":{
+        name:packageJson.name,
+        dependencies,
+        devDependencies
+      }
+    },
+    packages:{
+      express:['express@5.0.0','',{},integrity],
+      'express-rate-limit':['express-rate-limit@8.0.0','',{},integrity],
+      'transitive-fixture':['transitive-fixture@2.0.0','',{},integrity],
+      espree:['espree@11.0.0','',{},integrity]
+    }
+  };
   fs.writeFileSync(path.join(root,'package.json'),JSON.stringify(packageJson));
   fs.writeFileSync(path.join(root,'package-lock.json'),JSON.stringify(lockfile));
+  fs.writeFileSync(path.join(root,'bun.lock'),JSON.stringify(bunLock,null,2));
   if(gitignore) fs.writeFileSync(path.join(root,'.gitignore'),gitignore);
-  return {root,packageJson,lockfile,cleanup:()=>fs.rmSync(root,{recursive:true,force:true})};
+  return {root,packageJson,lockfile,bunLock,cleanup:()=>fs.rmSync(root,{recursive:true,force:true})};
 }
 
 function withFixture(callback,gitignore=''){
@@ -68,6 +86,72 @@ test('lockfile verifier checks direct and transitive npm packages with SHA-512 i
     assert.equal(summary.name,'lockfile-fixture');
     assert.equal(summary.transitivePackages,4);
   });
+});
+
+
+test('lockfile verifier cross-checks Bun workspace dependencies, versions and integrity against npm',()=>{
+  withFixture(({root})=>{
+    const summary=verifyLockfile(root);
+    assert.equal(summary.bunPackages,4);
+  });
+});
+
+test('lockfile verifier rejects Bun root dependency drift',()=>{
+  withFixture(({root,bunLock})=>{
+    delete bunLock.workspaces[''].dependencies['express-rate-limit'];
+    fs.writeFileSync(path.join(root,'bun.lock'),JSON.stringify(bunLock,null,2));
+    assert.throws(()=>verifyLockfile(root),/bun.lock root dependencies must match/);
+  });
+});
+
+test('Bun lock graph must include every npm transitive package at the same version and SRI',()=>{
+  const bunPackages={
+    'transitive-fixture':['transitive-fixture@2.0.0','',{},integrity]
+  };
+  const npmPackages=[
+    ['node_modules/express/node_modules/transitive-fixture',
+      packageEntry('transitive-fixture','2.0.0')]
+  ];
+  assert.doesNotThrow(()=>verifyBunPackageGraph(bunPackages,npmPackages));
+  delete bunPackages['transitive-fixture'];
+  assert.throws(()=>verifyBunPackageGraph(bunPackages,npmPackages),/must include npm package/);
+});
+
+test('Bun lock graph rejects a transitive package with mismatched SHA-512 integrity',()=>{
+  const bunPackages={
+    'transitive-fixture':['transitive-fixture@2.0.0','',{},'sha512-'+Buffer.alloc(64,8).toString('base64')]
+  };
+  const npmPackages=[
+    ['node_modules/express/node_modules/transitive-fixture',
+      packageEntry('transitive-fixture','2.0.0')]
+  ];
+  assert.throws(()=>verifyBunPackageGraph(bunPackages,npmPackages),/same SHA-512 integrity hash/);
+});
+
+test('Bun direct dependency version must match the npm lock entry',()=>{
+  const bunPackages={
+    'express-rate-limit':['express-rate-limit@8.0.0','',{},integrity]
+  };
+  const npmPackages={
+    'node_modules/express-rate-limit':packageEntry('express-rate-limit','8.0.1')
+  };
+  assert.throws(
+    ()=>verifyBunDirectDependency('express-rate-limit',bunPackages,npmPackages),
+    /version must match npm package-lock/
+  );
+});
+
+test('Bun direct dependency integrity must match the npm lock entry',()=>{
+  const bunPackages={
+    'express-rate-limit':['express-rate-limit@8.0.0','',{},'sha512-other']
+  };
+  const npmPackages={
+    'node_modules/express-rate-limit':packageEntry('express-rate-limit','8.0.0')
+  };
+  assert.throws(
+    ()=>verifyBunDirectDependency('express-rate-limit',bunPackages,npmPackages),
+    /integrity must match npm package-lock/
+  );
 });
 
 test('lockfile verifier rejects missing transitive integrity hashes',()=>{
@@ -111,6 +195,8 @@ test('lockfile verifier rejects malformed SHA-512 digest lengths',()=>{
 });
 
 test('gitignore matcher detects wildcard and recursive lockfile exclusions',()=>{
+  assert.equal(isIgnoredByGitignore('bun.lock\n','bun.lock'),true);
+  assert.equal(isIgnoredByGitignore('*.lock\n','bun.lock'),true);
   assert.equal(isIgnoredByGitignore('*.json\n','package.json'),true);
   assert.equal(isIgnoredByGitignore('**/package-lock.json\n','package-lock.json'),true);
   assert.equal(isIgnoredByGitignore('/package.json\n','package.json'),true);
@@ -125,4 +211,7 @@ test('lockfile verifier rejects wildcard ignores that hide package manifests',()
   withFixture(({root})=>{
     assert.throws(()=>verifyLockfile(root),/must remain tracked/);
   },'**/package-lock.json\n');
+  withFixture(({root})=>{
+    assert.throws(()=>verifyLockfile(root),/must remain tracked/);
+  },'bun.lock\n');
 });

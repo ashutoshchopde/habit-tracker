@@ -314,7 +314,7 @@ async function createHabitAndVerifyPersistence(page){
   return title;
 }
 
-async function verifyUpdateActivation(page,updateServer){
+async function verifyUpdateActivation(context,page,updateServer,origin,pageErrors){
   const registrationBefore = await page.evaluate(async()=>{
     const registration = await navigator.serviceWorker.ready;
     return {
@@ -341,28 +341,64 @@ async function verifyUpdateActivation(page,updateServer){
     return 'deployed-update-check';
   }
 
-  // Observe the coordinated reload before starting the worker update so a
-  // fast controllerchange cannot race the browser test listener.
-  const updateNavigation=page.waitForNavigation({waitUntil:'domcontentloaded',timeout:20000});
-  updateServer.enableWorkerUpdate();
-  await page.evaluate(async()=>{
-    const registration=await navigator.serviceWorker.ready;
-    await registration.update();
-  });
-  await updateNavigation;
-  await waitForReady(page);
-  const afterReload = await page.evaluate(async()=>{
-    const registration = await navigator.serviceWorker.ready;
-    return {
-      controlled:Boolean(navigator.serviceWorker.controller),
-      active:registration.active && registration.active.state,
-      waiting:Boolean(registration.waiting)
-    };
-  });
-  assert.equal(afterReload.controlled,true,'the reloaded app must be controlled by the updated worker');
-  assert.equal(afterReload.active,'activated');
-  assert.equal(afterReload.waiting,false);
-  return 'simulated-update-activation-and-reload';
+  // Open a second same-origin tab before the worker changes. Both tabs must be
+  // controlled so the controllerchange handler can flush and reload each one.
+  const secondTab=await context.newPage();
+  secondTab.on('pageerror',error=>pageErrors.push(error.message));
+  try{
+    await secondTab.goto(origin,{waitUntil:'networkidle',timeout:30000});
+    await waitForReady(secondTab);
+    await secondTab.waitForFunction(
+      ()=>navigator.serviceWorker.controller!==null,
+      null,{timeout:30000}
+    );
+    const secondTabBefore=await secondTab.evaluate(async()=>{
+      const registration=await navigator.serviceWorker.ready;
+      return {
+        active:registration.active && registration.active.state,
+        waiting:Boolean(registration.waiting),
+        controlled:Boolean(navigator.serviceWorker.controller)
+      };
+    });
+    assert.deepEqual(secondTabBefore,{
+      active:'activated',
+      waiting:false,
+      controlled:true
+    },'the second open tab must be controlled before the update starts');
+
+    // Subscribe to both top-level navigations before the worker update so
+    // neither controllerchange-triggered reload can race the test harness.
+    const tabs=[page,secondTab];
+    const navigations=tabs.map(tab=>
+      tab.waitForNavigation({waitUntil:'domcontentloaded',timeout:30000})
+    );
+    updateServer.enableWorkerUpdate();
+    await page.evaluate(async()=>{
+      const registration=await navigator.serviceWorker.ready;
+      await registration.update();
+    });
+    await Promise.all(navigations);
+    await Promise.all(tabs.map(tab=>waitForReady(tab)));
+
+    const afterReload=await Promise.all(tabs.map(tab=>tab.evaluate(async()=>{
+      const registration=await navigator.serviceWorker.ready;
+      return {
+        controlled:Boolean(navigator.serviceWorker.controller),
+        active:registration.active && registration.active.state,
+        waiting:Boolean(registration.waiting)
+      };
+    })));
+    for(let index=0;index<afterReload.length;index++){
+      assert.deepEqual(afterReload[index],{
+        controlled:true,
+        active:'activated',
+        waiting:false
+      },'open tab '+(index+1)+' must reload under the updated active worker');
+    }
+    return 'simulated-update-activation-and-two-tab-reload';
+  }finally{
+    await secondTab.close();
+  }
 }
 
 async function verifyOfflineReload(context,page,title){
@@ -431,7 +467,7 @@ async function main(){
     await verifyPrecache(runtime,origin);
 
     const persistedTitle = await createHabitAndVerifyPersistence(page);
-    const updateMethod = await verifyUpdateActivation(page,serverHandle);
+    const updateMethod = await verifyUpdateActivation(context,page,serverHandle,origin,pageErrors);
     await verifyOfflineReload(context,page,persistedTitle);
     assert.deepEqual(pageErrors,[],'the deployed PWA acceptance run must not raise uncaught page errors');
 

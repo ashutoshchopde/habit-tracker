@@ -3,9 +3,16 @@
 const {test:nodeTest}=require('node:test');
 const assert=require('node:assert/strict');
 
-let createBackupController;
-const controllerReady=import('../src/controllers/backup-controller.mjs').then(module=>{
-  createBackupController=module.createBackupController;
+let createBackupController,cryptoApi,maxEncryptedBackupPlaintextBytes,maxBackupFileBytes;
+const controllerReady=Promise.all([
+  import('../src/controllers/backup-controller.mjs'),
+  import('../src/utils/backup-crypto.mjs'),
+  import('../src/utils/bounded-json.mjs')
+]).then(([controller,crypto,bounds])=>{
+  createBackupController=controller.createBackupController;
+  cryptoApi=crypto.BackupCrypto;
+  maxEncryptedBackupPlaintextBytes=bounds.MAX_ENCRYPTED_BACKUP_PLAINTEXT_BYTES;
+  maxBackupFileBytes=bounds.MAX_BACKUP_FILE_BYTES;
 });
 const test=(name,callback)=>nodeTest(name,async()=>{
   await controllerReady;
@@ -276,4 +283,38 @@ test('disposing during asynchronous sheet preparation prevents a late modal rend
   assert.equal(await opening,false);
   assert.equal(h.calls.some(call=>call[0]==='renderExportSheet'),false);
   assert.equal(h.calls.some(call=>call[0]==='showModal'),false);
+});
+
+test('near-maximum encrypted backup completes the real AES-GCM import round-trip within both byte limits',async()=>{
+  const prefix='{"valid":true,"payload":"';
+  const suffix='"}';
+  const paddingBytes=maxEncryptedBackupPlaintextBytes-
+    Buffer.byteLength(prefix+suffix,'utf8');
+  assert.ok(paddingBytes>0);
+  const plaintext=prefix+'x'.repeat(paddingBytes)+suffix;
+  assert.equal(Buffer.byteLength(plaintext,'utf8'),maxEncryptedBackupPlaintextBytes,
+    'the fixture must exercise the exact decrypted-plaintext boundary');
+
+  const password='correct horse battery staple';
+  const envelope=await cryptoApi.encryptData(plaintext,password);
+  const encryptedFile=JSON.stringify(envelope);
+  const encryptedFileBytes=Buffer.byteLength(encryptedFile,'utf8');
+  assert.ok(encryptedFileBytes<=maxBackupFileBytes,
+    'the Base64-expanded encrypted envelope must remain within the import file cap');
+  assert.equal(envelope.data.length,3_000_000,
+    'the boundary fixture must exercise the maximum Base64 ciphertext field');
+
+  const h=createHarness({
+    password,
+    decryptData:(candidate,passphrase)=>cryptoApi.decryptData(candidate,passphrase)
+  });
+  assert.equal(await h.controller.importFile({
+    size:encryptedFileBytes,
+    content:encryptedFile
+  }),true,'the encrypted file at the supported plaintext limit must import successfully');
+  assert.equal(h.prompts.length,1);
+  assert.equal(h.confirmations.length,1);
+  assert.equal(h.applied.length,1);
+  assert.equal(h.applied[0].payload.payload.length,paddingBytes,
+    'the imported payload must survive encryption, Base64, decryption and bounded JSON parsing intact');
 });

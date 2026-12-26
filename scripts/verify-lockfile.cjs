@@ -9,6 +9,55 @@ function readJson(filePath,label){
   return JSON.parse(fs.readFileSync(filePath,'utf8'));
 }
 
+function readBunLock(filePath){
+  assert.ok(fs.existsSync(filePath),'bun.lock must exist at '+path.basename(filePath));
+  const source=fs.readFileSync(filePath,'utf8');
+  try{
+    // Bun v2 writes JSON with trailing commas. Strip only syntactic trailing
+    // commas before parsing so string contents are not rewritten.
+    return JSON.parse(source.replace(/,\s*([}\]])/g,'$1'));
+  }catch(error){
+    assert.fail('bun.lock must be a valid Bun v2 lockfile: '+error.message);
+  }
+}
+
+function verifyBunDirectDependency(depName,bunPackages,npmPackages){
+  const npmEntry=npmPackages['node_modules/'+depName];
+  assert.ok(npmEntry&&typeof npmEntry.version==='string',
+    'npm lockfile must resolve direct dependency "'+depName+'"');
+  const bunEntry=bunPackages[depName];
+  assert.ok(Array.isArray(bunEntry),
+    'Bun lockfile must resolve direct dependency "'+depName+'"');
+  assert.equal(bunEntry[0],depName+'@'+npmEntry.version,
+    'Bun direct dependency "'+depName+'" version must match npm package-lock.json');
+  assert.equal(bunEntry[3],npmEntry.integrity,
+    'Bun direct dependency "'+depName+'" SHA-512 integrity must match npm package-lock.json');
+}
+
+function npmPackageName(packagePath){
+  const nestedPath=packagePath.slice('node_modules/'.length).split('/node_modules/').at(-1);
+  const parts=nestedPath.split('/');
+  return parts[0].startsWith('@')?parts.slice(0,2).join('/'):parts[0];
+}
+
+function verifyBunPackageGraph(bunPackages,npmInstalledPackages){
+  const bunIdentities=new Set();
+  for(const [key,entry] of Object.entries(bunPackages)){
+    assert.ok(Array.isArray(entry)&&typeof entry[0]==='string',
+      'Bun lock package "'+key+'" must declare a name and version');
+    assert.ok(typeof entry[3]==='string'&&/^sha512-[A-Za-z0-9+/]{86}==$/.test(entry[3]),
+      'Bun lock package "'+key+'" must have a SHA-512 integrity hash');
+    bunIdentities.add(entry[0]+'\\0'+entry[3]);
+  }
+  for(const [packagePath,entry] of npmInstalledPackages){
+    const name=npmPackageName(packagePath);
+    const identity=name+'@'+entry.version+'\\0'+entry.integrity;
+    assert.ok(bunIdentities.has(identity),
+      'Bun lockfile must include npm package "'+name+'@'+entry.version+
+      '" with the same SHA-512 integrity hash');
+  }
+}
+
 function globToRegExp(pattern){
   let output='^';
   for(let index=0;index<pattern.length;index++){
@@ -67,13 +116,15 @@ function isIgnoredByGitignore(gitignore,file){
 function verifyLockfile(rootDir=path.resolve(__dirname,'..')){
   const pkgPath=path.join(rootDir,'package.json');
   const lockPath=path.join(rootDir,'package-lock.json');
+  const bunLockPath=path.join(rootDir,'bun.lock');
   const gitignorePath=path.join(rootDir,'.gitignore');
   const packageJson=readJson(pkgPath,'package.json');
   const lockfile=readJson(lockPath,'package-lock.json');
+  const bunLock=readBunLock(bunLockPath);
 
   if(fs.existsSync(gitignorePath)){
     const gitignore=fs.readFileSync(gitignorePath,'utf8');
-    for(const filename of ['package.json','package-lock.json']){
+    for(const filename of ['package.json','package-lock.json','bun.lock']){
       assert.equal(isIgnoredByGitignore(gitignore,filename),false,
         filename+' must remain tracked and must not be ignored by .gitignore patterns');
     }
@@ -115,6 +166,21 @@ function verifyLockfile(rootDir=path.resolve(__dirname,'..')){
       'development dependency "'+depName+'" must be resolved in package-lock.json');
   }
 
+  assert.equal(bunLock.lockfileVersion,2,'bun.lock must use lockfileVersion 2');
+  assert.ok(bunLock.workspaces&&Object.prototype.hasOwnProperty.call(bunLock.workspaces,''),
+    'bun.lock must contain root workspace metadata');
+  const bunRoot=bunLock.workspaces[''];
+  assert.equal(bunRoot.name,packageJson.name,'bun.lock root workspace name must match package.json');
+  assert.deepEqual(bunRoot.dependencies||{},pkgDeps,
+    'bun.lock root dependencies must match package.json dependencies');
+  assert.deepEqual(bunRoot.devDependencies||{},pkgDevDeps,
+    'bun.lock root devDependencies must match package.json devDependencies');
+
+  const bunPackages=bunLock.packages||{};
+  for(const depName of [...Object.keys(pkgDeps),...Object.keys(pkgDevDeps)]){
+    verifyBunDirectDependency(depName,bunPackages,packages);
+  }
+
   const installedPackages=Object.entries(packages).filter(([packagePath])=>
     packagePath.startsWith('node_modules/')
   );
@@ -143,6 +209,7 @@ function verifyLockfile(rootDir=path.resolve(__dirname,'..')){
     assert.ok(integrityTokens.some(token=>/^sha512-[A-Za-z0-9+/]{86}==$/.test(token)),
       'installed package "'+packagePath+'" must have a SHA-512 integrity hash');
   }
+  verifyBunPackageGraph(bunPackages,installedPackages);
 
   const testScript=(packageJson.scripts||{}).test||'';
   assert.ok(testScript.startsWith('npm run test:lockfile && '),
@@ -153,7 +220,8 @@ function verifyLockfile(rootDir=path.resolve(__dirname,'..')){
     version:packageJson.version,
     dependencies:Object.keys(pkgDeps),
     devDependencies:Object.keys(pkgDevDeps),
-    transitivePackages:installedPackages.length
+    transitivePackages:installedPackages.length,
+    bunPackages:Object.keys(bunPackages).length
   };
 }
 
@@ -172,4 +240,4 @@ if(require.main===module){
   }
 }
 
-module.exports={verifyLockfile,isIgnoredByGitignore};
+module.exports={verifyLockfile,isIgnoredByGitignore,verifyBunDirectDependency,verifyBunPackageGraph};

@@ -184,6 +184,16 @@ async function main() {
     const page = await browser.newPage();
     await page.addInitScript(() => {
       window.__HT_TEST__ = true;
+      window.__HT_CSP_VIOLATIONS__ = [];
+      document.addEventListener('securitypolicyviolation',event=>{
+        window.__HT_CSP_VIOLATIONS__.push({
+          effectiveDirective:event.effectiveDirective,
+          violatedDirective:event.violatedDirective,
+          blockedURI:event.blockedURI,
+          sourceFile:event.sourceFile,
+          lineNumber:event.lineNumber
+        });
+      });
       const registry = window.__HT_LIFECYCLE__ = {
         intersection:[], mutation:[], viewportListeners:[], scrollIntentListeners:[]
       };
@@ -2564,6 +2574,10 @@ async function main() {
     assert.deepEqual(nativeBrowserDialogs,[],
       'No application flow may leave blocking browser-native dialogs open');
     assert.deepEqual(pageErrors, [], `Unexpected browser errors: ${pageErrors.join('; ')}`);
+    const cspViolations=await page.evaluate(()=>window.__HT_CSP_VIOLATIONS__||[]);
+    assert.deepEqual(cspViolations,[],
+      'normal product flows and plain/encrypted backup imports must not violate the enforced Content Security Policy: '+
+      JSON.stringify(cspViolations));
 
     // The app's built-in functional self-test should report no failures.
     const selfTestPage = await browser.newPage();
