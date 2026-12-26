@@ -337,8 +337,10 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
         const midpoint=new Date(start.getFullYear(),start.getMonth(),start.getDate()+Math.floor(windowDays/2));
         const weekStart=typeof settings.getWeekStart==='function'
           ? settings.getWeekStart(midpoint) : midpoint;
-        target=typeof settings.expectedForWeek==='function'
-          ? Math.max(0,Math.floor(settings.expectedForWeek(habit,weekStart))) : 1;
+        const rawExpected=typeof settings.expectedForWeek==='function'
+          ? settings.expectedForWeek(habit,weekStart) : 1;
+        target=Number.isFinite(rawExpected)
+          ? Math.min(7,Math.max(0,Math.floor(rawExpected))) : 0;
       }
       if(habit.paused) target=0;
       const periodTarget=habit.type==='fortnightly'
@@ -346,11 +348,12 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
         : target * Math.max(1,Math.round(windowDays/7));
       let availableDays=0;
       let completedDays=0;
-      const habitStart=typeof habit.startDate==='string'
+      const hasStartDate=typeof habit.startDate==='string';
+      const habitStart=hasStartDate && isValidCalendarDateKey(habit.startDate)
         ? new Date(habit.startDate+'T00:00:00') : null;
       for(let offset=0;offset<windowDays;offset++){
         const date=new Date(start.getFullYear(),start.getMonth(),start.getDate()+offset);
-        if(habitStart && date<habitStart) continue;
+        if((hasStartDate && !habitStart) || (habitStart && date<habitStart)) continue;
         if(settings.isRestDay(habit,date)) continue;
         availableDays++;
         if(settings.isCompletedOnDate(habit,date)) completedDays++;
