@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
-const {verifyLockfile,isIgnoredByGitignore,verifyBunDirectDependency}=require('../scripts/verify-lockfile.cjs');
+const {verifyLockfile,isIgnoredByGitignore,verifyBunDirectDependency,verifyBunPackageGraph}=require('../scripts/verify-lockfile.cjs');
 
 const integrity='sha512-'+Buffer.alloc(64,7).toString('base64');
 const dependencies={
@@ -64,6 +64,7 @@ function createFixture(gitignore=''){
     packages:{
       express:['express@5.0.0','',{},integrity],
       'express-rate-limit':['express-rate-limit@8.0.0','',{},integrity],
+      'transitive-fixture':['transitive-fixture@2.0.0','',{},integrity],
       espree:['espree@11.0.0','',{},integrity]
     }
   };
@@ -91,7 +92,7 @@ test('lockfile verifier checks direct and transitive npm packages with SHA-512 i
 test('lockfile verifier cross-checks Bun workspace dependencies, versions and integrity against npm',()=>{
   withFixture(({root})=>{
     const summary=verifyLockfile(root);
-    assert.equal(summary.bunPackages,3);
+    assert.equal(summary.bunPackages,4);
   });
 });
 
@@ -101,6 +102,30 @@ test('lockfile verifier rejects Bun root dependency drift',()=>{
     fs.writeFileSync(path.join(root,'bun.lock'),JSON.stringify(bunLock,null,2));
     assert.throws(()=>verifyLockfile(root),/bun.lock root dependencies must match/);
   });
+});
+
+test('Bun lock graph must include every npm transitive package at the same version and SRI',()=>{
+  const bunPackages={
+    'transitive-fixture':['transitive-fixture@2.0.0','',{},integrity]
+  };
+  const npmPackages=[
+    ['node_modules/express/node_modules/transitive-fixture',
+      packageEntry('transitive-fixture','2.0.0')]
+  ];
+  assert.doesNotThrow(()=>verifyBunPackageGraph(bunPackages,npmPackages));
+  delete bunPackages['transitive-fixture'];
+  assert.throws(()=>verifyBunPackageGraph(bunPackages,npmPackages),/must include npm package/);
+});
+
+test('Bun lock graph rejects a transitive package with mismatched SHA-512 integrity',()=>{
+  const bunPackages={
+    'transitive-fixture':['transitive-fixture@2.0.0','',{},'sha512-'+Buffer.alloc(64,8).toString('base64')]
+  };
+  const npmPackages=[
+    ['node_modules/express/node_modules/transitive-fixture',
+      packageEntry('transitive-fixture','2.0.0')]
+  ];
+  assert.throws(()=>verifyBunPackageGraph(bunPackages,npmPackages),/same SHA-512 integrity hash/);
 });
 
 test('Bun direct dependency version must match the npm lock entry',()=>{
