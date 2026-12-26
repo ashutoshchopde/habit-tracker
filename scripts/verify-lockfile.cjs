@@ -21,6 +21,19 @@ function readBunLock(filePath){
   }
 }
 
+function verifyBunDirectDependency(depName,bunPackages,npmPackages){
+  const npmEntry=npmPackages['node_modules/'+depName];
+  assert.ok(npmEntry&&typeof npmEntry.version==='string',
+    'npm lockfile must resolve direct dependency "'+depName+'"');
+  const bunEntry=bunPackages[depName];
+  assert.ok(Array.isArray(bunEntry),
+    'Bun lockfile must resolve direct dependency "'+depName+'"');
+  assert.equal(bunEntry[0],depName+'@'+npmEntry.version,
+    'Bun direct dependency "'+depName+'" version must match npm package-lock.json');
+  assert.equal(bunEntry[3],npmEntry.integrity,
+    'Bun direct dependency "'+depName+'" SHA-512 integrity must match npm package-lock.json');
+}
+
 function globToRegExp(pattern){
   let output='^';
   for(let index=0;index<pattern.length;index++){
@@ -141,14 +154,7 @@ function verifyLockfile(rootDir=path.resolve(__dirname,'..')){
 
   const bunPackages=bunLock.packages||{};
   for(const depName of [...Object.keys(pkgDeps),...Object.keys(pkgDevDeps)]){
-    const npmEntry=packages['node_modules/'+depName];
-    const bunEntry=bunPackages[depName];
-    assert.ok(Array.isArray(bunEntry),
-      'Bun lockfile must resolve direct dependency "'+depName+'"');
-    assert.equal(bunEntry[0],depName+'@'+npmEntry.version,
-      'Bun direct dependency "'+depName+'" version must match npm package-lock.json');
-    assert.equal(bunEntry[3],npmEntry.integrity,
-      'Bun direct dependency "'+depName+'" SHA-512 integrity must match npm package-lock.json');
+    verifyBunDirectDependency(depName,bunPackages,packages);
   }
 
   const installedPackages=Object.entries(packages).filter(([packagePath])=>
@@ -209,4 +215,4 @@ if(require.main===module){
   }
 }
 
-module.exports={verifyLockfile,isIgnoredByGitignore};
+module.exports={verifyLockfile,isIgnoredByGitignore,verifyBunDirectDependency};
