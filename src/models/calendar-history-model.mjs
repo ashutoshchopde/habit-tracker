@@ -54,8 +54,13 @@ function summarizeHistoryRange(habits,startDate,endDate,today,selectors,options)
   const end = localDate(endDate,'End date');
   const cutoff = localDate(today,'Today');
   if (start > end) throw new RangeError('History range start must not be after its end');
-  const rangeDays=Math.floor((Date.UTC(end.getFullYear(),end.getMonth(),end.getDate())-
-    Date.UTC(start.getFullYear(),start.getMonth(),start.getDate()))/86400000)+1;
+  const utcDayNumber=date=>{
+    const utcDate=new Date(0);
+    utcDate.setUTCHours(0,0,0,0);
+    utcDate.setUTCFullYear(date.getFullYear(),date.getMonth(),date.getDate());
+    return Math.floor(utcDate.getTime()/86400000);
+  };
+  const rangeDays=utcDayNumber(end)-utcDayNumber(start)+1;
   if(rangeDays>3660) throw new RangeError('History range cannot exceed 3,660 days');
 
   const settings = options && typeof options === 'object' ? options : {};

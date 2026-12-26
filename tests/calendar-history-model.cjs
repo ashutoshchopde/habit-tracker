@@ -129,6 +129,19 @@ test('history summary calculates daily activity, completion levels and aggregate
   assert.equal(today.getDate(),3,'today must remain unchanged');
 });
 
+test('history range limit also applies to early years without Date.UTC 0-99 rollover',()=>{
+  const start=new Date(0);
+  start.setFullYear(1,0,1);
+  start.setHours(0,0,0,0);
+  const end=new Date(0);
+  end.setFullYear(100,0,1);
+  end.setHours(0,0,0,0);
+  assert.throws(()=>model.summarizeHistoryRange([],start,end,end,{
+    isScheduledOn:()=>false,
+    isCompletedOnDate:()=>false
+  }),/3,660 days/);
+});
+
 test('year history excludes future activity from totals while retaining future day placeholders',()=>{
   const result = model.summarizeHistoryRange(
     [{id:'daily'}],
