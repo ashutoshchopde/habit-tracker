@@ -68,7 +68,7 @@ function createHarness(overrides={}){
     saveExportFile:json=>{const file={json};saved.push(file);return file;},
     flushStorage:async()=>{calls.push(['flush']);if(overrides.flushError) throw new Error('flush failed');},
     encryptData:async(contents,password)=>({encrypted:true,contents,password}),
-    decryptData:async(_payload,password)=>{
+    decryptData:overrides.decryptData||async(_payload,password)=>{
       if(password!=='right password') throw new Error('unlock failed');
       return JSON.stringify({valid:true,fromEncrypted:true});
     },
@@ -177,6 +177,26 @@ test('encrypted import prompts for a password and rejects an incorrect password 
   assert.equal(h.prompts.length,1);
   assert.equal(h.applied.length,0);
   assert.ok(h.alerts.some(item=>item[1]?.title==='Unable to unlock backup'));
+});
+
+test('import rejects deeply nested JSON before confirmation or mutation',async()=>{
+  const nested='['.repeat(65)+'0'+']'.repeat(65);
+  const h=createHarness();
+  assert.equal(await h.controller.importFile({size:Buffer.byteLength(nested,'utf8'),content:nested}),false);
+  assert.equal(h.confirmations.length,0);
+  assert.equal(h.applied.length,0);
+  assert.equal(h.alerts.at(-1)[1].title,'Import failed');
+});
+
+test('encrypted import applies the structural guard to decrypted plaintext',async()=>{
+  const nested='['.repeat(65)+'0'+']'.repeat(65);
+  const h=createHarness({decryptData:async()=>nested});
+  const encrypted=JSON.stringify({encrypted:true,version:3});
+  assert.equal(await h.controller.importFile({size:Buffer.byteLength(encrypted,'utf8'),content:encrypted}),false);
+  assert.equal(h.prompts.length,1);
+  assert.equal(h.confirmations.length,0);
+  assert.equal(h.applied.length,0);
+  assert.equal(h.alerts.at(-1)[1].title,'Unable to unlock backup');
 });
 
 test('import is stopped when the safety snapshot cannot be committed',async()=>{
