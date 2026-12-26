@@ -3110,7 +3110,7 @@ function openPrivacy(){
     el('div', { class: 'sheet-title' }, 'Privacy')));
   c.appendChild(el('div', { style: 'padding:20px;line-height:1.6' },
     el('h3', {}, 'Your habits stay in this browser'),
-    el('p', {}, 'Habit Tracker has no user account or app database. No analytics or third-party tracking is used. Habit records are stored in this browser using IndexedDB; if IndexedDB is unavailable, the app may use this site’s localStorage fallback. By default, live browser records are not encrypted at rest. Settings can enable an optional passphrase-protected device vault that encrypts app records before they are persisted and locks after five minutes without activity or in the background. While the vault is unlocked, data is available to the running app; it does not protect against malicious same-origin scripts, browser extensions or malware. A forgotten vault passphrase cannot be reset; keep a separate encrypted JSON backup. The app does not send your habit records to an app backend.'),
+    el('p', {}, 'Habit Tracker has no user account or app database. No analytics or third-party tracking is used. Habit records are stored in this browser using IndexedDB; if IndexedDB is unavailable, the app may use this site’s localStorage fallback. By default, live browser records are not encrypted at rest. Settings can enable an optional passphrase-protected device vault that encrypts app records before they are persisted and locks after five minutes without activity and immediately when the app is backgrounded or the page is hidden. While the vault is unlocked, data is available to the running app; it does not protect against malicious same-origin scripts, browser extensions or malware. A forgotten vault passphrase cannot be reset; keep a separate encrypted JSON backup. The app does not send your habit records to an app backend.'),
     el('p', {}, 'The app is hosted as a static site on GitHub Pages. Like other websites, the hosting provider may process ordinary request metadata and related security/operational metadata when your browser downloads app pages and files. The service worker also makes same-origin requests to refresh app resources.'),
     el('p', {}, 'JSON exports include your habits, To-Do items, notes, activity, goal history and saved app preferences. They are plaintext unless you choose encryption. New encrypted exports use AES-GCM with PBKDF2-HMAC-SHA-256 (600,000 iterations); older encrypted backups remain supported. Use a strong password of at least 12 characters. We cannot recover it.'),
     el('p', {}, 'Use Settings → Erase all data on this device to remove this app’s local records and automatic restore points. This does not delete files you previously downloaded, shared or copied outside the app; remove those separately. Clearing this site’s browser data also removes local app data.')
@@ -3395,7 +3395,7 @@ function openDeviceDataProtection(){
   const enabled=HabitStorage.isVaultEnabled;
   c.appendChild(el('p',{class:'habit-meta'},
     enabled
-      ? 'Your app-owned browser records are encrypted before they are written to persistent storage. The vault unlocks with your passphrase and automatically locks after five minutes without activity or five minutes in the background.'
+      ? 'Your app-owned browser records are encrypted before they are written to persistent storage. The vault unlocks with your passphrase and automatically locks after five minutes without activity and immediately when the app is backgrounded.'
       : 'Turn on a local encrypted vault for app-owned browser records. A passphrase-derived AES-GCM key encrypts each stored record. You will need the passphrase when the app opens and after automatic locking.'));
   c.appendChild(el('p',{class:'habit-meta'},
     'This protects stored records against offline inspection of the browser database. It does not protect data while the app is unlocked from malicious same-origin scripts, browser extensions, malware or someone using the unlocked device.'));
@@ -3448,8 +3448,8 @@ function openDeviceDataProtection(){
     const lockButton=el('button',{class:'btn secondary',type:'button',style:'width:100%;margin-top:10px'},'Lock now');
     lockButton.onclick=async()=>{
       lockButton.disabled=true;
-      await HabitStorage.flush();
-      window.location.reload();
+      try { await HabitStorage.lock({timeoutMs:250}); }
+      finally { window.location.reload(); }
     };
     const disableButton=el('button',{class:'btn danger',type:'button',style:'width:100%;margin-top:10px'},'Turn off device encryption');
     disableButton.onclick=async()=>{
