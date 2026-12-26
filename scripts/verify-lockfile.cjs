@@ -34,6 +34,30 @@ function verifyBunDirectDependency(depName,bunPackages,npmPackages){
     'Bun direct dependency "'+depName+'" SHA-512 integrity must match npm package-lock.json');
 }
 
+function npmPackageName(packagePath){
+  const nestedPath=packagePath.slice('node_modules/'.length).split('/node_modules/').at(-1);
+  const parts=nestedPath.split('/');
+  return parts[0].startsWith('@')?parts.slice(0,2).join('/'):parts[0];
+}
+
+function verifyBunPackageGraph(bunPackages,npmInstalledPackages){
+  const bunIdentities=new Set();
+  for(const [key,entry] of Object.entries(bunPackages)){
+    assert.ok(Array.isArray(entry)&&typeof entry[0]==='string',
+      'Bun lock package "'+key+'" must declare a name and version');
+    assert.ok(typeof entry[3]==='string'&&/^sha512-[A-Za-z0-9+/]{86}==$/.test(entry[3]),
+      'Bun lock package "'+key+'" must have a SHA-512 integrity hash');
+    bunIdentities.add(entry[0]+'\\0'+entry[3]);
+  }
+  for(const [packagePath,entry] of npmInstalledPackages){
+    const name=npmPackageName(packagePath);
+    const identity=name+'@'+entry.version+'\\0'+entry.integrity;
+    assert.ok(bunIdentities.has(identity),
+      'Bun lockfile must include npm package "'+name+'@'+entry.version+
+      '" with the same SHA-512 integrity hash');
+  }
+}
+
 function globToRegExp(pattern){
   let output='^';
   for(let index=0;index<pattern.length;index++){
@@ -160,6 +184,7 @@ function verifyLockfile(rootDir=path.resolve(__dirname,'..')){
   const installedPackages=Object.entries(packages).filter(([packagePath])=>
     packagePath.startsWith('node_modules/')
   );
+  verifyBunPackageGraph(bunPackages,installedPackages);
   assert.ok(installedPackages.length>0,'lockfile must contain installed package entries');
   for(const [packagePath,entry] of installedPackages){
     assert.ok(entry&&typeof entry==='object'&&!Array.isArray(entry),
@@ -215,4 +240,4 @@ if(require.main===module){
   }
 }
 
-module.exports={verifyLockfile,isIgnoredByGitignore,verifyBunDirectDependency};
+module.exports={verifyLockfile,isIgnoredByGitignore,verifyBunDirectDependency,verifyBunPackageGraph};
