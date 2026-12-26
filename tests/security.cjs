@@ -1456,6 +1456,8 @@ test('Read-only security inventory covers Dependabot and code scanning, and disc
   assert.match(inventoryJob,/actions\/checkout@[a-f0-9]{40}/);
   assert.match(inventoryJob,/persist-credentials: false/);
   assert.match(inventoryJob,/node scripts\/security-alert-inventory\.cjs/);
+  assert.match(inventoryJob,/tee -a "\$\{GITHUB_STEP_SUMMARY\}"/,\
+    "alert-level output must be available in both the Actions summary and job logs");
   assert.match(securityAlertWorkflow,/dependabot\/alerts\?state=open/);
   assert.match(securityAlertWorkflow,/code-scanning\/alerts\?state=open/);
   assert.match(securityAlertWorkflow,/GITHUB_STEP_SUMMARY/);
