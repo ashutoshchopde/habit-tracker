@@ -1451,7 +1451,7 @@ test('Pages deployment permissions are isolated from build and post-deployment a
 
 test('GIF build accepts only PNG screenshots and does not call vulnerable ImageMath operators',()=>{
   assert.match(demoGifBuilder,/PNG_SIGNATURE/);
-  assert.match(demoGifBuilder,/source\.format !== "PNG"/);
+  assert.match(demoGifBuilder,/source\.format != "PNG"/);
   assert.doesNotMatch(demoGifBuilder,/ImageMath/);
 });
 
