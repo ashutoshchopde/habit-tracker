@@ -258,6 +258,16 @@ test('controller validates its dependency and model/view contracts',async()=>{
   assert.throws(()=>createHabitFormController({...harness.dependencies,view:{}}),/all Habit Form view panels/);
 });
 
+test('habit form preview falls back safely when a live draft color is invalid',async()=>{
+  await modulesReady;
+  const h=createHarness();
+  assert.equal(h.controller.open(),true);
+  h.contexts.sheet.draft.color='url(javascript:alert(1))';
+  h.contexts.schedule.select.value='weekdays';
+  h.contexts.schedule.select.onchange();
+  assert.equal(h.contexts.summary.colorDot.style.background,'var(--blue)');
+});
+
 test('new habit flow creates a draft, wires panels, saves once and closes cleanly',async()=>{
   await modulesReady;
   const h=createHarness();

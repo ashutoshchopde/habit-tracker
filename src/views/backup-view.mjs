@@ -46,6 +46,8 @@ export function renderExportSheet(container,context){
       if(nextFile){
         savedFile=nextFile;
         share.disabled=false;
+        password.value='';
+        confirmation.value='';
         status.textContent='Backup saved on this device.';
       }else{
         status.textContent='No backup file was created. Please try again.';
