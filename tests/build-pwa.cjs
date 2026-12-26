@@ -11,7 +11,7 @@ const {
   buildPwa
 } = require('../scripts/build-pwa.cjs');
 
-function createFixture(t, html = '<!doctype html><html><head></head><body><script type="module" src="./release-version.mjs"></script></body></html>') {
+  fs.writeFileSync(path.join(root, 'release-version.mjs'), 'export const fixtureVersion = "source";');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'habit-tracker-build-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ version: '1.0.0' }));
