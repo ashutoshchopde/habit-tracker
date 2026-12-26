@@ -46,7 +46,9 @@ export function createApplicationStartupController(dependencies){
     const currentDayKey=dayKey(todayDate());
     if(currentDayKey===lastDayKey) return false;
     lastDayKey=currentDayKey;
-    void Promise.resolve().then(()=>createBackupSnapshot()).catch(()=>{});
+    try{
+      void Promise.resolve(createBackupSnapshot()).catch(()=>{});
+    }catch{/* A day-rollover backup is best-effort and must not block rendering. */}
     render();
     return true;
   }
