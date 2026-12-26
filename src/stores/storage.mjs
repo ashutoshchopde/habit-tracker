@@ -1003,7 +1003,9 @@ const storageFactories = (() => {
     }
 
     async function flush(){
-      ensureReady();
+      // Flushing is a wait-only lifecycle operation: it remains safe while the
+      // vault is locked, when reads and new mutations are already blocked.
+      if(!initialized && !locked) throw new Error('Habit storage has not been initialized');
       return settlePendingWrites();
     }
 
