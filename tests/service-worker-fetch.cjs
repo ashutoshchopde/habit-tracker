@@ -383,14 +383,15 @@ test('cache trimming protects precache assets relative to the GitHub Pages scope
   for(const key of protectedKeys) assert.ok(harness.entries.has(key),'precache asset must remain protected: '+key);
 });
 
-test('install leaves the new worker waiting until explicit approval', async () => {
-  const harness=createHarness();
+test('install activates only after the versioned app shell has been cached', async () => {
+  const shell=appShellResponse();
+  const harness=createHarness({
+    assets:['./index.html'],
+    fetchImpl:async()=>shell
+  });
   await harness.dispatchLifecycle('install');
-  assert.equal(harness.skipWaitingCalls,0);
-});
-
-test('service-worker activation requires an explicit user approval message', async () => {
-  const harness=createHarness();
-  await harness.dispatchMessage({type:'SKIP_WAITING'});
-  assert.equal(harness.skipWaitingCalls,1);
+  assert.equal(harness.skipWaitingCalls,1,'a completely precached worker should activate to coordinate all tabs');
+  assert.deepEqual(harness.putCalls,[new URL('./index.html',ORIGIN).href]);
+  assert.ok(harness.entries.has(new URL('./index.html',ORIGIN).href),
+    'the validated shell must be stored before the worker activates');
 });
