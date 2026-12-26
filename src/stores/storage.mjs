@@ -785,6 +785,7 @@ const storageFactories = (() => {
       vaultKey=unlocked.key;
       vaultMetadata=unlocked.metadata;
       for(const [key,value] of unlocked.decrypted) cache.set(key,value);
+      locked=false;
       await migrateVaultKdf(passphrase);
     }
 
@@ -814,6 +815,7 @@ const storageFactories = (() => {
               vaultMetadata=unlocked.metadata;
               for(const [key,value] of unlocked.decrypted) cache.set(key,value);
               backend='indexeddb';
+              locked=false;
               await migrateVaultKdf(config.passphrase);
             }else if(markerRaw){
               if(!localMarker) throw vaultError('VAULT_METADATA_INVALID','The browser vault marker is invalid. Data was not opened.');
