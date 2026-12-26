@@ -2,31 +2,86 @@ const CACHE = 'habit-tracker-source';
 const NAVIGATION_TIMEOUT_MS = 1800;
 const ASSETS = [];
 
-// Keep cache cleanup scoped to this app. Cache Storage is shared by all
-// same-origin applications, so deleting every non-current cache can break
-// other PWAs hosted on the same origin.
+// Cache Storage is shared by every app on an origin. Only Habit Tracker caches
+// are managed here, and each production build receives a unique cache name.
 const CACHE_PREFIX = 'habit-tracker-';
 const MAX_CACHE_ENTRIES = 120;
 
-self.addEventListener('install', (e) => {
+const EXPECTED_CONTENT_TYPES = Object.freeze({
+  html:['text/html'],
+  htm:['text/html'],
+  js:['text/javascript','application/javascript','application/ecmascript','text/ecmascript'],
+  mjs:['text/javascript','application/javascript','application/ecmascript','text/ecmascript'],
+  css:['text/css'],
+  json:['application/json'],
+  webmanifest:['application/manifest+json','application/json'],
+  svg:['image/svg+xml'],
+  png:['image/png'],
+  jpg:['image/jpeg'],
+  jpeg:['image/jpeg'],
+  webp:['image/webp'],
+  gif:['image/gif'],
+  avif:['image/avif'],
+  bmp:['image/bmp'],
+  ico:['image/x-icon','image/vnd.microsoft.icon'],
+  woff:['font/woff','application/font-woff'],
+  woff2:['font/woff2','font/woff'],
+  ttf:['font/ttf','application/x-font-ttf'],
+  otf:['font/otf','application/x-font-opentype'],
+  txt:['text/plain'],
+  xml:['application/xml','text/xml']
+});
+
+self.addEventListener('install', event => {
   if (ASSETS.length === 0 && typeof console !== 'undefined' && typeof console.warn === 'function') {
     console.warn('[Habit Tracker SW] ASSETS precache list is empty. Run "npm run build" before deploying so offline app-shell caching is populated.');
   }
-  e.waitUntil(
-    caches.open(CACHE)
-      .then(c => c.addAll(ASSETS.map(asset => new Request(asset,{cache:'reload'}))))
-      .then(() => self.skipWaiting())
+
+  // Populate this build's isolated cache before installation can complete.
+  // Reject soft-404s, captive portals, unexpected MIME types, and no-store
+  // responses rather than making them part of the offline app shell.
+  event.waitUntil(
+    caches.open(CACHE).then(async cache => {
+      await Promise.all(ASSETS.map(async asset => {
+        const request = new Request(new URL(asset, self.registration.scope).href, {cache:'reload'});
+        const response = await fetch(request);
+        const valid = asset === './' || asset === './index.html'
+          ? await isValidAppShellResponse(request, response)
+          : isBasicSuccessfulResponse(request, response);
+        if (!valid) {
+          throw new Error('[Habit Tracker SW] Refusing to precache an unexpected response for ' + asset);
+        }
+        await cache.put(request, response);
+      }));
+    })
   );
 });
 
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys()
+// A newly installed worker remains waiting until a user accepts the update.
+// This is deliberately a message-driven skipWaiting: an update must not take
+// control of existing pages merely because its installation finished.
+self.addEventListener('message', event => {
+  if (!event || !event.data || event.data.type !== 'SKIP_WAITING') return;
+  const scope = new URL(self.registration.scope);
+  const sourceUrl = event.source && event.source.url;
+  if (!sourceUrl) return;
+  let source;
+  try { source = new URL(sourceUrl); }
+  catch (_error) { return; }
+  if (source.origin !== scope.origin || !source.pathname.startsWith(scope.pathname)) return;
+  event.waitUntil(self.skipWaiting());
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    // Claim pages first; controllerchange makes the app reload against this
+    // worker's already-populated versioned cache. Old cache cleanup follows.
+    self.clients.claim()
+      .then(() => caches.keys())
       .then(keys => Promise.all(
-        keys.filter(k => k.startsWith(CACHE_PREFIX) && k !== CACHE)
-          .map(k => caches.delete(k))
+        keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE)
+          .map(key => caches.delete(key))
       ))
-      .then(() => self.clients.claim())
   );
 });
 
@@ -40,6 +95,89 @@ function normalizeCacheKey(request) {
   }
 }
 
+function requestUrl(request) {
+  return new URL(typeof request === 'string' ? request : request.url, self.registration.scope);
+}
+
+function expectedContentTypes(request) {
+  let url;
+  try { url = requestUrl(request); }
+  catch (_error) { return null; }
+  const extension = url.pathname.toLowerCase().match(/\.([a-z0-9]+)$/);
+  return extension ? EXPECTED_CONTENT_TYPES[extension[1]] || null : null;
+}
+
+function isNoStoreResponse(response) {
+  const cacheControl = response.headers && response.headers.get('cache-control');
+  if (!cacheControl) return false;
+  return cacheControl.split(',').some(directive =>
+    directive.trim().split('=', 1)[0].trim().toLowerCase() === 'no-store'
+  );
+}
+
+function isBasicSuccessfulResponse(request, response) {
+  if (!response || response.status !== 200 || !response.ok || response.type !== 'basic' ||
+      !response.headers || isNoStoreResponse(response)) return false;
+
+  let requested;
+  let scope;
+  try {
+    requested = requestUrl(request);
+    scope = new URL(self.registration.scope);
+  } catch (_error) {
+    return false;
+  }
+  if (requested.origin !== scope.origin || !requested.pathname.startsWith(scope.pathname)) return false;
+
+  const expected = expectedContentTypes(request);
+  const actual = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (!expected || !expected.includes(actual)) return false;
+
+  if (response.url) {
+    try {
+      const finalUrl = new URL(response.url);
+      if (finalUrl.origin !== scope.origin || !finalUrl.pathname.startsWith(scope.pathname)) return false;
+    } catch (_error) {
+      return false;
+    }
+  }
+  return true;
+}
+
+async function isValidAppShellResponse(request, response) {
+  if (!isBasicSuccessfulResponse('./index.html', response)) return false;
+  try {
+    const body = await response.clone().text();
+    return /<div\s+id=["']app["']\s*>/i.test(body) &&
+      /<main\s+id=["']view["']\s*>/i.test(body);
+  } catch (_error) {
+    return false;
+  }
+}
+
+function storeSuccessfulResponse(request, response) {
+  let documentRequest = false;
+  try {
+    const url = requestUrl(request);
+    const scope = new URL(self.registration.scope);
+    documentRequest = url.pathname.toLowerCase().endsWith('.html') || url.pathname === scope.pathname;
+  } catch (_error) {
+    return Promise.resolve();
+  }
+
+  const validResponse = documentRequest
+    ? isValidAppShellResponse(request, response)
+    : Promise.resolve(isBasicSuccessfulResponse(request, response));
+
+  return Promise.resolve(validResponse).then(valid => {
+    if (!valid) return undefined;
+    const cacheableResponse = response.clone();
+    const key = normalizeCacheKey(request);
+    return caches.open(CACHE)
+      .then(cache => cache.put(key, cacheableResponse).then(() => trimCache(cache)));
+  });
+}
+
 function trimCache(cache) {
   if (!cache || typeof cache.keys !== 'function' || typeof cache.delete !== 'function') {
     return Promise.resolve();
@@ -49,7 +187,7 @@ function trimCache(cache) {
     if (overflow <= 0) return undefined;
     const protectedSet = new Set(ASSETS.map(asset => {
       try {
-        return new URL(asset, self.location.origin).href;
+        return new URL(asset, self.registration.scope).href;
       } catch (_error) {
         return asset;
       }
@@ -82,77 +220,60 @@ function cachedResponse(request) {
     .catch(() => null);
 }
 
-function storeSuccessfulResponse(request, response) {
-  // Same-origin requests can redirect elsewhere; cache only same-origin basic responses.
-  if (!response || !response.ok || response.type !== 'basic') return Promise.resolve();
-  // Clone before the response is handed to the page and may be consumed.
-  const cacheableResponse = response.clone();
-  const key = normalizeCacheKey(request);
-  return openCache()
-    .then(cache => cache.put(key, cacheableResponse).then(() => trimCache(cache)));
-}
-
 function handleNavigation(event) {
-  let timeoutId = null;
-  const networkPromise = fetchWithFallback(event.request);
-  const timeoutPromise = new Promise(resolve => {
-    timeoutId = setTimeout(() => resolve(null), NAVIGATION_TIMEOUT_MS);
-  });
-  const racedNetworkPromise = Promise.race([networkPromise, timeoutPromise])
-    .then(response => {
-      if (timeoutId !== null) {
-        clearTimeout(timeoutId);
-        timeoutId = null;
-      }
-      return response;
-    });
-
-  // This promise is registered with waitUntil() by the synchronous fetch
-  // listener. A failed cache write must not prevent the navigation response.
-  const lifetimePromise = racedNetworkPromise
-    .then(response => storeSuccessfulResponse('./index.html', response))
-    .catch(() => undefined);
-
-  const responsePromise = racedNetworkPromise.then(async response => {
-    if (response && response.ok) return response;
-
-    const cached = await cachedResponse('./index.html');
+  const responsePromise = cachedResponse('./index.html').then(async cached => {
+    // Never let a running app session replace its versioned shell with HTML
+    // from a newer deployment, proxy, captive portal, or soft-404 response.
     if (cached) return cached;
-    if (response) return response;
 
-    return new Response('Offline and no cached app shell is available.', {
+    let timeoutId = null;
+    const timeoutPromise = new Promise(resolve => {
+      timeoutId = setTimeout(() => resolve(null), NAVIGATION_TIMEOUT_MS);
+    });
+    const response = await Promise.race([fetchWithFallback(event.request), timeoutPromise]);
+    if (timeoutId !== null) clearTimeout(timeoutId);
+
+    if (await isValidAppShellResponse(event.request, response)) {
+      try { await storeSuccessfulResponse('./index.html', response); }
+      catch (_error) { /* A cache failure must not hide a valid network document. */ }
+      return response;
+    }
+
+    return new Response('Offline and no trusted app shell is available.', {
       status:503,
       headers:{'Content-Type':'text/plain; charset=utf-8'}
     });
   });
 
-  return { responsePromise, lifetimePromise };
+  return {
+    responsePromise,
+    lifetimePromise:responsePromise.then(() => undefined).catch(() => undefined)
+  };
 }
 
-self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
-  const url = new URL(e.request.url);
+self.addEventListener('fetch', event => {
+  if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (e.request.mode === 'navigate') {
-    const navigation = handleNavigation(e);
-    e.waitUntil(navigation.lifetimePromise);
-    e.respondWith(navigation.responsePromise);
+  if (event.request.mode === 'navigate') {
+    const navigation = handleNavigation(event);
+    event.waitUntil(navigation.lifetimePromise);
+    event.respondWith(navigation.responsePromise);
     return;
   }
 
-  const cachePromise = cachedResponse(e.request);
-  const networkPromise = fetchWithFallback(e.request);
-  const lifetimePromise = networkPromise
-    .then(response => storeSuccessfulResponse(e.request, response))
-    .catch(() => undefined);
+  // Cache-first is intentional. An active v1 worker must never refresh its
+  // app cache with v2 JavaScript/CSS while v1 pages are still running.
+  const responsePromise = cachedResponse(event.request).then(async cached => {
+    if (cached) return cached;
+    const response = await fetchWithFallback(event.request);
+    if (!response) return Response.error();
+    try { await storeSuccessfulResponse(event.request, response); }
+    catch (_error) { /* Keep a valid network response usable if caching fails. */ }
+    return response;
+  });
 
-  // Register the background cache refresh before the event listener returns.
-  e.waitUntil(lifetimePromise);
-  e.respondWith(
-    cachePromise.then(cached => {
-      if (cached) return cached;
-      return networkPromise.then(response => response || Response.error());
-    })
-  );
+  event.waitUntil(responsePromise.then(() => undefined).catch(() => undefined));
+  event.respondWith(responsePromise);
 });
