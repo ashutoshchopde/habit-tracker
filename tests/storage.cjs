@@ -177,11 +177,11 @@ async function main(){
           request.onsuccess=()=>resolve(request.result);
           request.onerror=()=>reject(request.error);
         });
-        const [raw,rawMeta,rawTodo,rawVaultMeta]=await Promise.all([
-          get('integration:protected'),get('ht:meta:v1'),get('ht:todo:v1'),get('ht:__vault_meta:v1')
+        const [raw,rawMeta,rawTodo,rawVaultMeta,rawNote]=await Promise.all([
+          get('integration:protected'),get('ht:meta:v1'),get('ht:todo:v1'),get('ht:__vault_meta:v1'),get('ht:test:protected-record')
         ]);
         db.close();
-        return {raw,rawMeta,rawTodo,rawVaultMeta};
+        return {raw,rawMeta,rawTodo,rawVaultMeta,rawNote};
       };
 
       const beforeUpdate=await readRecords();
@@ -222,7 +222,7 @@ async function main(){
         metadataCiphertextUnchanged:afterUpdate.rawMeta.value===beforeUpdate.rawMeta.value,
         todoCiphertextChanged:afterUpdate.rawTodo.value!==beforeUpdate.rawTodo.value,
         protectedCiphertextBeforeMigration:afterUpdate.raw.value,
-        metadataCiphertextBeforeMigration:afterUpdate.rawMeta.value,
+        noteCiphertextBeforeMigration:afterUpdate.rawNote.value,
       };
     },LONG_VAULT_PASSPHRASE);
     assert.equal(encrypted.enabled,true);
@@ -268,8 +268,8 @@ async function main(){
         request.onsuccess=()=>resolve(request.result);
         request.onerror=()=>reject(request.error);
       });
-      const [vaultMeta,protectedRecord,appMeta]=await Promise.all([
-        'ht:__vault_meta:v1','integration:protected','ht:meta:v1'
+      const [vaultMeta,protectedRecord,noteRecord]=await Promise.all([
+        'ht:__vault_meta:v1','integration:protected','ht:test:protected-record'
       ].map(key=>new Promise((resolve,reject)=>{
         const request=db.transaction('records','readonly').objectStore('records').get(key);
         request.onsuccess=()=>resolve(request.result);
@@ -279,7 +279,7 @@ async function main(){
       return {
         metadata:JSON.parse(vaultMeta.value),
         protectedCiphertext:protectedRecord.value,
-        appMetadataCiphertext:appMeta.value,
+        noteCiphertext:noteRecord.value,
         fallbackMarker:JSON.parse(localStorage.getItem('ht:__vault_meta:v1')||'null')
       };
     });
@@ -288,8 +288,8 @@ async function main(){
     assert.equal(kdfMigration.metadata.iterations,600000);
     assert.equal(kdfMigration.protectedCiphertext,encrypted.protectedCiphertextBeforeMigration,
       'a metadata-only KDF version upgrade must not rewrite protected ciphertext');
-    assert.equal(kdfMigration.appMetadataCiphertext,encrypted.metadataCiphertextBeforeMigration,
-      'a metadata-only KDF version upgrade must preserve existing encrypted app records');
+    assert.equal(kdfMigration.noteCiphertext,encrypted.noteCiphertextBeforeMigration,
+      'a metadata-only KDF version upgrade must preserve independent protected record ciphertext');
     assert.equal(kdfMigration.fallbackMarker.kdfVersion,1,
       'the IndexedDB recovery marker must be kept in sync with migrated KDF metadata');
     const unlocked=await page.evaluate(()=>({
