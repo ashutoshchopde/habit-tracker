@@ -62,6 +62,9 @@ const storageFactories = (() => {
     let initialized = false;
     let initializationPromise = null;
     let broadcastChannel = null;
+    // Preserve BroadcastChannel delivery order even when a message needs an
+    // asynchronous vault-metadata check before its cache mutation is applied.
+    let crossTabMessageQueue = Promise.resolve();
     let lastWriteError = null;
     let initializationError = null;
     /* HT_TEST_ONLY_START */
@@ -438,6 +441,21 @@ const storageFactories = (() => {
       });
     }
 
+    async function hasCurrentVaultSessionForRemoteClear(){
+      // Read the authoritative metadata from IndexedDB before applying a
+      // remote clear. A stale tab must not wipe its decrypted cache after
+      // another tab has replaced or enabled the vault.
+      let record;
+      try { record=await readRecord(VAULT_META_KEY); }
+      catch (_error) { return false; }
+      if(vaultEnabled){
+        return isCurrentVaultMetadata(parseVaultMetadata(record && record.value));
+      }
+      // A metadata record (including malformed metadata) means this unprotected
+      // tab no longer represents the current storage session.
+      return !record;
+    }
+
     function startCrossTabSync(){
       if (backend !== 'indexeddb' || broadcastChannel) return;
       const Channel = Object.prototype.hasOwnProperty.call(config,'BroadcastChannel')
@@ -455,7 +473,10 @@ const storageFactories = (() => {
             return;
           }
           if (message.type !== 'mutations' || !Array.isArray(message.operations)) return;
-          Promise.resolve().then(async()=>{
+          crossTabMessageQueue = crossTabMessageQueue.then(async()=>{
+          if(locked) return;
+          const containsClear=message.operations.some(operation=>operation && operation.type==='clear');
+          if(containsClear && !await hasCurrentVaultSessionForRemoteClear()) return;
           for (const operation of message.operations){
             if (!operation || typeof operation.key !== 'string'){
               if (operation && operation.type === 'clear'){
@@ -986,7 +1007,9 @@ const storageFactories = (() => {
     }
 
     async function flush(){
-      ensureReady();
+      // Flushing is a wait-only lifecycle operation: it remains safe while the
+      // vault is locked, when reads and new mutations are already blocked.
+      if(!initialized && !locked) throw new Error('Habit storage has not been initialized');
       return settlePendingWrites();
     }
 

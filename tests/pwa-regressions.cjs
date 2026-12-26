@@ -167,8 +167,8 @@ test('deployment build derives a complete versioned module precache and bypasses
     cacheName:'habit-tracker-v' + packageJson.version + '-testfingerprint',
     assets
   });
-  assert.match(generated,/new Request\(asset,\s*\{\s*cache:\s*['"]reload['"]\s*\}\)/,
-    "installation must bypass an intermediary's stale HTTP cache for every precache request");
+  assert.match(generated,/new Request\(new URL\(asset, self\.registration\.scope\)\.href,\s*\{\s*cache:\s*['"]reload['"]\s*\}\)/,
+    "installation must resolve precache assets against the service-worker scope and bypass intermediary caches");
   assert.ok(generated.includes('habit-tracker-v' + packageJson.version + '-testfingerprint'));
   assert.match(generated,/const ASSETS = \[/);
   assert.doesNotMatch(generated,/habit-tracker-v64/,
@@ -197,34 +197,24 @@ test('production PWA build strips test-only storage and application hooks at bui
   }
 });
 
-test('service-worker navigation races network against a bounded timeout', async () => {
+test('service-worker navigation uses the active versioned app shell without revalidation', async () => {
   const listeners = {};
   const cachedIndex = { source:'cached-index' };
-  let configuredTimeout = null;
+  let fetchCalls = 0;
   const self = {
     location:{origin:'https://habit.test'},
+    registration:{scope:'https://habit.test/'},
     addEventListener:(name,handler) => { listeners[name] = handler; },
     skipWaiting:async () => {},
-    clients:{claim:async () => {}}
+    clients:{matchAll:async()=>[],claim:async () => {}}
   };
   const cache = { match:async () => cachedIndex, put:async () => {} };
-  const caches = {
-    open:async () => cache,
-    keys:async () => [],
-    delete:async () => true
-  };
-  const neverCompletes = new Promise(() => {});
+  const caches = {open:async () => cache,keys:async () => [],delete:async () => true};
   vm.runInNewContext(sw,{
-    self,caches,URL,Promise,
-    fetch:() => neverCompletes,
-    setTimeout:(callback,ms) => {
-      configuredTimeout = ms;
-      Promise.resolve().then(callback);
-      return 1;
-    },
-    clearTimeout:() => {}
+    self,caches,URL,Promise,Response,Request,
+    fetch:() => { fetchCalls += 1; return Promise.resolve(Response.error()); },
+    setTimeout,clearTimeout
   });
-  assert.equal(typeof listeners.fetch,'function','service worker must register a fetch handler');
   let responsePromise;
   listeners.fetch({
     request:{method:'GET',url:'https://habit.test/',mode:'navigate'},
@@ -232,8 +222,19 @@ test('service-worker navigation races network against a bounded timeout', async 
     respondWith:promise => { responsePromise = promise; }
   });
   const response = await responsePromise;
-  assert.equal(configuredTimeout,1800,'navigation network wait must be capped at 1.8 seconds');
-  assert.equal(response,cachedIndex,'cached app shell must win when navigation network is slow');
+  assert.equal(fetchCalls,0,'the active worker must not fetch a new app shell mid-session');
+  assert.equal(response,cachedIndex,'the cached app shell for the active worker must win');
+});
+
+test('service-worker activation follows validated precaching and flushes writes before tab reload', () => {
+  const worker = read('sw.js');
+  const application = read('src/app.js');
+  assert.match(worker, /\.then\(\(\)\s*=>\s*self\.skipWaiting\(\)\)/,
+    'the worker must activate only after successful precaching');
+  assert.match(application,/controllerchange[\s\S]{0,250}flushAndReloadForUpdate\(\)/,
+    'each already-controlled tab must prepare its update when the controller changes');
+  assert.match(application,/flushAndReloadForUpdate[\s\S]{0,600}HabitStorage\.flush\(\)/,
+    'pending writes must be flushed before reload even when the vault is locked');
 });
 
 test('bottom sheet sizing follows visualViewport and scrolls focused controls into view', () => {

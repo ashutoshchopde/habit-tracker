@@ -349,23 +349,15 @@ async function verifyUpdateActivation(page,updateServer){
     return 'deployed-update-check';
   }
 
-  await page.evaluate(()=>{
-    window.__pwaAcceptanceControllerChange = new Promise(resolve=>{
-      navigator.serviceWorker.addEventListener('controllerchange',()=>resolve(true),{once:true});
-    });
-  });
+  // Observe the coordinated reload before starting the worker update so a
+  // fast controllerchange cannot race the browser test listener.
+  const updateNavigation=page.waitForNavigation({waitUntil:'domcontentloaded',timeout:20000});
   updateServer.enableWorkerUpdate();
   await page.evaluate(async()=>{
-    const registration = await navigator.serviceWorker.ready;
+    const registration=await navigator.serviceWorker.ready;
     await registration.update();
   });
-  const changed = await page.evaluate(()=>Promise.race([
-    window.__pwaAcceptanceControllerChange,
-    new Promise(resolve=>setTimeout(()=>resolve(false),15000))
-  ]));
-  assert.equal(changed,true,'a newly published worker must activate and take control');
-  await page.locator('#update-banner').waitFor({state:'visible',timeout:10000});
-  await page.locator('#btnRefresh').click();
+  await updateNavigation;
   await waitForReady(page);
   const afterReload = await page.evaluate(async()=>{
     const registration = await navigator.serviceWorker.ready;

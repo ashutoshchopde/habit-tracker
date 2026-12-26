@@ -1148,7 +1148,7 @@ test('App composition passes controller methods directly instead of retaining pa
 
 test('Service worker only handles same-origin GET requests and reads its own cache', () => {
   assert.match(sw, /if\s*\(e\.request\.method\s*!==\s*'GET'\)\s*return;/);
-  assert.match(sw, /if\s*\(url\.origin\s*!==\s*self\.location\.origin\)\s*return;/);
+  assert.match(sw, /if\s*\(url\.origin\s*!==\s*scope\.origin\s*\|\|\s*!url\.pathname\.startsWith\(scope\.pathname\)\)\s*return;/);
   assert.match(sw, /function openCache\(\)\s*\{\s*return Promise\.resolve\(\)\.then\(\(\) => caches\.open\(CACHE\)\);/);
   assert.match(sw, /function normalizeCacheKey\(request\)\s*\{\s*if \(typeof request === 'string'\) return request;\s*try \{\s*const url = new URL\(request\.url\);\s*return url\.origin \+ url\.pathname;/);
   assert.match(sw, /function cachedResponse\(request\)\s*\{\s*const key = normalizeCacheKey\(request\);\s*return openCache\(\)\s*\.then\(cache => cache\.match\(key\)\)\s*\.catch\(\(\) => null\);/);
