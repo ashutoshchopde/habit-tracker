@@ -70,8 +70,6 @@ function createApp() {
   // Use the socket peer IP; never trust client-supplied X-Forwarded-For values.
   app.set('trust proxy', false);
 
-  app.use(rateLimit(REQUEST_RATE_LIMIT));
-
   app.use((req, res, next) => {
     applySecurityHeaders(res);
     if (req.path === '/sw.js' || req.path === '/' || req.path === '/index.html') {
@@ -79,6 +77,9 @@ function createApp() {
     }
     next();
   });
+
+  // Apply after security headers so even throttled 429 responses stay protected.
+  app.use(rateLimit(REQUEST_RATE_LIMIT));
 
   app.use(express.static(SITE_DIR, {
     dotfiles: 'ignore',
