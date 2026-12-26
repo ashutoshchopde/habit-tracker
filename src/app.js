@@ -3333,6 +3333,7 @@ async function init(){
   }
   document.getElementById('btnRefresh').onclick = () => window.location.reload();
 }
+/* HT_TEST_ONLY_START */
 // Expose internal logic only when an automated test explicitly opts in.
 if (window.__HT_TEST__ === true) {
   window.__HT_TEST_API__ = {
@@ -3382,6 +3383,7 @@ if (window.__HT_TEST__ === true) {
     checkAutoBackup:backupController.checkAutoBackup, inspectAutoBackupSlot:backupController.inspectSlot, getBackupHealth:backupController.getBackupHealth, restoreAutoBackupSlot:backupController.restoreSnapshot, restoreAutoBackup:backupController.openRestoreCenter
   };
 }
+/* HT_TEST_ONLY_END */
 
 function openDeviceDataProtection(){
   modalLifecycle.captureFocusRestore();
