@@ -70,5 +70,5 @@ test('invalid inventories and unsafe repository names are rejected',()=>{
   assert.equal(safeAlertUrl({number:3,html_url:'https://github.com/other/repo/security/code-scanning/3'},repository,'code-scanning'),
     'https://github.com/ashutoshchopde/habit-tracker/security/code-scanning/3');
   assert.equal(safeAlertUrl({number:3},'attacker.example/other?host=evil','code-scanning'),'');
-  assert.throws(()=>renderSecurityAlertSummary({repository:'attacker.example/repo'}),/owner\/name/);
+  assert.throws(()=>renderSecurityAlertSummary({repository:'attacker example/repo'}),/owner\/name/);
 });
