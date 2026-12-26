@@ -1,43 +1,75 @@
-# Storage and application architecture
+# Storage and persistence architecture
+
+This page focuses on the persistence layer. For the complete runtime architecture and setup instructions, see [Current Architecture and Developer Setup](ARCHITECTURE_AND_SETUP.md).
 
 ## Persistence boundary
 
-Production runs use `storage.js` as the only storage adapter consumed by the app and its domain stores. It exposes a small synchronous read/cache interface for the existing UI and commits writes to IndexedDB asynchronously. The database uses a key/value object store so the current habit, completion, note, activity and goal-event keys remain independent of the browser's localStorage quota.
+Production application modules use the shared adapter exported by `src/stores/storage.mjs`. Its factory is `createIndexedDBStorage()`. The default backend is IndexedDB:
 
-The UI waits for storage initialization before loading habit state. The adapter hydrates its in-memory cache from IndexedDB once at startup; reads during the session are served from that cache. Individual writes are persisted through IndexedDB transactions. Multi-key operations use `applyBatch`, which commits all puts/deletes in a single read-write transaction.
+- Database: `habit-tracker-data`
+- Database version: `1`
+- Object store: `records`, with `key` as its key path
 
-To-Dos are persisted independently under `ht:todo:v1`; habits and preferences remain in `ht:meta:v1`. Task edits therefore serialize and encrypt only the task list, not the larger habits/settings metadata record. Existing IndexedDB profiles with embedded `meta.todos` are migrated atomically to the new key and the embedded field is removed. JSON backups continue to include `meta.todos` for backward-compatible import/export.
+The adapter hydrates an in-memory cache during asynchronous initialization. The application retains a synchronous key/value-style interface for its existing call sites; writes are persisted asynchronously and can be awaited using `flush()`. Multi-key changes use `applyBatch()` so related puts/deletes can be committed transactionally. Pending writes, per-key versions, transaction tracking, and optional BroadcastChannel synchronization coordinate persistence across asynchronous operations and tabs.
 
-## Safety and recovery
+## Backend selection and fail-closed behavior
 
-- Automatic backups are orchestrated by `src/app.js` and persisted by `backup-store.js`. The store awaits pending writes, saves the latest snapshot as the safety boundary, updates timestamp metadata best-effort, and rotates the previous snapshot without invalidating the latest commit.
-- Imports/restores replace application records in one IndexedDB transaction. A quota or transaction failure leaves the existing records intact. `backup-inspector.js` verifies that every source record survives import sanitization before presenting a restore point as valid.
-- Export waits for pending writes before collecting the snapshot.
-- Browser storage errors are surfaced as `habitstorageerror` events.
-- If IndexedDB is unavailable at startup, the adapter falls back to localStorage where possible; an in-memory fallback is retained as a last resort. Fallback mode is reported by `HabitStorage.backend`.
-- The only production localStorage value retained by the app is a small theme bootstrap cache (`ht:theme:v1`) used to avoid a flash of the wrong appearance before the app finishes opening IndexedDB.
+IndexedDB is the normal production backend. If IndexedDB cannot be opened or initialized, the adapter uses the scoped localStorage compatibility backend when it is safe to do so. An in-memory fallback is available as a last resort when no persistent fallback is usable; it is not durable across reloads. The active backend is exposed by the storage adapter.
 
-## Migration policy
+Protected-vault metadata changes this decision. If the browser has a marker showing that protected data belongs to an IndexedDB vault, but that IndexedDB database is unavailable, startup reports protected storage as unavailable. It does **not** open another plaintext copy from localStorage. This fail-closed path prevents an unavailable encrypted database from being treated as permission to create or read an unprotected fallback.
 
-This app is not production-live. The new IndexedDB database starts clean; it deliberately does not import old app records from `localStorage`. Users testing this branch should export any test data they wish to retain before switching to the new storage backend. JSON import/export remains the supported way to move data between app versions.
+The small `ht:theme:v1` localStorage entry is a separate appearance/bootstrap cache used by synchronous theme scripts before the main application storage initializes. It is not the primary habit-data store.
 
-The localStorage adapter is selected only when the automated test harness sets `window.__HT_TEST__`. It preserves deterministic fault injection for quota and failed-write regression tests. Production never selects this adapter.
+## Record namespaces
 
-## Module boundaries
+| Key or prefix | Contents |
+|---|---|
+| `ht:meta:v1` | Habit definitions, app preferences, and other main metadata (current app data schema version 34) |
+| `ht:d:<habitId>:YYYY-MM` | Legacy monthly binary-completion bitmask, retained as a compatibility/read fallback during the structured activity transition |
+| `ht:a:<habitId>:YYYY-MM` | Structured monthly activity bucket, schema v1 |
+| `ht:g:<habitId>:YYYY-MM` | Monthly goal-event bucket, schema v1 |
+| `ht:n:<...>` | Per-record notes |
+| `ht:todo:v1` | Dedicated To-Do task list; the store can migrate the previous embedded `meta.todos` array |
+| `ht:custom_lists:v1` | Reusable lists and quantity presets |
+| `ht:autobackup_1`, `ht:autobackup_2` | Latest and previous local automatic backup snapshots |
+| `ht:autobackup_time`, `ht:backup_failed` | Backup timestamp and degraded/failure marker |
+| `ht:theme:v1` | Small localStorage theme bootstrap preference |
 
-- `storage.js`: IndexedDB, in-memory cache, batched commits and fallback.
-- `backup-store.js`: backup snapshot commits, timestamp maintenance, failure markers and best-effort previous-slot rotation.
-- `backup-inspector.js`: restore-point validation, restore-completeness checks, backup health summaries and storage-size reporting.
-- `backup-crypto.js`: AES-GCM encryption/decryption and PBKDF2 key derivation for encrypted JSON backups.
-- `todo-store.mjs`: dedicated task-list persistence, legacy metadata migration and isolated task writes.
-- `activity-store.js`: validated daily activity records.
-- `goal-store.js`: validated Break occurrences and Reduce measurements.
-- `forgiving-analytics.js`: forgiving activity and recovery calculations.
-- `src/bootstrap/theme.js` / `src/bootstrap/themes.js`: theme bootstrap and theme definitions.
-- `src/app.js`: application orchestration and view rendering.
+### Activity records
 
-Further UI feature extraction should be incremental and test-led. The existing global app orchestration is not converted wholesale to ES modules in this change, avoiding a broad DOM lifecycle rewrite.
+`src/stores/activity-store.mjs` validates monthly buckets and daily records. Activity status is one of `completed`, `partial`, or `skipped`; measurements are stored as numeric `value` or integer `durationSeconds`. Date keys and day/month combinations are validated. Binary completion continues to interoperate with the older `ht:d:` bitmask path while the structured activity representation is used for daily activity and analytics.
 
-## Apple platform design constraints
+### Goal events
 
-Storage changes must not change the visual design system or interaction model. Preserve safe-area insets, Dynamic Type scaling, visible focus states, sufficiently large touch targets, reduced-motion behavior, clear sheet actions, and the calm pastel palette. Keep status communication accessible and non-color-dependent.
+`src/stores/goal-store.mjs` stores separate event buckets for the `build`, `break`, and `reduce` goal directions. Break occurrence events and Reduce measurement events do not overwrite daily completion activity.
+
+### To-Do and custom lists
+
+`src/stores/todo-store.mjs` persists normalized tasks under `ht:todo:v1`. `src/stores/custom-list-store.mjs` persists user-created reusable lists and quantity presets. The models validate task/list data before it is committed.
+
+## Device vault
+
+The optional device vault is implemented in `src/stores/storage.mjs` and orchestrated by `src/controllers/protected-storage-controller.mjs`.
+
+- PBKDF2-HMAC-SHA-256 derives the key from the user passphrase (current policy: 600,000 iterations).
+- Per-record values are encrypted with AES-GCM and authenticated additional data tied to the record key.
+- The vault is local to the current browser storage origin/profile; the passphrase is not sent to a server.
+- The passphrase is not recoverable. Keep a separate encrypted JSON backup.
+- The controller locks after five minutes of inactivity and when the page is hidden/page-hidden. The adapter clears application-owned plaintext cache/key references while locking and handles pending writes within a bounded flush window.
+- If the protected IndexedDB store disappears, the adapter fails closed rather than using an unprotected compatibility copy.
+
+This feature is optional: do not describe all IndexedDB records as encrypted at rest unless the user has enabled the device vault.
+
+## Backups and recovery
+
+`src/stores/backup-store.mjs` serializes snapshot writes. It waits for storage to flush, builds a JSON snapshot, and commits the latest slot first. Timestamp metadata and previous-slot rotation are secondary best-effort operations; failure to rotate the previous slot does not invalidate a committed latest snapshot.
+
+The backup controller/inspector handle import validation, encrypted export, restore checks, and user-facing recovery. JSON import/export is the supported transfer mechanism between browser profiles/devices; there is no automatic cloud synchronization.
+
+## Failure and migration policy
+
+Storage write failures are normalized and surfaced through app-level storage error events/diagnostics. Import parsing is bounded by file size, nesting depth, and token count before data sanitization.
+
+Do not infer that all older localStorage records are automatically migrated. Migration behavior is specific to each namespace and is encoded in the corresponding store/model. For example, the To-Do store can read the prior `meta.todos` source when the dedicated task key is absent, while the activity store retains the legacy completion bitmask as a compatibility source.
+
+For the current complete record map, data semantics, and developer commands, see [Current Architecture and Developer Setup](ARCHITECTURE_AND_SETUP.md) and [Activity Data Model](activity-data-model.md).
