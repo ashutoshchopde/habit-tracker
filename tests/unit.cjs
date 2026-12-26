@@ -1487,6 +1487,43 @@ test('JSON import validation filters unknown ids, invalid habits and malformed r
   await assert.rejects(() => call('sanitizeImport', {meta:{habits:Array.from({length:101},(_,i)=>habit({id:'h'+i}))}}), /Too many habits/);
 });
 
+test('JSON import rejects malformed history containers and invalid calendar keys', async () => {
+  const meta={habits:[habit()]};
+  await assert.rejects(() => call('sanitizeImport',{meta,data:[]}),/data must be a JSON object/);
+  await assert.rejects(() => call('sanitizeImport',{meta,notes:[]}),/notes must be a JSON object/);
+  await assert.rejects(() => call('sanitizeImport',{meta,activities:[]}),/activities must be a JSON object/);
+  await assert.rejects(() => call('sanitizeImport',{meta,goalEvents:[]}),/goalEvents must be a JSON object/);
+
+  await assert.rejects(() => call('sanitizeImport',{
+    meta,data:{'ht:d:test-habit:2025-00':'1'}
+  }),/Invalid completion month/);
+  await assert.rejects(() => call('sanitizeImport',{
+    meta,data:{'ht:d:test-habit:2025-13':'1'}
+  }),/Invalid completion month/);
+  await assert.rejects(() => call('sanitizeImport',{
+    meta,notes:{'ht:n:test-habit:2025-02-30':'not a date'}
+  }),/Invalid note date/);
+  await assert.rejects(() => call('sanitizeImport',{
+    meta,notes:{'ht:n:test-habit:2025-04-31':'not a date'}
+  }),/Invalid note date/);
+
+  const validLeapDay=await call('sanitizeImport',{
+    meta,
+    data:{'ht:d:test-habit:2024-02':'1'},
+    notes:{'ht:n:test-habit:2024-02-29':'leap day'}
+  });
+  assert.equal(validLeapDay.data['ht:d:test-habit:2024-02'],'1');
+  assert.equal(validLeapDay.notes['ht:n:test-habit:2024-02-29'],'leap day');
+});
+
+test('JSON import rejects history attached to an invalid overlong habit id', async () => {
+  const invalidId='h'.repeat(65);
+  await assert.rejects(() => call('sanitizeImport',{
+    meta:{habits:[habit({id:invalidId})]},
+    data:{['ht:d:'+invalidId+':2025-01']:'1'}
+  }),/invalid habit id.*history/i);
+});
+
 test('untrusted habit names render as text instead of executable markup', async () => {
   const context = await browser.newContext();
   try {
