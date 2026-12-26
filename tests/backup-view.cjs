@@ -66,6 +66,8 @@ test('export view exposes plain, encrypted and share actions without owning back
   controls.share.onclick();
   assert.equal(calls[1][0],'share');
   assert.equal(calls[1][1].name,'secure.json');
+  assert.equal(controls.password.value,'');
+  assert.equal(controls.confirmation.value,'');
 });
 
 test('restore view marks damaged snapshots and guides users to a verified previous point',()=>{
@@ -100,7 +102,7 @@ test('view components reject incomplete dependencies rather than silently render
   assert.throws(()=>h.view.renderRestoreCenter(h.root,{el:h.el,slots:[]}),/onCancel/);
 });
 
-test('a failed later save preserves the previously saved file share action',async()=>{
+test('an unsuccessful later export invalidates the previous share target',async()=>{
   const h=createHarness(),shared=[];
   const firstFile={name:'saved.json'};
   const controls=h.view.renderExportSheet(h.root,{
@@ -112,7 +114,31 @@ test('a failed later save preserves the previously saved file share action',asyn
   await controls.savePlain.onclick();
   assert.equal(controls.share.disabled,false);
   await controls.saveEncrypted.onclick();
-  assert.equal(controls.share.disabled,false);
+  assert.equal(controls.share.disabled,true);
   controls.share.onclick();
-  assert.equal(shared[0],firstFile);
+  assert.deepEqual(shared,[]);
+  assert.match(controls.status.textContent,/No encrypted backup file was created/);
+});
+
+test('export handlers catch rejected saves and keep stale files unavailable',async()=>{
+  const h=createHarness(),shared=[];
+  const controls=h.view.renderExportSheet(h.root,{
+    el:h.el,onCancel:()=>{},
+    onSavePlain:async()=>{throw new Error('disk full');},
+    onSaveEncrypted:async()=>{throw new Error('crypto failed');},
+    onShare:file=>shared.push(file)
+  });
+  await assert.doesNotReject(controls.savePlain.onclick());
+  assert.equal(controls.savePlain.disabled,false);
+  assert.equal(controls.share.disabled,true);
+  assert.match(controls.status.textContent,/Could not save the backup/);
+  controls.password.value='a sensitive passphrase';
+  controls.confirmation.value='a sensitive passphrase';
+  await assert.doesNotReject(controls.saveEncrypted.onclick());
+  assert.equal(controls.saveEncrypted.disabled,false);
+  assert.equal(controls.share.disabled,true);
+  assert.equal(controls.password.value,'a sensitive passphrase',
+    'credentials remain available after a failed export so the user can correct/retry');
+  controls.share.onclick();
+  assert.deepEqual(shared,[]);
 });
