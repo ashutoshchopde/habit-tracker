@@ -51,10 +51,27 @@ function createFixture(gitignore=''){
     requires:true,
     packages
   };
+  const bunLock={
+    lockfileVersion:2,
+    configVersion:1,
+    workspaces:{
+      "":{
+        name:packageJson.name,
+        dependencies,
+        devDependencies
+      }
+    },
+    packages:{
+      express:['express@5.0.0','',{},integrity],
+      'express-rate-limit':['express-rate-limit@8.0.0','',{},integrity],
+      espree:['espree@11.0.0','',{},integrity]
+    }
+  };
   fs.writeFileSync(path.join(root,'package.json'),JSON.stringify(packageJson));
   fs.writeFileSync(path.join(root,'package-lock.json'),JSON.stringify(lockfile));
+  fs.writeFileSync(path.join(root,'bun.lock'),JSON.stringify(bunLock,null,2));
   if(gitignore) fs.writeFileSync(path.join(root,'.gitignore'),gitignore);
-  return {root,packageJson,lockfile,cleanup:()=>fs.rmSync(root,{recursive:true,force:true})};
+  return {root,packageJson,lockfile,bunLock,cleanup:()=>fs.rmSync(root,{recursive:true,force:true})};
 }
 
 function withFixture(callback,gitignore=''){
@@ -67,6 +84,38 @@ test('lockfile verifier checks direct and transitive npm packages with SHA-512 i
     const summary=verifyLockfile(root);
     assert.equal(summary.name,'lockfile-fixture');
     assert.equal(summary.transitivePackages,4);
+  });
+});
+
+
+test('lockfile verifier cross-checks Bun workspace dependencies, versions and integrity against npm',()=>{
+  withFixture(({root})=>{
+    const summary=verifyLockfile(root);
+    assert.equal(summary.bunPackages,3);
+  });
+});
+
+test('lockfile verifier rejects Bun root dependency drift',()=>{
+  withFixture(({root,bunLock})=>{
+    delete bunLock.workspaces[''].dependencies['express-rate-limit'];
+    fs.writeFileSync(path.join(root,'bun.lock'),JSON.stringify(bunLock,null,2));
+    assert.throws(()=>verifyLockfile(root),/bun.lock root dependencies must match/);
+  });
+});
+
+test('lockfile verifier rejects Bun package version drift',()=>{
+  withFixture(({root,bunLock})=>{
+    bunLock.packages['express-rate-limit'][0]='express-rate-limit@8.0.1';
+    fs.writeFileSync(path.join(root,'bun.lock'),JSON.stringify(bunLock,null,2));
+    assert.throws(()=>verifyLockfile(root),/version must match npm package-lock/);
+  });
+});
+
+test('lockfile verifier rejects Bun package integrity drift',()=>{
+  withFixture(({root,bunLock})=>{
+    bunLock.packages['express-rate-limit'][3]='sha512-short';
+    fs.writeFileSync(path.join(root,'bun.lock'),JSON.stringify(bunLock,null,2));
+    assert.throws(()=>verifyLockfile(root),/integrity must match npm package-lock/);
   });
 });
 
@@ -111,6 +160,8 @@ test('lockfile verifier rejects malformed SHA-512 digest lengths',()=>{
 });
 
 test('gitignore matcher detects wildcard and recursive lockfile exclusions',()=>{
+  assert.equal(isIgnoredByGitignore('bun.lock\\n','bun.lock'),true);
+  assert.equal(isIgnoredByGitignore('*.lock\\n','bun.lock'),true);
   assert.equal(isIgnoredByGitignore('*.json\n','package.json'),true);
   assert.equal(isIgnoredByGitignore('**/package-lock.json\n','package-lock.json'),true);
   assert.equal(isIgnoredByGitignore('/package.json\n','package.json'),true);
