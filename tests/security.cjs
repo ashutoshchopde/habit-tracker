@@ -1026,6 +1026,8 @@ test('Encrypted device-vault storage authenticates each record and never persist
   assert.match(app,/HabitStorage\.disableEncryption\(\)/);
   assert.match(app,/HabitStorage\.lock\(\{timeoutMs:250\}\)/,
     'manual Lock now must use the in-memory lock rather than an unbounded flush');
+  assert.match(app,/vaultUnlockView\.showError\('Your protected data is locked\. Unlock to continue\.'\)/,
+    'manual lock must cover protected content immediately');
   assert.doesNotMatch(app,/window\.Habit(?:Storage|BackupCrypto|BackupStore|BackupInspector|Diagnostics|TrackerBuild)/);
   assert.match(html,/id="vault-unlock"/);
   assert.match(html,/autocomplete="current-password"/);

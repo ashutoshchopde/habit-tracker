@@ -3448,6 +3448,7 @@ function openDeviceDataProtection(){
     const lockButton=el('button',{class:'btn secondary',type:'button',style:'width:100%;margin-top:10px'},'Lock now');
     lockButton.onclick=async()=>{
       lockButton.disabled=true;
+      vaultUnlockView.showError('Your protected data is locked. Unlock to continue.');
       try { await HabitStorage.lock({timeoutMs:250}); }
       finally { window.location.reload(); }
     };
