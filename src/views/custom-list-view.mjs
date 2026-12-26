@@ -175,6 +175,7 @@ export function renderCustomListManager(container,context){
     save.disabled=saving;
     save.onclick=()=>{
       errorText='';
+      let candidateLists=lists;
       if(draft){
         const cleanName=model.cleanName(draft.name);
         if(!cleanName){errorText='Enter a valid list name.';render();return;}
@@ -186,13 +187,32 @@ export function renderCustomListManager(container,context){
           errorText='Each item must have a unique ID.';
           render();return;
         }
-        const cleanList=model.createList({...draft,name:cleanName});
-        const next=lists.filter(item=>item.id!==cleanList.id);
-        next.push(cleanList);
-        lists=next;
+        let cleanList;
+        try{
+          cleanList=model.createList({...draft,name:cleanName});
+        }catch(_error){
+          errorText='Check the list name and item details before saving.';
+          render();return;
+        }
+        candidateLists=lists.filter(item=>item.id!==cleanList.id).concat(cleanList);
       }
-      const clean=model.sanitizeData({lists,quantityPresets:presets});
-      if(clean.lists.length!==lists.length||clean.lists.some((list,index)=>list.items.length!==lists[index].items.length)){
+
+      let clean;
+      try{
+        clean=model.sanitizeData({lists:candidateLists,quantityPresets:presets});
+      }catch(_error){
+        errorText='Check the list names, item details and quantity presets.';
+        render();return;
+      }
+      const expectedById=new Map(candidateLists.map(list=>[list.id,list]));
+      const listsValid=clean.lists.length===candidateLists.length&&
+        clean.lists.every(list=>{
+          const expected=expectedById.get(list.id);
+          if(!expected||list.items.length!==expected.items.length) return false;
+          const expectedItemIds=new Set(expected.items.map(item=>item.id));
+          return list.items.every(item=>expectedItemIds.has(item.id));
+        });
+      if(!listsValid){
         errorText='Check the list names and item details. Each item needs a valid name and unit.';
         render();return;
       }
@@ -200,11 +220,13 @@ export function renderCustomListManager(container,context){
         errorText='One or more quantity presets are invalid. Use a positive amount and a valid unit.';
         render();return;
       }
+
       saving=true;save.disabled=true;save.textContent='Saving…';
-      Promise.resolve(onSave(clean)).then(success=>{
+      Promise.resolve().then(()=>onSave(clean)).then(success=>{
         if(!success){saving=false;errorText='Could not save your changes. Review the entries and try again.';render();}
       }).catch(()=>{
-        saving=false;errorText='Could not save your changes. Review the entries and try again.';render();
+        saving=false;errorText='Could not save your changes. Review the entries and try again.';
+        render();
       });
     };
     actions.appendChild(save);
