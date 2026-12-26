@@ -30,3 +30,20 @@ test('rruleFor formats standard and custom recurrence rules', () => {
   assert.equal(mod.rruleFor({ type: 'specific_days', specificDays: [1, 5] }), 'FREQ=WEEKLY;BYDAY=MO,FR');
   assert.equal(mod.rruleFor({ type: 'custom_week', customTarget: 3 }), 'FREQ=WEEKLY;BYDAY=MO,WE,FR');
 });
+
+test('icsEscape normalizes CRLF, bare CR and LF to RFC 5545 escaped newlines', () => {
+  assert.equal(mod.icsEscape('first\r\nsecond\rthird\nfourth'),
+    'first\\nsecond\\nthird\\nfourth');
+});
+
+test('rruleFor ignores invalid specific-day values and removes duplicates', () => {
+  assert.equal(
+    mod.rruleFor({ type: 'specific_days', specificDays: [1, '5', 7, -1, 1.5, null, 2, 1] }),
+    'FREQ=WEEKLY;BYDAY=MO,TU'
+  );
+  assert.equal(
+    mod.rruleFor({ type: 'specific_days', specificDays: ['MO', 7, -1, 2.25] }),
+    'FREQ=DAILY'
+  );
+  assert.equal(mod.rruleFor({ type: 'specific_days', specificDays: null }), 'FREQ=DAILY');
+});
