@@ -5,6 +5,8 @@ const net = require('node:net');
 const {spawn} = require('node:child_process');
 const {chromium} = require('playwright');
 
+const LONG_VAULT_PASSPHRASE='v'.repeat(300);
+
 async function reservePort(){
   const server = net.createServer();
   await new Promise((resolve,reject) => {
@@ -148,7 +150,7 @@ async function main(){
       'the legacy embedded task array must be removed after its separate record is committed');
 
     // Encrypt current IndexedDB records with a user passphrase and verify raw persisted values are ciphertext.
-    const encrypted=await page.evaluate(async()=>{
+    const encrypted=await page.evaluate(async passphrase=>{
       const storage=window.__HT_TEST_API__.storage;
       const {TodoModel}=await import('/src/models/todo-model.mjs');
       const todo=TodoModel.createTask({
@@ -161,7 +163,7 @@ async function main(){
       storage.setItem('integration:protected','private habit data should not be visible in IndexedDB');
       storage.setItem('ht:test:protected-record','sensitive local note');
       await storage.flush();
-      await storage.enableEncryption('long secure device vault passphrase');
+      await storage.enableEncryption(passphrase);
       await storage.flush();
 
       const readRecords=async()=>{
@@ -175,11 +177,11 @@ async function main(){
           request.onsuccess=()=>resolve(request.result);
           request.onerror=()=>reject(request.error);
         });
-        const [raw,rawMeta,rawTodo]=await Promise.all([
-          get('integration:protected'),get('ht:meta:v1'),get('ht:todo:v1')
+        const [raw,rawMeta,rawTodo,rawVaultMeta]=await Promise.all([
+          get('integration:protected'),get('ht:meta:v1'),get('ht:todo:v1'),get('ht:__vault_meta:v1')
         ]);
         db.close();
-        return {raw,rawMeta,rawTodo};
+        return {raw,rawMeta,rawTodo,rawVaultMeta};
       };
 
       const beforeUpdate=await readRecords();
@@ -191,7 +193,25 @@ async function main(){
       window.__HT_TEST_API__.saveTodos(changedTodos);
       await storage.flush();
       const afterUpdate=await readRecords();
+      const legacyVaultMetadata=JSON.parse(afterUpdate.rawVaultMeta.value);
+      delete legacyVaultMetadata.kdfVersion;
+      const migrationDb=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('habit-tracker-data');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      await new Promise((resolve,reject)=>{
+        const transaction=migrationDb.transaction('records','readwrite');
+        transaction.objectStore('records').put({
+          ...afterUpdate.rawVaultMeta,value:JSON.stringify(legacyVaultMetadata)
+        });
+        transaction.oncomplete=resolve;
+        transaction.onerror=()=>reject(transaction.error);
+        transaction.onabort=()=>reject(transaction.error);
+      });
+      migrationDb.close();
       return {
+        legacyMetadataMissingKdfVersion:!Object.prototype.hasOwnProperty.call(legacyVaultMetadata,'kdfVersion'),
         enabled:storage.isVaultEnabled,
         visible:storage.getItem('integration:protected'),
         persisted:beforeUpdate.raw.value,
@@ -201,9 +221,13 @@ async function main(){
         visibleTodoTitle:JSON.parse(storage.getItem('ht:todo:v1'))[0].title,
         metadataCiphertextUnchanged:afterUpdate.rawMeta.value===beforeUpdate.rawMeta.value,
         todoCiphertextChanged:afterUpdate.rawTodo.value!==beforeUpdate.rawTodo.value,
+        protectedCiphertextBeforeMigration:afterUpdate.raw.value,
+        metadataCiphertextBeforeMigration:afterUpdate.rawMeta.value,
       };
-    });
+    },LONG_VAULT_PASSPHRASE);
     assert.equal(encrypted.enabled,true);
+    assert.equal(encrypted.legacyMetadataMissingKdfVersion,true,
+      'the integration test must emulate the metadata format used before KDF versioning');
     assert.equal(encrypted.visible,'private habit data should not be visible in IndexedDB');
     assert.match(encrypted.persisted,/"__htVaultRecord":1/);
     assert.equal(encrypted.persisted.includes('private habit data'),false,
@@ -235,9 +259,39 @@ async function main(){
     ),'wrong passphrases must be observable through a safe category only');
     assert.equal(await page.locator('#view').innerText(),'' ,
       'The app must not render private habit content behind the unlock gate');
-    await page.locator('#vault-unlock-passphrase').fill('long secure device vault passphrase');
+    await page.locator('#vault-unlock-passphrase').fill(LONG_VAULT_PASSPHRASE);
     await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await page.evaluate(()=>window.HabitAppReady);
+    const kdfMigration=await page.evaluate(async()=>{
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('habit-tracker-data');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      const [vaultMeta,protectedRecord,appMeta]=await Promise.all([
+        'ht:__vault_meta:v1','integration:protected','ht:meta:v1'
+      ].map(key=>new Promise((resolve,reject)=>{
+        const request=db.transaction('records','readonly').objectStore('records').get(key);
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      })));
+      db.close();
+      return {
+        metadata:JSON.parse(vaultMeta.value),
+        protectedCiphertext:protectedRecord.value,
+        appMetadataCiphertext:appMeta.value,
+        fallbackMarker:JSON.parse(localStorage.getItem('ht:__vault_meta:v1')||'null')
+      };
+    });
+    assert.equal(kdfMigration.metadata.kdfVersion,1,
+      'legacy metadata without a KDF version must be upgraded after a successful unlock');
+    assert.equal(kdfMigration.metadata.iterations,600000);
+    assert.equal(kdfMigration.protectedCiphertext,encrypted.protectedCiphertextBeforeMigration,
+      'a metadata-only KDF version upgrade must not rewrite protected ciphertext');
+    assert.equal(kdfMigration.appMetadataCiphertext,encrypted.metadataCiphertextBeforeMigration,
+      'a metadata-only KDF version upgrade must preserve existing encrypted app records');
+    assert.equal(kdfMigration.fallbackMarker.kdfVersion,1,
+      'the IndexedDB recovery marker must be kept in sync with migrated KDF metadata');
     const unlocked=await page.evaluate(()=>({
       enabled:window.__HT_TEST_API__.storage.isVaultEnabled,
       value:window.__HT_TEST_API__.storage.getItem('integration:protected'),
@@ -270,9 +324,8 @@ async function main(){
     });
     assert.deepEqual(locked,{locked:true,enabled:true,cacheLength:0,readCode:'VAULT_LOCKED'},
       'locking must block reads and clear decrypted cache entries');
-    await page.evaluate(async()=>window.__HT_TEST_API__.storage.initialize({
-      passphrase:'long secure device vault passphrase'
-    }));
+    await page.evaluate(async passphrase=>window.__HT_TEST_API__.storage.initialize({passphrase}),
+      LONG_VAULT_PASSPHRASE);
     assert.equal(await page.evaluate(()=>window.__HT_TEST_API__.storage.isLocked),false,
       'a valid passphrase must unlock the same storage instance after an in-memory lock');
     assert.equal(await page.evaluate(()=>window.__HT_TEST_API__.storage.getItem('integration:protected')),
@@ -283,7 +336,7 @@ async function main(){
     const peer=await context.newPage();
     await peer.goto(origin,{waitUntil:'networkidle'});
     await peer.locator('#vault-unlock').waitFor({state:'visible'});
-    await peer.locator('#vault-unlock-passphrase').fill('long secure device vault passphrase');
+    await peer.locator('#vault-unlock-passphrase').fill(LONG_VAULT_PASSPHRASE);
     await peer.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await peer.evaluate(()=>window.HabitAppReady);
     await page.evaluate(async()=>{
@@ -303,7 +356,7 @@ async function main(){
     });
     await page.reload({waitUntil:'networkidle'});
     await page.locator('#vault-unlock').waitFor({state:'visible'});
-    await page.locator('#vault-unlock-passphrase').fill('long secure device vault passphrase');
+    await page.locator('#vault-unlock-passphrase').fill(LONG_VAULT_PASSPHRASE);
     await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await page.locator('#vault-unlock-error').filter({hasText:'Incorrect passphrase'}).waitFor();
     await page.locator('#vault-unlock-passphrase').fill('another strong vault passphrase');

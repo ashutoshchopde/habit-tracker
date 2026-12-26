@@ -62,6 +62,26 @@ test('version-3 backup authentication binds the header and prevents downgrade to
   },PASSWORD));
 });
 
+test('encrypted backup rejects authenticated plaintext containing malformed UTF-8',async()=>{
+  const salt=new Uint8Array(16).fill(31);
+  const iv=new Uint8Array(12).fill(47);
+  const iterations=cryptoApi.CURRENT_PBKDF2_ITERATIONS;
+  const key=await cryptoApi.deriveKey(PASSWORD,salt,iterations);
+  const aad=new TextEncoder().encode(
+    'habit-tracker:encrypted-backup-export|version=3|kdf=PBKDF2-HMAC-SHA-256|iterations='+iterations
+  );
+  const ciphertext=await webcrypto.subtle.encrypt(
+    {name:'AES-GCM',iv,additionalData:aad},key,new Uint8Array([0xff,0xfe,0x61])
+  );
+  const envelope={
+    encrypted:true,version:3,kdf:'PBKDF2-HMAC-SHA-256',iterations,
+    salt:cryptoApi.u8ToB64(salt),iv:cryptoApi.u8ToB64(iv),
+    data:cryptoApi.u8ToB64(new Uint8Array(ciphertext))
+  };
+  await assert.rejects(()=>cryptoApi.decryptData(envelope,PASSWORD),error=>
+    error instanceof TypeError && /UTF-8/i.test(error.message));
+});
+
 test('Base64 conversion round-trips empty, single-byte, chunk-boundary, multi-chunk and maximum-size inputs',()=>{
   const chunkSize=cryptoApi.BASE64_CHUNK_BYTES;
   assert.ok(Number.isInteger(chunkSize) && chunkSize>0 && chunkSize<=32768);

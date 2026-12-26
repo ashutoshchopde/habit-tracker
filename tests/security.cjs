@@ -995,6 +995,12 @@ test('Locked-vault recovery requires an explicit second action and erases only a
 
 test('Encrypted device-vault storage authenticates each record and never persists the passphrase or key',()=>{
   assert.match(storage,/VAULT_ITERATIONS = 600000/);
+  assert.match(storage,/VAULT_CURRENT_KDF_VERSION\s*=\s*1/);
+  assert.match(storage,/VAULT_KDF_POLICIES/);
+  assert.match(storage,/kdfVersion/);
+  assert.doesNotMatch(storage,/metadata\.iterations!==VAULT_ITERATIONS/,
+    'vault metadata must be validated against an explicit versioned policy, not one fixed literal');
+  assert.match(storage,/new TextDecoder\('utf-8',\s*\{\s*fatal:true\s*\}\)/);
   assert.match(storage,/PBKDF2-HMAC-SHA-256/);
   assert.match(storage,/name:'AES-GCM'/);
   assert.match(storage,/getRandomValues\(new Uint8Array\(12\)\)/);
@@ -1031,6 +1037,10 @@ test('Encrypted device-vault storage authenticates each record and never persist
   assert.doesNotMatch(app,/window\.Habit(?:Storage|BackupCrypto|BackupStore|BackupInspector|Diagnostics|TrackerBuild)/);
   assert.match(html,/id="vault-unlock"/);
   assert.match(html,/autocomplete="current-password"/);
+  assert.match(html,/id="vault-unlock-passphrase"[^>]*maxlength="1024"/);
+  assert.match(vaultUnlockView,/new TextEncoder\(\)\.encode\(passphrase\)\.length>1024/);
+  assert.match(app,/new TextEncoder\(\)\.encode\(value\)\.length>1024/);
+  assert.match(app,/maxLength:1024/);
   assert.match(packageJson.scripts['test:storage'],/node tests\/storage\.cjs/);
   assert.match(workflow,/run: npm run test:storage/);
 });
