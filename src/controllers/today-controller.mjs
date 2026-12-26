@@ -339,10 +339,11 @@ export function createTodayController(dependencies){
       : [];
     if(typeof view.renderVacationBanner==='function' && vacationActiveOnView && pausedOnViewDate.length>0){
       const formatShort=iso=>{
-        if(typeof iso!=='string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(iso)) return '';
+        if(typeof iso!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
         const parsed=new Date(iso+'T00:00:00');
         if(!Number.isFinite(parsed.getTime()) || formatLocalDate(parsed)!==iso) return '';
         return formatDate(parsed,{month:'short',day:'numeric'});
+      };
       const rangeLabel=vacation.endDate
         ? formatShort(vacation.startDate)+' – '+formatShort(vacation.endDate)
         : 'Until turned off';
