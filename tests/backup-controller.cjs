@@ -25,6 +25,7 @@ function createHarness(overrides={}){
   let timestamp=1_000;
   let fileInput=null;
   const snapshot={app:'habit-tracker',meta:{habits:[{id:'h1'}]}};
+  const createSnapshot=overrides.createSnapshot||(()=>snapshot);
   const storageValues=new Map();
   const view={
     renderExportSheet(_host,context){calls.push(['renderExportSheet']);this.exportContext=context;},
@@ -61,7 +62,7 @@ function createHarness(overrides={}){
       removeItem:key=>storageValues.delete(key)
     },
     keys:{latestKey:'latest',previousKey:'previous',failedKey:'failed'},
-    view,el(){},getHabits:()=>[{id:'h1'}],createSnapshot:()=>snapshot,
+    view,el(){},getHabits:()=>[{id:'h1'}],createSnapshot,
     validateImport:value=>value&&value.valid?{clean:true,payload:value}:null,
     applyImport:async value=>{applied.push(value);return true;},
     saveExportFile:json=>{const file={json};saved.push(file);return file;},
@@ -142,6 +143,31 @@ test('JSON import confirms replacement, takes a safety snapshot and then delegat
   assert.equal(h.applied.length,1);
   assert.equal(h.applied[0].clean,true);
   assert.equal(h.confirmations.length,1);
+});
+
+test('backup file size limit accommodates the complete encrypted JSON envelope',async()=>{
+  const maxBytes=3_100_000;
+  const accepted=createHarness();
+  assert.equal(await accepted.controller.importFile({
+    size:maxBytes,
+    content:JSON.stringify({valid:true})
+  }),true,'a backup at the shared file-size limit should be accepted');
+  const rejected=createHarness();
+  assert.equal(await rejected.controller.importFile({
+    size:maxBytes+1,
+    content:JSON.stringify({valid:true})
+  }),false,'a backup beyond the shared file-size limit must be rejected');
+  assert.equal(rejected.applied.length,0);
+  assert.equal(rejected.alerts.at(-1)[1].title,'File too large');
+  assert.match(rejected.alerts.at(-1)[0],/3,100,000 bytes/);
+});
+
+test('plain export refuses to create a backup larger than the matching import limit',async()=>{
+  const h=createHarness({createSnapshot:()=>({payload:'x'.repeat(3_100_001)})});
+  await h.controller.openExportSheet();
+  assert.equal(await h.view.exportContext.onSavePlain(),null);
+  assert.equal(h.saved.length,0);
+  assert.equal(h.alerts.at(-1)[1].title,'Backup too large');
 });
 
 test('encrypted import prompts for a password and rejects an incorrect password without applying data',async()=>{
