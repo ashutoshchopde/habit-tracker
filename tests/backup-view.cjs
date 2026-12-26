@@ -142,3 +142,26 @@ test('export handlers catch rejected saves and keep stale files unavailable',asy
   controls.share.onclick();
   assert.deepEqual(shared,[]);
 });
+
+test('backup export attempts are serialized so a prior result cannot race a later one',async()=>{
+  const h=createHarness();
+  let resolvePlain;
+  let encryptedCalls=0;
+  const pendingPlain=new Promise(resolve=>{resolvePlain=resolve;});
+  const controls=h.view.renderExportSheet(h.root,{
+    el:h.el,onCancel:()=>{},
+    onSavePlain:()=>pendingPlain,
+    onSaveEncrypted:async()=>{encryptedCalls++;return {name:'encrypted.json'};},
+    onShare:()=>{}
+  });
+  const saving=controls.savePlain.onclick();
+  assert.equal(controls.savePlain.disabled,true);
+  assert.equal(controls.saveEncrypted.disabled,true);
+  await controls.saveEncrypted.onclick();
+  assert.equal(encryptedCalls,0);
+  resolvePlain({name:'plain.json'});
+  await saving;
+  assert.equal(controls.savePlain.disabled,false);
+  assert.equal(controls.saveEncrypted.disabled,false);
+  assert.equal(controls.share.disabled,false);
+});
