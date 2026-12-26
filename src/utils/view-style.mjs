@@ -11,7 +11,9 @@ const STYLE_PROPERTIES = Object.freeze({
 
 function writeStyle(element,property,value){
   const style=element && element.style;
-  const cssProperty=STYLE_PROPERTIES[property];
+  const cssProperty=Object.prototype.hasOwnProperty.call(STYLE_PROPERTIES,property)
+    ? STYLE_PROPERTIES[property]
+    : null;
   if(!style || !cssProperty) return false;
   if(cssProperty.startsWith('--') && typeof style.setProperty==='function'){
     style.setProperty(cssProperty,value);

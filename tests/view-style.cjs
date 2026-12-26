@@ -36,6 +36,8 @@ test('view style helpers accept only hex colors and write them through CSSOM pro
   assert.equal(viewStyle.setHexColorStyle(element,'background','red;position:fixed'),false);
   assert.equal(element.style.background,'');
   assert.equal(viewStyle.setHexColorStyle(element,'color','#AABBCC'),false);
+  assert.equal(viewStyle.setHexColorStyle(element,'constructor','#AABBCC'),false);
+  assert.equal(viewStyle.setHexColorStyle(element,'__proto__','#AABBCC'),false);
 });
 
 test('dynamic percentage and grid styles are finite and bounded before CSSOM assignment',()=>{
