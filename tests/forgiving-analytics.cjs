@@ -106,3 +106,16 @@ test('recovery accepts leap-day keys and rejects impossible date strings',()=>{
     }
   });
 });
+
+test('recovery result and its nested latest recovery snapshot are immutable',()=>{
+  const result=analytics.computeRecovery([
+    {date:'2026-12-01',status:'missed'},
+    {date:'2026-12-02',status:'completed'}
+  ]);
+  assert.equal(Object.isFrozen(result),true);
+  assert.equal(Object.isFrozen(result.lastRecovery),true);
+  assert.throws(()=>{
+    result.lastRecovery.recoveredOn='2026-12-03';
+  },TypeError);
+  assert.equal(result.lastRecovery.recoveredOn,'2026-12-02');
+});
