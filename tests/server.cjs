@@ -19,7 +19,9 @@ test('local server defaults to loopback and requires an explicit host override',
   assert.equal(resolveHost(undefined), '127.0.0.1');
   assert.equal(resolveHost(''), '127.0.0.1');
   assert.equal(resolveHost('0.0.0.0'), '0.0.0.0');
-  assert.equal(resolveHost('  0.0.0.0  '), '0.0.0.0');
+  assert.equal(resolveHost('0.0.0.0'), '0.0.0.0');
+  assert.equal(resolveHost('192.168.1.10'), '127.0.0.1');
+  assert.equal(resolveHost('  0.0.0.0  '), '127.0.0.1');
   assert.match(serverSource, /const HOST = resolveHost\(process\.env\.HOST\)/);
 });
 
