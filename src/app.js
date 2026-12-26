@@ -2316,7 +2316,7 @@ async function deleteHabitAndHistory(habitId){
       state.lastBackupAt=backupController.lastSavedAt();
       try{
         saveMeta();
-        if (!HabitStorage.isLocked) await HabitStorage.flush();
+        await HabitStorage.flush();
       }catch { /* The completed erasure is not undone by a failed metadata flush. */ }
     }
     return {deleted:true,backupSaved,legacyCleanupFailed:false};
