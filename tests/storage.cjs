@@ -362,7 +362,7 @@ async function main(){
         request.onerror=()=>reject(request.error);
       });
       const metadata=JSON.parse(record.value);
-      metadata.salt=metadata.salt.slice(0,-1)+(metadata.salt.endsWith('A')?'B':'A');
+      metadata.salt=(metadata.salt.startsWith('A')?'B':'A')+metadata.salt.slice(1);
       await new Promise((resolve,reject)=>{
         const transaction=db.transaction('records','readwrite');
         transaction.objectStore('records').put({...record,value:JSON.stringify(metadata)});
