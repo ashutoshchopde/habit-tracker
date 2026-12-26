@@ -450,6 +450,8 @@ test('theme file import rejects missing, non-finite and negative byte sizes befo
   await modulesReady;
   const invalidFiles=[
     {content:'{}'},
+    {size:null,content:'{}'},
+    {size:'10',content:'{}'},
     {size:NaN,content:'{}'},
     {size:Infinity,content:'{}'},
     {size:-1,content:'{}'},
