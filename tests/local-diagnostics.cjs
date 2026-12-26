@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '..', 'src/utils/local-diagnostics.mjs'), 'utf8');
+const storageSource = fs.readFileSync(path.join(__dirname, '..', 'src/stores/storage.mjs'), 'utf8');
 
 let CAPACITY;
 let EVENT_CODES;
@@ -83,4 +84,19 @@ test('local diagnostics exposes named exports without publishing a browser globa
   assert.match(source, /^export function createLocalDiagnostics\(/m);
   assert.match(source, /export const LocalDiagnostics = createLocalDiagnostics\(\);/);
   assert.doesNotMatch(source,/window\.HabitDiagnostics|globalThis\.HabitDiagnostics|__HT_TEST_STORAGE_BRIDGE__/);
+});
+
+test('every storage diagnostic category is registered in the privacy-safe allow-list', () => {
+  const usedCodes = [...storageSource.matchAll(/recordLocalDiagnostic\\(\\s*'([^']+)'/g)]
+    .map(match => match[1]);
+  const unregistered = [...new Set(usedCodes.filter(code => !EVENT_CODES.includes(code)))];
+
+  assert.deepEqual(unregistered, [],
+    'storage must not attempt to record diagnostic categories rejected by LocalDiagnostics');
+
+  const diagnostics = createLocalDiagnostics(() => 77);
+  assert.equal(diagnostics.record('vault-kdf-upgrade-failed'), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(diagnostics.snapshot())), [
+    {code:'vault-kdf-upgrade-failed',timestamp:77}
+  ]);
 });
