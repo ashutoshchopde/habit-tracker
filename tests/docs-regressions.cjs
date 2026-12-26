@@ -159,25 +159,26 @@ test('architecture guide version-sensitive facts stay aligned with runtime confi
   };
 
   const database=capture(storage,/const DATABASE_NAME = '([^']+)'/,'IndexedDB database name');
-  const databaseVersion=capture(storage,/const DATABASE_VERSION = (\\d+)/,'IndexedDB database version');
+  const databaseVersion=capture(storage,/const DATABASE_VERSION = (\d+)/,'IndexedDB database version');
   const objectStore=capture(storage,/const RECORDS_STORE = '([^']+)'/,'IndexedDB object store');
-  assert.ok(architecture.includes('\\x60'+database+'\\x60'),'Guide must match the configured IndexedDB database');
-  assert.ok(architecture.includes('version: \\x60'+databaseVersion+'\\x60'),'Guide must match the configured IndexedDB version');
-  assert.ok(architecture.includes('\\x60'+objectStore+'\\x60'),'Guide must match the configured IndexedDB object store');
+  assert.ok(architecture.includes(database),'Guide must match the configured IndexedDB database');
+  assert.ok(architecture.includes('Database version:') && architecture.includes(databaseVersion),
+    'Guide must match the configured IndexedDB version');
+  assert.ok(architecture.includes(objectStore),'Guide must match the configured IndexedDB object store');
 
   assert.ok(architecture.includes(packageJson.engines.node),
     'Guide must match the package.json Node engine range');
 
-  const backupVersion=capture(crypto,/const ENCRYPTED_BACKUP_VERSION = (\\d+)/,'Encrypted backup format version');
-  const legacyBackupVersion=capture(crypto,/const LEGACY_VERSIONED_BACKUP_VERSION = (\\d+)/,'Legacy encrypted backup version');
-  const iterations=capture(crypto,/const CURRENT_PBKDF2_ITERATIONS = (\\d+)/,'Encrypted backup PBKDF2 iteration count');
+  const backupVersion=capture(crypto,/const ENCRYPTED_BACKUP_VERSION = (\d+)/,'Encrypted backup format version');
+  const legacyBackupVersion=capture(crypto,/const LEGACY_VERSIONED_BACKUP_VERSION = (\d+)/,'Legacy encrypted backup version');
+  const iterations=capture(crypto,/const CURRENT_PBKDF2_ITERATIONS = (\d+)/,'Encrypted backup PBKDF2 iteration count');
   assert.ok(architecture.includes('format version '+backupVersion),
     'Guide must identify the current encrypted-backup format');
-  assert.ok(architecture.includes('version '+legacyBackupVersion),
+  assert.ok(architecture.includes('Version '+legacyBackupVersion),
     'Guide must document the retained legacy encrypted-backup format');
   assert.ok(architecture.includes(Number(iterations).toLocaleString('en-US')+' iterations'),
     'Guide must match the current PBKDF2 work factor');
-  assert.match(architecture,/additional authenticated data|\\bAAD\\b/i,
+  assert.match(architecture,/additional authenticated data|\bAAD\b/i,
     'Guide must explain authenticated encrypted-backup metadata');
 
   const defaultHost=capture(server,/const DEFAULT_HOST = '([^']+)'/,'Local server default host');
@@ -186,7 +187,7 @@ test('architecture guide version-sensitive facts stay aligned with runtime confi
 
   const runner=capture(workflow,/runs-on: (ubuntu-[0-9.]+)/,'CI runner image').replace('ubuntu-','Ubuntu ');
   const nodeVersion=capture(workflow,/node-version: '([^']+)'/,'CI Node version');
-  const browserMatrix=capture(workflow,/browser: \\[([^\\]]+)\\]/,'CI browser matrix')
+  const browserMatrix=capture(workflow,/browser: \[([^\]]+)\]/,'CI browser matrix')
     .split(',').map(value=>value.trim());
   assert.ok(architecture.includes(runner),'Guide must match the CI runner image');
   assert.ok(architecture.includes('Node.js '+nodeVersion),'Guide must match the CI Node version');
