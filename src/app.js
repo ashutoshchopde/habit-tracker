@@ -1623,8 +1623,8 @@ function applyInlineStyleProperties(element,declarations){
     const property=declaration.slice(0,separator).trim();
     const rawValue=declaration.slice(separator+1).trim();
     if(!/^(?:--[a-z][a-z0-9_-]*|[a-z][a-z0-9-]*)$/i.test(property) || !rawValue) continue;
-    const important=/\\s*!important\\s*$/i.test(rawValue);
-    const value=important?rawValue.replace(/\\s*!important\\s*$/i,'').trim():rawValue;
+    const important=rawValue.toLowerCase().endsWith('!important');
+    const value=important?rawValue.slice(0,-10).trim():rawValue;
     if(value) element.style.setProperty(property,value,important?'important':'');
   }
 }
