@@ -167,7 +167,7 @@ test('deployment build derives a complete versioned module precache and bypasses
     cacheName:'habit-tracker-v' + packageJson.version + '-testfingerprint',
     assets
   });
-  assert.match(generated,/new Request\\(new URL\\(asset, self\\.registration\\.scope\\)\\.href,\\s*\\{\\s*cache:\\s*['"]reload['"]\\s*\\}\\)/,
+  assert.match(generated,/new Request\(new URL\(asset, self\.registration\.scope\)\.href,\s*\{\s*cache:\s*['"]reload['"]\s*\}\)/,
     "installation must resolve precache assets against the service-worker scope and bypass intermediary caches");
   assert.ok(generated.includes('habit-tracker-v' + packageJson.version + '-testfingerprint'));
   assert.match(generated,/const ASSETS = \[/);
@@ -229,12 +229,12 @@ test('service-worker navigation uses the active versioned app shell without reva
 test('service-worker update activation is user-gated and reloads controlled tabs', () => {
   const worker = read('sw.js');
   const application = read('src/app.js');
-  assert.match(worker,/SKIP_WAITING[\\s\\S]{0,500}skipWaiting/);
-  assert.doesNotMatch(worker,/\\.then\\(\\(\\)\\s*=>\\s*self\\.skipWaiting\\(\\)\\)/,
+  assert.match(worker,/SKIP_WAITING[\s\S]{0,500}skipWaiting/);
+  assert.doesNotMatch(worker, /\.then\(\(\)\s*=>\s*self\.skipWaiting\(\)\)/,
     'install must not activate a new worker without explicit approval');
-  assert.match(application,/waiting\\.postMessage\\(\\{type:'SKIP_WAITING'\\}\\)/);
-  assert.match(application,/controllerchange[\\s\\S]{0,400}window\\.location\\.reload\\(\\)/,
-    'all controlled tabs must reload when the accepted worker takes control');
+  assert.match(application,/waiting\.postMessage\(\{type:'SKIP_WAITING'\}\)/);
+  assert.match(application,/controllerchange[\s\S]{0,400}window\.location\.reload\(\)/,
+    'updated app tabs must reload immediately after the new worker takes control');
 });
 
 test('bottom sheet sizing follows visualViewport and scrolls focused controls into view', () => {
