@@ -2,7 +2,7 @@
 """Build a compact animated product tour from real iPhone PWA captures."""
 
 from pathlib import Path
-from PIL import Image, ImageOps
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 SCREENSHOTS = ROOT / "docs" / "screenshots"
@@ -15,13 +15,22 @@ ASPECT_RATIO_TOLERANCE = 0.002
 HOLD_MS = 1100
 TRANSITION_MS = 100
 TRANSITION_STEPS = 3
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 def load_screen(name: str) -> Image.Image:
     path = SCREENSHOTS / name
     if not path.is_file():
         raise FileNotFoundError(f"Missing screenshot: {path}")
+    # This build consumes fixed Playwright PNG captures only. Check the
+    # signature before Pillow's format autodetection so a renamed TIFF or other
+    # untrusted image cannot reach a different decoder/plugin.
+    with path.open("rb") as image_file:
+        if image_file.read(len(PNG_SIGNATURE)) != PNG_SIGNATURE:
+            raise ValueError(f"{name} is not a valid PNG screenshot; refusing other image formats.")
     with Image.open(path) as source:
+        if source.format != "PNG":
+            raise ValueError(f"{name} is not a PNG screenshot; refusing other image formats.")
         width, height = source.size
         actual_ratio = width / height
         if abs(actual_ratio - EXPECTED_ASPECT_RATIO) > ASPECT_RATIO_TOLERANCE:
