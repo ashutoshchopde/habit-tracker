@@ -10,23 +10,9 @@ const { discoverAssets } = require('./build-pwa.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const SITE_ROOT = path.join(ROOT, '_site');
-function validateDeployedUrl(value){
-  if(!value) return '';
-  let url;
-  try{url=new URL(value);}catch(_error){
-    throw new Error('HABIT_TRACKER_URL must be an absolute HTTPS URL or a loopback HTTP URL');
-  }
-  if(url.username||url.password||url.hash){
-    throw new Error('HABIT_TRACKER_URL must not contain credentials or a fragment');
-  }
-  const isHttps=url.protocol==='https:'&&Boolean(url.hostname);
-  const isLoopbackHttp=url.protocol==='http:'&&url.hostname==='127.0.0.1';
-  if(!isHttps&&!isLoopbackHttp){
-    throw new Error('HABIT_TRACKER_URL must use HTTPS (or HTTP on 127.0.0.1 for local testing)');
-  }
-  return url.href;
-}
-const DEPLOYED_URL = validateDeployedUrl(process.env.HABIT_TRACKER_URL || '');
+const {validateDeployedUrl,resolveStaticFile}=require('./deployed-pwa-helpers.cjs');
+const DEPLOYED_URL=validateDeployedUrl(process.env.HABIT_TRACKER_URL||'');
+
 // Derive the complete transitive module graph from the same asset discovery
 // routine used by the PWA builder. The explicit list guards critical entrypoints.
 const EXPECTED_MODULES = [...new Set(
@@ -101,29 +87,14 @@ function createStaticServer(){
       response.writeHead(400).end('Bad request');
       return;
     }
-    if(pathname.includes('\\0')||pathname.includes('\\\\')){
-      response.writeHead(400).end('Bad request');
-      return;
-    }
     if(pathname === '/') pathname = '/index.html';
-    const file = path.resolve(realSiteRoot,'.'+pathname);
-    const relative=path.relative(realSiteRoot,file);
-    if(!relative||relative==='..'||relative.startsWith('..'+path.sep)||path.isAbsolute(relative)){
-      response.writeHead(403).end('Forbidden');
-      return;
-    }
     let realFile;
-    try{realFile=fs.realpathSync(file);}catch(_error){
-      response.writeHead(404).end('Not found');
-      return;
-    }
-    const realRelative=path.relative(realSiteRoot,realFile);
-    if(!realRelative||realRelative==='..'||realRelative.startsWith('..'+path.sep)||path.isAbsolute(realRelative)){
-      response.writeHead(403).end('Forbidden');
-      return;
-    }
-    if(!fs.statSync(realFile).isFile()){
-      response.writeHead(404).end('Not found');
+    try{
+      realFile=resolveStaticFile(realSiteRoot,pathname);
+    }catch(error){
+      const status=error.code==='ERR_STATIC_PATH'?400:
+        error.code==='ERR_STATIC_ESCAPE'?403:404;
+      response.writeHead(status).end(status===403?'Forbidden':status===400?'Bad request':'Not found');
       return;
     }
     let body = fs.readFileSync(realFile);
