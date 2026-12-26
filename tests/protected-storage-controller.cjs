@@ -75,7 +75,7 @@ test('background and pagehide events immediately lock protected storage with a b
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(pagehideStorage.isLocked,true);
   assert.equal(pagehideReloads,1);
-  pagehideWindow.dispatch('pageshow');
+  pagehideWindow.dispatch('pageshow',{persisted:true});
   assert.equal(pagehideReloads,2,
     'a bfcache-restored locked page must reload to reinitialize the passphrase submit handler');
   assert.deepEqual(pagehideCalls,[{timeoutMs:250}]);
