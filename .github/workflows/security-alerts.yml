@@ -41,6 +41,8 @@ jobs:
             | jq '[.[][]]' > "${RUNNER_TEMP}/dependabot-alerts.json"
           gh api --paginate --slurp "/repos/${REPOSITORY}/code-scanning/alerts?state=open&per_page=100" \
             | jq '[.[][]]' > "${RUNNER_TEMP}/code-scanning-alerts.json"
+          gh api --paginate --slurp "/repos/${REPOSITORY}/code-scanning/alerts?state=open&ref=refs/pull/267/head&per_page=100" \
+            | jq '[.[][]]' > "${RUNNER_TEMP}/pr-code-scanning-alerts.json"
 
           dep_total=$(jq 'length' "${RUNNER_TEMP}/dependabot-alerts.json")
           dep_critical=$(jq '[.[] | select(.security_advisory.severity == "critical")] | length' "${RUNNER_TEMP}/dependabot-alerts.json")
@@ -53,6 +55,7 @@ jobs:
           code_high=$(jq '[.[] | select(.rule.security_severity_level == "high")] | length' "${RUNNER_TEMP}/code-scanning-alerts.json")
           code_medium=$(jq '[.[] | select(.rule.security_severity_level == "medium")] | length' "${RUNNER_TEMP}/code-scanning-alerts.json")
           code_low=$(jq '[.[] | select(.rule.security_severity_level == "low")] | length' "${RUNNER_TEMP}/code-scanning-alerts.json")
+          pr_code_total=$(jq 'length' "${RUNNER_TEMP}/pr-code-scanning-alerts.json")
 
           {
             echo "# Repository security alert inventory"
@@ -78,8 +81,15 @@ jobs:
               jq -r '.[] | [.number, .rule.id, (.rule.security_severity_level // .rule.severity), .rule.description, (.most_recent_instance.location.path // "unknown file"), (.most_recent_instance.location.start_line // 0), (.most_recent_instance.ref // "unknown"), .html_url] | @tsv' "${RUNNER_TEMP}/code-scanning-alerts.json" | sed 's/^/- /' >> "${GITHUB_STEP_SUMMARY}"
             fi
             echo
+            echo "## PR #267 code-scanning alerts"
+            echo
+            echo "Open alerts for refs/pull/267/head: ${pr_code_total}"
+            if [[ "$pr_code_total" -gt 0 ]]; then
+              jq -r '.[] | [.number, .rule.id, (.rule.security_severity_level // .rule.severity), .rule.description, (.most_recent_instance.location.path // "unknown file"), (.most_recent_instance.location.start_line // 0), (.most_recent_instance.ref // "unknown"), .html_url] | @tsv' "${RUNNER_TEMP}/pr-code-scanning-alerts.json" | sed 's/^/- /' >> "${GITHUB_STEP_SUMMARY}"
+            fi
+            echo
             echo "This workflow is read-only. It does not dismiss, resolve, close or modify alerts."
           } >> "${GITHUB_STEP_SUMMARY}"
 
           echo "Dependabot: ${dep_total} open (critical ${dep_critical}, high ${dep_high})"
-          echo "Code scanning: ${code_total} open (critical ${code_critical}, high ${code_high})"
+          echo "Code scanning: ${code_total} open (critical ${code_critical}, high ${code_high}); PR #267 ref alerts: ${pr_code_total}"
