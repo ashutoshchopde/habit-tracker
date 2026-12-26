@@ -3333,11 +3333,28 @@ async function init(){
       refreshButton.disabled = false;
     };
 
-    // This fires in every page controlled by the updated worker. Reload now
-    // rather than letting an old page lazily fetch modules from a new build.
+    let updateReloadInProgress = false;
+    const flushAndReloadForUpdate = async () => {
+      if (updateReloadInProgress) return;
+      updateReloadInProgress = true;
+      refreshButton.disabled = true;
+      updateText.textContent = 'Saving changes before updating…';
+      updateBanner.classList.remove('hidden');
+      try {
+        await HabitStorage.flush();
+        window.location.reload();
+      } catch (_error) {
+        updateReloadInProgress = false;
+        refreshButton.disabled = false;
+        updateText.textContent = 'Changes could not be saved yet. Retry the update after storage is available.';
+      }
+    };
+
+    // Every new-version-controlled tab flushes its pending IndexedDB writes
+    // before reloading, preventing a controller swap from interrupting a save.
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (wasControlled) {
-        window.location.reload();
+        flushAndReloadForUpdate();
         return;
       }
       wasControlled = true;
@@ -3376,7 +3393,7 @@ async function init(){
       window.addEventListener('pageshow', checkForUpdates);
     }).catch(() => console.warn('Service worker registration failed.'));
 
-    refreshButton.onclick = () => window.location.reload();
+    refreshButton.onclick = flushAndReloadForUpdate;
   } else {
     document.getElementById('btnRefresh').onclick = () => window.location.reload();
   }
