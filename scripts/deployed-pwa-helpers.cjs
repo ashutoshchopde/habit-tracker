@@ -28,8 +28,8 @@ function pathError(message,code){
 
 function isContained(root,target){
   const relative=path.relative(root,target);
-  return Boolean(relative)&&relative!=='..'&&
-    !relative.startsWith('..'+path.sep)&&!path.isAbsolute(relative);
+  return relative===''||(relative!=='..'&&
+    !relative.startsWith('..'+path.sep)&&!path.isAbsolute(relative));
 }
 
 function resolveStaticFile(siteRoot,pathname){
