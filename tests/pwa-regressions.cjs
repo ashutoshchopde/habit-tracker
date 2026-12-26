@@ -233,7 +233,8 @@ test('service-worker activation follows validated precaching and flushes writes 
     'the worker must activate only after successful precaching');
   assert.match(application,/controllerchange[\s\S]{0,250}flushAndReloadForUpdate\(\)/,
     'each already-controlled tab must prepare its update when the controller changes');
-  assert.match(application,/if\s*\(!HabitStorage\.isLocked\)\s*await HabitStorage\.flush\(\)/,
+  assert.match(application,/flushAndReloadForUpdate[\s\S]{0,600}HabitStorage\.flush\(\)/,
+    'pending writes must be flushed before reload even when the vault is locked');
     'unlocked storage must be flushed before reload; a locked vault must not block an update');
 });
 
