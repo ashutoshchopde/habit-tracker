@@ -1105,7 +1105,8 @@ test('Fallback rollback and clear operations cannot erase unrelated same-origin 
 
 test('Browser unlock screen isolates background controls and keeps passphrases bounded',()=>{
   assert.match(html,/id="vault-unlock-form"/);
-  assert.match(html,/maxlength="256"/);
+  assert.match(html,/maxlength="1024"/);
+  assert.match(vaultUnlockView,/new TextEncoder\(\)\.encode\(passphrase\)\.length>1024/);
   assert.match(vaultUnlockView,/function setBackgroundInert\(inert\)/);
   assert.match(vaultUnlockView,/setAttribute\('inert',''\)/);
   assert.match(vaultUnlockView,/removeAttribute\('inert'\)/);
