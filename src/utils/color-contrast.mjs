@@ -30,9 +30,27 @@ export function contrastSafeColor(color,surfaces,minimum = 4.5){
   const validSurfaces = Array.isArray(surfaces)
     ? surfaces.filter(surface => /^#[0-9a-f]{6}$/i.test(String(surface || '').trim()))
     : [];
-  if (!match || validSurfaces.length === 0) return color;
+  const requiredContrast = Number.isFinite(minimum)
+    ? Math.min(21,Math.max(1,minimum))
+    : 4.5;
+
+  const strongestFallback = () => {
+    if (!validSurfaces.length) return '#000000';
+    const worst = candidate => Math.min(...validSurfaces.map(surface =>
+      colorContrastRatio(candidate,surface)
+    ));
+    return worst('#000000') >= worst('#FFFFFF') ? '#000000' : '#FFFFFF';
+  };
+
+  // Never return an unvalidated caller-provided value. Without usable
+  // surfaces, preserve only a syntactically valid, normalized hex color.
+  if (!match) return strongestFallback();
   const original = '#' + match[1].toUpperCase();
-  const passes = candidate => validSurfaces.every(surface => colorContrastRatio(candidate,surface) >= minimum);
+  if (!validSurfaces.length) return original;
+
+  const passes = candidate => validSurfaces.every(surface =>
+    colorContrastRatio(candidate,surface) >= requiredContrast
+  );
   if (passes(original)) return original;
 
   const rgb = value => [0,2,4].map(offset => parseInt(value.slice(offset+1,offset+3),16));
@@ -48,15 +66,13 @@ export function contrastSafeColor(color,surfaces,minimum = 4.5){
       const next = rgb(candidate);
       const distance = Math.sqrt(source.reduce((sum,channel,index) =>
         sum + Math.pow(channel-next[index],2),0));
-      candidates.push({ color:candidate, distance });
+      candidates.push({color:candidate,distance});
       break;
     }
   }
   if (candidates.length) return candidates.sort((a,b) => a.distance-b.distance)[0].color;
 
-  // Impossible surface pairs can have no single foreground at the requested
-  // ratio. In that case choose black or white for the strongest worst-case
-  // contrast rather than leaving the original low-contrast color in place.
-  const worst = candidate => Math.min(...validSurfaces.map(surface => colorContrastRatio(candidate,surface)));
-  return worst('#000000') >= worst('#FFFFFF') ? '#000000' : '#FFFFFF';
+  // A requested ratio may be impossible across conflicting surfaces. Select
+  // whichever neutral has the strongest worst-case contrast.
+  return strongestFallback();
 }
