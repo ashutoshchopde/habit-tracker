@@ -318,7 +318,7 @@ test('weekly review treats non-finite expected counts and malformed habit dates 
   const active=[
     {id:'infinite',name:'Infinite target',type:'weekly',startDate:'2025-01-01'},
     {id:'nan',name:'NaN target',type:'weekly',startDate:'2025-01-01'},
-    {id:'invalid-date',name:'Invalid start',type:'weekly',startDate:'2025-02-30'}
+    {id:'invalid-date',name:'Invalid start',type:'weekly',startDate:'2024-02-30'}
   ];
   const selectors={
     isScheduledOn:()=>true,
