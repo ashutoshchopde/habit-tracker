@@ -2,9 +2,10 @@ const CACHE = 'habit-tracker-source';
 const NAVIGATION_TIMEOUT_MS = 1800;
 const ASSETS = [];
 
-// Cache Storage is shared by every app on an origin. Only Habit Tracker caches
-// are managed here, and each production build receives a unique cache name.
-const CACHE_PREFIX = 'habit-tracker-';
+// Cache Storage is shared by every app on an origin. Production builds use
+// this exact version/fingerprint format; do not delete arbitrary similarly
+// prefixed caches that may belong to another Pages project on the same origin.
+const PREVIOUS_APP_CACHE = /^habit-tracker-v\\d+\\.\\d+\\.\\d+-[a-f0-9]{12}$/;
 const MAX_CACHE_ENTRIES = 120;
 
 const EXPECTED_CONTENT_TYPES = Object.freeze({
@@ -65,7 +66,7 @@ self.addEventListener('activate', event => {
     self.clients.claim()
       .then(() => caches.keys())
       .then(keys => Promise.all(
-        keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE)
+        keys.filter(key => key !== CACHE && PREVIOUS_APP_CACHE.test(key))
           .map(key => caches.delete(key))
       ))
   );
