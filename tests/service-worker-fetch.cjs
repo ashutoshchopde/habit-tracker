@@ -146,7 +146,7 @@ function createHarness({
     const waitUntilPromises = [];
     const handler = listeners.get('message');
     assert.equal(typeof handler,'function','service worker must register a message handler');
-    handler({data,waitUntil(promise){waitUntilPromises.push(Promise.resolve(promise));}});
+    handler({data,source:{url:scope},waitUntil(promise){waitUntilPromises.push(Promise.resolve(promise));}});
     return Promise.all(waitUntilPromises);
   }
 
@@ -338,6 +338,7 @@ test('navigation timeout without a trusted cached shell returns an explicit 503 
   const harness=createHarness({fetchImpl:()=>new Promise(()=>{})});
   const event=harness.dispatch(req);
   assert.equal(event.lateWaitUntil,false);
+  while(harness.timers.size===0) await new Promise(resolve=>setImmediate(resolve));
   harness.fireTimers();
   const response=await event.responsePromise;
   assert.ok(response instanceof Response);
