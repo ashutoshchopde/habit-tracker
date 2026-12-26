@@ -204,7 +204,7 @@
       applyThemeVariables(null,resolved);
       if (accentColor && accentColor.toLowerCase() !== '#007aff') {
         const defaultSurfaces = resolved === 'dark' ? ['#000000','#1C1C1E'] : ['#F2F2F7','#FFFFFF'];
-        const visibleAccent = contrastSafeColor(m.accentColor,defaultSurfaces,4.6);
+        const visibleAccent = contrastSafeColor(accentColor,defaultSurfaces,4.6);
         document.documentElement.style.setProperty('--blue', visibleAccent);
         document.documentElement.style.setProperty('--blue-foreground', contrastTextColor(visibleAccent));
       }
