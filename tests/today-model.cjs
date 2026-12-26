@@ -189,7 +189,7 @@ test('completion toggle plan sets and clears only the selected day bit',()=>{
     isScheduledOn:()=>{ calls.push('schedule'); return true; },
     isCompletedOnDate:()=>{ calls.push('completion'); return false; },
     readMonthMask:()=>{ calls.push('read'); return 5; },
-    setBit:(mask,_index,_value)=>{
+    setBit:(mask,index,value)=>{
       calls.push('bit');
       const bit = 1 << index;
       return value ? (mask | bit) >>> 0 : (mask & ~bit) >>> 0;
@@ -305,7 +305,7 @@ test('completion toggle rejects invalid dates and rest days before reading or wr
     isRestDay:()=>true,
     isCompletedOnDate:()=>false,
     readMonthMask:()=>{reads++;return 0;},
-    setBit:(mask,index,value)=>{bitWrites++;return mask;}
+    setBit:(mask,_index,_value)=>{bitWrites++;return mask;}
   };
   assert.equal(model.planCompletionToggle(habitValue,new Date('invalid'),selectors),null);
   assert.equal(model.planCompletionToggle(habitValue,'2026-12-17',selectors),null);
