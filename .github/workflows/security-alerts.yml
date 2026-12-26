@@ -64,7 +64,7 @@ jobs:
           node scripts/security-alert-inventory.cjs \
             "${RUNNER_TEMP}/dependabot-alerts.json" \
             "${RUNNER_TEMP}/code-scanning-alerts.json" \
-            >> "${GITHUB_STEP_SUMMARY}"
+            | tee -a "${GITHUB_STEP_SUMMARY}"
 
           echo "Dependabot: ${dep_total} open (critical ${dep_critical}, high ${dep_high})"
           echo "Code scanning: ${code_total} open (critical ${code_critical}, high ${code_high})"
