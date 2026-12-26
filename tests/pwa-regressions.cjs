@@ -226,13 +226,15 @@ test('service-worker navigation uses the active versioned app shell without reva
   assert.equal(response,cachedIndex,'the cached app shell for the active worker must win');
 });
 
-test('service-worker activation follows validated precaching and coordinates tab reloads', () => {
+test('service-worker activation follows validated precaching and flushes writes before tab reload', () => {
   const worker = read('sw.js');
   const application = read('src/app.js');
   assert.match(worker, /\.then\(\(\)\s*=>\s*self\.skipWaiting\(\)\)/,
     'the worker must activate only after successful precaching');
-  assert.match(application,/controllerchange[\s\S]{0,400}window\.location\.reload\(\)/,
-    'updated app tabs must reload immediately after the new worker takes control');
+  assert.match(application,/controllerchange[\s\S]{0,250}flushAndReloadForUpdate\(\)/,
+    'each already-controlled tab must prepare its update when the controller changes');
+  assert.match(application,/flushAndReloadForUpdate[\s\S]{0,600}HabitStorage\.flush\(\)/,
+    'pending storage writes must settle before the tab reloads');
 });
 
 test('bottom sheet sizing follows visualViewport and scrolls focused controls into view', () => {
