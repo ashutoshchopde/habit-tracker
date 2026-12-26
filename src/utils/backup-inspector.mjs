@@ -1,5 +1,7 @@
 'use strict';
 
+import { MAX_BACKUP_FILE_BYTES, parseBoundedJson } from './bounded-json.mjs';
+
 export function createBackupInspector(storage, sanitizeImport, keys){
     if (!storage || typeof storage.keys !== 'function' ||
         typeof storage.getItem !== 'function' ||
@@ -27,20 +29,26 @@ export function createBackupInspector(storage, sanitizeImport, keys){
         };
       }
       try {
-        const parsed = JSON.parse(raw);
+        const parsed = parseBoundedJson(raw,{maxBytes:MAX_BACKUP_FILE_BYTES});
         const clean = sanitizeImport(parsed);
         if (!clean) throw new Error('Invalid snapshot structure');
+        const isRecord=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
+        for(const section of ['data','notes','activities','goalEvents']){
+          if(Object.prototype.hasOwnProperty.call(parsed,section)&&!isRecord(parsed[section])){
+            throw new Error('Invalid snapshot '+section+' section');
+          }
+        }
 
         const sourceHabitCount = parsed.meta.habits.length;
         const sourceTodoCount = Array.isArray(parsed.meta.todos) ? parsed.meta.todos.length : 0;
         const cleanTodoCount = Array.isArray(clean.meta.todos) ? clean.meta.todos.length : 0;
-        const sourceDataCount = parsed.data && typeof parsed.data === 'object'
+        const sourceDataCount = isRecord(parsed.data)
           ? Object.keys(parsed.data).length : 0;
-        const sourceNoteCount = parsed.notes && typeof parsed.notes === 'object'
+        const sourceNoteCount = isRecord(parsed.notes)
           ? Object.keys(parsed.notes).length : 0;
-        const sourceActivityCount = parsed.activities && typeof parsed.activities === 'object'
+        const sourceActivityCount = isRecord(parsed.activities)
           ? Object.keys(parsed.activities).length : 0;
-        const sourceGoalEventCount = parsed.goalEvents && typeof parsed.goalEvents === 'object'
+        const sourceGoalEventCount = isRecord(parsed.goalEvents)
           ? Object.keys(parsed.goalEvents).length : 0;
 
         if (clean.meta.habits.length !== sourceHabitCount ||
