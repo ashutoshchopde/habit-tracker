@@ -101,9 +101,9 @@ function createStaticServer(){
       body = Buffer.concat([body,Buffer.from('\n// deployed-pwa-acceptance-update-v2\n')]);
     }
     const headers = {
-      'Content-Type':MIME_TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
+      'Content-Type':MIME_TYPES[path.extname(realFile).toLowerCase()] || 'application/octet-stream',
       'X-Content-Type-Options':'nosniff',
-      'Cache-Control':path.basename(file)==='sw.js' ? 'no-cache' : 'public, max-age=0, must-revalidate'
+      'Cache-Control':path.basename(realFile)==='sw.js' ? 'no-cache' : 'public, max-age=0, must-revalidate'
     };
     response.writeHead(200,headers).end(body);
   });
