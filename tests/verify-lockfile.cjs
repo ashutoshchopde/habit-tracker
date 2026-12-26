@@ -160,8 +160,8 @@ test('lockfile verifier rejects malformed SHA-512 digest lengths',()=>{
 });
 
 test('gitignore matcher detects wildcard and recursive lockfile exclusions',()=>{
-  assert.equal(isIgnoredByGitignore('bun.lock\\n','bun.lock'),true);
-  assert.equal(isIgnoredByGitignore('*.lock\\n','bun.lock'),true);
+  assert.equal(isIgnoredByGitignore('bun.lock\n','bun.lock'),true);
+  assert.equal(isIgnoredByGitignore('*.lock\n','bun.lock'),true);
   assert.equal(isIgnoredByGitignore('*.json\n','package.json'),true);
   assert.equal(isIgnoredByGitignore('**/package-lock.json\n','package-lock.json'),true);
   assert.equal(isIgnoredByGitignore('/package.json\n','package.json'),true);
@@ -176,4 +176,7 @@ test('lockfile verifier rejects wildcard ignores that hide package manifests',()
   withFixture(({root})=>{
     assert.throws(()=>verifyLockfile(root),/must remain tracked/);
   },'**/package-lock.json\n');
+  withFixture(({root})=>{
+    assert.throws(()=>verifyLockfile(root),/must remain tracked/);
+  },'bun.lock\n');
 });
