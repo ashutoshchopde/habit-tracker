@@ -48,6 +48,7 @@ const storageFactories = (() => {
     const cache = new Map();
     const versions = new Map();
     const pendingWrites = new Set();
+    const activeTransactions = new Set();
     let database = null;
     let backend = 'uninitialized';
     let initialized = false;
@@ -442,6 +443,7 @@ const storageFactories = (() => {
 
     async function persistAndBroadcast(operations){
       const persistedOperations=await encodePersistedOperations(operations);
+      if(locked) throw vaultError('VAULT_LOCKED','Protected device data was locked before the write could commit.');
       await persistOperations(persistedOperations);
       if (broadcastChannel){
         try { broadcastChannel.postMessage({type:'mutations',operations:persistedOperations}); }
@@ -481,6 +483,7 @@ const storageFactories = (() => {
 
 
     function persistOperations(operations){
+      if(locked) return Promise.reject(vaultError('VAULT_LOCKED','Protected device data is locked.'));
       if (!operations.length) return Promise.resolve();
   /* HT_TEST_ONLY_START */
       try { checkTestQuota(operations); }
@@ -547,17 +550,23 @@ const storageFactories = (() => {
       return new Promise((resolve,reject) => {
         let transaction;
         let settled = false;
+        const forgetTransaction=()=>{
+          if(transaction) activeTransactions.delete(transaction);
+        };
         const fail = error => {
           if (settled) return;
           settled = true;
+          forgetTransaction();
           recordLocalDiagnostic(diagnosticCodeForError(error,'indexeddb-write-failed'));
           reject(error || new Error('Could not save habit data'));
         };
         try { transaction = database.transaction(RECORDS_STORE,'readwrite'); }
         catch (error) { fail(error); return; }
+        activeTransactions.add(transaction);
         transaction.oncomplete = () => {
           if (settled) return;
           settled = true;
+          forgetTransaction();
           resolve();
         };
         transaction.onerror = () => fail(transaction.error);
@@ -934,6 +943,15 @@ const storageFactories = (() => {
           })
         ]);
       }finally{
+        if(pendingWrites.size){
+          for(const transaction of activeTransactions){
+            try { transaction.abort(); } catch(_error) { /* A transaction already completed needs no abort. */ }
+          }
+          await Promise.race([
+            pending,
+            new Promise(resolve=>global.setTimeout(resolve,50))
+          ]);
+        }
         if(timeoutHandle!==null && typeof global.clearTimeout==='function'){
           global.clearTimeout(timeoutHandle);
         }
