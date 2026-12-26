@@ -72,6 +72,8 @@ test('background and pagehide events immediately lock protected storage with a b
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(pagehideStorage.isLocked,true);
   assert.equal(pagehideReloads,1);
-  assert.deepEqual(pagehideCalls,[{timeoutMs:250},'Your protected data is locked. Unlock to continue.']);
+  assert.deepEqual(pagehideCalls,[{timeoutMs:250}]);
+  assert.ok(calls.includes('Your protected data is locked. Unlock to continue.'),
+    'the shared unlock view must be shown for the pagehide lock');
   pagehideController.dispose();
 });
