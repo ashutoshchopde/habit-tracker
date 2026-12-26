@@ -334,3 +334,30 @@ test('weekly review treats non-finite expected counts and malformed habit dates 
   assert.equal(result.totalCompleted,0);
   assert.equal(result.completionRate,0);
 });
+
+test('reliability metrics reject malformed start dates and non-finite fortnightly targets',()=>{
+  const today=new Date(2026,11,26);
+  const selectors={
+    windowDays:14,
+    isScheduledOn:()=>true,
+    isRestDay:()=>false,
+    isCompletedOnDate:()=>true,
+    getWeekStart:date=>new Date(
+      date.getFullYear(),date.getMonth(),date.getDate()-((date.getDay()+6)%7)
+    )
+  };
+  const malformedDate=model.computeReliabilityMetrics({
+    goalDirection:'build',type:'biweekly',startDate:'2026-02-30',sloTarget:100
+  },today,selectors);
+  assert.equal(malformedDate.eligible,0);
+  assert.equal(malformedDate.completed,0);
+
+  for(const expected of [NaN,Infinity,-Infinity]){
+    const metrics=model.computeReliabilityMetrics({
+      goalDirection:'build',type:'fortnightly',startDate:'2026-01-01',sloTarget:100
+    },today,{...selectors,expectedForWeek:()=>expected});
+    assert.equal(Number.isFinite(metrics.eligible),true);
+    assert.equal(metrics.eligible,0);
+    assert.equal(metrics.completed,0);
+  }
+});
