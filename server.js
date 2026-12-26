@@ -6,48 +6,101 @@ const express = require('express');
 const { buildPwa } = require('./scripts/build-pwa.cjs');
 
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = '0.0.0.0';
+const DEFAULT_HOST = '127.0.0.1';
+// Bind to loopback by default. Set HOST=0.0.0.0 explicitly for containers or LAN access.
+const HOST = process.env.HOST || DEFAULT_HOST;
 const ROOT_DIR = __dirname;
 const SITE_DIR = path.join(ROOT_DIR, '_site');
 
-if (!fs.existsSync(path.join(SITE_DIR, 'index.html'))) {
-  buildPwa({ rootDir: ROOT_DIR, outputDir: SITE_DIR });
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "script-src-attr 'none'",
+  "style-src 'self'",
+  "style-src-elem 'self'",
+  "style-src-attr 'none'",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "font-src 'self' data:",
+  "frame-src 'none'",
+  "frame-ancestors 'none'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "media-src 'self' blob:",
+  "base-uri 'none'",
+  "object-src 'none'",
+  "form-action 'none'"
+].join('; ');
+
+const SECURITY_HEADERS = Object.freeze({
+  'Content-Security-Policy': CONTENT_SECURITY_POLICY,
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin'
+});
+
+function createApp() {
+  if (!fs.existsSync(path.join(SITE_DIR, 'index.html'))) {
+    buildPwa({ rootDir: ROOT_DIR, outputDir: SITE_DIR });
+  }
+
+  const app = express();
+  app.disable('x-powered-by');
+
+  app.use((req, res, next) => {
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+      res.setHeader(name, value);
+    }
+    if (req.path === '/sw.js' || req.path === '/' || req.path === '/index.html') {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+    next();
+  });
+
+  app.use(express.static(SITE_DIR, {
+    dotfiles: 'ignore',
+    index: 'index.html',
+    setHeaders(res, filePath) {
+      if (filePath.endsWith('.mjs') || filePath.endsWith('.js')) {
+        res.type('application/javascript; charset=utf-8');
+      }
+    }
+  }));
+
+  app.use((req, res) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.status(405).type('text/plain; charset=utf-8').send('Method Not Allowed');
+      return;
+    }
+    if (path.extname(req.path)) {
+      res.status(404).type('text/plain; charset=utf-8').send('Not Found');
+      return;
+    }
+    res.sendFile(path.join(SITE_DIR, 'index.html'));
+  });
+
+  return app;
 }
 
-const app = express();
-app.disable('x-powered-by');
+function startServer() {
+  const app = createApp();
+  return app.listen(PORT, HOST, () => {
+    process.stdout.write(`Habit Tracker serving ${SITE_DIR} at http://${HOST}:${PORT}\\n`);
+  });
+}
 
-app.use((req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'no-referrer');
-  if (req.path === '/sw.js' || req.path === '/' || req.path === '/index.html') {
-    res.setHeader('Cache-Control', 'no-cache');
-  }
-  next();
-});
+if (require.main === module) {
+  startServer();
+}
 
-app.use(express.static(SITE_DIR, {
-  dotfiles: 'ignore',
-  index: 'index.html',
-  setHeaders(res, filePath) {
-    if (filePath.endsWith('.mjs') || filePath.endsWith('.js')) {
-      res.type('application/javascript; charset=utf-8');
-    }
-  }
-}));
-
-app.use((req, res) => {
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.status(405).type('text/plain; charset=utf-8').send('Method Not Allowed');
-    return;
-  }
-  if (path.extname(req.path)) {
-    res.status(404).type('text/plain; charset=utf-8').send('Not Found');
-    return;
-  }
-  res.sendFile(path.join(SITE_DIR, 'index.html'));
-});
-
-app.listen(PORT, HOST, () => {
-  process.stdout.write(`Habit Tracker serving ${SITE_DIR} at http://${HOST}:${PORT}\n`);
-});
+module.exports = {
+  createApp,
+  startServer,
+  DEFAULT_HOST,
+  HOST,
+  PORT,
+  SECURITY_HEADERS
+};
