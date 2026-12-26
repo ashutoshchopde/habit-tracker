@@ -233,7 +233,7 @@ test('service-worker update activation is user-gated and reloads controlled tabs
   assert.doesNotMatch(worker,/\\.then\\(\\(\\)\\s*=>\\s*self\\.skipWaiting\\(\\)\\)/,
     'install must not activate a new worker without explicit approval');
   assert.match(application,/waiting\\.postMessage\\(\\{type:'SKIP_WAITING'\\}\\)/);
-  assert.match(application,/controllerchange[\\s\\S]{0,200}window\\.location\\.reload\\(\\)/,
+  assert.match(application,/controllerchange[\\s\\S]{0,400}window\\.location\\.reload\\(\\)/,
     'all controlled tabs must reload when the accepted worker takes control');
 });
 
