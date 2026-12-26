@@ -1994,12 +1994,17 @@ function sanitizeHabit(h, i){
     ...HabitGoalStore.sanitizeGoalConfig(h),
     archived: !!h.archived,
     paused: !!h.paused,
-    startDate: (typeof h.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.startDate))
+    startDate: isValidCalendarDateKey(h.startDate)
       ? h.startDate : formatLocalDate(new Date()),
     customTarget: Number.isInteger(h.customTarget) ? Math.max(1, Math.min(7, h.customTarget)) : 4,
     specificDays: sd,
     timeOfDay: ['morning','afternoon','evening','anytime'].includes(h.timeOfDay) ? h.timeOfDay : 'anytime'
   };
+}
+function isValidCalendarDateKey(value){
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year,month,day]=value.split('-').map(Number);
+  return year>=1&&year<=9999&&isValidCalendarDate(year,month,day);
 }
 function isValidCalendarDate(year,month,day){
   if(!Number.isInteger(year)||!Number.isInteger(month)||!Number.isInteger(day)||
