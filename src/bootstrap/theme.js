@@ -1,7 +1,7 @@
 (function(){
   function validateCustomTheme(raw){
     const hex = /^#[0-9A-Fa-f]{6}$/;
-    const alpha = /^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*(?:0?\.\d+|0|1)\s*)?\)$/;
+    const alpha = /^rgba?\(\s*(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\s*,\s*(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\s*,\s*(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\s*(,\s*(?:0?\.\d+|0|1)\s*)?\)$/;
     const colorKeys = ['bg','card','text','muted','blue','green','orange','red'];
     const alphaKeys = ['sep','fill','tabbar-bg'];
     if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
@@ -161,11 +161,23 @@
 
   try{
     const m = JSON.parse(localStorage.getItem('ht:theme:v1') || '{}');
-    const pref = m.theme || 'system';
+    const pref = ['system','light','dark'].includes(m.theme) ? m.theme : 'system';
+    const accentColor = typeof m.accentColor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(m.accentColor)
+      ? m.accentColor : '';
     const resolved = pref === 'system'
       ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
       : pref;
     document.documentElement.setAttribute('data-theme', resolved);
+    if(m.theme!==pref || m.accentColor!==accentColor){
+      try{
+        localStorage.setItem('ht:theme:v1',JSON.stringify({
+          theme:pref,
+          accentColor,
+          themePreset:m.themePreset || 'default',
+          customTheme:m.customTheme || null
+        }));
+      }catch { /* Canonical theme preferences are best-effort when storage is unavailable. */ }
+    }
     let preset = m.themePreset || 'default';
     let theme = null;
     if (preset === 'custom') theme = validateCustomTheme(m.customTheme);
@@ -182,7 +194,7 @@
       try {
         localStorage.setItem('ht:theme:v1',JSON.stringify({
           theme:pref,
-          accentColor:m.accentColor || '',
+          accentColor,
           themePreset:'default',
           customTheme:null
         }));
@@ -190,9 +202,7 @@
     }
     if (preset === 'default') {
       applyThemeVariables(null,resolved);
-      if (typeof m.accentColor === 'string'
-          && /^#[0-9A-Fa-f]{6}$/.test(m.accentColor)
-          && m.accentColor.toLowerCase() !== '#007aff') {
+      if (accentColor && accentColor.toLowerCase() !== '#007aff') {
         const defaultSurfaces = resolved === 'dark' ? ['#000000','#1C1C1E'] : ['#F2F2F7','#FFFFFF'];
         const visibleAccent = contrastSafeColor(m.accentColor,defaultSurfaces,4.6);
         document.documentElement.style.setProperty('--blue', visibleAccent);
