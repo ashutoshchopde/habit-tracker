@@ -47,7 +47,7 @@ test('GDPR data protection by design and Canadian safeguards keep habit content 
   assert.match(storage,/backend=fallback \? 'localstorage' : 'memory'/,
     'the compatibility fallback must be explicit and documented');
   assert.match(serviceWorker,/if\s*\(e\.request\.method\s*!==\s*'GET'\)\s*return;/);
-  assert.match(serviceWorker,/if\s*\(url\.origin\s*!==\s*self\.location\.origin\)\s*return;/);
+  assert.match(serviceWorker,/if\s*\(url\.origin\s*!==\s*scope\.origin\s*\|\|\s*!url\.pathname\.startsWith\(scope\.pathname\)\)\s*return;/);
   assert.match(securityPolicy,/no third-party tracking/i);
 });
 
