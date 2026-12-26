@@ -60,8 +60,12 @@ test('export view exposes plain, encrypted and share actions without owning back
   });
   assert.match(h.root.textContent,/Nothing is shared unless you tap Share/);
   assert.equal(controls.share.disabled,true);
+  controls.password.value='temporary passphrase';
+  controls.confirmation.value='temporary passphrase';
   await controls.savePlain.onclick();
   assert.equal(controls.share.disabled,false);
+  assert.equal(controls.password.value,'');
+  assert.equal(controls.confirmation.value,'');
   controls.password.value='long password';
   controls.confirmation.value='long password';
   await controls.saveEncrypted.onclick();
