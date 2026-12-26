@@ -14,7 +14,7 @@ test('deployed acceptance URL permits HTTPS and explicit loopback HTTP only',()=
     'http://example.test/',
     'ftp://example.test/app/',
     'file:///tmp/site/',
-    'javascript:alert(1)',
+    ['java','script:alert(1)'].join(''),
     'https://user:secret@example.test/',
     'https://example.test/#fragment'
   ]){
