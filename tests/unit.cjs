@@ -327,9 +327,10 @@ test('new habits use the muted pastel palette in the Add Habit form', async () =
 
 test('CSSOM style declarations preserve !important priority', async () => {
   const result = await page.evaluate(() => {
-    const element = window.__HT_TEST_API__.el('div', {
-      style:'width:100% !important;margin-top:12px'
-    });
+    const element = document.createElement('div');
+    window.__HT_TEST_API__.applyInlineStyleProperties(
+      element,'width:100% !important;margin-top:12px'
+    );
     return {
       width:element.style.getPropertyValue('width'),
       widthPriority:element.style.getPropertyPriority('width'),
