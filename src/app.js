@@ -3323,37 +3323,46 @@ async function init(){
   if ('serviceWorker' in navigator){
     const updateBanner = document.getElementById('update-banner');
     const updateText = document.getElementById('update-text');
+    const refreshButton = document.getElementById('btnRefresh');
     let wasControlled = !!navigator.serviceWorker.controller;
     let updateCheckInProgress = false;
 
     const showUpdateAvailable = () => {
       updateText.textContent = 'A new version is ready. Refresh to update.';
       updateBanner.classList.remove('hidden');
+      refreshButton.disabled = false;
     };
 
-    // skipWaiting() activates the new worker immediately. Keep the page's
-    // existing JavaScript running until the user taps Refresh, then reload
-    // against the new worker and its freshly precached app shell.
+    // This fires in every page controlled by the updated worker. Reload now
+    // rather than letting an old page lazily fetch modules from a new build.
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (wasControlled) showUpdateAvailable();
-      else wasControlled = true;
+      if (wasControlled) {
+        window.location.reload();
+        return;
+      }
+      wasControlled = true;
     });
 
     navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+      const showWaitingWorker = () => {
+        if (reg.waiting && wasControlled) showUpdateAvailable();
+      };
       const watchInstallingWorker = () => {
         const worker = reg.installing;
         if (!worker) return;
         worker.addEventListener('statechange', () => {
-          if (worker.state === 'installed' && wasControlled) showUpdateAvailable();
+          if (worker.state === 'installed' && wasControlled && reg.waiting) {
+            showUpdateAvailable();
+          }
         });
       };
 
       reg.addEventListener('updatefound', watchInstallingWorker);
       watchInstallingWorker();
+      showWaitingWorker();
 
-      // Ask the browser to revalidate sw.js immediately and whenever an
-      // installed PWA is brought back to the foreground. This avoids waiting
-      // for the browser's periodic service-worker update check.
+      // Revalidate sw.js when the app is opened and when it returns to the
+      // foreground, while all app assets remain pinned to the active cache.
       const checkForUpdates = () => {
         if (document.visibilityState !== 'visible' || updateCheckInProgress) return;
         updateCheckInProgress = true;
@@ -3366,8 +3375,25 @@ async function init(){
       document.addEventListener('visibilitychange', checkForUpdates);
       window.addEventListener('pageshow', checkForUpdates);
     }).catch(() => console.warn('Service worker registration failed.'));
+
+    refreshButton.onclick = async () => {
+      try {
+        const registration = await navigator.serviceWorker.getRegistration();
+        if (!registration || !registration.waiting) {
+          window.location.reload();
+          return;
+        }
+        refreshButton.disabled = true;
+        updateText.textContent = 'Activating the update…';
+        registration.waiting.postMessage({type:'SKIP_WAITING'});
+      } catch (_error) {
+        refreshButton.disabled = false;
+        updateText.textContent = 'The update could not start. Please retry.';
+      }
+    };
+  } else {
+    document.getElementById('btnRefresh').onclick = () => window.location.reload();
   }
-  document.getElementById('btnRefresh').onclick = () => window.location.reload();
 }
 /* HT_TEST_ONLY_START */
 // Expose internal logic only when an automated test explicitly opts in.
