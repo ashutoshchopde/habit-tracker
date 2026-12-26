@@ -85,7 +85,7 @@ test('pre-paint custom theme validation rejects out-of-range RGB channels',()=>{
   assert.equal(result.persisted.customTheme,null);
 });
 
-test('pre-paint custom theme validation accepts valid alpha colors and clamps alpha syntax',()=>{
+test('pre-paint custom theme validation accepts valid in-range alpha colors',()=>{
   const result=runBootstrap({
     theme:'light',
     themePreset:'custom',
