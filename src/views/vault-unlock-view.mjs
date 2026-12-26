@@ -122,6 +122,11 @@ export function createVaultUnlockView(dependencies){
       const onSubmit=event=>{
         event.preventDefault();
         const passphrase=input.value;
+        if(new TextEncoder().encode(passphrase).length>1024){
+          error.textContent='Device-vault passphrases must be 1,024 UTF-8 bytes or fewer.';
+          input.focus();
+          return;
+        }
         input.value='';
         closeUnlockScreen();
         settlePending(null,passphrase);

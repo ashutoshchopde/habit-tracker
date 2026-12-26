@@ -188,6 +188,25 @@ test('Vault Unlock View validates dependencies and bounds one pending request',a
   fixture.view.dispose();
 });
 
+test('Vault Unlock View enforces the 1,024-byte UTF-8 passphrase limit',async()=>{
+  await modulesReady;
+  const fixture=createUnlockFixture();
+  const pending=fixture.view.requestPassphrase();
+  const input=fixture.nodes.get('vault-unlock-passphrase');
+  input.value='😀'.repeat(257);
+  fixture.nodes.get('vault-unlock-form').dispatch('submit');
+  assert.equal(fixture.nodes.get('vault-unlock').hidden,false,
+    'an over-limit passphrase must not close the unlock screen');
+  assert.match(fixture.nodes.get('vault-unlock-error').textContent,/1,024 UTF-8 bytes/);
+  assert.equal(input.focused,true);
+
+  input.value='😀'.repeat(256);
+  fixture.nodes.get('vault-unlock-form').dispatch('submit');
+  assert.equal(await pending,'😀'.repeat(256),
+    'the exact 1,024-byte boundary must remain accepted');
+  fixture.view.dispose();
+});
+
 test('Vault Unlock View recovery requires two explicit actions and delegates erasure',async()=>{
   await modulesReady;
   const fixture=createUnlockFixture();
