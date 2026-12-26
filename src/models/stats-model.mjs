@@ -26,6 +26,14 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     return Math.max(0,Math.floor((to-from)/DAY_MS));
   }
 
+  function isValidCalendarDateKey(value){
+    if(typeof value!=='string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+    const date=new Date(value+'T00:00:00');
+    if(!Number.isFinite(date.getTime())) return false;
+    return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+
+      String(date.getDate()).padStart(2,'0')===value;
+  }
+
   function requireSelectors(selectors,names,message){
     if (!selectors || names.some(name=>typeof selectors[name] !== 'function')){
       throw new TypeError(message);
@@ -61,12 +69,16 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
           cursor.setDate(cursor.getDate()+1);
         }
       } else {
-        const habitStart = new Date(habit.startDate + 'T00:00:00');
-        expected = !habit.paused && habitStart <= cutoff
+        const habitStart = isValidCalendarDateKey(habit.startDate)
+          ? new Date(habit.startDate+'T00:00:00') : null;
+        const rawExpected = !habit.paused && habitStart && habitStart<=cutoff
           ? selectors.expectedForWeek(habit,start) : 0;
+        expected = Number.isFinite(rawExpected)
+          ? Math.max(0,Math.min(7,Math.floor(rawExpected))) : 0;
       }
       const rawCompleted = selectors.countDoneInRange(habit,start,cutoff);
-      const completed = expected > 0 ? Math.min(expected,rawCompleted) : 0;
+      const completed = expected > 0 && Number.isFinite(rawCompleted)
+        ? Math.min(expected,Math.max(0,Math.floor(rawCompleted))) : 0;
       totalExpected += expected;
       totalCompleted += completed;
 
