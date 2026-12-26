@@ -64,7 +64,7 @@ test('static path resolver rejects symlinks whose real target escapes the site r
 
 test('deployed PWA harness disables redirects and binds its local server atomically',()=>{
   const source=fs.readFileSync(path.join(__dirname,'../scripts/test-deployed-pwa.cjs'),'utf8');
-  assert.match(source,/redirect:\\s*'error'/);
-  assert.match(source,/server\\.listen\\(0,'127\\.0\\.0\\.1',resolve\\)/);
+  assert.ok(source.includes("redirect:'error'"));
+  assert.ok(source.includes("server.listen(0,'127.0.0.1',resolve)"));
   assert.doesNotMatch(source,/reservePort/);
 });
