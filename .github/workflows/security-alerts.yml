@@ -1,6 +1,8 @@
 name: Security alert inventory
 
 on:
+  push:
+    branches: [fix/server-headers-export-validation-sw-cache]
   schedule:
     - cron: '35 3 * * 1'
   workflow_dispatch:
@@ -67,6 +69,14 @@ jobs:
             echo "- [Secret scanning alerts](https://github.com/${REPOSITORY}/security/secret-scanning)"
             echo
             echo "**Secret-scanning limitation:** GitHub does not allow GITHUB_TOKEN to read secret-scanning alert records. Review that dashboard directly; this workflow stores no personal access token or secret-scanning credential."
+            echo
+            echo "## Open code-scanning alert details"
+            echo
+            if [[ "$code_total" -eq 0 ]]; then
+              echo "No open code-scanning alerts."
+            else
+              jq -r '.[] | [.number, .rule.id, (.rule.security_severity_level // .rule.severity), .rule.description, (.most_recent_instance.location.path // "unknown file"), (.most_recent_instance.location.start_line // 0), (.most_recent_instance.ref // "unknown"), .html_url] | @tsv' "${RUNNER_TEMP}/code-scanning-alerts.json" | sed 's/^/- /' >> "${GITHUB_STEP_SUMMARY}"
+            fi
             echo
             echo "This workflow is read-only. It does not dismiss, resolve, close or modify alerts."
           } >> "${GITHUB_STEP_SUMMARY}"
