@@ -102,6 +102,14 @@ test('lockfile verifier rejects SHA-1-only package integrity',()=>{
   });
 });
 
+test('lockfile verifier rejects malformed SHA-512 digest lengths',()=>{
+  withFixture(({root,lockfile})=>{
+    lockfile.packages['node_modules/express/node_modules/transitive-fixture'].integrity='sha512-short==';
+    fs.writeFileSync(path.join(root,'package-lock.json'),JSON.stringify(lockfile));
+    assert.throws(()=>verifyLockfile(root),/SHA-512 integrity hash/);
+  });
+});
+
 test('gitignore matcher detects wildcard and recursive lockfile exclusions',()=>{
   assert.equal(isIgnoredByGitignore('*.json\n','package.json'),true);
   assert.equal(isIgnoredByGitignore('**/package-lock.json\n','package-lock.json'),true);
