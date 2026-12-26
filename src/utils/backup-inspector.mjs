@@ -71,7 +71,7 @@ export function createBackupInspector(storage, sanitizeImport, keys){
           activityMonths:Object.keys(clean.activities).length,
           goalEventMonths:Object.keys(clean.goalEvents).length,
           noteCount:Object.keys(clean.notes).length,
-          sizeBytes:raw.length * 2,
+          sizeBytes:new TextEncoder().encode(raw).length,
           clean
         };
       } catch {
@@ -79,7 +79,7 @@ export function createBackupInspector(storage, sanitizeImport, keys){
           key,label,available:true,valid:false,
           habitCount:0,activeHabits:0,archivedHabits:0,
           todoCount:0,completionMonths:0,noteCount:0,
-          sizeBytes:raw.length * 2,clean:null
+          sizeBytes:new TextEncoder().encode(raw).length,clean:null
         };
       }
     }
