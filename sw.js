@@ -252,29 +252,29 @@ function handleNavigation(event) {
   };
 }
 
-self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET') return;
-  const url = new URL(event.request.url);
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (event.request.mode === 'navigate') {
-    const navigation = handleNavigation(event);
-    event.waitUntil(navigation.lifetimePromise);
-    event.respondWith(navigation.responsePromise);
+  if (e.request.mode === 'navigate') {
+    const navigation = handleNavigation(e);
+    e.waitUntil(navigation.lifetimePromise);
+    e.respondWith(navigation.responsePromise);
     return;
   }
 
   // Cache-first is intentional. An active v1 worker must never refresh its
   // app cache with v2 JavaScript/CSS while v1 pages are still running.
-  const responsePromise = cachedResponse(event.request).then(async cached => {
+  const responsePromise = cachedResponse(e.request).then(async cached => {
     if (cached) return cached;
-    const response = await fetchWithFallback(event.request);
+    const response = await fetchWithFallback(e.request);
     if (!response) return Response.error();
-    try { await storeSuccessfulResponse(event.request, response); }
+    try { await storeSuccessfulResponse(e.request, response); }
     catch (_error) { /* Keep a valid network response usable if caching fails. */ }
     return response;
   });
 
-  event.waitUntil(responsePromise.then(() => undefined).catch(() => undefined));
-  event.respondWith(responsePromise);
+  e.waitUntil(responsePromise.then(() => undefined).catch(() => undefined));
+  e.respondWith(responsePromise);
 });
