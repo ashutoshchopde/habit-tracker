@@ -30,7 +30,7 @@ class BuildDemoGifInputTests(unittest.TestCase):
     def test_load_screen_rejects_non_png_signature_before_decoder_autodetection(self) -> None:
         # A TIFF header under a .png name must fail before Pillow can select its TIFF decoder.
         path = self.screenshots / "today-iphone-pwa.png"
-        path.write_bytes(b"II*\\x00" + bytes(128))
+        path.write_bytes(b"II*\x00" + bytes(128))
 
         with self.assertRaisesRegex(ValueError, "valid PNG screenshot"):
             build_demo_gif.load_screen(path.name)
