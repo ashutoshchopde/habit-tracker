@@ -1,6 +1,8 @@
 'use strict';
 
-const MAX_IMPORT_BYTES=3_100_000;
+import { MAX_BACKUP_FILE_BYTES, MAX_ENCRYPTED_BACKUP_PLAINTEXT_BYTES, parseBoundedJson } from '../utils/bounded-json.mjs';
+
+const MAX_IMPORT_BYTES=MAX_BACKUP_FILE_BYTES;
 const MAX_EXPORT_BYTES=MAX_IMPORT_BYTES;
 const BACKUP_INTERVAL_MS=86400000;
 const MIN_PASSWORD_LENGTH=12;
@@ -132,7 +134,7 @@ export function createBackupController(dependencies){
       showToast('Could not save all changes. Please try again.');
       return null;
     }
-    const MAX_ENCRYPTED_PLAINTEXT_BYTES = Math.floor(3_000_000 * 3 / 4) - 16;
+    const MAX_ENCRYPTED_PLAINTEXT_BYTES = MAX_ENCRYPTED_BACKUP_PLAINTEXT_BYTES;
     const WARN_ENCRYPTED_PLAINTEXT_BYTES = Math.floor(MAX_ENCRYPTED_PLAINTEXT_BYTES * 0.8);
     const serialized = JSON.stringify(createSnapshot());
     const payloadBytes = new TextEncoder().encode(serialized).length;
@@ -222,7 +224,7 @@ export function createBackupController(dependencies){
       return false;
     }
     try{
-      let parsed=JSON.parse(await readFile(file));
+      let parsed=parseBoundedJson(await readFile(file),{maxBytes:MAX_IMPORT_BYTES});
       if(!active()) return false;
       if(parsed&&parsed.encrypted){
         const password=await showAppPrompt('Enter the password used to encrypt this backup.',{
@@ -233,7 +235,7 @@ export function createBackupController(dependencies){
         try{
           const plaintext=await decryptData(parsed,password);
           if(!active()) return false;
-          parsed=JSON.parse(plaintext);
+          parsed=parseBoundedJson(plaintext,{maxBytes:MAX_ENCRYPTED_BACKUP_PLAINTEXT_BYTES});
         }catch(_error){
           if(!active()) return false;
           await showAppAlert('Incorrect password or corrupt file.',{title:'Unable to unlock backup'});

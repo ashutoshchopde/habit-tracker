@@ -2,8 +2,11 @@
 
 export function csvCell(v){
   let s = String(v == null ? '' : v);
-  // Spreadsheet apps may ignore leading whitespace/control characters and
-  // recognize fullwidth formula operators as formula prefixes.
+  // Strip unsafe ASCII controls while retaining tabs and line breaks so CSV
+  // remains readable and the formula-prefix check sees the normalized value.
+  s = s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
+  // Spreadsheet apps may ignore leading whitespace and recognize fullwidth
+  // formula operators as formula prefixes.
   if (/^[\s\uFEFF]*[=+\-@＝＋－＠]/u.test(s)) s = "'" + s;
   return '"' + s.replace(/"/g, '""') + '"';
 }
