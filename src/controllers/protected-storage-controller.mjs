@@ -131,11 +131,8 @@ export function createProtectedStorageController(dependencies){
       if(!lockReloadRequested){
         lockReloadRequested=true;
         view.showError('Your protected data is locked. Unlock to continue.');
+        reloadWindow();
       }
-      // A reload requested while the page was entering the back-forward cache
-      // may not have been applied. Reload again on resume so startup reinstalls
-      // the passphrase form handler for this already-locked storage instance.
-      reloadWindow();
       return;
     }
     resetLockTimer();
@@ -147,17 +144,17 @@ export function createProtectedStorageController(dependencies){
     void lockAndReload();
   }
 
-  function handlePageShow(){
+  function handlePageShow(event){
     if(lockPromise) return;
     if(getStorage().isLocked){
       if(!lockReloadRequested){
         lockReloadRequested=true;
         view.showError('Your protected data is locked. Unlock to continue.');
       }
-      // A reload requested while the page was entering the back-forward cache
-      // may not have been applied. Reload again on resume so startup reinstalls
-      // the passphrase form handler for this already-locked storage instance.
-      reloadWindow();
+      // A page restored from the back-forward cache retains this controller,
+      // but its previous unlock request has already settled. Start a fresh app
+      // bootstrap so the passphrase submit handler is attached again.
+      if(event && event.persisted===true) reloadWindow();
       return;
     }
     hiddenAt=null;
