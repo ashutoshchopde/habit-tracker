@@ -56,10 +56,12 @@ export function createCustomListController(dependencies){
     try{
       await commitChanges(clean,nextTasks);
     }catch(_error){
+      if(disposed) return false;
       recordDiagnostic('storage-write-failed');
       showToast('Could not save reusable lists. Your existing lists and tasks were not changed.');
       return false;
     }
+    if(disposed) return true;
     hideModal();
     rerender();
     showToast('Reusable lists saved');
