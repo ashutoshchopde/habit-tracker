@@ -88,7 +88,7 @@ function createApp() {
 function startServer() {
   const app = createApp();
   return app.listen(PORT, HOST, () => {
-    process.stdout.write(`Habit Tracker serving ${SITE_DIR} at http://${HOST}:${PORT}\\n`);
+    console.log(`Habit Tracker serving ${SITE_DIR} at http://${HOST}:${PORT}`);
   });
 }
 
