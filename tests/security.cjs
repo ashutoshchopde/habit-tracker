@@ -328,6 +328,15 @@ test('CSP blocks inline style attributes and inline style elements while allowin
     'theme tokens must be returned as validated properties, not serialized CSS');
   assert.doesNotMatch(html,/theme-override/);
   assert.doesNotMatch(app,/theme-override|buildThemeStyle/);
+  const elementHelper=app.slice(app.indexOf('function el(tag'),app.indexOf('function getModalFocusable'));
+  assert.match(app,/function applyInlineStyleProperties\(element,declarations\)/,
+    'legacy style declaration strings must be converted into individual CSSOM property updates');
+  assert.match(elementHelper,/else if \(k === 'style'\) applyInlineStyleProperties\(e,v\);/,
+    'the generic DOM helper must intercept style attributes before the generic setAttribute path');
+  assert.ok(elementHelper.indexOf("k === 'style'")<elementHelper.indexOf('e.setAttribute(k, v)'),
+    'style must be handled before generic attribute assignment');
+  assert.match(app,/element\.style\.setProperty\(property,value\)/,
+    'style values must be applied through property-level CSSOM updates');
 });
 
 test('HTML has no inline JavaScript, inline event handlers, or third-party script sources', () => {

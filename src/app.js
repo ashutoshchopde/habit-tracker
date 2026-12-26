@@ -1615,10 +1615,27 @@ function installShareSvg(){
   return svg;
 }
 
+function applyInlineStyleProperties(element,declarations){
+  if(typeof declarations!=='string' || !declarations.trim()) return;
+  for(const declaration of declarations.split(';')){
+    const separator=declaration.indexOf(':');
+    if(separator<=0) continue;
+    const property=declaration.slice(0,separator).trim();
+    const rawValue=declaration.slice(separator+1).trim();
+    if(!/^(?:--[a-z][a-z0-9_-]*|[a-z][a-z0-9-]*)$/i.test(property) || !rawValue) continue;
+    const important=rawValue.toLowerCase().endsWith('!important');
+    const value=important?rawValue.slice(0,-10).trim():rawValue;
+    if(value){
+      if(important) element.style.setProperty(property,value,'important');
+      else element.style.setProperty(property,value);
+    }
+  }
+}
 function el(tag, attrs = {}, ...kids){
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)){
     if (k === 'class') e.className = v;
+    else if (k === 'style') applyInlineStyleProperties(e,v);
     else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
     else if (v === true) e.setAttribute(k, '');
     else if (v !== false && v != null) e.setAttribute(k, v);
@@ -3343,6 +3360,7 @@ if (window.__HT_TEST__ === true) {
     u8ToB64, b64ToU8, deriveKey, encryptData, decryptData,
     backupController,
     habitDetailController,
+    applyInlineStyleProperties,
     sanitizeColor, contrastTextColor, contrastSafeColor, colorContrastRatio, sanitizeCategory, migrateAccent, sanitizeName, newId, formatLocalDate, dayKey,
     applyTheme, applyThemePreset, syncThemeColor, applyAccent, applyTextSize, sanitizeTextSize, sanitizeTextSizeMode, supportsSystemTextSize, formatDate, formatDateTime, getWeekdayLabels, refreshAccessibleAccent,
     supportsHaptics, haptic, checkMilestone,

@@ -2210,6 +2210,27 @@ async function main() {
       'a fresh production context must use IndexedDB: ' + JSON.stringify(managementBoot));
     await managementPage.getByRole('heading', { name: 'Today' }).waitFor();
 
+    // Settings and device-protection sheets use some legacy style declarations.
+    // They must render through CSSOM updates without violating style-src-attr 'none'.
+    await managementPage.locator('#tabs [data-view="settings"]').click();
+    await managementPage.locator('#setting-device-data-protection').click();
+    const vaultEnableAction=managementPage.getByRole('button',{name:'Encrypt local data on this device'});
+    await vaultEnableAction.waitFor();
+    const vaultActionStyle=await vaultEnableAction.evaluate(button=>({
+      width:button.style.getPropertyValue('width'),
+      marginTop:button.style.getPropertyValue('margin-top')
+    }));
+    assert.deepEqual(vaultActionStyle,{width:'100%',marginTop:'12px'},
+      'device-vault action styling must survive strict style-src-attr CSP');
+    await managementPage.getByRole('button',{name:'Done',exact:true}).click();
+    const stylePolicyViolations=managementConsole.filter(message=>
+      /Content-Security-Policy:.*style-src-attr/i.test(message)
+    );
+    assert.deepEqual(stylePolicyViolations,[],
+      'no inline style attribute may be blocked while rendering Settings or Device data protection: ' +
+      JSON.stringify(stylePolicyViolations));
+    await managementPage.locator('#tabs [data-view="today"]').click();
+
     await managementPage.getByRole('button', { name: 'Add habit' }).click();
     await managementPage.getByPlaceholder('e.g. Read').fill('Evening routine');
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
