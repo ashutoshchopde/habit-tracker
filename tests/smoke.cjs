@@ -105,7 +105,7 @@ async function completeFirstRun(page) {
 async function main() {
   const rootDir = path.resolve(__dirname,'..');
   const siteDir = fs.mkdtempSync(path.join(os.tmpdir(),'habit-tracker-smoke-'));
-  buildPwa({rootDir,outputDir:siteDir});
+  buildPwa({rootDir,outputDir:siteDir,includeTestHooks:true});
   const port = await reservePort();
   const origin = `http://127.0.0.1:${port}`;
   const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], {

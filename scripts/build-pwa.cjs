@@ -149,6 +149,7 @@ function buildPwa(options = {}){
   if(!/^\d+\.\d+\.\d+$/.test(packageJson.version)){
     throw new Error('package.json must contain a stable semantic product version');
   }
+  const includeTestHooks=options.includeTestHooks===true;
   const assets = discoverAssets(root);
   const fingerprint = assetFingerprint(root,assets);
   const cacheName = 'habit-tracker-v' + packageJson.version + '-' + fingerprint;
@@ -169,7 +170,7 @@ function buildPwa(options = {}){
     }
     else {
       const contents=fs.readFileSync(source,'utf8');
-      fs.writeFileSync(target,stripProductionTestHooks(relative,contents));
+      fs.writeFileSync(target,includeTestHooks ? contents : stripProductionTestHooks(relative,contents));
     }
   }
   return {outputDir:output,cacheName,fingerprint,assets};

@@ -47,12 +47,25 @@ test('background and pagehide events immediately lock protected storage with a b
   assert.deepEqual(calls[0],{timeoutMs:250});
   assert.ok(calls.includes('Your protected data is locked. Unlock to continue.'));
 
-  storage.isLocked=false;
-  windowRef.dispatch('pagehide');
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(storage.isLocked,true);
-  assert.equal(reloads,2);
-  assert.equal(calls.filter(value=>value && value.timeoutMs===250).length,2);
-
   controller.dispose();
+
+  const pagehideDocument=new Target();
+  const pagehideWindow=new Target();
+  pagehideDocument.visibilityState='visible';
+  const pagehideStorage={...storage,isLocked:false};
+  const pagehideCalls=[];
+  let pagehideReloads=0;
+  const pagehideController=createProtectedStorageController({
+    getStorage:()=>pagehideStorage,view,documentRef:pagehideDocument,windowRef:pagehideWindow,
+    recordDiagnostic:code=>pagehideCalls.push(code),showToast:()=>{},
+    reloadWindow:()=>{pagehideReloads++;},setTimeoutFn:()=>1,clearTimeoutFn:()=>{},now:()=>2000
+  });
+  pagehideController.start();
+  pagehideController.startAutoLock();
+  pagehideWindow.dispatch('pagehide');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(pagehideStorage.isLocked,true);
+  assert.equal(pagehideReloads,1);
+  assert.deepEqual(pagehideCalls,[{timeoutMs:250},'Your protected data is locked. Unlock to continue.']);
+  pagehideController.dispose();
 });

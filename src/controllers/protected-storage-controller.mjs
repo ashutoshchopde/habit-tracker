@@ -47,6 +47,7 @@ export function createProtectedStorageController(dependencies){
   let timer=null;
   let hiddenAt=null;
   let locking=false;
+  let lockReloadRequested=false;
   const listeners=[];
 
   function ensureActive(){
@@ -55,7 +56,7 @@ export function createProtectedStorageController(dependencies){
 
   function requireStorage(){
     const storage=getStorage();
-    const methods=['getVaultStatus','initialize','lock','discardLockedVaultData'];
+    const methods=['getVaultStatus','initialize','discardLockedVaultData'];
     if(!storage || methods.some(name=>typeof storage[name]!=='function')){
       throw new TypeError('Protected storage interface is unavailable');
     }
@@ -89,11 +90,14 @@ export function createProtectedStorageController(dependencies){
     clearLockTimer();
     lockPromise=(async()=>{
       try{
-        await requireStorage().lock({timeoutMs:LOCK_FLUSH_TIMEOUT_MS});
+        const storage=requireStorage();
+        if(typeof storage.lock!=='function') throw new TypeError('Protected storage lock operation is unavailable');
+        await storage.lock({timeoutMs:LOCK_FLUSH_TIMEOUT_MS});
       }catch(_error){
         recordDiagnostic('vault-lock-failed');
       }finally{
-        if(!disposed){
+        if(!disposed && !lockReloadRequested){
+          lockReloadRequested=true;
           view.showError('Your protected data is locked. Unlock to continue.');
           reloadWindow();
         }
@@ -119,13 +123,15 @@ export function createProtectedStorageController(dependencies){
       void lockAndReload();
       return;
     }
-    if(hiddenAt!==null){
-      const elapsed=now()-hiddenAt;
-      hiddenAt=null;
-      if(elapsed>=IDLE_TIMEOUT_MS){
-        void lockAndReload();
-        return;
+    hiddenAt=null;
+    if(lockPromise) return;
+    if(getStorage().isLocked){
+      if(!lockReloadRequested){
+        lockReloadRequested=true;
+        view.showError('Your protected data is locked. Unlock to continue.');
+        reloadWindow();
       }
+      return;
     }
     resetLockTimer();
   }
@@ -139,8 +145,11 @@ export function createProtectedStorageController(dependencies){
   function handlePageShow(){
     if(lockPromise) return;
     if(getStorage().isLocked){
-      view.showError('Your protected data is locked. Unlock to continue.');
-      reloadWindow();
+      if(!lockReloadRequested){
+        lockReloadRequested=true;
+        view.showError('Your protected data is locked. Unlock to continue.');
+        reloadWindow();
+      }
       return;
     }
     hiddenAt=null;
