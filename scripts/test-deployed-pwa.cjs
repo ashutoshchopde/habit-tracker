@@ -349,18 +349,14 @@ async function verifyUpdateActivation(page,updateServer){
     return 'deployed-update-check';
   }
 
+  // Observe the coordinated reload before starting the worker update so a
+  // fast controllerchange cannot race the browser test listener.
+  const updateNavigation=page.waitForNavigation({waitUntil:'domcontentloaded',timeout:20000});
   updateServer.enableWorkerUpdate();
   await page.evaluate(async()=>{
     const registration=await navigator.serviceWorker.ready;
     await registration.update();
   });
-  await page.waitForFunction(async()=>{
-    const registration=await navigator.serviceWorker.getRegistration();
-    return Boolean(registration && registration.waiting);
-  },null,{timeout:15000});
-  await page.locator('#update-banner').waitFor({state:'visible',timeout:10000});
-  const updateNavigation=page.waitForNavigation({waitUntil:'domcontentloaded',timeout:20000});
-  await page.locator('#btnRefresh').click();
   await updateNavigation;
   await waitForReady(page);
   const afterReload = await page.evaluate(async()=>{
