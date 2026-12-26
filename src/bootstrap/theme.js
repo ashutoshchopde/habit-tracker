@@ -160,7 +160,8 @@
   }
 
   try{
-    const m = JSON.parse(localStorage.getItem('ht:theme:v1') || '{}');
+    const stored = JSON.parse(localStorage.getItem('ht:theme:v1') || '{}');
+    const m = stored && typeof stored==='object' && !Array.isArray(stored) ? stored : {};
     const pref = ['system','light','dark'].includes(m.theme) ? m.theme : 'system';
     const accentColor = typeof m.accentColor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(m.accentColor)
       ? m.accentColor : '';
