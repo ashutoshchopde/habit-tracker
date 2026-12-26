@@ -49,14 +49,14 @@ test('CodeQL detail includes rule, severity, exact source location and finding s
 test('alert fields cannot inject Markdown links, tables or HTML into the job summary',()=>{
   const summary=renderSecurityAlertSummary({repository,
     dependabotAlerts:[{number:4,html_url:'https://attacker.example/security/dependabot/4',
-      dependency:{package:{ecosystem:'npm',name:'evil|[name](javascript:alert(1)) <img src=x>'},manifest_path:'package-lock.json\n| injected row'},
-      security_advisory:{severity:'medium',summary:'<script>alert(1)</script> plus code'}}],
+      dependency:{package:{ecosystem:'npm',name:'evil|[name](javascript:alert(1)) <IMG src=x>'},manifest_path:'package-lock.json\n| injected row'},
+      security_advisory:{severity:'medium',summary:'<SCRIPT>alert(1)</SCRIPT> plus code'}}],
     codeScanningAlerts:[{number:5,html_url:'https://attacker.example/security/code-scanning/5',
       rule:{id:'rule|[bad]',description:'<b>bad rule</b>',security_severity_level:'medium'},
       most_recent_instance:{location:{path:'src/file.mjs\n| injected',start_line:1},
-        message:{text:'[click](javascript:alert(1)) | <svg onload=alert(1)>'}}}]
+        message:{text:'[click](javascript:alert(1)) | <SVG onload=alert(1)>'}}}]
   });
-  assert.doesNotMatch(summary,/<script>|<img|<svg|<b>/);
+  assert.doesNotMatch(summary,/<script>|<img|<svg|<b>/i);
   assert.doesNotMatch(summary,/\]\(javascript:/);
   assert.match(summary,/&#124;/);
   assert.match(summary,/&#91;/);
