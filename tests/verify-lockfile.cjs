@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
-const {verifyLockfile,isIgnoredByGitignore}=require('../scripts/verify-lockfile.cjs');
+const {verifyLockfile,isIgnoredByGitignore,verifyBunDirectDependency}=require('../scripts/verify-lockfile.cjs');
 
 const integrity='sha512-'+Buffer.alloc(64,7).toString('base64');
 const dependencies={
@@ -103,20 +103,30 @@ test('lockfile verifier rejects Bun root dependency drift',()=>{
   });
 });
 
-test('lockfile verifier rejects Bun and npm package version drift',()=>{
-  withFixture(({root,lockfile})=>{
-    lockfile.packages['node_modules/express-rate-limit'].version='8.0.1';
-    fs.writeFileSync(path.join(root,'package-lock.json'),JSON.stringify(lockfile));
-    assert.throws(()=>verifyLockfile(root),/version must match npm package-lock/);
-  });
+test('Bun direct dependency version must match the npm lock entry',()=>{
+  const bunPackages={
+    'express-rate-limit':['express-rate-limit@8.0.0','',{},integrity]
+  };
+  const npmPackages={
+    'node_modules/express-rate-limit':packageEntry('express-rate-limit','8.0.1')
+  };
+  assert.throws(
+    ()=>verifyBunDirectDependency('express-rate-limit',bunPackages,npmPackages),
+    /version must match npm package-lock/
+  );
 });
 
-test('lockfile verifier rejects Bun and npm package integrity drift',()=>{
-  withFixture(({root,lockfile})=>{
-    lockfile.packages['node_modules/express-rate-limit'].integrity='sha512-short';
-    fs.writeFileSync(path.join(root,'package-lock.json'),JSON.stringify(lockfile));
-    assert.throws(()=>verifyLockfile(root),/integrity must match npm package-lock/);
-  });
+test('Bun direct dependency integrity must match the npm lock entry',()=>{
+  const bunPackages={
+    'express-rate-limit':['express-rate-limit@8.0.0','',{},'sha512-other']
+  };
+  const npmPackages={
+    'node_modules/express-rate-limit':packageEntry('express-rate-limit','8.0.0')
+  };
+  assert.throws(
+    ()=>verifyBunDirectDependency('express-rate-limit',bunPackages,npmPackages),
+    /integrity must match npm package-lock/
+  );
 });
 
 test('lockfile verifier rejects missing transitive integrity hashes',()=>{
