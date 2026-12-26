@@ -1,6 +1,6 @@
 'use strict';
 
-
+import {setStorageItem,removeStorageItem} from '../utils/storage-write-error.mjs';
 
 const SCHEMA_VERSION = 1;
 const PREFIX = 'ht:g:';
@@ -9,6 +9,7 @@ const DIRECTIONS = new Set(['build', 'break', 'reduce']);
 const TRACKING_TYPES = new Set(['binary', 'quantitative', 'timer']);
 const SOURCES = new Set(['app', 'import']);
 const TRIGGERS_MAX = 120;
+const MAX_EVENTS_PER_MONTH = 10000;
 
 function isObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -24,8 +25,9 @@ function sanitizeGoalConfig(value) {
   const input = isObject(value) ? value : {};
   const direction = DIRECTIONS.has(input.goalDirection) ? input.goalDirection : 'build';
   const trackingType = TRACKING_TYPES.has(input.trackingType) ? input.trackingType : 'binary';
+  const targetMaximum=trackingType==='timer'?86400:1000000000;
   const targetValue = Number.isFinite(input.targetValue) && input.targetValue > 0 &&
-    input.targetValue <= 1000000000 ? input.targetValue : null;
+    input.targetValue <= targetMaximum ? input.targetValue : null;
   const unit = typeof input.unit === 'string' && /^[\p{L}\p{N}µμ%.\/_-]{1,24}$/u.test(input.unit)
     ? input.unit : '';
   const period = input.limitPeriod === 'weekly' ? 'weekly' : 'daily';
@@ -135,8 +137,11 @@ function createGoalStore(storage, options) {
     if (bucket.events.some(item => item.id === clean.id)) {
       throw new Error('Goal event ID already exists');
     }
+    if(bucket.events.length>=MAX_EVENTS_PER_MONTH){
+      throw new RangeError('Goal event month has reached its safe 10,000-event limit');
+    }
     bucket.events.push(clean);
-    storage.setItem(key, JSON.stringify(bucket));
+    setStorageItem(storage,key,JSON.stringify(bucket),'Goal event');
     return clean;
   }
   function remove(habitId, eventId, date) {
@@ -145,8 +150,8 @@ function createGoalStore(storage, options) {
     const bucket = read(key, habitId, date.slice(0, 7));
     const next = bucket.events.filter(event => event.id !== eventId);
     if (next.length === bucket.events.length) return false;
-    if (next.length) storage.setItem(key, JSON.stringify({ schemaVersion: SCHEMA_VERSION, events: next }));
-    else storage.removeItem(key);
+    if (next.length) setStorageItem(storage,key,JSON.stringify({ schemaVersion: SCHEMA_VERSION, events: next }),'Goal event');
+    else removeStorageItem(storage,key,'Goal event');
     return true;
   }
   function sanitizeBucketString(raw, habitId, month) {

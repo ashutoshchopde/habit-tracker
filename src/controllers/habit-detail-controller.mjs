@@ -55,8 +55,15 @@ export function createHabitDetailController(dependencies){
     fireConfetti,recordDiagnostic
   }=dependencies;
   let disposed=false;
+  let favoriteMutationQueue=Promise.resolve();
 
   function active(){return !disposed;}
+
+  function enqueueFavoriteMutation(operation){
+    const pending=favoriteMutationQueue.then(operation,operation);
+    favoriteMutationQueue=pending.then(()=>undefined,()=>undefined);
+    return pending;
+  }
 
   function habits(){
     const current=getHabits();
@@ -76,11 +83,11 @@ export function createHabitDetailController(dependencies){
   function sanitizeQuickLogFavorites(value,habitList){
     const source=value&&typeof value==='object'&&!Array.isArray(value)?value:{};
     const list=Array.isArray(habitList)?habitList:[];
-    const clean={};
+    const clean=Object.create(null);
     for(const habit of list){
       if(!habit||!['quantitative','timer'].includes(habit.trackingType)||typeof habit.id!=='string') continue;
       const key=quickLogFavoriteScopeKey(habit.id,habit.trackingType,habit.unit);
-      const values=source[key];
+      const values=Object.prototype.hasOwnProperty.call(source,key)?source[key]:null;
       if(!Array.isArray(values)) continue;
       const maximum=habit.trackingType==='timer'?86400:1000000000;
       const selected=[];
@@ -124,36 +131,40 @@ export function createHabitDetailController(dependencies){
     return true;
   }
 
-  async function addQuickLogFavorite(habitId,amount,trackingType,unit){
-    if(!active()) return 'disposed';
-    const maximum=trackingType==='timer'?86400:1000000000;
-    if(!Number.isFinite(amount)||amount<=0||amount>maximum) return 'invalid';
-    const key=quickLogFavoriteScopeKey(habitId,trackingType,unit);
-    const map=readQuickLogFavorites();
-    const values=getQuickLogFavorites(habitId,trackingType,unit);
-    if(values.some(value=>Math.abs(value-amount)<EPSILON)) return 'duplicate';
-    if(values.length>=maxQuickLogFavorites) return 'limit';
-    map[key]=[...values,amount];
-    try{
-      await persistQuickLogFavorites(map);
-      return active()?'saved':'disposed';
-    }catch(_error){
-      return 'storage-error';
-    }
+  function addQuickLogFavorite(habitId,amount,trackingType,unit){
+    return enqueueFavoriteMutation(async()=>{
+      if(!active()) return 'disposed';
+      const maximum=trackingType==='timer'?86400:1000000000;
+      if(!Number.isFinite(amount)||amount<=0||amount>maximum) return 'invalid';
+      const key=quickLogFavoriteScopeKey(habitId,trackingType,unit);
+      const map=readQuickLogFavorites();
+      const values=Array.isArray(map[key])?map[key]:[];
+      if(values.some(value=>Math.abs(value-amount)<EPSILON)) return 'duplicate';
+      if(values.length>=maxQuickLogFavorites) return 'limit';
+      map[key]=[...values,amount];
+      try{
+        await persistQuickLogFavorites(map);
+        return active()?'saved':'disposed';
+      }catch(_error){
+        return 'storage-error';
+      }
+    });
   }
 
-  async function removeQuickLogFavorite(habitId,amount,trackingType,unit){
-    if(!active()) return false;
-    const key=quickLogFavoriteScopeKey(habitId,trackingType,unit);
-    const map=readQuickLogFavorites();
-    const values=getQuickLogFavorites(habitId,trackingType,unit);
-    map[key]=values.filter(value=>Math.abs(value-amount)>=EPSILON);
-    try{
-      await persistQuickLogFavorites(map);
-      return active();
-    }catch(_error){
-      return false;
-    }
+  function removeQuickLogFavorite(habitId,amount,trackingType,unit){
+    return enqueueFavoriteMutation(async()=>{
+      if(!active()) return false;
+      const key=quickLogFavoriteScopeKey(habitId,trackingType,unit);
+      const map=readQuickLogFavorites();
+      const values=Array.isArray(map[key])?map[key]:[];
+      map[key]=values.filter(value=>Math.abs(value-amount)>=EPSILON);
+      try{
+        await persistQuickLogFavorites(map);
+        return active();
+      }catch(_error){
+        return false;
+      }
+    });
   }
 
   function openTrackingEntry(habitId,date){
@@ -199,8 +210,11 @@ export function createHabitDetailController(dependencies){
 
   function saveIncrement(habitId,dateString,isTimer,increment){
     if(!active()) return false;
-    if(!Number.isFinite(increment)||increment<=0){
-      showToast('Enter a value greater than zero');
+    const maximum=isTimer?86400:1000000000;
+    if(!Number.isFinite(increment)||increment<=0||increment>maximum){
+      showToast(isTimer
+        ? 'Enter a duration within the daily 24-hour limit.'
+        : 'Enter a valid amount within the supported limit.');
       return false;
     }
     const saved=recordTrackedProgress(habitId,dateString,increment);
@@ -220,16 +234,28 @@ export function createHabitDetailController(dependencies){
   function toggleDay(habitId,date,completionSlot){
     if(!active()) return false;
     const habit=findHabit(habitId);
+    const previousMask=loadMonth(habit.id,date.getFullYear(),date.getMonth());
     const plan=todayModel.planCompletionToggle(habit,date,{
       isScheduledOn,
       isCompletedOnDate,
-      readMonthMask:(habitValue,targetDate)=>
-        loadMonth(habitValue.id,targetDate.getFullYear(),targetDate.getMonth()),
+      readMonthMask:()=>previousMask,
       setBit
     });
     if(!plan) return false;
-    saveMonth(habit.id,plan.year,plan.month,plan.nextMask);
-    syncActivityCompletion(habit,date,plan.completed,completionSlot);
+    let monthSaved=false;
+    try{
+      saveMonth(habit.id,plan.year,plan.month,plan.nextMask);
+      monthSaved=true;
+      syncActivityCompletion(habit,date,plan.completed,completionSlot);
+    }catch(_error){
+      if(monthSaved){
+        try{syncActivityCompletion(habit,date,!plan.completed,completionSlot);}catch{}
+        try{saveMonth(habit.id,plan.year,plan.month,previousMask);}catch{}
+      }
+      recordDiagnostic('habit-completion-save-failed');
+      showToast('Could not update completion. Your previous completion state was restored where possible.');
+      return false;
+    }
     haptic(12);
 
     if(plan.completed){
@@ -254,9 +280,21 @@ export function createHabitDetailController(dependencies){
     const wasDone=getBit(mask,target.getDate()-1)===1;
     if(typeof expectedDone==='boolean'&&wasDone!==expectedDone) return null;
     const nextDone=!wasDone;
-    saveMonth(habit.id,target.getFullYear(),target.getMonth(),
-      setBit(mask,target.getDate()-1,nextDone?1:0));
-    syncActivityCompletion(habit,target,nextDone);
+    let monthSaved=false;
+    try{
+      saveMonth(habit.id,target.getFullYear(),target.getMonth(),
+        setBit(mask,target.getDate()-1,nextDone?1:0));
+      monthSaved=true;
+      syncActivityCompletion(habit,target,nextDone);
+    }catch(_error){
+      if(monthSaved){
+        try{syncActivityCompletion(habit,target,wasDone);}catch{}
+        try{saveMonth(habit.id,target.getFullYear(),target.getMonth(),mask);}catch{}
+      }
+      recordDiagnostic('habit-completion-save-failed');
+      showToast('Could not update completion. Your previous completion state was restored where possible.');
+      return null;
+    }
     haptic(8);
     return nextDone;
   }

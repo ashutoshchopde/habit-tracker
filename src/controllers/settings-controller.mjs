@@ -182,7 +182,7 @@ export function createSettingsController(dependencies){
     if(!ensureActive()) return false;
     const state=requireState();
     const previous=state.theme;
-    state.theme=preference || 'system';
+    state.theme=['system','light','dark'].includes(preference)?preference:'system';
     try{
       saveMeta();
     }catch(error){
