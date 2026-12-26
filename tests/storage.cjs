@@ -373,7 +373,7 @@ async function main(){
       db.close();
       return record.value;
     });
-    await peer.evaluate(async()=>{
+    await page.evaluate(async()=>{
       const channel=new BroadcastChannel('habit-tracker-storage:habit-tracker-data');
       channel.postMessage({type:'mutations',operations:[{type:'clear'}]});
       await new Promise(resolve=>setTimeout(resolve,150));
