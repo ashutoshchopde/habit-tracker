@@ -11,12 +11,12 @@ const {
   buildPwa
 } = require('../scripts/build-pwa.cjs');
 
-  fs.writeFileSync(path.join(root, 'release-version.mjs'), 'export const fixtureVersion = "source";');
+function createFixture(t, html = '<!doctype html><html><head></head><body><script type="module" src="./release-version.mjs"></script></body></html>') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'habit-tracker-build-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ version: '1.0.0' }));
   fs.writeFileSync(path.join(root, 'index.html'), html);
-  fs.writeFileSync(path.join(root, 'release-version.mjs'), 'export const fixtureVersion = "source";\\n');
+  fs.writeFileSync(path.join(root, 'release-version.mjs'), 'export const fixtureVersion = "source";');
   fs.writeFileSync(
     path.join(root, 'sw.js'),
     "const CACHE = 'habit-tracker-v1.0.0-000000000000';\n" +
@@ -43,7 +43,7 @@ test('asset discovery rejects a symlink whose real path escapes the repository r
 });
 
 test('service-worker rendering treats generated content literally', () => {
-  const asset = "./asset-$&-$`-$$-$'.js";
+  const asset = './asset-$&-$' + String.fromCharCode(96) + "-$$-$'.js";
   const generatedBlock = 'const ASSETS = ' + JSON.stringify([asset]) + ';';
   const template = [
     "const CACHE = 'old-cache';",
