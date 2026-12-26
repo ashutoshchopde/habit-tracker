@@ -78,7 +78,10 @@ function createHarness(overrides={}){
     isRestDay:habit=>habit.id==='rest',
     loadMonth:(id,year,month)=>monthMasks.get(id+'-'+year+'-'+month)||0,
     saveMonth:(id,year,month,mask)=>{monthMasks.set(id+'-'+year+'-'+month,mask);calls.push(['saveMonth',id,year,month,mask]);},
-    syncActivityCompletion:(habit,_date,done,slot)=>calls.push(['syncActivityCompletion',habit.id,done,slot]),
+    syncActivityCompletion:(habit,_date,done,slot)=>{
+      if(overrides.syncError) throw overrides.syncError;
+      calls.push(['syncActivityCompletion',habit.id,done,slot]);
+    },
     getBit:(mask,index)=>(mask>>>index)&1,
     setBit:(mask,index,value)=>value?(mask|(1<<index))>>>0:(mask&~(1<<index))>>>0,
     checkMilestone:(habit,_date)=>calls.push(['checkMilestone',habit.id]),
@@ -128,6 +131,17 @@ test('quick-log favourite add, duplicate, limit and removal persist through stor
   assert.deepEqual(JSON.parse(JSON.stringify(
     h.controller.getQuickLogFavorites('quantity','quantitative','pages')
   )),[25,75]);
+});
+
+test('concurrent quick-log favourite additions serialize the full read-modify-write transaction',async()=>{
+  const h=createHarness();
+  const outcomes=await Promise.all([
+    h.controller.addQuickLogFavorite('quantity',25,'quantitative','pages'),
+    h.controller.addQuickLogFavorite('quantity',50,'quantitative','pages')
+  ]);
+  assert.deepEqual(outcomes,['saved','saved']);
+  assert.deepEqual(h.controller.getQuickLogFavorites('quantity','quantitative','pages'),[25,50]);
+  assert.equal(h.flushCount,2);
 });
 
 test('quick-log favourite write failure is returned as a safe storage result',async()=>{
@@ -185,6 +199,20 @@ test('timer entry converts manual minutes to seconds and preserves timer-scoped 
   assert.ok(h.calls.some(call=>call[0]==='recordTrackedProgress'&&call[1]==='timer'&&call[3]===300));
 });
 
+test('manual progress rejects values above the shared quantity and timer bounds',()=>{
+  const h=createHarness();
+  h.controller.openTrackingEntry('quantity',new Date(2026,11,18));
+  const quantity=h.viewResults.tracking[0].context;
+  assert.equal(quantity.onSubmit(1000000001),false);
+  assert.equal(h.calls.some(call=>call[0]==='recordTrackedProgress'),false);
+  assert.ok(h.notices.some(item=>/supported limit/.test(item[0])));
+
+  h.controller.openTrackingEntry('timer',new Date(2026,11,18));
+  const timer=h.viewResults.tracking[1].context;
+  assert.equal(timer.onSubmit(86401),false);
+  assert.equal(h.calls.some(call=>call[0]==='recordTrackedProgress'),false);
+});
+
 test('failed tracked-progress persistence leaves the entry open and reports a safe message',()=>{
   const h=createHarness({progressResult:false});
   h.controller.openTrackingEntry('quantity',new Date(2026,11,18));
@@ -211,6 +239,14 @@ test('completion transition delegates planning to TodayModel then commits month 
   assert.ok(h.calls.some(call=>call[0]==='checkMilestone'&&call[1]==='binary'));
   assert.ok(h.calls.some(call=>call[0]==='fireConfetti'));
   assert.ok(h.calls.some(call=>call[0]==='render'));
+});
+
+test('completion transition rolls back the month mask when activity synchronization fails',()=>{
+  const h=createHarness({syncError:new Error('storage quota exceeded')});
+  assert.equal(h.controller.toggleDay('binary',new Date(2026,11,19),'morning'),false);
+  assert.equal(h.monthMasks.get('binary-2026-11'),0);
+  assert.deepEqual(h.diagnostics,['habit-completion-save-failed']);
+  assert.ok(h.notices.some(item=>/previous completion state/.test(item[0])));
 });
 
 test('completion transition stops when TodayModel rejects the current habit/date',()=>{

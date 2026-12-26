@@ -176,6 +176,8 @@ test('empty history ranges return zero-valued metrics and invalid selectors/rang
   assert.throws(()=>model.summarizeHistoryRange([],new Date(),new Date(),new Date(),selectors,{
     levelThresholds:[0.5,0.8,0.2]
   }),/descending values/);
+  assert.throws(()=>model.summarizeHistoryRange([],new Date(2010,0,1),new Date(2025,0,1),
+    new Date(2025,0,1),selectors),/3,660 days/);
 });
 
 test('calendar day descriptors preserve completion, note, rest-day and accessibility state',()=>{

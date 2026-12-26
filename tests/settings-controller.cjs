@@ -227,6 +227,14 @@ test('theme, accent and text-size commands update DOM and persist canonical pref
   assert.equal(h.controller.resolveTheme('light'),'light');
 });
 
+test('unsupported theme preferences normalize to system before touching the DOM',async()=>{
+  await modulesReady;
+  const h=createHarness({state:{theme:'dark'}});
+  assert.equal(h.controller.applyTheme('solarized'),'light');
+  assert.equal(h.state.theme,'system');
+  assert.equal(h.root.getAttribute('data-theme'),'light');
+});
+
 test('system theme keeps light and dark theme-color meta entries synchronized',async()=>{
   await modulesReady;
   const h=createHarness({state:{theme:'system'}});

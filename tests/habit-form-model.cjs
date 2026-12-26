@@ -208,15 +208,16 @@ test('specific-day schedules must contain at least one selected day', () => {
   assert.deepEqual(Array.from(valid.draft.specificDays), [2, 4]);
 });
 
-test('edit saves retain an existing valid start date and ignore malformed date input', () => {
+test('edit saves retain the existing start date and reject impossible calendar dates', () => {
   const initial = { ...validInput().draft, startDate: '2025-10-01' };
   const malformed = model.prepareSave(validInput({
     draft: initial,
     isEdit: true,
     startDate: 'not-a-date'
   }), sanitizers);
-  assert.equal(malformed.valid, true);
-  assert.equal(malformed.draft.startDate, '2025-10-01');
+  assert.equal(malformed.valid, false);
+  assert.equal(malformed.error, 'invalid-start-date');
+  assert.equal(malformed.focus, 'startDate');
 
   const updated = model.prepareSave(validInput({
     draft: initial,
@@ -225,4 +226,38 @@ test('edit saves retain an existing valid start date and ignore malformed date i
   }), sanitizers);
   assert.equal(updated.valid, true);
   assert.equal(updated.draft.startDate, '2026-01-05');
+});
+
+test('habit form validates schedule, direction, color and clamps non-build SLO values',()=>{
+  for(const scheduleType of ['unknown','constructor','toString']){
+    const invalid=model.prepareSave(validInput({scheduleType}),sanitizers);
+    assert.equal(invalid.valid,false);
+    assert.equal(invalid.error,'invalid-schedule-type');
+  }
+  const invalidDirection=model.prepareSave(validInput({goalDirection:'toString'}),sanitizers);
+  assert.equal(invalidDirection.valid,false);
+  assert.equal(invalidDirection.error,'invalid-goal-direction');
+  const invalidColor=model.prepareSave(validInput({
+    draft:{...validInput().draft,color:'red'}
+  }),sanitizers);
+  assert.equal(invalidColor.valid,false);
+  assert.equal(invalidColor.error,'invalid-color');
+
+  for(const [sloTarget,expected] of [['10',50],['150',100],['invalid',80]]){
+    const result=model.prepareSave(validInput({
+      goalDirection:'reduce',limitValue:'10',sloTarget
+    }),sanitizers);
+    assert.equal(result.valid,true);
+    assert.equal(result.draft.sloTarget,expected);
+  }
+  const fallback=model.prepareSave(validInput({
+    category:'C'.repeat(100)
+  }),{sanitizeName:value=>value.trim()});
+  assert.equal(fallback.draft.category.length,40);
+});
+
+test('habit form rejects impossible create dates',()=>{
+  const invalid=model.prepareSave(validInput({today:'2026-02-30'}),sanitizers);
+  assert.equal(invalid.valid,false);
+  assert.equal(invalid.error,'invalid-start-date');
 });
