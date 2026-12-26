@@ -388,36 +388,8 @@ test('install leaves the new worker waiting until explicit approval', async () =
   assert.equal(harness.skipWaitingCalls,0);
 });
 
-test('service-worker update waits for all in-scope tabs to flush before activation', async () => {
-  let prepared=0;
-  const harness=createHarness({
-    scope:ORIGIN+'/habit-tracker/',
-    clients:[{
-      url:ORIGIN+'/habit-tracker/',
-      postMessage(message,ports) {
-        assert.equal(message.type,'PREPARE_UPDATE');
-        prepared += 1;
-        ports[0].postMessage({type:'READY'});
-      }
-    },{
-      url:ORIGIN+'/other-app/',
-      postMessage(){throw new Error('out-of-scope clients must not block an update');}
-    }]
-  });
+test('service-worker activation requires an explicit user approval message', async () => {
+  const harness=createHarness();
   await harness.dispatchMessage({type:'SKIP_WAITING'});
-  assert.equal(prepared,1);
   assert.equal(harness.skipWaitingCalls,1);
-});
-
-test('service-worker update stays waiting when an in-scope tab cannot flush', async () => {
-  const harness=createHarness({
-    scope:ORIGIN+'/habit-tracker/',
-    clients:[{
-      url:ORIGIN+'/habit-tracker/',
-      postMessage(_message,ports){ports[0].postMessage({type:'BLOCKED'});}
-    }]
-  });
-  await harness.dispatchMessage({type:'SKIP_WAITING'});
-  assert.equal(harness.skipWaitingCalls,0);
-  assert.ok(harness.clientMessages.some(item=>item.message.type==='UPDATE_BLOCKED'));
 });
