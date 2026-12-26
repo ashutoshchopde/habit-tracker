@@ -320,10 +320,11 @@ async function main(){
       try{storage.getItem('integration:protected');}
       catch(error){readCode=error.code || error.name;}
       await lockPromise;
-      return {...immediate,enabled:storage.isVaultEnabled,readCode};
+      const flushWhileLocked=await storage.flush().then(()=>true,()=>false);
+      return {...immediate,enabled:storage.isVaultEnabled,readCode,flushWhileLocked};
     });
-    assert.deepEqual(locked,{locked:true,enabled:true,cacheLength:0,readCode:'VAULT_LOCKED'},
-      'locking must block reads and clear decrypted cache entries');
+    assert.deepEqual(locked,{locked:true,enabled:true,cacheLength:0,readCode:'VAULT_LOCKED',flushWhileLocked:true},
+      'locking must block reads, clear decrypted cache entries, and still allow pending writes to settle');
     await page.evaluate(async passphrase=>window.__HT_TEST_API__.storage.initialize({passphrase}),
       LONG_VAULT_PASSPHRASE);
     assert.equal(await page.evaluate(()=>window.__HT_TEST_API__.storage.isLocked),false,
