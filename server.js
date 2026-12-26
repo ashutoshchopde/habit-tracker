@@ -81,6 +81,33 @@ function createApp() {
   // Apply after security headers so even throttled 429 responses stay protected.
   app.use(rateLimit(REQUEST_RATE_LIMIT));
 
+  // Static middleware ignores dotfiles; reject every dot-prefixed path segment
+  // before the SPA fallback can turn an extensionless hidden path into index.html.
+  app.use((req, res, next) => {
+    let decodedPath = req.path;
+    try {
+      // Decode a bounded number of layers so double-encoded dot segments cannot
+      // become hidden only after express.static performs its own URL decoding.
+      for (let depth = 0; depth < 8; depth++) {
+        const nextPath = decodeURIComponent(decodedPath);
+        if (nextPath === decodedPath) break;
+        decodedPath = nextPath;
+        if (depth === 7 && /%[0-9a-f]{2}/i.test(decodedPath)) {
+          res.status(400).type('text/plain; charset=utf-8').send('Bad Request');
+          return;
+        }
+      }
+    } catch {
+      res.status(400).type('text/plain; charset=utf-8').send('Bad Request');
+      return;
+    }
+    if (decodedPath.split('/').some(segment => segment.startsWith('.'))) {
+      res.status(404).type('text/plain; charset=utf-8').send('Not Found');
+      return;
+    }
+    next();
+  });
+
   app.use(express.static(SITE_DIR, {
     dotfiles: 'ignore',
     index: 'index.html',

@@ -72,16 +72,12 @@ test('PWA asset discovery includes every transitive module and build fingerprint
     assert.notEqual(nextFingerprint,firstFingerprint,
       'changing a transitive module must change the Service Worker cache fingerprint');
 
-    const output=path.join(os.tmpdir(),'habit-tracker-module-graph-output-' + process.pid + '-' + Date.now());
-    try {
-      const build=buildPwa({rootDir:root,outputDir:output});
-      assert.ok(build.assets.includes('./src/features/helper.mjs'));
-      const generatedWorker=fs.readFileSync(path.join(output,'sw.js'),'utf8');
-      assert.match(generatedWorker,/\.\/src\/features\/helper\.mjs/);
-      assert.ok(fs.existsSync(path.join(output,'src','features','helper.mjs')));
-    } finally {
-      fs.rmSync(output,{recursive:true,force:true});
-    }
+    const output=path.join(root,'_site');
+    const build=buildPwa({rootDir:root,outputDir:output});
+    assert.ok(build.assets.includes('./src/features/helper.mjs'));
+    const generatedWorker=fs.readFileSync(path.join(output,'sw.js'),'utf8');
+    assert.match(generatedWorker,/\.\/src\/features\/helper\.mjs/);
+    assert.ok(fs.existsSync(path.join(output,'src','features','helper.mjs')));
   });
 });
 

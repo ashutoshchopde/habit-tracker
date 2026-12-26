@@ -15,6 +15,22 @@ const manifest = JSON.parse(read('manifest.json'));
 const sw = read('sw.js');
 const contrastCss = read('assets/css/a11y-contrast.css');
 
+function createIsolatedBuildRoot(){
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(),'habit-tracker-build-fixture-'));
+  const { discoverAssets } = require('../scripts/build-pwa.cjs');
+  const assets = discoverAssets(root);
+  for(const asset of assets){
+    if(asset === './') continue;
+    const relative = asset.slice(2);
+    const source = path.join(root,relative);
+    const target = path.join(temporary,relative);
+    fs.mkdirSync(path.dirname(target),{recursive:true});
+    fs.copyFileSync(source,target);
+  }
+  fs.copyFileSync(path.join(root,'package.json'),path.join(temporary,'package.json'));
+  return temporary;
+}
+
 function pngInfo(filename){
   const data = fs.readFileSync(path.join(root, filename));
   assert.deepEqual(data.subarray(0, 8), Buffer.from([137,80,78,71,13,10,26,10]), filename + ' must be a PNG');
@@ -177,10 +193,10 @@ test('deployment build derives a complete versioned module precache and bypasses
 
 test('production PWA build strips test-only storage and application hooks at build time',()=>{
   const {buildPwa}=require('../scripts/build-pwa.cjs');
-  const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'habit-tracker-production-build-'));
-  const output=path.join(temporary,'site');
+  const temporary=createIsolatedBuildRoot();
+  const output=path.join(temporary,'_site');
   try{
-    const result=buildPwa({rootDir:root,outputDir:output});
+    const result=buildPwa({rootDir:temporary,outputDir:output});
     const javascript=result.assets.filter(asset=>/\.(?:js|mjs)$/.test(asset));
     const generated=javascript.map(asset=>fs.readFileSync(
       path.join(output,asset.replace(/^\.\//,'')),'utf8'
@@ -278,13 +294,13 @@ test('confetti canvas presentation is controlled by a stylesheet class', () => {
 });
 test('Pages release-version validation matches the generated JSON string literal',()=>{
   const fs=require('node:fs');
-  const os=require('node:os');
   const pagesWorkflow=read('.github/workflows/pages.yml');
   const packageJson=JSON.parse(read('package.json'));
   const {buildPwa}=require('../scripts/build-pwa.cjs');
-  const output=fs.mkdtempSync(path.join(os.tmpdir(),'habit-tracker-pwa-version-'));
+  const temporary=createIsolatedBuildRoot();
+  const output=path.join(temporary,'_site');
   try{
-    buildPwa({rootDir:root,outputDir:output});
+    buildPwa({rootDir:temporary,outputDir:output});
     const generatedVersion=fs.readFileSync(path.join(output,'release-version.mjs'),'utf8');
     assert.ok(generatedVersion.includes('version:' + JSON.stringify(packageJson.version)),
       'build-pwa.cjs must emit the package version as a JSON string literal');
@@ -293,7 +309,7 @@ test('Pages release-version validation matches the generated JSON string literal
     assert.doesNotMatch(pagesWorkflow,/grep -q "version:'\\$\\{VERSION\\}'"/,
       'Pages must not expect a single-quoted version literal');
   } finally {
-    fs.rmSync(output,{recursive:true,force:true});
+    fs.rmSync(temporary,{recursive:true,force:true});
   }
 });
 

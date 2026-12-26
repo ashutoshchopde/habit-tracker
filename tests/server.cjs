@@ -4,7 +4,9 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { once } = require('node:events');
 const {
+  createApp,
   DEFAULT_HOST,
   resolveHost,
   applySecurityHeaders,
@@ -64,4 +66,28 @@ test('local Express middleware applies the full HTTP security header set', () =>
   assert.equal(received.get('Cross-Origin-Opener-Policy'), 'same-origin');
   assert.equal(received.get('Cross-Origin-Resource-Policy'), 'same-origin');
   assert.match(serverSource, /app\.use\(\(req, res, next\) => \{\s*applySecurityHeaders\(res\)/);
+});
+
+
+test('local server rejects dotfile paths instead of returning the SPA shell', async () => {
+  const app = createApp();
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+
+  try {
+    for (const pathname of ['/.env', '/.git', '/.git/config', '/nested/.secret', '/%2Eenv', '/%252Eenv', '/%25252Eenv']) {
+      const response = await fetch(origin + pathname);
+      assert.equal(response.status, 404, pathname + ' must not fall through to index.html');
+      assert.equal(await response.text(), 'Not Found');
+    }
+
+    const fallback = await fetch(origin + '/client-side-route-without-an-extension');
+    assert.equal(fallback.status, 200, 'normal extensionless SPA routes must still work');
+    assert.match(await fallback.text(), /<html/i);
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve());
+    });
+  }
 });
