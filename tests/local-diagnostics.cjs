@@ -87,7 +87,7 @@ test('local diagnostics exposes named exports without publishing a browser globa
 });
 
 test('every storage diagnostic category is registered in the privacy-safe allow-list', () => {
-  const usedCodes = [...storageSource.matchAll(/recordLocalDiagnostic\\(\\s*'([^']+)'/g)]
+  const usedCodes = [...storageSource.matchAll(/recordLocalDiagnostic\(\s*'([^']+)'/g)]
     .map(match => match[1]);
   const unregistered = [...new Set(usedCodes.filter(code => !EVENT_CODES.includes(code)))];
 
