@@ -120,6 +120,7 @@ function createProtectedHarness(options={}){
     isVaultEnabled:options.isVaultEnabled===undefined
       ? Boolean(options.vaultStatus && options.vaultStatus.enabled)
       : options.isVaultEnabled,
+    isLocked:false,
     getVaultStatus:async()=>storage.vaultStatus,
     initialize:async config=>{
       calls.initializations.push(config || null);
@@ -138,6 +139,13 @@ function createProtectedHarness(options={}){
     flush:async()=>{
       calls.flushes++;
       if(options.flushFailure) throw new Error('flush failed');
+      return true;
+    },
+    lock:async lockOptions=>{
+      calls.locks=(calls.locks||[]);
+      calls.locks.push(lockOptions);
+      storage.isLocked=true;
+      if(options.lockFailure) throw new Error('lock flush timed out');
       return true;
     },
     discardLockedVaultData:async()=>{
@@ -312,36 +320,37 @@ test('Locked vault recovery delegates app-owned erasure and reports only a safe 
   failed.controller.dispose();
 });
 
-test('Idle lock flushes before reload and still reloads when storage flush fails',async()=>{
+test('Idle lock uses the bounded in-memory lock operation instead of an unbounded flush',async()=>{
   await modulesReady;
-  const h=createProtectedHarness({isVaultEnabled:true,flushFailure:true});
+  const h=createProtectedHarness({isVaultEnabled:true,lockFailure:true});
   h.controller.start();
   assert.equal(h.controller.startAutoLock(),true);
   const [timerId,timer]=[...h.timer.timers.entries()][0];
   assert.equal(timer.delay,5*60*1000);
   h.timer.run(timerId);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(h.calls.flushes,1);
+  assert.equal(h.calls.flushes,0);
+  assert.deepEqual(h.calls.locks,[{timeoutMs:250}]);
   assert.equal(h.calls.reloads,1);
+  assert.deepEqual(h.calls.diagnostics,['vault-lock-failed']);
   h.controller.dispose();
 });
 
-test('Background duration crossing the idle threshold locks on pageshow',async()=>{
+test('Backgrounding locks immediately instead of waiting for the idle threshold',async()=>{
   await modulesReady;
-  let currentTime=1000;
-  const h=createProtectedHarness({
-    isVaultEnabled:true,
-    now:()=>currentTime
-  });
+  const h=createProtectedHarness({isVaultEnabled:true});
   h.controller.start();
   h.controller.startAutoLock();
   h.documentRef.visibilityState='hidden';
   h.documentRef.dispatch('visibilitychange');
-  currentTime+=5*60*1000;
-  h.windowRef.dispatch('pageshow');
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(h.calls.flushes,1);
+  assert.deepEqual(h.calls.locks,[{timeoutMs:250}]);
+  assert.equal(h.storage.isLocked,true);
   assert.equal(h.calls.reloads,1);
+  h.documentRef.visibilityState='visible';
+  h.documentRef.dispatch('visibilitychange');
+  h.windowRef.dispatch('pageshow');
+  assert.equal(h.calls.reloads,1,'resume must not enqueue duplicate reloads');
   h.controller.dispose();
 });
 

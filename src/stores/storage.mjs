@@ -28,11 +28,13 @@ const storageFactories = (() => {
     return fallback;
   }
 
+  /* HT_TEST_ONLY_START */
   function quotaError(message){
     const error = new Error(message || 'The device storage quota was exceeded.');
     error.name = 'QuotaExceededError';
     return error;
-  }
+  }  /* HT_TEST_ONLY_END */
+
 
   function createIndexedDBStorage(options){
     const config = options || {};
@@ -40,10 +42,13 @@ const storageFactories = (() => {
       ? config.indexedDB : global.indexedDB;
     const fallback = Object.prototype.hasOwnProperty.call(config,'fallback')
       ? config.fallback : global.localStorage;
+    /* HT_TEST_ONLY_START */
     const testMode = config.testMode === true;
+    /* HT_TEST_ONLY_END */
     const cache = new Map();
     const versions = new Map();
     const pendingWrites = new Set();
+    const activeTransactions = new Set();
     let database = null;
     let backend = 'uninitialized';
     let initialized = false;
@@ -51,13 +56,17 @@ const storageFactories = (() => {
     let broadcastChannel = null;
     let lastWriteError = null;
     let initializationError = null;
+    /* HT_TEST_ONLY_START */
     let quotaLimit = null;
+    /* HT_TEST_ONLY_END */
     let mutationSequence = 0;
     let vaultEnabled = false;
     let vaultKey = null;
     let vaultMetadata = null;
+    let locked = false;
 
     function ensureReady(){
+      if(locked) throw vaultError('VAULT_LOCKED','Protected device data is locked. Unlock the device vault to continue.');
       if (!initialized) throw new Error('Habit storage has not been initialized');
     }
 
@@ -368,7 +377,7 @@ const storageFactories = (() => {
         broadcastChannel = new Channel('habit-tracker-storage:' + (config.databaseName || DATABASE_NAME));
         broadcastChannel.onmessage = event => {
           const message = event && event.data;
-          if(!message) return;
+          if(locked || !message) return;
           if(message.type==='vault-state-changed'){
             if(typeof global.dispatchEvent==='function' && typeof global.CustomEvent==='function'){
               global.dispatchEvent(new CustomEvent('habitvaultstatechange'));
@@ -394,6 +403,7 @@ const storageFactories = (() => {
               const value=vaultEnabled
                 ? await decryptVaultValue(operation.value,vaultKey,operation.key)
                 : operation.value;
+              if(locked) return;
               cache.set(operation.key,value);
             }
             nextVersion(operation.key);
@@ -417,11 +427,13 @@ const storageFactories = (() => {
 
     async function encodePersistedOperations(operations){
       if(!vaultEnabled) return operations;
+      const encryptionKey=vaultKey;
+      if(!encryptionKey) throw vaultError('VAULT_LOCKED','Protected device data is locked.');
       const encoded=[];
       for(const operation of operations){
         if(operation.type==='put' && operation.key!==VAULT_META_KEY &&
             (backend==='indexeddb' || (operation.key.startsWith('ht:') && operation.key!=='ht:theme:v1'))){
-          encoded.push({...operation,value:await encryptVaultValue(operation.value,vaultKey,operation.key)});
+          encoded.push({...operation,value:await encryptVaultValue(operation.value,encryptionKey,operation.key)});
         }else{
           encoded.push(operation);
         }
@@ -431,6 +443,7 @@ const storageFactories = (() => {
 
     async function persistAndBroadcast(operations){
       const persistedOperations=await encodePersistedOperations(operations);
+      if(locked) throw vaultError('VAULT_LOCKED','Protected device data was locked before the write could commit.');
       await persistOperations(persistedOperations);
       if (broadcastChannel){
         try { broadcastChannel.postMessage({type:'mutations',operations:persistedOperations}); }
@@ -454,6 +467,7 @@ const storageFactories = (() => {
       return total;
     }
 
+  /* HT_TEST_ONLY_START */
     function checkTestQuota(operations){
       if (!testMode || quotaLimit === null) return;
       const projected = new Map(cache);
@@ -465,15 +479,19 @@ const storageFactories = (() => {
       if (calculateBytes(projected) > quotaLimit){
         throw quotaError('Simulated IndexedDB quota exceeded');
       }
-    }
+    }  /* HT_TEST_ONLY_END */
+
 
     function persistOperations(operations){
+      if(locked) return Promise.reject(vaultError('VAULT_LOCKED','Protected device data is locked.'));
       if (!operations.length) return Promise.resolve();
+  /* HT_TEST_ONLY_START */
       try { checkTestQuota(operations); }
       catch(error){
         recordLocalDiagnostic(diagnosticCodeForError(error,'storage-quota-exceeded'));
         throw error;
-      }
+      }  /* HT_TEST_ONLY_END */
+
 
       if (backend === 'localstorage'){
         let stored;
@@ -532,17 +550,23 @@ const storageFactories = (() => {
       return new Promise((resolve,reject) => {
         let transaction;
         let settled = false;
+        const forgetTransaction=()=>{
+          if(transaction) activeTransactions.delete(transaction);
+        };
         const fail = error => {
           if (settled) return;
           settled = true;
+          forgetTransaction();
           recordLocalDiagnostic(diagnosticCodeForError(error,'indexeddb-write-failed'));
           reject(error || new Error('Could not save habit data'));
         };
         try { transaction = database.transaction(RECORDS_STORE,'readwrite'); }
         catch (error) { fail(error); return; }
+        activeTransactions.add(transaction);
         transaction.oncomplete = () => {
           if (settled) return;
           settled = true;
+          forgetTransaction();
           resolve();
         };
         transaction.onerror = () => fail(transaction.error);
@@ -590,8 +614,8 @@ const storageFactories = (() => {
 
     function trackWrite(promise, rollback){
       const tracked = Promise.resolve(promise).catch(error => {
-        lastWriteError = error;
-        if (typeof rollback === 'function') rollback();
+        if(!locked) lastWriteError = error;
+        if (!locked && typeof rollback === 'function') rollback();
         if (typeof global.CustomEvent === 'function'){
           global.dispatchEvent(new CustomEvent('habitstorageerror',{detail:{code:diagnosticCodeForError(error,'storage-write-failed')}}));
         }
@@ -606,7 +630,7 @@ const storageFactories = (() => {
     }
 
     async function getVaultStatus(){
-      if(vaultEnabled) return {enabled:true,unavailable:false,backend};
+      if(vaultEnabled) return {enabled:true,locked,unavailable:false,backend};
       let markerRaw=null;
       try { markerRaw=fallback ? fallback.getItem(VAULT_META_KEY) : null; }
       catch (_error) { recordLocalDiagnostic('storage-read-failed'); }
@@ -694,7 +718,7 @@ const storageFactories = (() => {
     }
 
     function initialize(options){
-      if(initialized) return Promise.resolve(api);
+      if(initialized && !locked) return Promise.resolve(api);
       if(initializationPromise) return initializationPromise;
       const config=options || {};
       const attempt=(async()=>{
@@ -787,6 +811,7 @@ const storageFactories = (() => {
             else cacheLocalStorageRecords();
           }
         }
+        locked=false;
         initialized=true;
         startCrossTabSync();
         return api;
@@ -874,17 +899,67 @@ const storageFactories = (() => {
       return Array.from(cache.keys()).sort();
     }
 
-    async function flush(){
-      ensureReady();
+    async function settlePendingWrites(){
       while (pendingWrites.size){
         const writes = Array.from(pendingWrites);
         await Promise.allSettled(writes);
       }
-      if (lastWriteError){
-        const error = lastWriteError;
-        lastWriteError = null;
+      if(lastWriteError){
+        const error=lastWriteError;
+        lastWriteError=null;
         throw error;
       }
+    }
+
+    async function flush(){
+      ensureReady();
+      return settlePendingWrites();
+    }
+
+    async function lock(options){
+      if(!vaultEnabled) return false;
+      if(locked) return true;
+      // Block reads/mutations and revoke application-owned plaintext/key references
+      // synchronously. Never leave decrypted records resident during the flush window.
+      locked=true;
+      closeCrossTabSync();
+      for(const key of cache.keys()) nextVersion(key);
+      cache.clear();
+      vaultKey=null;
+      initialized=false;
+      initializationPromise=null;
+      const requested=options && Number.isFinite(options.timeoutMs) ? options.timeoutMs : 250;
+      const timeoutMs=Math.max(0,Math.min(1000,requested));
+      let timeoutHandle=null;
+      const pending=settlePendingWrites().catch(error=>{
+        recordLocalDiagnostic(diagnosticCodeForError(error,'storage-write-failed'));
+      });
+      try{
+        if(timeoutMs===0) await Promise.resolve();
+        else await Promise.race([
+          pending,
+          new Promise(resolve=>{
+            timeoutHandle=global.setTimeout(resolve,timeoutMs);
+          })
+        ]);
+      }finally{
+        if(pendingWrites.size){
+          for(const transaction of activeTransactions){
+            try { transaction.abort(); } catch(_error) { /* A transaction already completed needs no abort. */ }
+          }
+          await Promise.race([
+            pending,
+            new Promise(resolve=>global.setTimeout(resolve,50))
+          ]);
+        }
+        if(timeoutHandle!==null && typeof global.clearTimeout==='function'){
+          global.clearTimeout(timeoutHandle);
+        }
+        // Earlier failures are no longer actionable once this locked instance
+        // has dropped its in-memory state.
+        lastWriteError=null;
+      }
+      return true;
     }
 
     async function applyBatch(batch){
@@ -989,6 +1064,7 @@ const storageFactories = (() => {
       vaultEnabled=false;
       vaultKey=null;
       vaultMetadata=null;
+      locked=false;
       lastWriteError=null;
       if(broadcastChannel){
         try { broadcastChannel.postMessage({type:'vault-state-changed'}); }
@@ -1091,6 +1167,7 @@ const storageFactories = (() => {
       vaultEnabled=false;
       vaultKey=null;
       vaultMetadata=null;
+      locked=false;
       if(backend==='indexeddb' && fallback && previousMarker!==null){
         // Clear the marker only after the unencrypted transaction commits.
         // If marker removal fails, the readable IndexedDB record state is
@@ -1113,6 +1190,7 @@ const storageFactories = (() => {
       return calculateBytes(cache);
     }
 
+  /* HT_TEST_ONLY_START */
     function setQuotaForTests(limitBytes){
       if (!testMode) throw new Error('Test storage controls are disabled');
       if (limitBytes !== null && (!Number.isFinite(limitBytes) || limitBytes < 0)){
@@ -1120,7 +1198,8 @@ const storageFactories = (() => {
       }
       quotaLimit = limitBytes;
       return {usedBytes:usedBytes(),limitBytes:quotaLimit};
-    }
+    }  /* HT_TEST_ONLY_END */
+
 
     function close(){
       closeCrossTabSync();
@@ -1142,14 +1221,18 @@ const storageFactories = (() => {
         const all = keys();
         return Number.isInteger(index) && index >= 0 ? (all[index] === undefined ? null : all[index]) : null;
       },
-      keys,getItem,setItem,removeItem,clear,initialize,flush,applyBatch,usedBytes,close,
+      keys,getItem,setItem,removeItem,clear,initialize,flush,lock,applyBatch,usedBytes,close,
       getVaultStatus,enableEncryption,changeVaultPassphrase,disableEncryption,discardLockedVaultData,
       get isVaultEnabled(){ return vaultEnabled; },
+      get isLocked(){ return locked; },
+      /* HT_TEST_ONLY_START */
       setQuotaForTests: testMode ? setQuotaForTests : undefined
+      /* HT_TEST_ONLY_END */
     });
     return api;
   }
 
+  /* HT_TEST_ONLY_START */
   function createLocalStorageTestAdapter(storage){
     const nativeSetItem = storage.setItem;
     const nativeClear = storage.clear;
@@ -1217,11 +1300,13 @@ const storageFactories = (() => {
       }
     };
     return Object.freeze(api);
-  }
+  }  /* HT_TEST_ONLY_END */
+
 
   return {createIndexedDBStorage,createLocalStorageTestAdapter};
 })();
 export const {createIndexedDBStorage,createLocalStorageTestAdapter} = storageFactories;
+/* HT_TEST_ONLY_START */
 const storageGlobal = typeof window !== 'undefined' ? window : globalThis;
 export let HabitStorage = storageGlobal.__HT_TEST__ === true &&
     storageGlobal.__HT_TEST_USE_INDEXEDDB__ !== true
@@ -1239,3 +1324,4 @@ export function setStorageAdapterForTests(adapter){
   return adapter;
 }
 
+/* HT_TEST_ONLY_END */

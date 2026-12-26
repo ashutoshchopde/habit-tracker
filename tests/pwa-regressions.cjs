@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const vm = require('node:vm');
 const zlib = require('node:zlib');
 
@@ -172,6 +173,28 @@ test('deployment build derives a complete versioned module precache and bypasses
   assert.match(generated,/const ASSETS = \[/);
   assert.doesNotMatch(generated,/habit-tracker-v64/,
     'the deployed cache identity must no longer rely on a manually bumped integer');
+});
+
+test('production PWA build strips test-only storage and application hooks at build time',()=>{
+  const {buildPwa}=require('../scripts/build-pwa.cjs');
+  const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'habit-tracker-production-build-'));
+  const output=path.join(temporary,'site');
+  try{
+    const result=buildPwa({rootDir:root,outputDir:output});
+    const javascript=result.assets.filter(asset=>/\.(?:js|mjs)$/.test(asset));
+    const generated=javascript.map(asset=>fs.readFileSync(
+      path.join(output,asset.replace(/^\.\//,'')),'utf8'
+    )).join('\n');
+    for(const hook of ['__HT_TEST__','__HT_TEST_API__','setStorageAdapterForTests',
+      'setQuotaForTests','createLocalStorageTestAdapter']){
+      assert.equal(generated.includes(hook),false,'production assets must not contain '+hook);
+    }
+    assert.match(fs.readFileSync(path.join(output,'src/stores/storage.mjs'),'utf8'),
+      /export const HabitStorage = createIndexedDBStorage\(\)/,
+      'production storage must instantiate only the IndexedDB-backed adapter');
+  }finally{
+    fs.rmSync(temporary,{recursive:true,force:true});
+  }
 });
 
 test('service-worker navigation races network against a bounded timeout', async () => {

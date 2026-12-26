@@ -1,6 +1,7 @@
 'use strict';
 
 const IDLE_TIMEOUT_MS=5*60*1000;
+const LOCK_FLUSH_TIMEOUT_MS=250;
 const VAULT_METADATA_KEY='ht:__vault_meta:v1';
 
 function validate(dependencies){
@@ -46,6 +47,7 @@ export function createProtectedStorageController(dependencies){
   let timer=null;
   let hiddenAt=null;
   let locking=false;
+  let lockReloadRequested=false;
   const listeners=[];
 
   function ensureActive(){
@@ -54,7 +56,7 @@ export function createProtectedStorageController(dependencies){
 
   function requireStorage(){
     const storage=getStorage();
-    const methods=['getVaultStatus','initialize','flush','discardLockedVaultData'];
+    const methods=['getVaultStatus','initialize','discardLockedVaultData'];
     if(!storage || methods.some(name=>typeof storage[name]!=='function')){
       throw new TypeError('Protected storage interface is unavailable');
     }
@@ -79,18 +81,34 @@ export function createProtectedStorageController(dependencies){
     return true;
   }
 
+  let lockPromise=null;
+
   async function lockAndReload(){
-    if(disposed || locking) return false;
+    if(disposed) return false;
+    if(lockPromise) return lockPromise;
     locking=true;
     clearLockTimer();
-    try{
-      await requireStorage().flush();
-    }catch(_error){
-      // Storage records its own safe diagnostic. Reload still enforces the vault lock.
-    }finally{
-      reloadWindow();
+    if(!lockReloadRequested){
+      // Cover previously rendered private content before waiting for any
+      // persistence work or browser lifecycle transition.
+      lockReloadRequested=true;
+      view.showError('Your protected data is locked. Unlock to continue.');
     }
-    return true;
+    lockPromise=(async()=>{
+      try{
+        const storage=requireStorage();
+        if(typeof storage.lock!=='function') throw new TypeError('Protected storage lock operation is unavailable');
+        await storage.lock({timeoutMs:LOCK_FLUSH_TIMEOUT_MS});
+      }catch(_error){
+        recordDiagnostic('vault-lock-failed');
+      }finally{
+        if(!disposed) reloadWindow();
+        locking=false;
+        lockPromise=null;
+      }
+      return true;
+    })();
+    return lockPromise;
   }
 
   function resetLockTimer(){
@@ -104,15 +122,18 @@ export function createProtectedStorageController(dependencies){
     if(documentRef.visibilityState==='hidden'){
       if(hiddenAt===null) hiddenAt=now();
       clearLockTimer();
+      void lockAndReload();
       return;
     }
-    if(hiddenAt!==null){
-      const elapsed=now()-hiddenAt;
-      hiddenAt=null;
-      if(elapsed>=IDLE_TIMEOUT_MS){
-        void lockAndReload();
-        return;
+    hiddenAt=null;
+    if(lockPromise) return;
+    if(getStorage().isLocked){
+      if(!lockReloadRequested){
+        lockReloadRequested=true;
+        view.showError('Your protected data is locked. Unlock to continue.');
+        reloadWindow();
       }
+      return;
     }
     resetLockTimer();
   }
@@ -120,17 +141,20 @@ export function createProtectedStorageController(dependencies){
   function handlePageHide(){
     if(hiddenAt===null) hiddenAt=now();
     clearLockTimer();
+    void lockAndReload();
   }
 
   function handlePageShow(){
-    if(hiddenAt!==null){
-      const elapsed=now()-hiddenAt;
-      hiddenAt=null;
-      if(elapsed>=IDLE_TIMEOUT_MS){
-        void lockAndReload();
-        return;
+    if(lockPromise) return;
+    if(getStorage().isLocked){
+      if(!lockReloadRequested){
+        lockReloadRequested=true;
+        view.showError('Your protected data is locked. Unlock to continue.');
+        reloadWindow();
       }
+      return;
     }
+    hiddenAt=null;
     resetLockTimer();
   }
 

@@ -119,6 +119,26 @@ function assetFingerprint(rootDir,assets){
   return hash.digest('hex').slice(0,12);
 }
 
+function stripProductionTestHooks(relative,source){
+  if(relative!=='src/app.js' && relative!=='src/stores/storage.mjs') return source;
+  let output=source.replace(/\/\* HT_TEST_ONLY_START \*\/[\s\S]*?\/\* HT_TEST_ONLY_END \*\//g,'');
+  if(relative==='src/app.js'){
+    output=output.replace("import { HabitStorage, setStorageAdapterForTests, createIndexedDBStorage } from './stores/storage.mjs';",
+      "import { HabitStorage } from './stores/storage.mjs';");
+  }else{
+    output=output.replace('return {createIndexedDBStorage,createLocalStorageTestAdapter};','return {createIndexedDBStorage};');
+    output=output.replace('export const {createIndexedDBStorage,createLocalStorageTestAdapter} = storageFactories;',
+      'export const {createIndexedDBStorage} = storageFactories;\nexport const HabitStorage = createIndexedDBStorage();');
+    if(output.includes('__HT_TEST__') || output.includes('setQuotaForTests') || output.includes('createLocalStorageTestAdapter')){
+      throw new Error('Production storage module still contains a test-only hook');
+    }
+  }
+  if(output.includes('__HT_TEST__') || output.includes('__HT_TEST_API__') || output.includes('setStorageAdapterForTests')){
+    throw new Error('Production module still contains a runtime test hook: '+relative);
+  }
+  return output;
+}
+
 function buildPwa(options = {}){
   const root = path.resolve(options.rootDir || DEFAULT_ROOT);
   const output = path.resolve(options.outputDir || DEFAULT_OUTPUT);
@@ -129,6 +149,7 @@ function buildPwa(options = {}){
   if(!/^\d+\.\d+\.\d+$/.test(packageJson.version)){
     throw new Error('package.json must contain a stable semantic product version');
   }
+  const includeTestHooks=options.includeTestHooks===true;
   const assets = discoverAssets(root);
   const fingerprint = assetFingerprint(root,assets);
   const cacheName = 'habit-tracker-v' + packageJson.version + '-' + fingerprint;
@@ -147,7 +168,10 @@ function buildPwa(options = {}){
     else if(relative === 'release-version.mjs'){
       fs.writeFileSync(target,'export const HabitTrackerBuild = Object.freeze({version:' + JSON.stringify(packageJson.version) + '});\n');
     }
-    else fs.copyFileSync(source,target);
+    else {
+      const contents=fs.readFileSync(source,'utf8');
+      fs.writeFileSync(target,includeTestHooks ? contents : stripProductionTestHooks(relative,contents));
+    }
   }
   return {outputDir:output,cacheName,fingerprint,assets};
 }
@@ -168,4 +192,4 @@ if(require.main === module){
   }
 }
 
-module.exports={normalizeLocalAsset,discoverAssets,renderServiceWorker,assetFingerprint,buildPwa};
+module.exports={normalizeLocalAsset,discoverAssets,renderServiceWorker,assetFingerprint,stripProductionTestHooks,buildPwa};

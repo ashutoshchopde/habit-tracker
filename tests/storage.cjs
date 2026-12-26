@@ -255,6 +255,30 @@ async function main(){
     assert.equal(unlocked.metadataHasTodos,false,
       'The app metadata record must remain independent of To-Do data');
 
+    const locked=await page.evaluate(async()=>{
+      const storage=window.__HT_TEST_API__.storage;
+      const lockPromise=storage.lock({timeoutMs:100});
+      const immediate={
+        locked:storage.isLocked,
+        cacheLength:storage.length
+      };
+      let readCode='';
+      try{storage.getItem('integration:protected');}
+      catch(error){readCode=error.code || error.name;}
+      await lockPromise;
+      return {...immediate,enabled:storage.isVaultEnabled,readCode};
+    });
+    assert.deepEqual(locked,{locked:true,enabled:true,cacheLength:0,readCode:'VAULT_LOCKED'},
+      'locking must block reads and clear decrypted cache entries');
+    await page.evaluate(async()=>window.__HT_TEST_API__.storage.initialize({
+      passphrase:'long secure device vault passphrase'
+    }));
+    assert.equal(await page.evaluate(()=>window.__HT_TEST_API__.storage.isLocked),false,
+      'a valid passphrase must unlock the same storage instance after an in-memory lock');
+    assert.equal(await page.evaluate(()=>window.__HT_TEST_API__.storage.getItem('integration:protected')),
+      'private habit data should not be visible in IndexedDB',
+      'locking must not alter persisted encrypted records');
+
     // Another tab must unlock independently and receive only decrypted values through the storage channel.
     const peer=await context.newPage();
     await peer.goto(origin,{waitUntil:'networkidle'});
