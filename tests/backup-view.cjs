@@ -20,6 +20,9 @@ class FakeNode{
   appendChild(child){this.children.push(child);return child;}
   set innerHTML(_value){this.children=[];}
   get innerHTML(){return '';}
+  set textContent(value){
+    this.children=value===null||value===undefined||value===''?[]:[String(value)];
+  }
   get textContent(){
     return this.children.map(child=>child instanceof FakeNode?child.textContent:String(child)).join('');
   }
