@@ -297,7 +297,7 @@ export function createTodoController(dependencies){
       return false;
     }
     if(!result || !result.ok){
-      showToast(result.reason==='undo-unavailable'
+      showToast(result && result.reason==='undo-unavailable'
         ?'This older completion cannot be safely reversed.'
         :'This completion has changed. Refresh the list and try again.');
       rerender();
