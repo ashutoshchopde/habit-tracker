@@ -292,11 +292,16 @@ test('new habits use the muted pastel palette in the Add Habit form', async () =
   const swatches = await page.locator('.habit-color-swatches .swatch').evaluateAll(buttons =>
     buttons.map(button => ({
       name:button.getAttribute('aria-label'),
-      color:(button.getAttribute('style') || '').match(/#[0-9a-f]{6}/i)?.[0]?.toUpperCase(),
+      color:getComputedStyle(button).backgroundColor,
       selected:button.getAttribute('aria-pressed')
     }))
   );
-  assert.deepEqual(swatches.map(swatch => swatch.color), expectedColors);
+  const expectedRgb = expectedColors.map(color => {
+    const channels = color.slice(1).match(/../g).map(channel => parseInt(channel,16));
+    return 'rgb(' + channels.join(', ') + ')';
+  });
+  assert.deepEqual(swatches.map(swatch => swatch.color), expectedRgb,
+    'CSSOM-normalized swatches must render the configured pastel palette');
   assert.deepEqual(swatches.map(swatch => swatch.name), expectedNames);
   assert.equal(swatches[0].selected,'true','a new habit should default to the first soft pastel colour');
   for (const color of expectedColors){
@@ -318,6 +323,26 @@ test('new habits use the muted pastel palette in the Add Habit form', async () =
   assert.equal(selectedColor.summaryLabel,'Color: Sage');
   assert.equal(selectedColor.dotBackground,'rgb(185, 208, 176)');
   await page.locator('.habit-form-actions').getByRole('button',{name:'Cancel'}).click();
+});
+
+test('CSSOM style declarations preserve !important priority', async () => {
+  const result = await page.evaluate(() => {
+    const element = window.__HT_TEST_API__.el('div', {
+      style:'width:100% !important;margin-top:12px'
+    });
+    return {
+      width:element.style.getPropertyValue('width'),
+      widthPriority:element.style.getPropertyPriority('width'),
+      marginTop:element.style.getPropertyValue('margin-top'),
+      marginTopPriority:element.style.getPropertyPriority('margin-top')
+    };
+  });
+  assert.deepEqual(result,{
+    width:'100%',
+    widthPriority:'important',
+    marginTop:'12px',
+    marginTopPriority:''
+  });
 });
 
 test('all shipped built-in themes load before the theme picker is used', async () => {
