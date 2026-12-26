@@ -207,7 +207,7 @@ function createHarness(options={}){
       saved[field]=value;
       return true;
     },
-    showAppConfirm:async()=>{calls.confirm++;return options.confirmDelete !== false;},
+    showAppConfirm:options.showAppConfirm || (async()=>{calls.confirm++;return options.confirmDelete !== false;}),
     deleteHabitAndHistory:async id=>{
       calls.delete++;
       if(options.deleteFailure) return {deleted:false,backupSaved:false};
@@ -405,4 +405,35 @@ test('cancel, duplicate submit, disposal and separate controller instances are i
   assert.equal(second.calls.commit.length,1);
   assert.equal(second.habits.length,1);
   assert.equal(second.controller.isOpen,false);
+});
+
+
+test('custom habit icons are length-bounded and delete confirmation locks against rapid repeat clicks',async()=>{
+  await modulesReady;
+  const icons=createHarness();
+  icons.controller.open();
+  const customInput=icons.contexts.icon.customInput;
+  customInput.value='x'.repeat(80);
+  customInput.oninput();
+  assert.equal(icons.contexts.sheet.draft.icon, 'x'.repeat(32));
+  assert.equal(customInput.value,'x'.repeat(32));
+
+  let resolveConfirmation;
+  const deleting=createHarness({
+    habits:[{id:'edit-me',name:'Walk',type:'daily',specificDays:[],startDate:'2026-12-01',trackingType:'binary',goalDirection:'build',paused:false,archived:false}],
+    showAppConfirm:()=>new Promise(resolve=>{resolveConfirmation=resolve;})
+  });
+  deleting.controller.open(deleting.habits[0]);
+  const actions=deleting.host.children.find(child=>child.attributes?.class==='habit-edit-actions');
+  const deleteButton=actions.children[3];
+  const first=deleteButton.onclick();
+  assert.equal(deleteButton.disabled,true);
+  await deleteButton.onclick();
+  assert.equal(resolveConfirmation instanceof Function,true);
+  assert.equal(deleting.calls.confirm,0,'the injected confirmation should be pending exactly once');
+  resolveConfirmation(false);
+  await first;
+  assert.equal(deleting.calls.delete,0);
+  assert.equal(deleteButton.disabled,false,'cancel must release the in-flight guard');
+  assert.equal(deleting.controller.isOpen,true);
 });
