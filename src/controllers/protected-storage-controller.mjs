@@ -131,8 +131,11 @@ export function createProtectedStorageController(dependencies){
       if(!lockReloadRequested){
         lockReloadRequested=true;
         view.showError('Your protected data is locked. Unlock to continue.');
-        reloadWindow();
       }
+      // A reload requested while the page was entering the back-forward cache
+      // may not have been applied. Reload again on resume so startup reinstalls
+      // the passphrase form handler for this already-locked storage instance.
+      reloadWindow();
       return;
     }
     resetLockTimer();
@@ -150,8 +153,11 @@ export function createProtectedStorageController(dependencies){
       if(!lockReloadRequested){
         lockReloadRequested=true;
         view.showError('Your protected data is locked. Unlock to continue.');
-        reloadWindow();
       }
+      // A reload requested while the page was entering the back-forward cache
+      // may not have been applied. Reload again on resume so startup reinstalls
+      // the passphrase form handler for this already-locked storage instance.
+      reloadWindow();
       return;
     }
     hiddenAt=null;
