@@ -62,11 +62,11 @@ function computeRecovery(opportunities) {
       continue;
     }
     if (pendingMisses > 0) {
-      latestRecovery = {
+      latestRecovery = Object.freeze({
         missedOpportunities: pendingMisses,
         daysBetween: daysBetween(firstMissDate, entry.date),
         recoveredOn: entry.date
-      };
+      });
       pendingMisses = 0;
       firstMissDate = null;
     }
