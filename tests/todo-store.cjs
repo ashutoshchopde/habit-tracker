@@ -47,6 +47,25 @@ test('legacy metadata To-Dos are read as a one-time migration source',async()=>{
     'the persistence adapter does not rewrite unrelated metadata while saving tasks');
 });
 
+test('empty or absent legacy To-Do data does not request a pointless migration write',async()=>{
+  await moduleReady;
+  const store=createTodoStore(createMemoryStorage(),sanitizeTasks);
+  for(const legacy of [undefined,null,[]]){
+    const result=store.read(legacy);
+    assert.equal(result.migrated,false);
+    assert.equal(result.needsPersist,false);
+    assert.deepEqual(result.tasks,[]);
+  }
+});
+
+test('To-Do persistence normalizes browser quota failures',async()=>{
+  await moduleReady;
+  const adapter=createMemoryStorage();
+  adapter.setItem=()=>{const error=new Error('full');error.name='QuotaExceededError';throw error;};
+  assert.throws(()=>createTodoStore(adapter,sanitizeTasks).save([]),
+    error=>error.name==='StorageQuotaError'&&error.code==='STORAGE_QUOTA_EXCEEDED');
+});
+
 test('the dedicated To-Do record is authoritative over a stale legacy metadata copy',async()=>{
   await moduleReady;
   const dedicated=[{id:'rent',title:'Pay rent'}];

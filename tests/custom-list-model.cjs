@@ -134,6 +134,11 @@ test('custom unit names are not confused with inherited object properties',()=>{
 });
 
 
+test('quantity formatter treats inherited object keys as plain custom units',()=>{
+  assert.equal(model.formatQuantity({amount:1,unit:'constructor'}),'1 constructor');
+  assert.equal(model.formatQuantity({amount:2,unit:'toString'}),'2 tostring');
+});
+
 test('repeated quantity selections remain separate so the form can restore preset multipliers',()=>{
   const list=model.createList({id:'veg',name:'Vegetables',items:[
     {id:'carrot',name:'Carrot',defaultQuantities:[{amount:500,unit:'g'}]}
