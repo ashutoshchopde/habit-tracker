@@ -35,6 +35,14 @@ test('malformed storage remains untouched when read fails',()=>{
   assert.throws(()=>store.read(),/malformed/);
   assert.equal(adapter.getItem(CUSTOM_LIST_STORAGE_KEY),'{broken');
 });
+test('custom-list persistence normalizes browser quota failures',()=>{
+  const adapter=storage();
+  adapter.setItem=()=>{const error=new Error('full');error.name='QuotaExceededError';throw error;};
+  const store=createCustomListStore(adapter,CustomListModel);
+  assert.throws(()=>store.save({lists:[],quantityPresets:[]}),
+    error=>error.name==='StorageQuotaError'&&error.code==='STORAGE_QUOTA_EXCEEDED');
+});
+
 test('store validates its required dependencies',()=>{
   assert.throws(()=>createCustomListStore(null,CustomListModel),/storage adapter/);
   assert.throws(()=>createCustomListStore(storage(),null),/CustomListModel/);

@@ -46,7 +46,9 @@ export function createApplicationStartupController(dependencies){
     const currentDayKey=dayKey(todayDate());
     if(currentDayKey===lastDayKey) return false;
     lastDayKey=currentDayKey;
-    void createBackupSnapshot();
+    try{
+      void Promise.resolve(createBackupSnapshot()).catch(()=>{});
+    }catch{/* A day-rollover backup is best-effort and must not block rendering. */}
     render();
     return true;
   }
@@ -70,7 +72,7 @@ export function createApplicationStartupController(dependencies){
     if(disposed) return Promise.reject(new Error('Application startup controller has been disposed.'));
     if(startPromise) return startPromise;
     protectedStorageController.start();
-    startPromise=(async()=>{
+    const attempt=(async()=>{
       try{
         await protectedStorageController.initialize();
         if(disposed) throw new Error('Application startup was cancelled.');
@@ -84,7 +86,11 @@ export function createApplicationStartupController(dependencies){
         throw error;
       }
     })();
-    return startPromise;
+    startPromise=attempt;
+    void attempt.catch(()=>{
+      if(!disposed&&startPromise===attempt) startPromise=null;
+    });
+    return attempt;
   }
 
   function dispose(){

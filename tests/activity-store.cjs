@@ -166,9 +166,28 @@ test('legacy migration can retry after a partial storage write without duplicati
   ]),/simulated quota error/);
   shouldFail=false;
   const retry=store.migrateLegacyCompletions([{id:'retry-one'},{id:'retry-two'}]);
-  assert.deepEqual(retry,{migrated:1,preserved:1,buckets:2,alreadyMigrated:false});
+  assert.deepEqual(retry,{migrated:2,preserved:0,buckets:2,alreadyMigrated:false});
   assert.equal(store.listForHabit('retry-one').length,1);
   assert.equal(store.listForHabit('retry-two').length,1);
+});
+
+test('legacy migration honors its injected prefix and rejects quota writes with a stable error',()=>{
+  const storage=createMemoryStorage([['custom:custom-one:2025-01','1']]);
+  const store=HabitActivityStore.createActivityStore(storage,{
+    legacyPrefix:'custom:',now:()=>new Date('2025-03-01T12:00:00.000Z')
+  });
+  const result=store.migrateLegacyCompletions([{id:'custom-one'}],false);
+  assert.equal(result.migrated,1);
+  assert.equal(store.get('custom-one','2025-01-01').source,'legacy');
+
+  const full=createMemoryStorage();
+  full.setItem=()=>{const error=new Error('full');error.name='QuotaExceededError';throw error;};
+  const fullStore=HabitActivityStore.createActivityStore(full);
+  assert.throws(()=>fullStore.set({
+    habitId:'quota',date:'2026-12-17',schemaVersion:1,status:'completed',source:'app',
+    value:null,durationSeconds:null,completedAt:null,createdAt:null,
+    updatedAt:'2026-12-17T08:00:00.000Z',reason:null
+  }),error=>error.name==='StorageQuotaError'&&error.code==='STORAGE_QUOTA_EXCEEDED');
 });
 
 test('ActivityStore validates adapters and corrupted buckets fail closed',()=>{

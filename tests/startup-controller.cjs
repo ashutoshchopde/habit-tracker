@@ -449,6 +449,38 @@ test('Application Startup fails closed when vault setup fails and skips app init
   assert.equal(calls.at(-1),'dispose');
 });
 
+test('Application Startup can retry after initialization rejects',async()=>{
+  await modulesReady;
+  let attempts=0;
+  let appInitializations=0;
+  const startup=createApplicationStartupController({
+    protectedStorageController:{
+      start(){},
+      async initialize(){
+        attempts++;
+        if(attempts===1) throw new Error('temporary vault startup failure');
+      },
+      startAutoLock(){},
+      dispose(){}
+    },
+    documentRef:createEventTarget(),
+    initApplication:async()=>{appInitializations++;},
+    todayDate:()=>new Date(2026,11,20),
+    dayKey:()=> '2026-12-20',
+    createBackupSnapshot:async()=>{},
+    render:()=>{},
+    showStartupError:()=>{},
+    setIntervalFn:()=>1,
+    clearIntervalFn:()=>{}
+  });
+  await assert.rejects(startup.start(),/temporary vault startup failure/);
+  assert.equal(startup.isStarted,false);
+  assert.equal(await startup.start(),true);
+  assert.equal(attempts,2);
+  assert.equal(appInitializations,1);
+  startup.dispose();
+});
+
 test('Application Startup day rollover is visibility-aware and disposal removes listeners',async()=>{
   await modulesReady;
   const documentRef=createEventTarget();

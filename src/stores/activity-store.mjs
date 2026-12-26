@@ -1,6 +1,6 @@
 'use strict';
 
-
+import {setStorageItem,removeStorageItem,normalizeStorageWriteError} from '../utils/storage-write-error.mjs';
 
 const SCHEMA_VERSION = 1;
 const ACTIVITY_PREFIX = 'ht:a:';
@@ -128,7 +128,7 @@ function createActivityStore(storage, options) {
     const key = bucketKey(record.habitId, record.date);
     const bucket = readBucket(key);
     bucket.days[String(Number(record.date.slice(8, 10)))] = clean;
-    storage.setItem(key, JSON.stringify(bucket));
+    setStorageItem(storage,key,JSON.stringify(bucket),'Activity record');
     return Object.assign({ habitId: record.habitId, date: record.date }, clean);
   }
 
@@ -136,8 +136,8 @@ function createActivityStore(storage, options) {
     const key = bucketKey(habitId, date);
     const bucket = readBucket(key);
     delete bucket.days[String(Number(date.slice(8, 10)))];
-    if (Object.keys(bucket.days).length === 0) storage.removeItem(key);
-    else storage.setItem(key, JSON.stringify(bucket));
+    if (Object.keys(bucket.days).length === 0) removeStorageItem(storage,key,'Activity record');
+    else setStorageItem(storage,key,JSON.stringify(bucket),'Activity record');
   }
 
   function listForHabit(habitId) {
@@ -186,7 +186,9 @@ function createActivityStore(storage, options) {
     let preserved = 0;
 
     for (const legacyKey of legacyKeys) {
-      const match = legacyKey.match(/^ht:d:([A-Za-z0-9_-]{1,64}):(\d{4})-(\d{2})$/);
+      const match=legacyKey.startsWith(legacyPrefix)
+        ?legacyKey.slice(legacyPrefix.length).match(/^([A-Za-z0-9_-]{1,64}):(\d{4})-(\d{2})$/)
+        :null;
       if (!match || !validIds.has(match[1])) continue;
       const year = Number(match[2]);
       const month = Number(match[3]);
@@ -225,8 +227,27 @@ function createActivityStore(storage, options) {
       }
     }
 
-    for (const [key, bucket] of updates.entries()) {
-      storage.setItem(key, JSON.stringify(bucket));
+    const originals=new Map();
+    for(const key of updates.keys()) originals.set(key,storage.getItem(key));
+    const committed=[];
+    try{
+      for(const [key,bucket] of updates.entries()){
+        setStorageItem(storage,key,JSON.stringify(bucket),'Activity migration');
+        committed.push(key);
+      }
+    }catch(error){
+      let rollbackFailed=false;
+      for(const key of committed.reverse()){
+        try{
+          const previous=originals.get(key);
+          if(previous===null) storage.removeItem(key);
+          else storage.setItem(key,previous);
+        }catch{rollbackFailed=true;}
+      }
+      if(rollbackFailed&&error&&typeof error==='object'){
+        try{error.rollbackFailed=true;}catch{}
+      }
+      throw normalizeStorageWriteError(error,'Activity migration');
     }
     return { migrated: migrated, preserved: preserved, buckets: updates.size, alreadyMigrated: false };
   }

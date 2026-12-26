@@ -699,7 +699,7 @@ test('legacy bitmasks migrate idempotently without overwriting newer activity re
   assert.equal((await call('migrateActivityHistory')).alreadyMigrated, true);
 });
 
-test('legacy migration can retry safely after a partial storage failure', async () => {
+test('legacy migration rolls back partial storage writes and retries all records', async () => {
   const result = await page.evaluate(async () => {
     const {HabitActivityStore} = await import('/src/stores/activity-store.mjs');
     const values = new Map([
@@ -728,9 +728,9 @@ test('legacy migration can retry safely after a partial storage failure', async 
     return {firstError,partialCount,second,finalCount:Array.from(values.keys()).filter(key => key.startsWith('ht:a:')).length};
   });
   assert.match(result.firstError, /simulated quota error/);
-  assert.equal(result.partialCount, 1);
-  assert.equal(result.second.migrated, 1);
-  assert.equal(result.second.preserved, 1);
+  assert.equal(result.partialCount, 0,'a mid-migration failure must roll back earlier bucket writes');
+  assert.equal(result.second.migrated, 2);
+  assert.equal(result.second.preserved, 0);
   assert.equal(result.finalCount, 2);
 });
 
@@ -2002,8 +2002,8 @@ test('backup rotation respects a storage-wide quota and recovers when space is r
   assert.equal(JSON.parse(first.latest).meta.habits[0].id,'quota-habit');
   assert.equal(first.previous,setup.oldPrevious,
     'a quota failure during rotation must preserve the existing previous snapshot');
-  assert.equal(first.failed,null,
-    'best-effort rotation failure must not mark a successfully written latest snapshot as failed');
+  assert.equal(first.failed,'1',
+    'a deferred previous-slot rotation must leave a degraded-backup marker');
 
   await page.evaluate(() => {
     localStorage.removeItem('quota:filler');
@@ -2012,9 +2012,11 @@ test('backup rotation respects a storage-wide quota and recovers when space is r
     'backup rotation should recover after storage capacity is released');
   const recovered = await page.evaluate(c => ({
     latest:localStorage.getItem(c.AUTOBACKUP_1),
-    previous:localStorage.getItem(c.AUTOBACKUP_2)
+    previous:localStorage.getItem(c.AUTOBACKUP_2),
+    failed:localStorage.getItem(c.BACKUP_FAILED_FLAG)
   }), constants);
   assert.equal(JSON.parse(recovered.latest).meta.habits[0].id,'quota-habit');
+  assert.equal(recovered.failed,null,'a successful backup must clear the degraded marker');
   assert.equal(recovered.previous,first.latest,
     'the recovered rotation should move the formerly latest verified snapshot to previous');
   await page.evaluate(() => {
@@ -2233,8 +2235,8 @@ test('quota pressure during previous-slot rotation preserves the new latest and 
     assert.equal(afterPressure.previous,fixture.previousRaw,
       'a failed best-effort rotation must not overwrite the older verified snapshot');
     assert.ok(afterPressure.timestamp > 1234);
-    assert.equal(afterPressure.failureFlag,null,
-      'the latest safety snapshot succeeded, so only the optional rotation was deferred');
+    assert.equal(afterPressure.failureFlag,'1',
+      'a failed previous-slot rotation must be marked degraded even when latest committed');
     assert.equal(afterPressure.latestValid,true);
     assert.equal(afterPressure.previousValid,true);
 
@@ -4215,7 +4217,7 @@ test('IndexedDB aborted quota-like writes roll back cache, avoid broadcasts, and
 });
 
 
-test('legacy metadata migrates to an empty dedicated To-Do record and persists the new schema', async () => {
+test('legacy metadata loads an empty To-Do list without creating a pointless dedicated record', async () => {
   const result = await page.evaluate(async () => {
     const api = window.__HT_TEST_API__;
     const storage = api.storage;
@@ -4257,7 +4259,8 @@ test('legacy metadata migrates to an empty dedicated To-Do record and persists t
   });
 
   assert.deepEqual(result.stateTodos,[]);
-  assert.deepEqual(result.persistedTodos,[]);
+  assert.equal(result.persistedTodos,null,
+    'empty legacy data must not create a dedicated To-Do storage record');
   assert.equal(result.metadataHasTodos,false);
   assert.equal(result.version,34);
   assert.equal(result.schemaVersion,34);

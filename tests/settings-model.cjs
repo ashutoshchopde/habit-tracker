@@ -41,20 +41,23 @@ test('grace-day history is bounded and accepts only legacy-compatible date keys'
     'bad-date':true,
     '2026-01-01-extra':true
   };
+  const cursor=new Date(2026,0,1);
   for(let index=0;index<305;index++){
-    const month=Math.floor(index/31)+1;
-    const day=(index%31)+1;
-    const key='2026-'+month+'-'+day;
+    const key=cursor.getFullYear()+'-'+String(cursor.getMonth()+1).padStart(2,'0')+'-'+
+      String(cursor.getDate()).padStart(2,'0');
     values[key]=true;
+    cursor.setDate(cursor.getDate()+1);
   }
   const clean=model.sanitizeGraceUsed(values);
   assert.equal(Object.keys(clean).length,300);
   assert.equal(clean['2026-1-1'],true);
   assert.equal(clean['2026-12-31'],true);
-  assert.equal(clean['2026-99-99'],true,'preserve the current shape validation contract');
+  assert.equal(Object.prototype.hasOwnProperty.call(clean,'2026-99-99'),false,
+    'impossible calendar dates must not enter grace-day history');
   assert.equal(Object.prototype.hasOwnProperty.call(clean,'bad-date'),false);
+  assert.equal(clean['2026-10-25'],true);
   assert.equal(Object.prototype.hasOwnProperty.call(clean,'2026-10-26'),false,
-    'stop accepting additional entries after the 300-key safety cap');
+    'stop accepting additional valid entries after the 300-key safety cap');
 });
 
 test('custom theme validation sanitizes palettes and rejects unsafe color syntax',()=>{
@@ -73,6 +76,9 @@ test('custom theme validation sanitizes palettes and rejects unsafe color syntax
   assert.equal(clean.name,'Soft Slate');
   assert.equal(clean.light.gradColors.length,2);
   assert.deepEqual(plain(clean.dark.gradColors),['#223344','#445566','#667788']);
+  const invalidAlpha=structuredClone(valid);
+  invalidAlpha.light.sep='rgba(256,0,0,.12)';
+  assert.equal(model.validateTheme(invalidAlpha),null);
   assert.equal(model.validateTheme({...valid,light:{...valid.light,blue:'url(javascript:alert(1))'}}),null);
   assert.equal(model.validateTheme({...valid,dark:{...valid.dark,gradColors:['#000000']}}),null);
   assert.equal(model.validateTheme({...valid,name:' '.repeat(3)}),null);
@@ -169,6 +175,9 @@ test('application preference normalization retains the persisted schema and safe
     activityMigrationVersion:1,themePreset:'nord',customTheme:null,
     textSize:'larger',textSizeMode:'system',hapticsEnabled:false
   });
+  for(const value of [NaN,Infinity,-1,'123']){
+    assert.equal(model.sanitizeAppPreferences({lastBackupAt:value},themeSettings).lastBackupAt,null);
+  }
   const defaults=model.sanitizeAppPreferences({},null);
   assert.deepEqual(plain(defaults),{
     userName:'',theme:'system',weekStart:1,lastBackupAt:null,

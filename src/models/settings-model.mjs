@@ -9,7 +9,23 @@ const TEXT_SIZE_OPTIONS=Object.freeze([
 const TEXT_SIZE_MODES=Object.freeze(['manual','system']);
 const STATS_DISCLOSURE_KEYS=Object.freeze(['monthly','yearly','weekly','categories']);
 const THEME_HEX=/^#[0-9A-Fa-f]{6}$/;
-const THEME_ALPHA=/^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*(?:0?\.\d+|0|1)\s*)?\)$/;
+const THEME_ALPHA=/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(,\s*(?:0?\.\d+|0|1)\s*)?\)$/;
+
+function validThemeAlpha(value){
+  const match=typeof value==='string'?THEME_ALPHA.exec(value):null;
+  return Boolean(match&&match.slice(1,4).every(component=>Number(component)<=255));
+}
+
+function validGraceDateKey(value){
+  if(typeof value!=='string') return false;
+  const match=value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if(!match) return false;
+  const year=Number(match[1]),month=Number(match[2]),day=Number(match[3]);
+  if(year<1||year>9999||month<1||month>12||day<1||day>31) return false;
+  const date=new Date(0);
+  date.setUTCFullYear(year,month-1,day);
+  return date.getUTCFullYear()===year&&date.getUTCMonth()===month-1&&date.getUTCDate()===day;
+}
 const THEME_COLOR_KEYS=Object.freeze(['bg','card','text','muted','blue','green','orange','red']);
 const THEME_ALPHA_KEYS=Object.freeze(['sep','fill','tabbar-bg']);
 const THEME_VARIABLE_NAMES=Object.freeze([
@@ -42,7 +58,7 @@ function sanitizeGraceUsed(value){
   let count=0;
   for(const [key] of Object.entries(value)){
     if(count>=300) break;
-    if(typeof key==='string' && /^\d{4}-\d{1,2}-\d{1,2}$/.test(key)){
+    if(validGraceDateKey(key)){
       output[key]=true;
       count++;
     }
@@ -65,7 +81,7 @@ function validateTheme(raw){
     for(const key of THEME_ALPHA_KEYS){
       const value=raw[mode][key];
       if(value!==undefined && (typeof value!=='string' ||
-          (!THEME_HEX.test(value) && !THEME_ALPHA.test(value)))) return null;
+          (!THEME_HEX.test(value) && !validThemeAlpha(value)))) return null;
       if(value!==undefined) output[mode][key]=value;
     }
     const gradient=raw[mode].gradColors;
@@ -183,7 +199,7 @@ function sanitizeAppPreferences(parsed,themeSettings,sanitizeName){
       ? (typeof sanitizeName==='function' ? sanitizeName(source.userName) : source.userName) : '',
     theme:['system','light','dark'].includes(source.theme) ? source.theme : 'system',
     weekStart:[0,1].includes(source.weekStart) ? source.weekStart : 1,
-    lastBackupAt:typeof source.lastBackupAt==='number' ? source.lastBackupAt : null,
+    lastBackupAt:Number.isFinite(source.lastBackupAt)&&source.lastBackupAt>=0 ? source.lastBackupAt : null,
     accentColor:migrateAccent(source.accentColor),
     graceEnabled:!!source.graceEnabled,
     graceUsed:sanitizeGraceUsed(source.graceUsed),

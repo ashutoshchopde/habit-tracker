@@ -124,6 +124,22 @@ test('best-day and consistency insights return null when minimum sample is unava
   },{lookbackDays:6}),null);
 });
 
+test('analytics lookback windows are capped and missing duration values never produce NaN',()=>{
+  const calls={scheduled:0};
+  const today=new Date(2026,11,17);
+  const result=model.computeBestDayOfWeek([{id:'one'}],today,{
+    isScheduledOn:()=>{calls.scheduled++;return false;},
+    isCompletedOnDate:()=>false
+  },{lookbackDays:10000000,minimumSamples:1});
+  assert.equal(result,null);
+  assert.equal(calls.scheduled,3661,'an extreme lookback request must be bounded to 3,660 days plus today');
+  const usage=model.summarizeReduceUsage({
+    id:'timer',goalDirection:'reduce',trackingType:'timer',limitPeriod:'daily',limitValue:60
+  },today,[{kind:'measurement',date:'2026-12-17',value:null}],1);
+  assert.equal(Number.isFinite(usage.total),true);
+  assert.equal(usage.total,0);
+});
+
 test('most-consistent insight ranks habits by actual scheduled completion rate',()=>{
   const today=new Date(2026,11,17);
   const active=[

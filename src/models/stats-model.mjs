@@ -111,7 +111,7 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
       'Best-day insight requires scheduling and completion selectors');
     const settings = options && typeof options === 'object' ? options : {};
     const lookbackDays = Number.isInteger(settings.lookbackDays) && settings.lookbackDays >= 0
-      ? settings.lookbackDays : 90;
+      ? Math.min(settings.lookbackDays,3660) : 90;
     const minimumSamples = Number.isInteger(settings.minimumSamples) && settings.minimumSamples >= 1
       ? settings.minimumSamples : 8;
     const currentDate = cloneLocalDate(today,'Today');
@@ -152,7 +152,7 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     if(list.length<2) return null;
     const settings = options && typeof options === 'object' ? options : {};
     const lookbackDays = Number.isInteger(settings.lookbackDays) && settings.lookbackDays >= 0
-      ? settings.lookbackDays : 90;
+      ? Math.min(settings.lookbackDays,3660) : 90;
     const minimumSamples = Number.isInteger(settings.minimumSamples) && settings.minimumSamples >= 1
       ? settings.minimumSamples : 8;
     const currentDate = cloneLocalDate(today,'Today');
@@ -220,8 +220,12 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     const matched=(Array.isArray(events) ? events : []).filter(event=>
       event && event.kind==='measurement' && event.date>=start && event.date<=end
     );
-    const total=matched.reduce((sum,event)=>sum+(event.durationSeconds!==null
-      ? event.durationSeconds : (event.value||0)),0);
+    const total=matched.reduce((sum,event)=>{
+      const duration=Number.isFinite(event.durationSeconds)&&event.durationSeconds>=0
+        ?event.durationSeconds:null;
+      const quantity=Number.isFinite(event.value)&&event.value>=0?event.value:0;
+      return sum+(duration===null?quantity:duration);
+    },0);
     const limit=Number.isFinite(habit.limitValue) ? habit.limitValue : 0;
     const comparableTotal=habit.trackingType==='timer' ? total/60 : total;
     return {

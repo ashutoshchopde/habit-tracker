@@ -44,6 +44,9 @@ test('goal configuration validates direction separately from tracking type and b
   assert.equal(HabitGoalStore.sanitizeGoalConfig({
     trackingType:'binary',targetValue:12,limitValue:4
   }).targetValue,null);
+  assert.equal(HabitGoalStore.sanitizeGoalConfig({
+    trackingType:'timer',targetValue:86401
+  }).targetValue,null);
 });
 
 test('goal events sanitize optional fields and reject invalid IDs, dates, quantities and source values',()=>{
@@ -106,6 +109,33 @@ test('goal store persists, orders, removes, and serializes validated events with
   assert.deepEqual(store.listForHabit('habit1').map(event=>event.id),[
     'event-later','event-next-month'
   ]);
+});
+
+test('adding the 10,001st event is rejected before a month bucket can become unreadable',()=>{
+  const storage=createMemoryStorage();
+  const events=Array.from({length:10000},(_,index)=>({
+    id:'event-'+index,habitId:'habit1',date:'2026-12-17',kind:'occurrence',
+    value:null,durationSeconds:null,trigger:'',reason:'',source:'app',createdAt:null
+  }));
+  const key='ht:g:habit1:2026-12';
+  const serialized=JSON.stringify({schemaVersion:1,events});
+  storage.setItem(key,serialized);
+  const store=HabitGoalStore.createGoalStore(storage);
+  assert.throws(()=>store.add({
+    id:'event-overflow',habitId:'habit1',date:'2026-12-17',kind:'occurrence'
+  }),/10,000-event limit/);
+  assert.equal(storage.getItem(key),serialized);
+  assert.equal(store.listForHabit('habit1').length,10000);
+});
+
+test('goal store normalizes browser quota write failures',()=>{
+  const storage=createMemoryStorage();
+  storage.setItem=()=>{const error=new Error('browser quota');error.name='QuotaExceededError';throw error;};
+  const store=HabitGoalStore.createGoalStore(storage);
+  assert.throws(()=>store.add({
+    id:'event-quota',habitId:'habit1',date:'2026-12-17',kind:'occurrence'
+  }),error=>error.name==='StorageQuotaError'&&error.code==='STORAGE_QUOTA_EXCEEDED'&&
+    /browser storage is full/.test(error.message));
 });
 
 test('goal store rejects invalid storage adapters and fails closed on corrupted buckets',()=>{

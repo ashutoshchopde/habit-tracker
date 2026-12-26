@@ -899,7 +899,11 @@ test('Backup Store and Inspector are named ESM dependencies and precached offlin
   assert.ok(generatedSw.includes('./src/stores/backup-store.mjs'));
   assert.ok(generatedSw.includes('./src/utils/backup-inspector.mjs'));
   assert.doesNotMatch(generatedSw,/\.\/backup-store\.js|\.\/backup-inspector\.js/);
-  assert.match(backupStore,/async function writeSnapshot\(/);
+  assert.match(backupStore,/function writeSnapshot\(/,
+    'the public entry point must enqueue snapshot writes');
+  assert.match(backupStore,/async function writeSnapshotExclusive\(/,
+    'the queue worker retains the asynchronous storage transaction');
+  assert.match(backupStore,/let writeQueue=Promise\.resolve\(\)/);
   assert.match(backupStore,/storage\.applyBatch\(/);
   assert.match(backupInspector,/function inspectSlot\(/);
   assert.match(backupInspector,/function getHealth\(/);
