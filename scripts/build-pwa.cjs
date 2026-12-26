@@ -215,7 +215,7 @@ if(require.main === module){
   try{
     const result = buildPwa({
       rootDir:DEFAULT_ROOT,
-      outputDir:process.argv[2] ? path.resolve(process.argv[2]) : DEFAULT_OUTPUT
+      outputDir:process.argv[2] ? path.resolve(process.argv[2]) : path.join(DEFAULT_ROOT,'_site')
     });
     process.stdout.write(
       'Built ' + result.assets.length + ' app-shell assets into ' + result.outputDir +
