@@ -438,6 +438,21 @@ const storageFactories = (() => {
       });
     }
 
+    async function hasCurrentVaultSessionForRemoteClear(){
+      // Read the authoritative metadata from IndexedDB before applying a
+      // remote clear. A stale tab must not wipe its decrypted cache after
+      // another tab has replaced or enabled the vault.
+      let record;
+      try { record=await readRecord(VAULT_META_KEY); }
+      catch (_error) { return false; }
+      if(vaultEnabled){
+        return isCurrentVaultMetadata(parseVaultMetadata(record && record.value));
+      }
+      // A metadata record (including malformed metadata) means this unprotected
+      // tab no longer represents the current storage session.
+      return !record;
+    }
+
     function startCrossTabSync(){
       if (backend !== 'indexeddb' || broadcastChannel) return;
       const Channel = Object.prototype.hasOwnProperty.call(config,'BroadcastChannel')
@@ -456,6 +471,8 @@ const storageFactories = (() => {
           }
           if (message.type !== 'mutations' || !Array.isArray(message.operations)) return;
           Promise.resolve().then(async()=>{
+          const containsClear=message.operations.some(operation=>operation && operation.type==='clear');
+          if(containsClear && !await hasCurrentVaultSessionForRemoteClear()) return;
           for (const operation of message.operations){
             if (!operation || typeof operation.key !== 'string'){
               if (operation && operation.type === 'clear'){
