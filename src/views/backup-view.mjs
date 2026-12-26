@@ -35,10 +35,12 @@ export function renderExportSheet(container,context){
   const share=el('button',{class:'btn secondary',type:'button',style:'margin-top:10px',disabled:true},'Share saved file');
   const savePlain=el('button',{class:'btn',type:'button'},'Save JSON');
   savePlain.onclick=async()=>{
+    if(savePlain.disabled||saveEncrypted.disabled) return;
     savedFile=null;
     share.disabled=true;
     status.textContent='';
     savePlain.disabled=true;
+    saveEncrypted.disabled=true;
     try{
       const nextFile=await context.onSavePlain();
       if(nextFile){
@@ -52,6 +54,7 @@ export function renderExportSheet(container,context){
       status.textContent='Could not save the backup. Please try again.';
     }finally{
       savePlain.disabled=false;
+      saveEncrypted.disabled=false;
     }
   };
   container.appendChild(savePlain);
@@ -75,9 +78,11 @@ export function renderExportSheet(container,context){
     class:'btn secondary',type:'button',style:'margin-top:10px'
   },'Save encrypted JSON');
   saveEncrypted.onclick=async()=>{
+    if(savePlain.disabled||saveEncrypted.disabled) return;
     savedFile=null;
     share.disabled=true;
     status.textContent='';
+    savePlain.disabled=true;
     saveEncrypted.disabled=true;
     try{
       const nextFile=await context.onSaveEncrypted(password.value,confirmation.value,{
@@ -96,6 +101,7 @@ export function renderExportSheet(container,context){
     }catch(_error){
       status.textContent='Could not save the encrypted backup. Please try again.';
     }finally{
+      savePlain.disabled=false;
       saveEncrypted.disabled=false;
     }
   };
