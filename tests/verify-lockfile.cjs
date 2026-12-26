@@ -173,7 +173,7 @@ test('lockfile verifier restricts every transitive resolved URL to the official 
     withFixture(({root,lockfile})=>{
       lockfile.packages['node_modules/express/node_modules/transitive-fixture'].resolved=resolved;
       fs.writeFileSync(path.join(root,'package-lock.json'),JSON.stringify(lockfile));
-      assert.throws(()=>verifyLockfile(root),/must use HTTPS|registry.npmjs.org/);
+      assert.throws(()=>verifyLockfile(root),/must use HTTPS|registry\.npmjs\.org/);
     });
   }
 });
