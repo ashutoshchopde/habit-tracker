@@ -265,6 +265,7 @@ Imports treat input as untrusted:
 - Imported records are sanitized against current model/store schemas.
 - Restore is preceded by a safety snapshot/confirmation flow.
 - Encrypted JSON exports use Web Crypto AES-GCM with PBKDF2-HMAC-SHA-256 key derivation; older supported backup formats remain readable.
+- New encrypted JSON exports use format version 3, with AES-GCM additional authenticated data (AAD) binding the backup context and cryptographic header. Version 2 and pre-versioned legacy exports remain readable with their historical parameters.
 
 ### Optional device vault
 
