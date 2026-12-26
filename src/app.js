@@ -3376,21 +3376,7 @@ async function init(){
       window.addEventListener('pageshow', checkForUpdates);
     }).catch(() => console.warn('Service worker registration failed.'));
 
-    refreshButton.onclick = async () => {
-      try {
-        const registration = await navigator.serviceWorker.getRegistration();
-        if (!registration || !registration.waiting) {
-          window.location.reload();
-          return;
-        }
-        refreshButton.disabled = true;
-        updateText.textContent = 'Activating the update…';
-        registration.waiting.postMessage({type:'SKIP_WAITING'});
-      } catch (_error) {
-        refreshButton.disabled = false;
-        updateText.textContent = 'The update could not start. Please retry.';
-      }
-    };
+    refreshButton.onclick = () => window.location.reload();
   } else {
     document.getElementById('btnRefresh').onclick = () => window.location.reload();
   }
