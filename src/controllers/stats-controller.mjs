@@ -186,6 +186,9 @@ export function createStatsController(dependencies){
   }
 
   function getReduceUsage(habit,date){
+    if(!habit || typeof habit!=='object' || typeof habit.id!=='string' || !habit.id){
+      throw new TypeError('Reduce usage requires a valid habit');
+    }
     const state=getAppState();
     const store=requireGoalStore();
     return model.summarizeReduceUsage(
@@ -194,6 +197,9 @@ export function createStatsController(dependencies){
   }
 
   function getSreReliabilityMetrics(habit,today,options){
+    if(!habit || typeof habit!=='object' || typeof habit.id!=='string' || !habit.id){
+      throw new TypeError('Reliability metrics require a valid habit');
+    }
     const state=getAppState();
     const direction=habit && habit.goalDirection ? habit.goalDirection : 'build';
     const context={
