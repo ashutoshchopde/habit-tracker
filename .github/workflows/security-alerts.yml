@@ -12,6 +12,7 @@ on:
 # Read only the alert families supported by GITHUB_TOKEN.
 # Secret-scanning alert records require a separately approved GitHub App or PAT.
 permissions:
+  contents: read
   vulnerability-alerts: read
   security-events: read
 
@@ -24,9 +25,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
+      contents: read
       vulnerability-alerts: read
       security-events: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
       - name: Inventory open Dependabot and code-scanning alerts
         env:
           GH_TOKEN: ${{ github.token }}
