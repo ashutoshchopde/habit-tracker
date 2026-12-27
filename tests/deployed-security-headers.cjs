@@ -85,6 +85,13 @@ function parseCspDirectives(policy){
   return directives;
 }
 
+function cspHasFrameAncestorsNone(policy){
+  const directives=parseCspDirectives(policy);
+  if(!directives || !Object.prototype.hasOwnProperty.call(directives,'frame-ancestors')) return false;
+  const sources=directives['frame-ancestors'];
+  return sources.length===1 && sources[0]==="'none'";
+}
+
 function cspHasExactRequirements(policy){
   const directives=parseCspDirectives(policy);
   if(!directives) return false;
@@ -246,6 +253,12 @@ async function main(){
   if(!csp){
     throw new Error('No deployed Content-Security-Policy response header or HTML meta policy was found.');
   }
+  const frameAncestorsProtected=Boolean(cspHeader)&&cspHasFrameAncestorsNone(cspHeader);
+  findings.push({
+    header:'content-security-policy frame-ancestors',
+    status:frameAncestorsProtected?'present':'missing-or-weak',
+    value:frameAncestorsProtected?"frame-ancestors 'none'":(cspHeader||'(no CSP response header; HTML meta cannot enforce frame-ancestors)')
+  });
   for(const header of Object.keys(REQUIRED_POLICY)){
     const value=response.headers.get(header) || '';
     const passed=hasSecureResponseHeader(header,value);
@@ -271,6 +284,7 @@ async function main(){
   console.log('HTTP status:',response.status);
   console.log('Release version:',deployedReleaseVersion);
   console.log('CSP source:',cspHeader?'HTTP response header':'HTML meta policy (GitHub Pages fallback)');
+  console.log('CSP frame-ancestors response-header protection:',frameAncestorsProtected?'present':'missing-or-weak');
   console.log('CSP directives:',policyChecks.map(([name])=>name).join(', '));
   console.log('HTTP response-header audit:');
   for(const finding of findings){
@@ -295,7 +309,7 @@ if(require.main===module){
 
 module.exports={
   parseReleaseVersion,extractMetaContent,extractMetaHttpEquiv,
-  parseCspDirectives,cspHasExactRequirements,hasPositiveHstsMaxAge,
+  parseCspDirectives,cspHasExactRequirements,cspHasFrameAncestorsNone,hasPositiveHstsMaxAge,
   enforcesNoReferrer,hasSecurePermissionsPolicy,hasSecureResponseHeader,
   validateHttpsUrl,fetchHttpsSameOrigin
 };
