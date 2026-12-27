@@ -442,3 +442,25 @@ test('install precaches the same-origin Scriptable package before activation', a
     assert.equal(await responseText(Promise.resolve(await harness.cache.match(packageUrl))),packageBody);
   }
 });
+
+test('navigation to a precached Scriptable download returns the package instead of the app shell', async () => {
+  const scope=ORIGIN+'/habit-tracker/';
+  const asset='./downloads/InstallWidgets.scriptable';
+  const packageUrl=new URL(asset,scope).href;
+  const packageBody='{"name":"InstallWidgets","script":"await main();"}';
+  const harness=createHarness({
+    scope,
+    assets:[asset],
+    fetchImpl:async()=>{throw new Error('a precached download must not need the network');}
+  });
+  harness.seed(packageUrl,
+    typedContentResponse(packageBody,'application/octet-stream; charset=utf-8',{status:200}));
+
+  const event=harness.dispatch(request('/habit-tracker/downloads/InstallWidgets.scriptable','navigate'));
+
+  assert.equal(event.respondWithCalls,1);
+  assert.equal(await responseText(event.responsePromise),packageBody,
+    'a download navigation must receive the cached package, not index.html');
+  await Promise.all(event.waitUntilPromises);
+  assert.equal(harness.fetchCalls.length,0);
+});
