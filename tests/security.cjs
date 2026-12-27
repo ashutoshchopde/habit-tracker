@@ -811,7 +811,7 @@ test('Calendar View is a named ESM dependency and is included in PWA precache', 
   assert.doesNotMatch(appEntry,/calendar-view\.js|calendar-view\.mjs/);
   assert.ok(generatedSw.includes('./src/views/calendar-view.mjs'));
   assert.ok(!generatedSw.includes('./calendar-view.js'));
-  assert.match(habitDetailController,/return calendarView\.open\(habitId,getCalendarContext\(\)\)/);
+  assert.match(habitDetailController,/return calendarView\.open\(habitId,getCalendarContext\(\),initialDate\)/);
 });
 
 test('Todo Controller is a named ESM dependency and is transitively precached',()=>{
@@ -854,7 +854,7 @@ test('Habit Detail Controller is a named ESM dependency and is transitively prec
   assert.doesNotMatch(app,/window\.HabitDetailController/);
   assert.match(habitDetailController,/^export function createHabitDetailController\(/m);
   assert.doesNotMatch(habitDetailController,/window\.HabitDetailController|global\.HabitDetailController|globalThis\.HabitDetailController/);
-  assert.match(habitDetailController,/return calendarView\.open\(habitId,getCalendarContext\(\)\)/);
+  assert.match(habitDetailController,/return calendarView\.open\(habitId,getCalendarContext\(\),initialDate\)/);
   assert.doesNotMatch(appEntry,/habit-detail-controller\.js|habit-detail-controller\.mjs/);
   assert.ok(generatedSw.includes('./src/controllers/habit-detail-controller.mjs'));
   assert.doesNotMatch(generatedSw,/\.\/habit-detail-controller\.js/);

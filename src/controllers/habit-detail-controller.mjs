@@ -331,9 +331,9 @@ export function createHabitDetailController(dependencies){
     return true;
   }
 
-  function openCalendar(habitId){
+  function openCalendar(habitId,initialDate){
     if(!active()) return false;
-    return calendarView.open(habitId,getCalendarContext());
+    return calendarView.open(habitId,getCalendarContext(),initialDate);
   }
 
   function dispose(){

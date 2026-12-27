@@ -49,7 +49,7 @@ function createHarness(overrides={}){
     }
   };
   const calendarView={
-    open(id,context){calls.push(['calendarOpen',id,context]);return overrides.calendarResult??true;}
+    open(id,context,initialDate){calls.push(['calendarOpen',id,context,initialDate]);return overrides.calendarResult??true;}
   };
   const dependencies={
     getHabits:()=>habits,
@@ -290,6 +290,10 @@ test('calendar opening delegates to CalendarView with the injected context',()=>
   const call=h.calls.find(item=>item[0]==='calendarOpen');
   assert.equal(call[1],'quantity');
   assert.equal(call[2].calendarContext,true);
+  const cutoff=new Date(2026,5,14);
+  assert.equal(h.controller.openCalendar('quantity',cutoff),true);
+  const datedCall=h.calls.filter(item=>item[0]==='calendarOpen').at(-1);
+  assert.equal(datedCall[3],cutoff);
 });
 
 test('controller disposal blocks subsequent user actions',async()=>{

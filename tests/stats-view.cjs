@@ -44,6 +44,22 @@ function createHarness(initialTab = 'habits') {
       replaceChildren(...items) { this.children = items.filter(item => item !== undefined && item !== null); },
       setAttribute(name, value) { this.attributes[name] = String(value); },
       getAttribute(name) { return this.attributes[name] ?? null; },
+      querySelectorAll(selector) {
+        const found = [];
+        const matches = node => selector === '.heatmap-day[aria-pressed="true"]' &&
+          String(node.attributes.class || '').split(' ').includes('heatmap-day') &&
+          node.attributes['aria-pressed'] === 'true';
+        const visit = node => {
+          for (const child of node.children || []) {
+            if (child && typeof child === 'object') {
+              if (matches(child)) found.push(child);
+              visit(child);
+            }
+          }
+        };
+        visit(this);
+        return found;
+      },
       addEventListener(name, callback) { this.listeners[name] = callback; },
       focus() { this.focused = true; },
       click() { this.onclick?.(); },
@@ -72,7 +88,7 @@ function createHarness(initialTab = 'habits') {
     weekReviewOffset: 0,
     yearHeatmapOffset: 0
   };
-  const calls = { rerenders: 0 };
+  const calls = { rerenders: 0, openCalendar:[], toggleHabitDay:[], openTrackingEntry:[] };
   const fn = () => null;
   const context = {
     state: { habits: [], todos: [], weekStart: 1 },
@@ -106,7 +122,9 @@ function createHarness(initialTab = 'habits') {
     isSameDay: fn,
     isScheduledOn: fn,
     makeAvatar: () => createNode('span'),
-    openCalendar: fn,
+    openCalendar: (...args) => calls.openCalendar.push(args),
+    toggleHabitDay: (...args) => { calls.toggleHabitDay.push(args); calls.rerenders++; return true; },
+    openTrackingEntry: (...args) => calls.openTrackingEntry.push(args),
     pctFor: fn,
     renderSreReliabilityOverview: fn,
     sanitizeCategory: value => value || 'Other',
@@ -572,3 +590,73 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
   firstTitleBtn.onclick();
   assert.deepEqual(opened,['h-build-ok']);
 });
+
+test('Weekly review offers a deliberate habit-review action anchored to the selected week',()=>{
+  const harness=createHarness('trends');
+  const habit={id:'h1',name:'Read',category:'Learning',goalDirection:'build',
+    trackingType:'binary',type:'daily',startDate:'2026-01-01',archived:false,paused:false};
+  harness.context.state.habits=[habit];
+  harness.viewState.statsPreferences.weeklyCollapsed=false;
+  const cutoff=new Date(2026,5,14);
+  harness.context.getWeekStart=date=>new Date(date.getFullYear(),date.getMonth(),date.getDate()-((date.getDay()+6)%7));
+  harness.context.computeYearActivity=()=>({
+    completionRate:0,totalDone:0,totalScheduled:0,activeDays:0,days:[]
+  });
+  harness.context.computeWeekReview=()=>({
+    start:new Date(2026,5,8),end:new Date(2026,5,14),cutoff,isCurrentWeek:false,
+    totalExpected:7,totalCompleted:4,completionRate:57,activeDays:4,
+    habits:[{id:'h1',name:'Read',category:'Learning',expected:7,completed:4,completionRate:57,paused:false}]
+  });
+  assert.equal(harness.render(),true);
+  const walk=(node,predicate,results=[])=>{
+    if(!node||typeof node!=='object') return results;
+    if(predicate(node)) results.push(node);
+    for(const child of node.children||[]) walk(child,predicate,results);
+    return results;
+  };
+  const action=walk(harness.view,node=>node.tag==='button'&&node.textContent==='Review habit')[0];
+  assert.ok(action,'Each weekly review row should expose a review action');
+  action.onclick();
+  assert.equal(harness.calls.openCalendar.length,1);
+  assert.equal(harness.calls.openCalendar[0][0],'h1');
+  assert.equal(harness.calls.openCalendar[0][1],cutoff);
+});
+
+test('Monthly heatmap details offer direct backfill for scheduled binary habits',()=>{
+  const harness=createHarness('trends');
+  const habit={id:'h1',name:'Read',category:'Learning',goalDirection:'build',
+    trackingType:'binary',type:'daily',startDate:'2026-01-01',archived:false,paused:false};
+  harness.context.state.habits=[habit];
+  harness.viewState.statsPreferences.monthlyCollapsed=false;
+  harness.context.isScheduledOn=()=>true;
+  harness.context.isRestDay=()=>false;
+  harness.context.isCompletedOnDate=()=>false;
+  harness.context.getWeekStart=date=>new Date(date.getFullYear(),date.getMonth(),date.getDate()-((date.getDay()+6)%7));
+  harness.context.computeYearActivity=()=>({
+    completionRate:0,totalDone:0,totalScheduled:0,activeDays:0,days:[]
+  });
+  harness.context.computeWeekReview=()=>({
+    start:new Date(2026,5,15),end:new Date(2026,5,21),cutoff:new Date(2026,5,15),
+    isCurrentWeek:true,totalExpected:0,totalCompleted:0,completionRate:0,activeDays:0,habits:[]
+  });
+  assert.equal(harness.render(),true);
+  const walk=(node,predicate,results=[])=>{
+    if(!node||typeof node!=='object') return results;
+    if(predicate(node)) results.push(node);
+    for(const child of node.children||[]) walk(child,predicate,results);
+    return results;
+  };
+  const cell=walk(harness.view,node=>node.tag==='button'&&
+    node.attributes['data-date']==='2026-06-14'&&
+    String(node.attributes.class||'').includes('heatmap-day'))[0];
+  assert.ok(cell,'A past date should be selectable from the heatmap');
+  cell.onclick();
+  const action=walk(harness.view,node=>node.tag==='button'&&node.textContent==='Backfill')[0];
+  assert.ok(action,'Selected missed habit should have a direct backfill action');
+  action.onclick();
+  assert.equal(harness.calls.toggleHabitDay.length,1);
+  assert.equal(harness.calls.toggleHabitDay[0][0],'h1');
+  assert.equal(harness.context.formatLocalDate(harness.calls.toggleHabitDay[0][1]),'2026-06-14');
+  assert.equal(harness.calls.rerenders,1,'the completion controller performs the single required refresh');
+});
+

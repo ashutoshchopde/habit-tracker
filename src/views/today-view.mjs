@@ -536,8 +536,7 @@ function renderMiniWeekDots(habit,referenceDate,context){
     const dateKey=context.formatLocalDate(date);
     const record=records.get(dateKey)||null;
     const scheduled=context.isScheduledOn(habit,date);
-    const rest=(typeof context.isRestDay==='function'&&context.isRestDay(habit,date))||
-      (!!record&&record.status==='skipped');
+    const rest=typeof context.isRestDay==='function'&&context.isRestDay(habit,date);
     let stateKey='off';
     let label='Not scheduled';
 
@@ -623,9 +622,7 @@ function renderMiniWeekDots(habit,referenceDate,context){
       const date=new Date(referenceDate);
       date.setDate(date.getDate()-offset);
       if(date>today||!context.isScheduledOn(habit,date)) continue;
-      const record=records.get(context.formatLocalDate(date))||null;
-      const isRest=(typeof context.isRestDay==='function'&&context.isRestDay(habit,date))||
-        (!!record&&record.status==='skipped');
+      const isRest=typeof context.isRestDay==='function'&&context.isRestDay(habit,date);
       if(isRest) continue;
       const completed=context.isCompletedOnDate(habit,date);
       if(completed) streak++;
@@ -639,9 +636,7 @@ function renderMiniWeekDots(habit,referenceDate,context){
       date.setDate(date.getDate()-offset);
       if(date>today||!context.isScheduledOn(habit,date)) continue;
       const dateKey=context.formatLocalDate(date);
-      const record=records.get(dateKey)||null;
-      const isRest=(typeof context.isRestDay==='function'&&context.isRestDay(habit,date))||
-        (!!record&&record.status==='skipped');
+      const isRest=typeof context.isRestDay==='function'&&context.isRestDay(habit,date);
       if(isRest) continue;
       const occurrences=(eventsByDate.get(dateKey)||[]).filter(event=>event.kind==='occurrence').length;
       if(occurrences===0) streak++;

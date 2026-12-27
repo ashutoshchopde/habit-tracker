@@ -17,6 +17,7 @@ import {
 } from './utils/export-formatters.mjs';
 import { HabitTrackerBuild } from '../release-version.mjs';
 import { StatsModel } from './models/stats-model.mjs';
+import { isRestActivityRecord } from './utils/activity-semantics.mjs';
 import { SettingsModel } from './models/settings-model.mjs';
 import { HabitFormModel } from './models/habit-form-model.mjs';
 import { createHabitFormController } from './controllers/habit-form-controller.mjs';
@@ -748,6 +749,8 @@ const statsController=createStatsController({
   isSameDay,
   makeAvatar,
   openCalendar:habitDetailController.openCalendar,
+  toggleHabitDay:(...args)=>habitDetailController.toggleDay(...args),
+  openTrackingEntry:(...args)=>habitDetailController.openTrackingEntry(...args),
   pctFor,
   statusFor,
   filterTodayHabits:todayController.filterHabits,
@@ -1181,7 +1184,7 @@ function getActivityRecordForDate(h,date){
 function isRestDay(h,date){
   if (isHabitOnVacation(h,date)) return true;
   const record = getActivityRecordForDate(h,date);
-  return !!record && record.status === 'skipped';
+  return isRestActivityRecord(record);
 }
 function activityCreditForRecord(h,record){
   if (!record || record.status === 'skipped') return 0;
@@ -1314,7 +1317,9 @@ function getForgivingActivity(h,date,records){
     return { status:'skipped',credit:0 };
   }
   if (record){
-    if (record.status === 'skipped') return { status:'skipped',credit:0 };
+    if (record.status === 'skipped') return {
+      status:isRestActivityRecord(record) ? 'skipped' : 'missed',credit:0
+    };
     if (record.status === 'completed' || record.status === 'partial'){
       return { status:record.status,credit:activityCreditForRecord(h,record) };
     }

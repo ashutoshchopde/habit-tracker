@@ -1790,8 +1790,11 @@ async function main() {
     const selectableDays = completionCalendar.locator('button.day:not([disabled])');
     assert.ok(await selectableDays.count() > 0);
     assert.ok(await selectableDays.first().getAttribute('aria-label'));
-    const restDayButton = page.getByRole('button', { name:'Mark as rest day' });
-    await restDayButton.waitFor();
+    const skipReason = page.getByRole('combobox', { name:'Skip reason' });
+    await skipReason.waitFor();
+    await skipReason.selectOption('Rest');
+    const saveSkipButton = page.getByRole('button', { name:'Save skip' });
+    await saveSkipButton.waitFor();
     await page.evaluate(() => {
       const original = Object.getOwnPropertyDescriptor(navigator,'vibrate');
       window.__restoreTestVibrate = () => {
@@ -1805,7 +1808,7 @@ async function main() {
       });
       window.__HT_TEST_API__.getState().hapticsEnabled = true;
     });
-    await restDayButton.click();
+    await saveSkipButton.click();
     assert.deepEqual(await page.evaluate(() => window.__testHapticCalls),[8],
       'Marking a planned rest day must produce one subtle haptic pulse when supported and enabled');
     await page.locator('#today-progress-card .today-progress-count').getByText('0 / 1').waitFor();
@@ -1814,9 +1817,10 @@ async function main() {
       const {HabitActivityStore} = await import('/src/stores/activity-store.mjs');
       const date = new Date();
       const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
-      return HabitActivityStore.createActivityStore(localStorage).get(habitId,key)?.status || null;
+      const record = HabitActivityStore.createActivityStore(localStorage).get(habitId,key);
+      return record ? {status:record.status,reason:record.reason} : null;
     }, customHabitId);
-    assert.equal(restDayStatus,'skipped');
+    assert.deepEqual(restDayStatus,{status:'skipped',reason:'Rest'});
     await page.getByRole('button', { name:'Undo rest day' }).click();
     assert.deepEqual(await page.evaluate(() => window.__testHapticCalls),[8,8],
       'Undoing a planned rest day must produce the same subtle haptic pulse');

@@ -215,7 +215,7 @@ function createHarness(options = {}) {
     modalContent,
     habit,
     storage,
-    open: (habitId = habit.id) => openCalendarView(habitId, context)
+    open: (habitId = habit.id, initialDate) => openCalendarView(habitId, context, initialDate)
   };
 }
 
@@ -223,6 +223,21 @@ test('Calendar view exports an explicit renderer and rejects a missing context',
   assert.equal(typeof openCalendarView, 'function');
   assert.throws(() => openCalendarView('habit-1', null),
     /application context/);
+});
+
+test('Calendar opens on the historical date supplied by weekly review',()=>{
+  const harness=createHarness();
+  const selectedDate=new Date(2026,4,13);
+  assert.equal(harness.open('habit-1',selectedDate),true);
+  assert.ok(harness.modalContent.textContent.includes('May 2026'));
+  assert.ok(harness.modalContent.textContent.includes('May 13, 2026'));
+  const selectedCell=findAll(harness.modalContent,node=>
+    node.tag==='button' && node.textContent==='13' &&
+    String(node.attributes.class||'').split(' ').includes('sel')
+  )[0];
+  assert.ok(selectedCell,'The requested historical date should be selected in the calendar');
+  assert.ok(String(selectedCell.attributes.class||'').split(' ').includes('sel'));
+  assert.equal(selectedDate.getDate(),13,'the caller-owned date must not be mutated');
 });
 
 test('opening a missing habit is a no-op and does not show the modal', () => {
@@ -303,20 +318,55 @@ test('Selecting a scheduled build-habit date delegates completion to the control
   assert.deepEqual(harness.calls.toggles, [['habit-1', '2026-06-15']]);
 });
 
-test('Rest-day action records only the activity event and requests a refresh', () => {
+test('Rest skip reason records a planned rest event through the unified selector', () => {
   const records = new Map([['2026-06-15', null]]);
   const harness = createHarness({ records });
   harness.open();
-  const markRest = findButton(harness.modalContent, 'Mark as rest day');
-  assert.ok(markRest);
-  markRest.onclick();
+  const selector = findAll(harness.modalContent, node =>
+    node.tag === 'select' && node.attributes['aria-label'] === 'Skip reason'
+  )[0];
+  assert.ok(selector);
+  selector.value = 'Rest';
+  findButton(harness.modalContent, 'Save skip').onclick();
 
   assert.equal(harness.calls.activityWrites.length, 1);
   assert.equal(harness.calls.activityWrites[0].habitId, 'habit-1');
   assert.equal(harness.calls.activityWrites[0].status, 'skipped');
+  assert.equal(harness.calls.activityWrites[0].reason, 'Rest');
   assert.equal(harness.calls.renders, 1);
   assert.equal(harness.calls.haptics[0], 8);
-  assert.equal(harness.calls.modal.at(-1)[1], '.rest-day-action');
+});
+
+test('Calendar view records quick skip reasons and can undo an existing tagged skip', () => {
+  const harness = createHarness({ records:new Map([['2026-06-15', null]]) });
+  harness.open();
+  const selector = findAll(harness.modalContent, node =>
+    node.tag === 'select' && node.attributes['aria-label'] === 'Skip reason'
+  )[0];
+  assert.ok(selector, 'A bounded skip-reason selector should be available');
+  selector.value = 'Busy';
+  findButton(harness.modalContent, 'Save skip').onclick();
+  assert.equal(harness.calls.activityWrites.at(-1).status, 'skipped');
+  assert.equal(harness.calls.activityWrites.at(-1).reason, 'Busy');
+
+  const tagged = createHarness({ records:new Map([['2026-06-15', {
+    status:'skipped',reason:'Sick'
+  }]]) });
+  tagged.open();
+  assert.ok(findButton(tagged.modalContent, 'Undo skip'));
+  findButton(tagged.modalContent, 'Undo skip').onclick();
+  assert.deepEqual(tagged.calls.activityRemoves, [['habit-1','2026-06-15']]);
+});
+
+test('Skip selector does not overwrite an existing non-skip activity record',()=>{
+  const records=new Map([['2026-06-15',{status:'partial',value:2}]]);
+  const harness=createHarness({records});
+  harness.open();
+  assert.equal(findAll(harness.modalContent,node=>
+    node.tag==='select' && node.attributes['aria-label']==='Skip reason'
+  ).length,0);
+  assert.equal(findButton(harness.modalContent,'Mark as rest day'),undefined);
+  assert.equal(harness.calls.activityWrites.length,0);
 });
 
 test('Measured and break-habit calendars do not render binary streak controls', () => {
@@ -351,7 +401,7 @@ test('Calendar View is a named ESM dependency and removes the legacy global', ()
   assert.match(app,/openCalendar:habitDetailController\.openCalendar/);
   assert.match(detailController,/^export function createHabitDetailController\(/m);
   assert.doesNotMatch(detailController,/window\.HabitDetailController|globalThis\.HabitDetailController/);
-  assert.match(detailController,/return calendarView\.open\(habitId,getCalendarContext\(\)\)/);
+  assert.match(detailController,/return calendarView\.open\(habitId,getCalendarContext\(\),initialDate\)/);
 });
 
 test('Break-habit calendar delegates occurrence logging to the application controller', async () => {
