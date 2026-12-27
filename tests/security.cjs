@@ -1597,6 +1597,7 @@ test('ESLint separates Node-only CommonJS files and blocks unsafe DOM HTML sinks
   }
   assert.ok([2,'error'].includes(severity(config.rules['prefer-const'])));
   assert.ok([2,'error'].includes(severity(config.rules['security/no-unsafe-dom-sinks'])));
+  assert.ok([2,'error'].includes(severity(config.rules['security/no-dynamic-code'])));
 
   const lint=(code,file)=>eslint.lintText(code,{filePath:path.join(root,file)});
   const nodeOnly=await lint('window.location.reload();','scripts/node-only-fixture.cjs');
@@ -1606,16 +1607,45 @@ test('ESLint separates Node-only CommonJS files and blocks unsafe DOM HTML sinks
   assert.equal(browserTest[0].messages.some(message=>message.ruleId==='no-undef'),false,
     'browser-backed tests keep browser globals for page.evaluate callbacks');
 
-  for(const [code,expectedRule] of [
-    ['target.innerHTML = input;','security/no-unsafe-dom-sinks'],
-    ['target.outerHTML = input;','security/no-unsafe-dom-sinks'],
-    ['document.write(input);','security/no-unsafe-dom-sinks'],
-    ["target.insertAdjacentHTML('beforeend', input);",'security/no-unsafe-dom-sinks']
-  ]){
+  const unsafeDomSamples=[
+    'target.innerHTML = input;',
+    'target.innerHTML += input;',
+    "target['innerHTML'] = input",
+    'target.innerHTML =\n  input',
+    'target.outerHTML = input',
+    'document.write(input);',
+    "target.insertAdjacentHTML('beforeend', input);",
+    'range.createContextualFragment(input);',
+    'const parser = new DOMParser();',
+    'frame.srcdoc = input;',
+    "frame.setAttribute('srcdoc', input);"
+  ];
+  for(const code of unsafeDomSamples){
     const result=await lint(code,'src/views/dom-sink-fixture.mjs');
-    assert.ok(result[0].messages.some(message=>message.ruleId===expectedRule),
+    assert.ok(result[0].messages.some(message=>message.ruleId==='security/no-unsafe-dom-sinks'),
       'unsafe DOM sink must be reported: '+code);
   }
+  const unsafeDynamicCode=[
+    "Function('return 1')();",
+    "setTimeout('alert(1)',0);",
+    'setInterval('+String.fromCharCode(96)+'alert(1)'+String.fromCharCode(96)+',0);',
+    "window.setTimeout('alert(1)',0);",
+    'new Image();',
+    "import('https://example.test/module.mjs');"
+  ];
+  for(const code of unsafeDynamicCode){
+    const result=await lint(code,'src/views/dynamic-code-fixture.mjs');
+    assert.ok(result[0].messages.some(message=>message.ruleId==='security/no-dynamic-code'),
+      'dynamic code or remote loader must be reported: '+code);
+  }
+  const safeSource=await lint(
+    "target.innerHTML = ''; setTimeout(()=>runTask(),0); import('./local-module.mjs');",
+    'src/views/dom-clear-fixture.mjs'
+  );
+  assert.equal(safeSource[0].messages.some(message=>
+    message.ruleId==='security/no-unsafe-dom-sinks'||
+    message.ruleId==='security/no-dynamic-code'
+  ),false,'safe DOM clearing, callbacks and same-origin module imports remain allowed');
   const safeClear=await lint("target.innerHTML = '';",'src/views/dom-clear-fixture.mjs');
   assert.equal(safeClear[0].messages.some(message=>message.ruleId==='security/no-unsafe-dom-sinks'),false,
     'empty-string clears remain allowed');
