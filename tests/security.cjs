@@ -533,14 +533,14 @@ test('Widget snapshot export is isolated from full backups and only receives the
   const widgetModel=read('src/models/widget-snapshot-model.mjs');
   const backupController=read('src/controllers/backup-controller.mjs');
   const settingsView=read('src/views/settings-view.mjs');
-  assert.match(widgetModel,/type: 'habit-tracker\\.widget-snapshot'/);
-  assert.match(widgetModel,/dailyHabits/);
-  assert.match(widgetModel,/weeklyHabits/);
+  assert.ok(widgetModel.includes("type: 'habit-tracker.widget-snapshot'"));
+  assert.ok(widgetModel.includes('dailyHabits'));
+  assert.ok(widgetModel.includes('weeklyHabits'));
   assert.doesNotMatch(widgetModel,/noteKey|notePrefix|todo|goalStore|backupStore|vault/i,
     'the widget projection must not include notes, tasks, goal event stores or backups');
-  assert.match(backupController,/function exportWidgetSnapshot\\(\\)/);
-  assert.match(backupController,/navigator\\.share\\(\\{files:\\[file\\],title:'Habit Tracker Widget Snapshot'\\}\\)/);
-  assert.match(settingsView,/setting-export-widget-snapshot/);
+  assert.ok(backupController.includes('function exportWidgetSnapshot(){'));
+  assert.ok(backupController.includes("navigator.share({files:[file],title:'Habit Tracker Widget Snapshot'})"));
+  assert.ok(settingsView.includes('setting-export-widget-snapshot'));
   const exportStart=backupController.indexOf('function exportWidgetSnapshot(){');
   const exportEnd=backupController.indexOf('async function openExportSheet()',exportStart);
   assert.ok(exportStart>=0 && exportEnd>exportStart,'widget export method should be isolated from full backup export');
