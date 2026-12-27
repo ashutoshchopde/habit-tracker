@@ -631,15 +631,36 @@ async function main(){
       unrelated:localStorage.getItem('unrelated-app:key'),
       remainingAppKeys:Object.keys(localStorage).filter(key=>
         key.startsWith('ht:') && key!=='ht:theme:v1'
-      )
+      ),
+      meta:JSON.parse(localStorage.getItem('ht:meta:v1')||'{}'),
+      snapshot:JSON.parse(localStorage.getItem('ht:autobackup_1')||'null')
     }));
     assert.equal(fallbackErasure.enabled,false);
     assert.equal(fallbackErasure.record,null);
     assert.equal(fallbackErasure.marker,null);
     assert.equal(fallbackErasure.unrelated,'leave this other app alone',
       'Locked-vault erasure on the localStorage backend must preserve other same-origin applications');
-    assert.deepEqual(fallbackErasure.remainingAppKeys,[],
-      'Locked-vault erasure must remove every Habit Tracker fallback record except the documented theme bootstrap key');
+    // Startup creates fresh empty metadata and an automatic snapshot after a
+    // successful erase. These are expected new records, not surviving user data.
+    assert.deepEqual(
+      fallbackErasure.remainingAppKeys.sort(),
+      ['ht:autobackup_1','ht:autobackup_time','ht:meta:v1'],
+      'Only fresh startup metadata and the empty auto-backup may be recreated after vault erasure'
+    );
+    assert.deepEqual(fallbackErasure.meta.habits,[],
+      'A fresh app metadata record after vault erasure must not restore any prior habits');
+    assert.ok(fallbackErasure.snapshot && fallbackErasure.snapshot.meta,
+      'The app may create a fresh automatic restore point after erasure');
+    assert.deepEqual(fallbackErasure.snapshot.meta.habits,[],
+      'The fresh automatic restore point must not contain erased habits');
+    for(const section of ['data','notes','activities','goalEvents']){
+      assert.deepEqual(fallbackErasure.snapshot[section]||{}, {},
+        'The fresh automatic restore point must not contain erased '+section+' records');
+    }
+    assert.equal(JSON.stringify({
+      meta:fallbackErasure.meta,snapshot:fallbackErasure.snapshot
+    }).includes('fallback private note'),false,
+    'Fresh startup records must not resurrect the protected test value');
     await fallbackContext.close();
 
     // Confirm that an open failure is recorded while the existing fallback remains usable.
