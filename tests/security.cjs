@@ -1249,7 +1249,7 @@ test('ESLint scopes Service Worker globals and enables the requested correctness
 
 test('Required CI gate is reproducible, parallel, least-privilege and immutable', () => {
   assert.match(workflow, /^permissions:\n  contents: read$/m);
-  const qualityJob=workflow.split('  quality:\n')[1].split('  browser-compatibility:\n')[0];
+  const qualityJob=yamlMappingBlock(workflow,'quality');
   assert.match(qualityJob,/^    permissions:\n      contents: read\n      pull-requests: read$/m);
   assert.doesNotMatch(workflow.split('  quality:\n')[0],/pull-requests: read/);
   assert.match(workflow, /^  pull_request:$/m);
@@ -1482,9 +1482,9 @@ test('Reusable-list modules stay within safe input, storage and DOM boundaries',
 
 
 test('Pages deployment permissions are isolated from build and post-deployment acceptance',()=>{
-  const buildJob=pagesWorkflow.split('  build:')[1]?.split('\n  deploy:')[0] || '';
-  const deployJob=pagesWorkflow.split('  deploy:')[1]?.split('\n  post-deploy-acceptance:')[0] || '';
-  const acceptanceJob=pagesWorkflow.split('  post-deploy-acceptance:')[1] || '';
+  const buildJob=yamlMappingBlock(pagesWorkflow,'build');
+  const deployJob=yamlMappingBlock(pagesWorkflow,'deploy');
+  const acceptanceJob=yamlMappingBlock(pagesWorkflow,'post-deploy-acceptance');
   assert.match(pagesWorkflow,/^permissions:\s*\n\s+contents: read/m);
   assert.match(buildJob,/permissions:\s*\n\s+contents: read\s*\n\s+pages: read/);
   assert.doesNotMatch(buildJob,/pages: write|id-token: write/,
