@@ -5,12 +5,15 @@ const assert = require('node:assert/strict');
 
 let createHabitFormController;
 let HabitFormModel;
+let HabitTaxonomyModel;
 const modulesReady = Promise.all([
   import('../src/controllers/habit-form-controller.mjs'),
-  import('../src/models/habit-form-model.mjs')
-]).then(([controllerModule,modelModule])=>{
+  import('../src/models/habit-form-model.mjs'),
+  import('../src/models/habit-taxonomy-model.mjs')
+]).then(([controllerModule,modelModule,taxonomyModule])=>{
   createHabitFormController = controllerModule.createHabitFormController;
   HabitFormModel = modelModule.HabitFormModel;
+  HabitTaxonomyModel = taxonomyModule.HabitTaxonomyModel;
 });
 
 function node(tag='div',attributes={}){
@@ -235,7 +238,7 @@ function createHarness(options={}){
     sanitizeName:value=>String(value).trim().replace(/\s+/g,' ').slice(0,40),
     sanitizeCategory:value=>['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'].includes(value)?value:'Personal',
     getHabitCategories:()=>['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'],
-    sanitizeTags:value=>Array.isArray(value)?value:String(value||'').split(',').map(tag=>tag.trim()).filter(Boolean).slice(0,8),
+    sanitizeTags:value=>HabitTaxonomyModel.parseTagText(value),
     types:['daily','weekdays','weekend','weekly','biweekly','triweekly','fortnightly','custom_week','specific_days'],
     typeLabels:{daily:'Daily',weekdays:'Mon–Fri',weekend:'Weekends',weekly:'1×/week',biweekly:'2×/week',triweekly:'3×/week',fortnightly:'Once/2 weeks',custom_week:'Custom (N/week)',specific_days:'Specific Days'},
     trackingTypes:['binary','quantitative','timer'],
@@ -322,7 +325,7 @@ test('multi-tags survive habit-form editing, summary updates and commit',async()
   input.value='morning, deep work, morning';
   input.oninput();
   assert.deepEqual(h.contexts.sheet.draft.tags,['morning','deep work']);
-  assert.match(h.contexts.sheet.categoryChip.textContent,/2 tags/);
+  assert.match(h.contexts.summary.categoryChip.textContent,/2 tags/);
   h.contexts.sheet.nameInput.value='Read';
   h.contexts.sheet.saveButton.onclick();
   assert.equal(h.calls.commit.length,1);
