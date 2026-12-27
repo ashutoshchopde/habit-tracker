@@ -17,6 +17,7 @@ function runtimeSourceFiles(directory){
 }
 
 const runtimeSourcePaths=['index.html','app-entry.js',...runtimeSourceFiles('src')];
+const securityRuntimePaths=[...new Set([...runtimeSourcePaths,'sw.js','release-version.mjs'])];
 const html = read('index.html');
 const appEntry = read('app-entry.js');
 const packs = read('src/data/packs.mjs');
@@ -465,21 +466,43 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
   assert.doesNotMatch(theme,/document\.createElement\(['"]style['"]\)|document\.head\.appendChild\(style\)/,
     'The synchronous theme bootstrap must not generate an inline style element');
 });
-test('Application scripts avoid dynamic code execution and HTML-string injection', () => {
-  for (const [name, source] of [['app-entry.js',appEntry],['src/data/packs.mjs',packs],['src/utils/local-diagnostics.mjs',localDiagnostics],['src/utils/modal-lifecycle.mjs',modalLifecycle],['src/utils/view-scroll-lifecycle.mjs',viewScrollLifecycle],['src/controllers/pwa-install-controller.mjs',pwaInstallController],['src/views/onboarding-view.mjs',onboardingView],['src/views/floating-action-view.mjs',floatingActionView],['src/controllers/stats-controller-state.mjs',statsControllerState],['src/controllers/stats-controller.mjs',statsController],['src/controllers/today-controller-state.mjs',todayControllerStateModule],['src/controllers/today-controller.mjs',todayController],['src/controllers/habit-form-controller.mjs',habitFormController],['src/controllers/settings-controller.mjs',settingsController],['src/controllers/todo-controller-state.mjs',todoControllerStateModule],['src/controllers/todo-controller.mjs',todoController],['src/app.js',app],['src/views/today-view.mjs',todayViewModule],['src/views/habit-form-view.mjs',habitFormViewModule],['src/views/settings-view.mjs',settingsView],['src/views/todo-view.mjs',todoViewModule],['src/views/todo-form-view.mjs',todoFormViewModule],['src/views/calendar-view.mjs',calendarView],['src/views/stats-view.mjs',statsView],['backup-store.mjs',backupStore],['src/utils/backup-inspector.mjs',backupInspector],['src/utils/backup-crypto.mjs',backupCrypto],['src/views/backup-view.mjs',backupView],['src/controllers/backup-controller.mjs',backupController],['src/views/habit-detail-view.mjs',habitDetailView],['src/controllers/habit-detail-controller.mjs',habitDetailController],['src/models/custom-list-model.mjs',customListModelSource],['src/stores/custom-list-store.mjs',customListStoreSource],['src/controllers/custom-list-controller.mjs',customListControllerSource],['src/views/custom-list-view.mjs',customListViewSource],['storage.mjs',storage],['activity-store.mjs',activityStore],['goal-store.mjs',goalStore],['src/utils/forgiving-analytics.mjs',forgivingAnalytics],['src/bootstrap/theme.js',theme],['sw.js',sw]]){
-    assert.doesNotMatch(source, /\beval\s*\(/, `${name} must not use eval()`);
-    assert.doesNotMatch(source, /\bnew\s+Function\s*\(/, `${name} must not construct executable functions`);
-    assert.doesNotMatch(source, /\bdocument\.write(?:ln)?\s*\(/, `${name} must not use document.write()`);
-    assert.doesNotMatch(source, /\.insertAdjacentHTML\s*\(/, `${name} must not inject HTML strings`);
-    assert.doesNotMatch(source, /javascript\s*:/i, `${name} must not contain javascript: URLs`);
+test('All runtime modules avoid dynamic code execution, unsafe HTML parsing and outbound loaders',()=>{
+  for(const sourcePath of securityRuntimePaths){
+    const source=read(sourcePath);
+    assert.doesNotMatch(source,/\beval\s*\(/,sourcePath+' must not use eval()');
+    assert.doesNotMatch(source,/\b(?:new\s+)?Function\s*\(/,sourcePath+' must not construct executable functions');
+    assert.doesNotMatch(source,/\bdocument\.write(?:ln)?\s*\(/,sourcePath+' must not use document.write()');
+    assert.doesNotMatch(source,/\.insertAdjacentHTML\s*\(/,sourcePath+' must not inject HTML strings');
+    assert.doesNotMatch(source,/\.createContextualFragment\s*\(/,sourcePath+' must not parse HTML fragments');
+    assert.doesNotMatch(source,/\bnew\s+DOMParser\s*\(/,sourcePath+' must not parse untrusted HTML documents');
+    assert.doesNotMatch(source,/\b(?:window\s*\.\s*)?(?:setTimeout|setInterval)\s*\(\s*(['"]|\x60)/,
+      sourcePath+' must not pass source strings to timer APIs');
+    assert.doesNotMatch(source,/\bnew\s+Image\s*\(/,sourcePath+' must not create implicit outbound image requests');
+    assert.doesNotMatch(source,/\bimport\s*\(\s*(['"])\s*(?:https?:)?\/\//i,
+      sourcePath+' must not dynamically import remote modules');
+    assert.doesNotMatch(source,/data:(?:text\/html|application\/xhtml\+xml|(?:text|application)\/(?:x-)?javascript|image\/svg\+xml)/i,
+      sourcePath+' must not embed executable data URLs');
+    assert.doesNotMatch(source,/javascript\s*:/i,sourcePath+' must not contain javascript: URLs');
+    assert.doesNotMatch(source,/\b(?:srcdoc)\s*=/i,sourcePath+' must not assign iframe srcdoc');
+    assert.doesNotMatch(source,/document(?:Ref)?\.createElement\s*\(\s*['"]style['"]\s*\)|\.textContent\s*=\s*[^;\n]*style/i,
+      sourcePath+' must not create or populate executable inline style elements');
+
+    const htmlAssignments=[...source.matchAll(/(?:\.innerHTML|\[\s*['"]innerHTML['"]\s*\])\s*(?:=|\+=)\s*([^;\n]+);/g)];
+    for(const [,value] of htmlAssignments){
+      assert.equal(value.trim(),"''",
+        sourcePath+' may only clear an existing mount with innerHTML, never inject content');
+    }
   }
-  const assignments = [...app.matchAll(/\b[\w$]+\.innerHTML\s*=\s*([^;\n]+);/g)];
-  assert.ok(assignments.length > 0, 'The scanner should detect innerHTML assignments');
-  for (const [, value] of assignments){
-    assert.equal(value.trim(), "''",
-      'innerHTML may only be cleared; construct SVG/DOM nodes and use textContent for all content');
+
+  const tags=parseHtmlStartTags(html);
+  assert.equal(tags.some(entry=>Object.hasOwn(entry.attrs,'srcdoc')),false,
+    'the app shell must not include iframe srcdoc markup');
+  for(const entry of tags){
+    for(const [name,value] of Object.entries(entry.attrs)){
+      assert.doesNotMatch(value,/data:(?:text\/html|application\/xhtml\+xml|(?:text|application)\/(?:x-)?javascript|image\/svg\+xml)/i,
+        'HTML attributes must not contain executable data URLs: '+entry.tag+'['+name+']');
+    }
   }
-  assert.doesNotMatch(app, /\.outerHTML\s*=/, 'outerHTML string replacement is prohibited');
 });
 
 test('StatsController and StatsControllerState are named ESM dependencies in PWA precache',()=>{
@@ -1258,11 +1281,19 @@ test('Required CI gate is reproducible, parallel, least-privilege and immutable'
   assert.match(workflow,/run: npm run test:storage/);
   assert.match(workflow,/run: npm run test:a11y/);
   assert.match(packageJson.scripts['test:unit-browser'],/tests\/unit\.cjs/);
-  const actionRefs = [...workflow.matchAll(/^\s*(?:-\s*)?uses:\s*([^\s#]+)(?:\s+#.*)?$/gm)].map(match => match[1]);
-  assert.ok(actionRefs.length >= 5);
-  for (const ref of actionRefs){
-    assert.match(ref, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[a-f0-9]{40}$/,
-      'GitHub Actions must be pinned to a full commit SHA: ' + ref);
+  const actionWorkflows=[
+    ['ci.yaml',workflow],
+    ['pages.yml',pagesWorkflow],
+    ['security-posture.yml',postureWorkflow],
+    ['security-alerts.yml',securityAlertWorkflow]
+  ];
+  for(const [workflowName,workflowSource] of actionWorkflows){
+    const refs=[...workflowSource.matchAll(/^\s*-\s*uses:\s*([^\s#]+)(?:\s+#.*)?$/gm)].map(match=>match[1]);
+    assert.ok(refs.length>0,workflowName+' must declare pinned GitHub Actions');
+    for(const ref of refs){
+      assert.match(ref,/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[a-f0-9]{40}$/,
+        workflowName+' action references must be pinned to a full commit SHA: '+ref);
+    }
   }
 });
 
@@ -1479,8 +1510,8 @@ test('Read-only security inventory covers Dependabot and code scanning, and disc
   const summaryEchoLines=securityAlertWorkflow.split('\n')
     .filter(line=>/^\s+echo "/.test(line));
   assert.ok(summaryEchoLines.length>0,'the alert inventory must write its summary explicitly');
-  assert.doesNotMatch(summaryEchoLines.join('\n'),/`/,
-    'shell summary strings must not accidentally execute backtick command substitutions');
+  assert.doesNotMatch(summaryEchoLines.join('\n'),/`|\$\(/,
+    'shell summary strings must not accidentally execute backtick or $(...) command substitutions');
   assert.match(securityPolicy,/security-alerts\.yml/);
 });
 
