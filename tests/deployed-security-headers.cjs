@@ -243,7 +243,7 @@ async function main(){
   if(!csp){
     throw new Error('No deployed Content-Security-Policy response header or HTML meta policy was found.');
   }
-  for(const [header,pattern] of Object.entries(REQUIRED_POLICY)){
+  for(const header of Object.keys(REQUIRED_POLICY)){
     const value=response.headers.get(header) || '';
     const passed=hasSecureResponseHeader(header,value);
     if(passed){
