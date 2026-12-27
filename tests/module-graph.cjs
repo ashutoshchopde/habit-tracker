@@ -37,7 +37,7 @@ function createFixture(){
   ].join('\n'));
   fs.mkdirSync(path.join(root,'downloads'),{recursive:true});
   fs.writeFileSync(path.join(root,'downloads','InstallWidgets.js'),
-    JSON.stringify({name:'InstallWidgets',script:'await main();'}));
+    ['// Variables used by Scriptable.', 'await main();', ''].join('\n'));
   return root;
 }
 
