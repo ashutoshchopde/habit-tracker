@@ -61,7 +61,7 @@ async function completeFirstRun(page) {
   await page.getByRole('heading', { name: 'Today' }).waitFor();
 }
 
-test('same-origin Scriptable setup downloads as a .scriptable file in ' + browserName, async t => {
+test('same-origin Scriptable setup downloads as a JavaScript file in ' + browserName, async t => {
   buildPwa({ rootDir: ROOT, outputDir: SITE_DIR });
   const port = await reservePort();
   const origin = 'http://127.0.0.1:' + port;
@@ -101,19 +101,18 @@ test('same-origin Scriptable setup downloads as a .scriptable file in ' + browse
     setupAction.click()
   ]);
 
-  assert.equal(download.suggestedFilename(), 'InstallWidgets.scriptable',
+  assert.equal(download.suggestedFilename(), 'InstallWidgets.js',
     'Safari/Firefox must download the Scriptable package with its native extension');
 
   const downloadedPath = await download.path();
   assert.ok(downloadedPath, 'the browser must provide the downloaded package');
-  const raw = fs.readFileSync(downloadedPath, 'utf8');
-  const pkg = JSON.parse(raw);
-  assert.equal(pkg.name, 'InstallWidgets');
-  assert.equal(pkg.always_run_in_app, true);
-  assert.ok(pkg.script.includes('habit-tracker'));
-  assert.ok(pkg.script.includes('validateDownloadedSource'));
-  assert.ok(pkg.script.includes('writeVerifiedFile'));
-  assert.ok(raw.length > 1000, 'the package must contain the complete Scriptable installer');
+  const source = fs.readFileSync(downloadedPath, 'utf8');
+  assert.ok(source.startsWith('// Variables used by Scriptable.'),
+    'the downloaded file must be raw JavaScript rather than a JSON package');
+  assert.ok(source.includes('habit-tracker'));
+  assert.ok(source.includes('validateDownloadedSource'));
+  assert.ok(source.includes('writeVerifiedFile'));
+  assert.ok(source.length > 1000, 'the file must contain the complete Scriptable installer');
 
   console.log('Scriptable setup download passed (' + browserName + '): ' + download.suggestedFilename());
 });
