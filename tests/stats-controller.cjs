@@ -91,7 +91,6 @@ function createHarness(options={}){
     makeAvatar:()=>fakeNode(),
     openCalendar:()=>true,
     openHabitForm:habit=>{calls.openHabitForm=habit;return true;},
-    openHabitForm:habit=>{calls.openHabitForm=habit;return true;},
     pctFor:()=>0,
     statusFor:()=> 'done',
     filterTodayHabits:habits=>habits,
