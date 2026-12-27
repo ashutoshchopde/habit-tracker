@@ -1537,15 +1537,16 @@ test('ESLint separates Node-only CommonJS files and blocks unsafe DOM HTML sinks
     'Node-only .cjs scripts must not inherit the browser window global');
   assert.equal(config.languageOptions.globals.document,undefined,
     'Node-only .cjs scripts must not inherit the browser document global');
+  const severity=value=>Array.isArray(value)?value[0]:value;
   for(const rule of [
     'no-unreachable','no-fallthrough','no-redeclare','no-unsafe-finally',
     'valid-typeof','no-global-assign'
   ]){
     assert.ok(config.rules[rule],'recommended core rule '+rule+' must be enabled');
-    assert.equal(config.rules[rule][0],2,rule+' must be an error');
+    assert.ok([2,'error'].includes(severity(config.rules[rule])),rule+' must be an error');
   }
-  assert.equal(config.rules['prefer-const'][0],2);
-  assert.equal(config.rules['security/no-unsafe-dom-sinks'][0],2);
+  assert.ok([2,'error'].includes(severity(config.rules['prefer-const'])));
+  assert.ok([2,'error'].includes(severity(config.rules['security/no-unsafe-dom-sinks'])));
 
   const lint=(code,file)=>eslint.lintText(code,{filePath:path.join(root,file)});
   const nodeOnly=await lint('window.location.reload();','scripts/node-only-fixture.cjs');
