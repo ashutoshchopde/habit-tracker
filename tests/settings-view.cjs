@@ -153,7 +153,7 @@ test('Settings provides the one-time Scriptable helper package action',()=>{
   const {view,calls}=createHarness();
   const row=walk(view,node=>node.id==='setting-download-scriptable-setup')[0];
   assert.ok(row,'first-time Scriptable setup should be available from Settings');
-  assert.match(row.textContent,/iCloud Drive\\/Scriptable/i);
+  assert.ok(row.textContent.includes('iCloud Drive/Scriptable'));
   row.onclick();
   assert.ok(calls.some(call=>call[0]==='downloadScriptableSetup'));
 });
