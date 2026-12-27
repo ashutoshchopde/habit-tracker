@@ -15,7 +15,7 @@ export function renderSettingsView(view, context) {
     'el', 'icon', 'openNameForm', 'applyTheme', 'rerender',
     'openThemePresetPicker', 'openTextSizePicker', 'textSizeOption',
     'supportsHaptics', 'setWeekStart', 'setHapticsEnabled', 'setGraceEnabled', 'openAccentPicker', 'getBackupHealth',
-    'formatDateTime', 'formatBackupSize', 'openExportSheet', 'exportWidgetSnapshot', 'importData',
+    'formatDateTime', 'formatBackupSize', 'openExportSheet', 'exportWidgetSnapshot', 'openScriptableInstaller', 'importData',
     'exportCSV', 'restoreAutoBackup', 'openDeviceDataProtection',
     'eraseAllDataOnThisDevice', 'loadSampleData', 'openPackPicker',
     'installState', 'triggerInstall', 'openPrivacy',
@@ -46,6 +46,7 @@ export function renderSettingsView(view, context) {
     formatBackupSize,
     openExportSheet,
     exportWidgetSnapshot,
+    openScriptableInstaller,
     importData,
     exportCSV,
     restoreAutoBackup,
@@ -290,7 +291,6 @@ export function renderSettingsView(view, context) {
   g1.appendChild(mkRow('Export JSON', 'Saves a file on this device', openExportSheet));
   g1.appendChild(mkRow('Import', 'Restore from file', importData));
   g1.appendChild(mkRow('Export CSV', 'For Excel / Sheets', exportCSV));
-  g1.appendChild(mkRow('Export Widget Snapshot', 'Share a read-only file for iPhone widgets', exportWidgetSnapshot, 'setting-export-widget-snapshot'));
   g1.appendChild(mkRow('Restore Auto-Backup', 'Review and verify both restore points', restoreAutoBackup));
   g1.appendChild(mkRow(
     vaultEnabled ? 'Device data protection · On' : 'Device data protection',
@@ -303,6 +303,22 @@ export function renderSettingsView(view, context) {
   g1.appendChild(mkRow('Load sample data', 'Add demo habits + history', loadSampleData));
   g1.appendChild(mkRow('Habit packs', 'Starter habit collections', openPackPicker));
   view.appendChild(g1);
+
+  view.appendChild(el('div', { class: 'section-header' }, 'iPhone Widget'));
+  const widgetGroup = el('div', { class: 'grouped settings-grouped' });
+  widgetGroup.appendChild(mkRow(
+    'Install / Update Scriptable Scripts',
+    'Open Scriptable to install the iPhone widget and snapshot importer',
+    openScriptableInstaller,
+    'setting-install-scriptable-widget'
+  ));
+  widgetGroup.appendChild(mkRow(
+    'Export Widget Snapshot',
+    'Share a read-only snapshot with Scriptable',
+    exportWidgetSnapshot,
+    'setting-export-widget-snapshot'
+  ));
+  view.appendChild(widgetGroup);
 
   const currentInstallState = installState();
   if (currentInstallState !== 'unsupported') {
