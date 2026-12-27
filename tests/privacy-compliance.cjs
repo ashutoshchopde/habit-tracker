@@ -33,10 +33,10 @@ const {extractMetaHttpEquiv,extractMetaContent}=require('./deployed-security-hea
 
 function parseHtmlStartTagsForPrivacy(source){
   const tags=[];
-  const pattern=/<([a-z][a-z0-9:-]*)\\b([^<>]*)>/gi;
+  const pattern=/<([a-z][a-z0-9:-]*)\b([^<>]*)>/gi;
   for(const match of source.matchAll(pattern)){
     const attrs=Object.create(null);
-    const attributePattern=/([^\\s=/>]+)(?:\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>]+)))?/g;
+    const attributePattern=/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+)))?/g;
     for(const attribute of match[2].matchAll(attributePattern)){
       const name=attribute[1].toLowerCase();
       if(Object.prototype.hasOwnProperty.call(attrs,name)) continue;
@@ -53,7 +53,7 @@ function runtimeSourceFiles(directory){
   return fs.readdirSync(path.join(root,directory),{withFileTypes:true}).flatMap(entry=>{
     const relative=path.posix.join(directory,entry.name);
     if(entry.isDirectory()) return runtimeSourceFiles(relative);
-    return /\\.(?:js|mjs)$/.test(entry.name)?[relative]:[];
+    return /\.(?:js|mjs)$/.test(entry.name)?[relative]:[];
   });
 }
 
