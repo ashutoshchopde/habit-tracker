@@ -513,11 +513,16 @@ async function main(){
     const fallbackPage=await fallbackContext.newPage();
     await fallbackPage.addInitScript(()=>{
       Object.defineProperty(window,'indexedDB',{configurable:true,value:undefined});
-      if(!localStorage.getItem('ht:test:fallback-record')){
-        localStorage.setItem('ht:test:fallback-record','fallback private note');
-      }
-      if(!localStorage.getItem('unrelated-app:key')){
-        localStorage.setItem('unrelated-app:key','leave this other app alone');
+      // addInitScript runs on every reload; seed once so a successful erase is
+      // not undone by the test fixture on the post-erasure navigation.
+      if(sessionStorage.getItem('ht-test:fallback-fixture-seeded')!=='1'){
+        sessionStorage.setItem('ht-test:fallback-fixture-seeded','1');
+        if(!localStorage.getItem('ht:test:fallback-record')){
+          localStorage.setItem('ht:test:fallback-record','fallback private note');
+        }
+        if(!localStorage.getItem('unrelated-app:key')){
+          localStorage.setItem('unrelated-app:key','leave this other app alone');
+        }
       }
     });
     await fallbackPage.goto(origin,{waitUntil:'networkidle'});
