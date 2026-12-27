@@ -89,7 +89,7 @@ test('Scriptable installer defaults to Habit Tracker only and rejects other proj
   const selector = source.match(/const INSTALL_FILES = \[[\s\S]*?\];\s*function selectTarget\(target\) \{[\s\S]*?\n\}/);
 
   assert.ok(selector, 'the installer must keep its explicit approved-file allowlist');
-  const selectTarget = vm.runInNewContext(selector[0] + '\\nselectTarget');
+  const selectTarget = vm.runInNewContext(selector[0] + '\nselectTarget');
 
   const defaultFiles = JSON.parse(JSON.stringify(selectTarget(undefined)));
   assert.deepEqual(defaultFiles.map(file => file.filename), [
