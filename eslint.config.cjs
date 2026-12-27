@@ -251,6 +251,11 @@ module.exports = [
       globals: {
         ...globals.browser
       }
+    },
+    // Node test harnesses load local ESM modules through pathToFileURL().
+    // Runtime .js/.mjs modules keep the strict static-import requirement.
+    rules: {
+      'security/no-dynamic-code': 'off'
     }
   },
 
