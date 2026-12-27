@@ -69,10 +69,10 @@ test('same-origin Scriptable setup downloads as a .scriptable file in ' + browse
     cwd: SITE_DIR,
     stdio: 'ignore'
   });
-  let browser;
+  const browserRef = { current: null };
 
   t.after(async () => {
-    if (browser) await browser.close();
+    if (browserRef.current) await browserRef.current.close();
     if (server.exitCode === null) {
       server.kill('SIGTERM');
       await new Promise(resolve => {
@@ -83,8 +83,8 @@ test('same-origin Scriptable setup downloads as a .scriptable file in ' + browse
   });
 
   await waitForServer(origin, server);
-  browser = await BROWSERS[browserName].launch({ headless: true });
-  const page = await browser.newPage({ acceptDownloads: true });
+  browserRef.current = await BROWSERS[browserName].launch({ headless: true });
+  const page = await browserRef.current.newPage({ acceptDownloads: true });
   page.setDefaultTimeout(15000);
 
   await page.goto(origin, { waitUntil: 'domcontentloaded' });
