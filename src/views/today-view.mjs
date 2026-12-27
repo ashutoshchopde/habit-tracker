@@ -1,4 +1,5 @@
 import { isHexColor,setHexColorStyle,setPercentageStyle } from '../utils/view-style.mjs';
+import { HabitTaxonomyModel } from '../models/habit-taxonomy-model.mjs';
   'use strict';
 
   function requireContext(context,required){
@@ -129,8 +130,8 @@ import { isHexColor,setHexColorStyle,setPercentageStyle } from '../utils/view-st
     });
     const search = el('input',{
       id:'today-habit-search',type:'search',
-      placeholder:'Search habits or categories',
-      'aria-label':'Search habits by name or category',
+      placeholder:'Search habits, categories or tags',
+      'aria-label':'Search habits by name, category or tag',
       autocomplete:'off'
     });
     search.value = query;
@@ -727,16 +728,21 @@ function renderHabitRow(habit,today,year,month,options={},context){
       }
     }
   }
+  const habitMeta=el('div',{class:'habit-meta habit-row-meta'},
+    el('span',{
+      class:'habit-category','data-category':context.sanitizeCategory(habit.category)
+    },context.sanitizeCategory(habit.category)),
+    el('span',{},(percent!=null?completed+'/'+expected+' · ':'')+
+      context.typeLabels[habit.type]),
+    !isBuild?el('span',{class:'habit-category'},
+      habit.goalDirection==='break'?'Break':'Reduce'):null
+  );
+  for(const tag of HabitTaxonomyModel.sanitizeTags(habit.tags)){
+    habitMeta.appendChild(el('span',{class:'habit-tag','data-tag':tag},tag));
+  }
   const habitMain=el('div',{class:'habit-main'},
     el('div',{class:'habit-name'},habit.name),
-    el('div',{class:'habit-meta habit-row-meta'},
-      el('span',{
-        class:'habit-category','data-category':context.sanitizeCategory(habit.category)
-      },context.sanitizeCategory(habit.category)),
-      el('span',{},(percent!=null?completed+'/'+expected+' · ':'')+
-        context.typeLabels[habit.type]),
-      !isBuild?el('span',{class:'habit-category'},
-        habit.goalDirection==='break'?'Break':'Reduce'):null)
+    habitMeta
   );
   if(trackingProgress){
     habitMain.appendChild(el('div',{class:'habit-tracking-detail'},trackingLabel));

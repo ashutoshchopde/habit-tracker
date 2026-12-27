@@ -462,8 +462,8 @@ function renderStatsHabits(view,active,today){
   const search = el('input',{
     id:'stats-habit-search',
     type:'search',
-    placeholder:'Search by habit or category',
-    'aria-label':'Search habits by name or category'
+    placeholder:'Search by habit, category or tag',
+    'aria-label':'Search habits by name, category or tag'
   });
   searchWrap.appendChild(searchIcon);
   searchWrap.appendChild(search);

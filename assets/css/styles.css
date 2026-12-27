@@ -1035,6 +1035,19 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
   background:var(--fill);color:var(--text);font-size:var(--type-caption-2);font-weight:700;
   letter-spacing:.15px;white-space:normal;overflow-wrap:anywhere;
 }
+.habit-tag{
+  display:inline-flex;align-items:center;border:1px solid var(--sep);border-radius:999px;
+  padding:1px 7px;color:var(--muted);font-size:var(--type-caption-2);font-weight:550;
+  white-space:normal;overflow-wrap:anywhere;
+}
+.settings-category-builtins{display:flex;flex-direction:column;gap:4px;padding:12px 14px}
+.settings-category-builtins .settings-row-value{color:var(--muted);line-height:1.5}
+.settings-custom-category-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-top:1px solid var(--sep)}
+.settings-custom-category-row .settings-row-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
+.settings-custom-category-row .settings-row-value{color:var(--muted);font-size:var(--type-caption-2)}
+.settings-category-remove{margin:0;flex-shrink:0}
+.settings-custom-category-add{display:flex;align-items:center;gap:8px;padding:12px 14px;border-top:1px solid var(--sep)}
+.settings-custom-category-add input{min-width:0;flex:1}
 .category-mark{
   width:36px;height:36px;flex-shrink:0;border-radius:10px;
   display:grid;place-items:center;background:var(--fill);color:var(--blue);
