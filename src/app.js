@@ -899,6 +899,10 @@ function loadThemeBootstrapSettings(){
   try {
     const raw = window.localStorage.getItem(THEME_CACHE_KEY);
     if (!raw) return false;
+    if (typeof raw !== 'string' || raw.length > SettingsModel.MAX_THEME_BOOTSTRAP_CHARS){
+      recordAppDiagnostic('app-preferences-read-failed');
+      return false;
+    }
     const preferences = SettingsModel.sanitizeThemeBootstrap(
       JSON.parse(raw),window.HABIT_THEMES
     );
