@@ -303,20 +303,23 @@ test('Selecting a scheduled build-habit date delegates completion to the control
   assert.deepEqual(harness.calls.toggles, [['habit-1', '2026-06-15']]);
 });
 
-test('Rest-day action records only the activity event and requests a refresh', () => {
+test('Rest skip reason records a planned rest event through the unified selector', () => {
   const records = new Map([['2026-06-15', null]]);
   const harness = createHarness({ records });
   harness.open();
-  const markRest = findButton(harness.modalContent, 'Mark as rest day');
-  assert.ok(markRest);
-  markRest.onclick();
+  const selector = findAll(harness.modalContent, node =>
+    node.tag === 'select' && node.attributes['aria-label'] === 'Skip reason'
+  )[0];
+  assert.ok(selector);
+  selector.value = 'Rest';
+  findButton(harness.modalContent, 'Save skip').onclick();
 
   assert.equal(harness.calls.activityWrites.length, 1);
   assert.equal(harness.calls.activityWrites[0].habitId, 'habit-1');
   assert.equal(harness.calls.activityWrites[0].status, 'skipped');
+  assert.equal(harness.calls.activityWrites[0].reason, 'Rest');
   assert.equal(harness.calls.renders, 1);
   assert.equal(harness.calls.haptics[0], 8);
-  assert.equal(harness.calls.modal.at(-1)[1], '.rest-day-action');
 });
 
 test('Calendar view records quick skip reasons and can undo an existing tagged skip', () => {
@@ -338,6 +341,17 @@ test('Calendar view records quick skip reasons and can undo an existing tagged s
   assert.ok(findButton(tagged.modalContent, 'Undo skip'));
   findButton(tagged.modalContent, 'Undo skip').onclick();
   assert.deepEqual(tagged.calls.activityRemoves, [['habit-1','2026-06-15']]);
+});
+
+test('Skip selector does not overwrite an existing non-skip activity record',()=>{
+  const records=new Map([['2026-06-15',{status:'partial',value:2}]]);
+  const harness=createHarness({records});
+  harness.open();
+  assert.equal(findAll(harness.modalContent,node=>
+    node.tag==='select' && node.attributes['aria-label']==='Skip reason'
+  ).length,0);
+  assert.equal(findButton(harness.modalContent,'Mark as rest day'),undefined);
+  assert.equal(harness.calls.activityWrites.length,0);
 });
 
 test('Measured and break-habit calendars do not render binary streak controls', () => {

@@ -11,7 +11,7 @@ export function openCalendarView(habitId, context, initialDate) {
   if (!h) return false;
   const today = todayDate();
   const requestedDate = initialDate === undefined ? null : new Date(initialDate);
-  const selectedDate = requestedDate && Number.isFinite(requestedDate.getTime()) && requestedDate <= today
+  let selectedDate = requestedDate && Number.isFinite(requestedDate.getTime()) && requestedDate <= today
     ? new Date(requestedDate) : new Date(today);
   selectedDate.setHours(0,0,0,0);
   let y = selectedDate.getFullYear(), m = selectedDate.getMonth();
@@ -217,10 +217,11 @@ export function openCalendarView(habitId, context, initialDate) {
     }
     const isRestDay = isRestActivityRecord(selectedRecord);
     const selectedDone = isCompletedOnDate(h,selectedDate);
-    const isTaggedSkip = !!selectedRecord && selectedRecord.status === 'skipped' && !isRestDay;
+    const isSkipRecord = !!selectedRecord && selectedRecord.status === 'skipped';
     if ((!h.goalDirection || h.goalDirection === 'build') &&
         (h.trackingType || 'binary') === 'binary' && isScheduledOn(h,selectedDate) &&
-        selectedDate <= today && !selectedVacation && !selectedDone && !isRestDay){
+        selectedDate <= today && !selectedVacation && !selectedDone &&
+        (!selectedRecord || isSkipRecord)){
       const reasons = ['Busy','Sick','Rest','Forgot'];
       const skipPanel = el('div',{class:'row-actions',style:'margin-top:10px;align-items:center'});
       const reasonSelect = el('select',{'aria-label':'Skip reason'});
@@ -228,9 +229,13 @@ export function openCalendarView(habitId, context, initialDate) {
       for (const reason of reasons){
         reasonSelect.appendChild(el('option',{value:reason},reason));
       }
-      if (isTaggedSkip && reasons.includes(selectedRecord.reason)) reasonSelect.value = selectedRecord.reason;
+      if (isSkipRecord){
+        const savedReason = selectedRecord.reason === 'Rest day' || isRestDay
+          ? 'Rest' : reasons.includes(selectedRecord.reason) ? selectedRecord.reason : 'Rest';
+        reasonSelect.value = savedReason;
+      }
       const saveSkip = el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},
-        isTaggedSkip ? 'Update skip' : 'Save skip');
+        isSkipRecord ? 'Update skip' : 'Save skip');
       saveSkip.onclick = () => {
         const reason = String(reasonSelect.value || '');
         if (!reasons.includes(reason)){
@@ -250,8 +255,9 @@ export function openCalendarView(habitId, context, initialDate) {
       };
       skipPanel.appendChild(reasonSelect);
       skipPanel.appendChild(saveSkip);
-      if (isTaggedSkip){
-        const undoSkip = el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},'Undo skip');
+      if (isSkipRecord){
+        const undoSkip = el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},
+          isRestDay ? 'Undo rest day' : 'Undo skip');
         undoSkip.onclick = () => {
           activityStore.remove(h.id,dateStr);
           showToast('Skip removed');
@@ -265,33 +271,6 @@ export function openCalendarView(habitId, context, initialDate) {
     }
     if (selectedVacation && !selectedDone){
       c.appendChild(el('div',{class:'habit-meta','aria-live':'polite'},'Vacation day — streak frozen on this date.'));
-    } else if (isScheduledOn(h,selectedDate) && selectedDate <= today &&
-        (!selectedRecord || isRestDay) && !selectedDone){
-      const restButton = el('button',{
-        class:'btn secondary',type:'button',style:'margin-top:10px;width:100%'
-      },isRestDay ? 'Undo rest day' : 'Mark as rest day');
-      restButton.classList.add('rest-day-action');
-      restButton.onclick = () => {
-        if (isRestDay){
-          activityStore.remove(h.id,dateStr);
-          showToast('Rest day removed');
-        } else {
-          const timestamp = new Date().toISOString();
-          activityStore.set({
-            habitId:h.id,date:dateStr,schemaVersion:activitySchemaVersion,
-            status:'skipped',source:'app',value:null,durationSeconds:null,
-            completedAt:null,createdAt:timestamp,updatedAt:timestamp,reason:'Rest day'
-          });
-          showToast('Rest day recorded');
-        }
-        haptic(8);
-        render();
-        setFocusRestore(document.querySelector('#tabs .tab[aria-current="page"]') ||
-          document.getElementById('btnAdd'));
-        draw();
-        showModal('.rest-day-action');
-      };
-      c.appendChild(restButton);
     } else if (isRestDay){
       c.appendChild(el('div',{class:'habit-meta','aria-live':'polite'},'This date is marked as a rest day.'));
     }
