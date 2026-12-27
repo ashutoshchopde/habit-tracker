@@ -33,7 +33,7 @@ function isContained(root,target){
 }
 
 function resolveStaticFile(siteRoot,pathname){
-  if(typeof pathname!=='string'||pathname.includes('\0')||pathname.includes('\\')){
+  if(typeof pathname!=='string'||pathname.includes('\0')||pathname.includes('\\')||pathname.includes('%')){
     throw pathError('Invalid static request path','ERR_STATIC_PATH');
   }
   const realRoot=fs.realpathSync(siteRoot);
