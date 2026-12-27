@@ -10,7 +10,7 @@ export function openCalendarView(habitId, context, initialDate) {
   const h = state.habits.find(x => x.id === habitId);
   if (!h) return false;
   const today = todayDate();
-  const requestedDate = initialDate === undefined ? null : new Date(initialDate);
+  const requestedDate = initialDate == null ? null : new Date(initialDate);
   let selectedDate = requestedDate && Number.isFinite(requestedDate.getTime()) && requestedDate <= today
     ? new Date(requestedDate) : new Date(today);
   selectedDate.setHours(0,0,0,0);

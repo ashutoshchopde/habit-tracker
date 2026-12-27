@@ -583,6 +583,9 @@ test('Weekly review offers a deliberate habit-review action anchored to the sele
   harness.viewState.statsPreferences.weeklyCollapsed=false;
   const cutoff=new Date(2026,5,14);
   harness.context.getWeekStart=date=>new Date(date.getFullYear(),date.getMonth(),date.getDate()-((date.getDay()+6)%7));
+  harness.context.computeYearActivity=()=>({
+    completionRate:0,totalDone:0,totalScheduled:0,activeDays:0,days:[]
+  });
   harness.context.computeWeekReview=()=>({
     start:new Date(2026,5,8),end:new Date(2026,5,14),cutoff,isCurrentWeek:false,
     totalExpected:7,totalCompleted:4,completionRate:57,activeDays:4,
@@ -612,6 +615,14 @@ test('Monthly heatmap details offer direct backfill for scheduled binary habits'
   harness.context.isScheduledOn=()=>true;
   harness.context.isRestDay=()=>false;
   harness.context.isCompletedOnDate=()=>false;
+  harness.context.getWeekStart=date=>new Date(date.getFullYear(),date.getMonth(),date.getDate()-((date.getDay()+6)%7));
+  harness.context.computeYearActivity=()=>({
+    completionRate:0,totalDone:0,totalScheduled:0,activeDays:0,days:[]
+  });
+  harness.context.computeWeekReview=()=>({
+    start:new Date(2026,5,15),end:new Date(2026,5,21),cutoff:new Date(2026,5,15),
+    isCurrentWeek:true,totalExpected:0,totalCompleted:0,completionRate:0,activeDays:0,habits:[]
+  });
   assert.equal(harness.render(),true);
   const walk=(node,predicate,results=[])=>{
     if(!node||typeof node!=='object') return results;
