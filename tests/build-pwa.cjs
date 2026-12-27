@@ -24,8 +24,8 @@ function createFixture(t, html = '<!doctype html><html><head></head><body><scrip
       'const ASSETS = [];\n'
   );
   fs.mkdirSync(path.join(root, 'downloads'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'downloads', 'InstallWidgets.scriptable'),
-    JSON.stringify({ name: 'InstallWidgets', script: 'await main();' }, null, 2));
+  fs.writeFileSync(path.join(root, 'downloads', 'InstallWidgets.js'),
+    '// Variables used by Scriptable.\\nawait main();\\n');
   return root;
 }
 
@@ -128,15 +128,15 @@ test('build accepts only strict stable semantic versions',t=>{
 
 test('build copies and precaches the same-origin Scriptable installer package', t => {
   const root = createFixture(t);
-  const asset = './downloads/InstallWidgets.scriptable';
-  const source = fs.readFileSync(path.join(root, 'downloads', 'InstallWidgets.scriptable'), 'utf8');
+  const asset = './downloads/InstallWidgets.js';
+  const source = fs.readFileSync(path.join(root, 'downloads', 'InstallWidgets.js'), 'utf8');
   const result = buildPwa({ rootDir: root });
-  const copiedPath = path.join(result.outputDir, 'downloads', 'InstallWidgets.scriptable');
+  const copiedPath = path.join(result.outputDir, 'downloads', 'InstallWidgets.js');
 
-  assert.ok(result.assets.includes(asset), 'the helper package must be part of the app shell');
+  assert.ok(result.assets.includes(asset), 'the JavaScript installer must be part of the app shell');
   assert.equal(fs.readFileSync(copiedPath, 'utf8'), source,
-    'the deployed package must retain its .scriptable contents and filename');
+    'the deployed installer must retain its raw JavaScript contents and filename');
   const worker = fs.readFileSync(path.join(result.outputDir, 'sw.js'), 'utf8');
   assert.ok(worker.includes(JSON.stringify(asset)),
-    'offline precache must include the same-origin helper package');
+    'offline precache must include the same-origin JavaScript installer');
 });
