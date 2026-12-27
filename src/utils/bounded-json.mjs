@@ -33,7 +33,7 @@ export function parseBoundedJson(source, options = {}){
       if(character==='"'){
         inString=false;
         let next=index+1;
-        while(next<source.length&&/\\s/.test(source[next])) next++;
+        while(next<source.length&&' \t\r\n'.includes(source[next])) next++;
         const currentKeys=objectKeys[objectKeys.length-1];
         if(source[next]===':'&&currentKeys instanceof Set){
           const key=JSON.parse(source.slice(stringStart,index+1));
