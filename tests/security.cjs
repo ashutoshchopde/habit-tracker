@@ -7,6 +7,21 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
+function yamlMappingBlock(source,key,indent=2){
+  const lines=String(source).split(/\r?\n/);
+  const prefix=' '.repeat(indent)+key+':';
+  const start=lines.findIndex(line=>line===prefix||line.startsWith(prefix+' #'));
+  if(start<0) return '';
+  let end=start+1;
+  for(;end<lines.length;end++){
+    const line=lines[end];
+    if(!line.trim()) continue;
+    if(line.startsWith(' '.repeat(indent))&&!line.startsWith(' '.repeat(indent+1))) break;
+    if(!line.startsWith(' ')&&!line.startsWith('\t')) break;
+  }
+  return lines.slice(start,end).join('\n');
+}
+
 
 function runtimeSourceFiles(directory){
   return fs.readdirSync(path.join(root,directory),{withFileTypes:true}).flatMap(entry=>{
@@ -1493,7 +1508,7 @@ test('GIF build accepts only PNG screenshots and does not call vulnerable ImageM
 test('Read-only security inventory covers Dependabot and code scanning, and discloses secret-scan limits',()=>{
   assert.match(securityAlertWorkflow,/workflow_run:[\s\S]*?workflows:\s*\["CI"\][\s\S]*?branches:\s*\[main\]/);
   assert.match(securityAlertWorkflow,/^permissions:\s*\n\s+contents: read\s*\n\s+vulnerability-alerts: read\s*\n\s+security-events: read/m);
-  const inventoryJob=securityAlertWorkflow.split('  inventory:')[1] || '';
+  const inventoryJob=yamlMappingBlock(securityAlertWorkflow,'inventory');
   assert.match(inventoryJob,/permissions:\s*\n\s+contents: read\s*\n\s+vulnerability-alerts: read\s*\n\s+security-events: read/);
   assert.match(inventoryJob,/actions\/checkout@[a-f0-9]{40}/);
   assert.match(inventoryJob,/persist-credentials: false/);
