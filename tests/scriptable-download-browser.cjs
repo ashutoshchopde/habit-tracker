@@ -102,7 +102,7 @@ test('same-origin Scriptable setup downloads as a JavaScript file in ' + browser
   ]);
 
   assert.equal(download.suggestedFilename(), 'InstallWidgets.js',
-    'Safari/Firefox must download the Scriptable package with its native extension');
+    'Safari/Firefox must download a raw JavaScript file with the standard JavaScript extension');
 
   const downloadedPath = await download.path();
   assert.ok(downloadedPath, 'the browser must provide the downloaded package');
