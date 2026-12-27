@@ -31,3 +31,19 @@ test('non-skipped records are never interpreted as rest days',()=>{
 test('unknown legacy skip reasons preserve the previous rest-day interpretation',()=>{
   assert.equal(isRestActivityRecord({status:'skipped',reason:'Personal rest'}),true);
 });
+
+
+test('CSV skip labels distinguish planned rest from reason-aware missed skips',()=>{
+  const {getSkippedActivityLabel}=require('../src/utils/activity-semantics.mjs');
+  assert.equal(getSkippedActivityLabel({status:'skipped',reason:'Rest'}),'Rest day');
+  assert.equal(getSkippedActivityLabel({status:'skipped',reason:'Rest day'}),'Rest day');
+  assert.equal(getSkippedActivityLabel({status:'skipped',reason:null}),'Rest day',
+    'Legacy untagged skipped records remain rest days');
+  assert.equal(getSkippedActivityLabel({status:'skipped',reason:'Personal rest'}),'Rest day',
+    'Unknown legacy reasons preserve their prior rest-day interpretation');
+  assert.equal(getSkippedActivityLabel({status:'skipped',reason:'Busy'}),'Skipped: Busy');
+  assert.equal(getSkippedActivityLabel({status:'skipped',reason:'Sick'}),'Skipped: Sick');
+  assert.equal(getSkippedActivityLabel({status:'skipped',reason:'Forgot'}),'Skipped: Forgot');
+  assert.equal(getSkippedActivityLabel({status:'completed',reason:'Busy'}),'');
+  assert.equal(getSkippedActivityLabel(null),'');
+});
