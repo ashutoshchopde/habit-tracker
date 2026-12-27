@@ -218,5 +218,10 @@ async function main() {
   }
 }
 
-await main();
-Script.complete();
+main().catch(error => {
+  const failed = new Alert();
+  failed.title = "Installation failed";
+  failed.message = error && error.message ? error.message : String(error);
+  failed.addAction("OK");
+  return failed.presentAlert();
+}).finally(() => Script.complete());
