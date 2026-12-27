@@ -319,6 +319,27 @@ test('Rest-day action records only the activity event and requests a refresh', (
   assert.equal(harness.calls.modal.at(-1)[1], '.rest-day-action');
 });
 
+test('Calendar view records quick skip reasons and can undo an existing tagged skip', () => {
+  const harness = createHarness({ records:new Map([['2026-06-15', null]]) });
+  harness.open();
+  const selector = findAll(harness.modalContent, node =>
+    node.tag === 'select' && node.attributes['aria-label'] === 'Skip reason'
+  )[0];
+  assert.ok(selector, 'A bounded skip-reason selector should be available');
+  selector.value = 'Busy';
+  findButton(harness.modalContent, 'Save skip').onclick();
+  assert.equal(harness.calls.activityWrites.at(-1).status, 'skipped');
+  assert.equal(harness.calls.activityWrites.at(-1).reason, 'Busy');
+
+  const tagged = createHarness({ records:new Map([['2026-06-15', {
+    status:'skipped',reason:'Sick'
+  }]]) });
+  tagged.open();
+  assert.ok(findButton(tagged.modalContent, 'Undo skip'));
+  findButton(tagged.modalContent, 'Undo skip').onclick();
+  assert.deepEqual(tagged.calls.activityRemoves, [['habit-1','2026-06-15']]);
+});
+
 test('Measured and break-habit calendars do not render binary streak controls', () => {
   const reduce = createHarness({ goalDirection: 'reduce', trackingType: 'quantitative' });
   reduce.open();
