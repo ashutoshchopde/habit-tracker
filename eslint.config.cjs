@@ -139,12 +139,13 @@ const noDynamicCodeRule={
       },
       ImportExpression(node){
         const source=node.source;
-        const value=source&&source.type==='Literal'
+        const value=source&&source.type==='Literal'&&typeof source.value==='string'
           ?source.value
           :source&&source.type==='TemplateLiteral'&&source.expressions.length===0
-            ?source.quasis[0].value.cooked:'';
-        if(typeof value==='string'&&
-            (value.startsWith('https://')||value.startsWith('http://')||value.startsWith('//'))){
+            ?source.quasis[0].value.cooked:null;
+        const hasRemoteScheme=typeof value==='string'&&
+          /^[a-z][a-z0-9+.-]*:/i.test(value)&&!/^node:/i.test(value);
+        if(value===null||hasRemoteScheme||value.startsWith('//')){
           context.report({node,messageId:'remoteImport'});
         }
       }
@@ -250,6 +251,11 @@ module.exports = [
       globals: {
         ...globals.browser
       }
+    },
+    // Node test harnesses load local ESM modules through pathToFileURL().
+    // Runtime .js/.mjs modules keep the strict static-import requirement.
+    rules: {
+      'security/no-dynamic-code': 'off'
     }
   },
 

@@ -1606,6 +1606,9 @@ test('ESLint separates Node-only CommonJS files and blocks unsafe DOM HTML sinks
   const browserTest=await lint('window.location.reload();','tests/browser-fixture.cjs');
   assert.equal(browserTest[0].messages.some(message=>message.ruleId==='no-undef'),false,
     'browser-backed tests keep browser globals for page.evaluate callbacks');
+  const testHarnessConfig=await eslint.calculateConfigForFile(path.join(root,'tests','date-key.cjs'));
+  assert.ok([0,'off'].includes(severity(testHarnessConfig.rules['security/no-dynamic-code'])),
+    'Node test harnesses may import local ESM fixtures through pathToFileURL while runtime modules remain statically constrained');
 
   const unsafeDomSamples=[
     'target.innerHTML = input;',
@@ -1631,7 +1634,10 @@ test('ESLint separates Node-only CommonJS files and blocks unsafe DOM HTML sinks
     'setInterval('+String.fromCharCode(96)+'alert(1)'+String.fromCharCode(96)+',0);',
     "window.setTimeout('alert(1)',0);",
     'new Image();',
-    "import('https://example.test/module.mjs');"
+    "import('https://example.test/module.mjs');",
+    'import(`https://${remoteHost}/module.mjs`);',
+    'import(moduleUrl);',
+    'import(`./${moduleName}.mjs`);'
   ];
   for(const code of unsafeDynamicCode){
     const result=await lint(code,'src/views/dynamic-code-fixture.mjs');
