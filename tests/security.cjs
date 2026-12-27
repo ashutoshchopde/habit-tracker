@@ -541,7 +541,10 @@ test('Widget snapshot export is isolated from full backups and only receives the
   assert.match(backupController,/function exportWidgetSnapshot\\(\\)/);
   assert.match(backupController,/navigator\\.share\\(\\{files:\\[file\\],title:'Habit Tracker Widget Snapshot'\\}\\)/);
   assert.match(settingsView,/setting-export-widget-snapshot/);
-  assert.doesNotMatch(backupController,/exportWidgetSnapshot[\\s\\S]{0,1100}writeSnapshot\\(/,
+  const exportStart=backupController.indexOf('function exportWidgetSnapshot(){');
+  const exportEnd=backupController.indexOf('async function openExportSheet()',exportStart);
+  assert.ok(exportStart>=0 && exportEnd>exportStart,'widget export method should be isolated from full backup export');
+  assert.equal(backupController.slice(exportStart,exportEnd).includes('writeSnapshot('),false,
     'a widget export must not write or rotate automatic restore points');
 });
 
