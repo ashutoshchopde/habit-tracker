@@ -1493,3 +1493,79 @@ test('Browser smoke waits for HabitAppReady before inspecting post-reload state'
   assert.ok((smoke.match(/await waitForHabitAppReady\(/g)||[]).length>=8,
     'the browser smoke suite must use the readiness helper across browser startup/reload paths');
 });
+
+
+test('timezone matrix discovers model tests from the repository and aggregates all zone failures',()=>{
+  const matrix=require('../scripts/test-timezone-matrix.cjs');
+  const discovered=matrix.discoverModelTests(root);
+  const expected=fs.readdirSync(path.join(root,'tests'))
+    .filter(name=>/-model\\.cjs$/.test(name)||name==='date-key.cjs')
+    .sort()
+    .map(name=>'tests/'+name);
+  assert.deepEqual(discovered,expected);
+  assert.deepEqual(matrix.zones,[
+    'UTC','Asia/Kolkata','America/Los_Angeles','America/Phoenix','Pacific/Auckland'
+  ]);
+  assert.equal(matrix.ROOT,root,'the runner root must be derived from __dirname, not process.cwd()');
+
+  const calls=[];
+  const output={text:'' ,write(value){this.text+=value;}};
+  const result=matrix.runMatrix({
+    rootDir:root,
+    spawnSyncImpl:(executable,args,options)=>{
+      calls.push({executable,args,options});
+      return options.env.TZ==='America/Los_Angeles'
+        ?{status:null,signal:'SIGTERM'}
+        :{status:0,signal:null};
+    },
+    stdout:{write(){}},
+    stderr:output
+  });
+  assert.equal(calls.length,matrix.zones.length,'all configured timezones must run after a failure');
+  assert.ok(calls.every(call=>call.options.cwd===root));
+  assert.ok(calls.every(call=>!Object.prototype.hasOwnProperty.call(call.options,'shell')),
+    'the runner must keep spawnSync shell execution disabled');
+  assert.deepEqual(result.failures,[{timezone:'America/Los_Angeles',reason:'terminated by signal SIGTERM'}]);
+  assert.match(output.text,/SIGTERM/);
+});
+
+test('ESLint separates Node-only CommonJS files and blocks unsafe DOM HTML sinks',async()=>{
+  const {ESLint}=require('eslint');
+  const eslint=new ESLint({cwd:root});
+  const config=await eslint.calculateConfigForFile(path.join(root,'scripts','node-only-fixture.cjs'));
+  assert.equal(config.languageOptions.globals.window,undefined,
+    'Node-only .cjs scripts must not inherit the browser window global');
+  assert.equal(config.languageOptions.globals.document,undefined,
+    'Node-only .cjs scripts must not inherit the browser document global');
+  for(const rule of [
+    'no-unreachable','no-fallthrough','no-redeclare','no-unsafe-finally',
+    'valid-typeof','no-global-assign'
+  ]){
+    assert.ok(config.rules[rule],'recommended core rule '+rule+' must be enabled');
+    assert.equal(config.rules[rule][0],2,rule+' must be an error');
+  }
+  assert.equal(config.rules['prefer-const'][0],2);
+  assert.equal(config.rules['security/no-unsafe-dom-sinks'][0],2);
+
+  const lint=(code,file)=>eslint.lintText(code,{filePath:path.join(root,file)});
+  const nodeOnly=await lint('window.location.reload();','scripts/node-only-fixture.cjs');
+  assert.ok(nodeOnly[0].messages.some(message=>message.ruleId==='no-undef'),
+    'browser globals must be undefined in Node-only CommonJS scripts');
+  const browserTest=await lint('window.location.reload();','tests/browser-fixture.cjs');
+  assert.equal(browserTest[0].messages.some(message=>message.ruleId==='no-undef'),false,
+    'browser-backed tests keep browser globals for page.evaluate callbacks');
+
+  for(const [code,expectedRule] of [
+    ['target.innerHTML = input;','security/no-unsafe-dom-sinks'],
+    ['target.outerHTML = input;','security/no-unsafe-dom-sinks'],
+    ['document.write(input);','security/no-unsafe-dom-sinks'],
+    ["target.insertAdjacentHTML('beforeend', input);",'security/no-unsafe-dom-sinks']
+  ]){
+    const result=await lint(code,'src/views/dom-sink-fixture.mjs');
+    assert.ok(result[0].messages.some(message=>message.ruleId===expectedRule),
+      'unsafe DOM sink must be reported: '+code);
+  }
+  const safeClear=await lint("target.innerHTML = '';",'src/views/dom-clear-fixture.mjs');
+  assert.equal(safeClear[0].messages.some(message=>message.ruleId==='security/no-unsafe-dom-sinks'),false,
+    'empty-string clears remain allowed');
+});
