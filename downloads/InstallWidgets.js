@@ -1,4 +1,5 @@
 // Variables used by Scriptable.
+/* global args, Alert, module, FileManager, Safari, Script */
 // These must be at the very top of the file. Do not edit.
 // icon-color: blue; icon-glyph: download;
 
