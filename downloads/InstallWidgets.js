@@ -75,8 +75,10 @@ function validateDownloadedSource(file, code, responseUrl) {
   return true;
 }
 
-function writeVerifiedFile(fileManager, file, code) {
-  const directory = arguments.length > 3 ? arguments[3] : fileManager.documentsDirectory();
+function writeVerifiedFile(fileManager, file, code, directory) {
+  if (typeof directory !== "string" || directory.charAt(0) !== "/") {
+    throw new Error("A verified Scriptable scripts folder is required.");
+  }
   const destination = fileManager.joinPath(directory, file.filename);
   const temporary = destination + ".installing";
   const hadOriginal = fileManager.fileExists(destination);
