@@ -1548,6 +1548,35 @@ test('JSON import rejects history attached to an invalid overlong habit id', asy
   }),/invalid habit id.*history/i);
 });
 
+test('JSON import rejects history attached to habits that would be discarded', async () => {
+  const rejectedHabit=habit({id:'rejected-habit',name:'   '});
+  const historyCases=[
+    ['data','ht:d:rejected-habit:2025-01','7'],
+    ['notes','ht:n:rejected-habit:2025-01-01','A note that must not be orphaned'],
+    ['activities','ht:a:rejected-habit:2025-01','{}'],
+    ['goalEvents','ht:g:rejected-habit:2025-01','{}']
+  ];
+  for(const [section,key,value] of historyCases){
+    await assert.rejects(
+      () => call('sanitizeImport',{
+        meta:{habits:[rejectedHabit]},
+        [section]:{[key]:value}
+      }),
+      /discarded habit cannot be restored with its history/i,
+      section+' linked to a discarded habit must not be silently dropped'
+    );
+  }
+});
+
+test('JSON import rejects duplicate habit IDs instead of silently dropping one habit', async () => {
+  const first=habit({id:'duplicate-habit',name:'First definition'});
+  const second=habit({id:'duplicate-habit',name:'Conflicting definition'});
+  await assert.rejects(
+    () => call('sanitizeImport',{meta:{habits:[first,second]}}),
+    /duplicate habit id/i
+  );
+});
+
 test('untrusted habit names render as text instead of executable markup', async () => {
   const context = await browser.newContext();
   try {
