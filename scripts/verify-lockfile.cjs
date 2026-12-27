@@ -42,6 +42,7 @@ function npmPackageName(packagePath){
 
 function verifyBunPackageGraph(bunPackages,npmInstalledPackages){
   const bunIdentities=new Set();
+  const npmIdentities=new Set();
   for(const [key,entry] of Object.entries(bunPackages)){
     assert.ok(Array.isArray(entry)&&typeof entry[0]==='string',
       'Bun lock package "'+key+'" must declare a name and version');
@@ -52,9 +53,14 @@ function verifyBunPackageGraph(bunPackages,npmInstalledPackages){
   for(const [packagePath,entry] of npmInstalledPackages){
     const name=npmPackageName(packagePath);
     const identity=name+'@'+entry.version+'\\0'+entry.integrity;
+    npmIdentities.add(identity);
     assert.ok(bunIdentities.has(identity),
       'Bun lockfile must include npm package "'+name+'@'+entry.version+
       '" with the same SHA-512 integrity hash');
+  }
+  for(const [key,entry] of Object.entries(bunPackages)){
+    assert.ok(npmIdentities.has(entry[0]+'\\0'+entry[3]),
+      'Bun lock package "'+key+'" must not introduce a package absent from package-lock.json');
   }
 }
 
@@ -136,6 +142,11 @@ function verifyLockfile(rootDir=path.resolve(__dirname,'..')){
   assert.ok(lockfile.packages&&Object.prototype.hasOwnProperty.call(lockfile.packages,''),
     'package-lock.json must contain root package metadata');
   const rootPkg=lockfile.packages[''];
+  const lifecycleScripts=['preinstall','install','postinstall','prepare'];
+  for(const scriptName of lifecycleScripts){
+    assert.equal(packageJson.scripts&&packageJson.scripts[scriptName],undefined,
+      'package.json must not define installation lifecycle script '+scriptName);
+  }
   assert.equal(rootPkg.name,packageJson.name,'root lockfile entry name must match package.json');
   assert.equal(rootPkg.version,packageJson.version,'root lockfile entry version must match package.json');
 
@@ -170,6 +181,10 @@ function verifyLockfile(rootDir=path.resolve(__dirname,'..')){
   assert.ok(bunLock.workspaces&&Object.prototype.hasOwnProperty.call(bunLock.workspaces,''),
     'bun.lock must contain root workspace metadata');
   const bunRoot=bunLock.workspaces[''];
+  assert.ok(!Array.isArray(bunRoot.trustedDependencies)||bunRoot.trustedDependencies.length===0,
+    'bun.lock must not authorize trusted dependency lifecycle scripts');
+  assert.ok(!Array.isArray(bunLock.trustedDependencies)||bunLock.trustedDependencies.length===0,
+    'bun.lock must not authorize top-level trusted dependency lifecycle scripts');
   assert.equal(bunRoot.name,packageJson.name,'bun.lock root workspace name must match package.json');
   assert.deepEqual(bunRoot.dependencies||{},pkgDeps,
     'bun.lock root dependencies must match package.json dependencies');
@@ -190,6 +205,8 @@ function verifyLockfile(rootDir=path.resolve(__dirname,'..')){
       'installed package "'+packagePath+'" must have package metadata');
     assert.notEqual(entry.link,true,
       'installed package "'+packagePath+'" must not be a local link');
+    assert.notEqual(entry.hasInstallScript,true,
+      'installed package "'+packagePath+'" must not introduce install lifecycle scripts');
     assert.ok(typeof entry.resolved==='string',
       'installed package "'+packagePath+'" must declare a registry URL');
     let resolved;
