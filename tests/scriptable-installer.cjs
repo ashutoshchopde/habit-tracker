@@ -86,7 +86,7 @@ test('bundled Scriptable helper is a valid InstallWidgets package', () => {
 test('Scriptable installer defaults to Habit Tracker only and rejects other projects', () => {
   const root = path.resolve(__dirname, '..');
   const source = fs.readFileSync(path.join(root, 'downloads', 'InstallWidgets.js'), 'utf8');
-  const selector = source.match(/const INSTALL_FILES = \\[[\\s\\S]*?\\];\\s*function selectTarget\\(target\\) \\{[\\s\\S]*?\\n\\}/);
+  const selector = source.match(/const INSTALL_FILES = \[[\s\S]*?\];\s*function selectTarget\(target\) \{[\s\S]*?\n\}/);
 
   assert.ok(selector, 'the installer must keep its explicit approved-file allowlist');
   const selectTarget = vm.runInNewContext(selector[0] + '\\nselectTarget');
@@ -103,5 +103,5 @@ test('Scriptable installer defaults to Habit Tracker only and rejects other proj
   assert.equal(selectTarget('HabitTrackerWidget.js').length, 1);
   assert.throws(() => selectTarget('all'), /Unsupported install target/);
   assert.throws(() => selectTarget('QuoteWidget.js'), /Unsupported install target/);
-  assert.doesNotMatch(source, /Daily_Motivational_Quotes|ImportQuotes\\.js|QuoteWidget\\.js|quotes\\.txt/);
+  assert.doesNotMatch(source, /Daily_Motivational_Quotes|ImportQuotes\.js|QuoteWidget\.js|quotes\.txt/);
 });
