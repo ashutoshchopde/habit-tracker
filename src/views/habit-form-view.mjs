@@ -658,10 +658,24 @@
       if (context.selectedCategory === category) option.selected = true;
       categorySelect.appendChild(option);
     }
+    const tagsLabel=el('label',{for:'habit-form-tags'},'Tags');
+    const tagsInput=el('input',{
+      id:'habit-form-tags',
+      type:'text',
+      maxlength:'200',
+      autocomplete:'off',
+      placeholder:'e.g. outdoors, morning, deep work',
+      value:typeof context.tags==='string' ? context.tags :
+        Array.isArray(context.draft.tags) ? context.draft.tags.join(', ') : ''
+    });
+    const tagsHelp=el('p',{class:'habit-meta'},'Optional · up to 8 tags, separated by commas.');
     categoryPanel.appendChild(categoryLabel);
     categoryPanel.appendChild(categorySelect);
+    categoryPanel.appendChild(tagsLabel);
+    categoryPanel.appendChild(tagsInput);
+    categoryPanel.appendChild(tagsHelp);
     container.appendChild(categoryPanel);
-    return Object.freeze({categoryPanel,categoryLabel,categorySelect});
+    return Object.freeze({categoryPanel,categoryLabel,categorySelect,tagsLabel,tagsInput,tagsHelp});
   }
 
   function renderTimePanel(container,context){

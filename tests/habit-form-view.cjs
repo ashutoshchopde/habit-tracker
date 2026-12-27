@@ -436,6 +436,22 @@ test('Habit Form Category panel renders sanitized selected category and labelled
     'The view must not own category mutation or summary refresh');
 });
 
+test('Habit Form Category panel also exposes an optional bounded multi-tag input',()=>{
+  const {view,container}=createHarness();
+  const result=view.renderCategoryPanel(container,{
+    el:createNode,
+    draft:{category:'Learning',tags:['morning','deep work']},
+    categories:['Health','Learning','Personal'],
+    selectedCategory:'Learning'
+  });
+  assert.equal(result.tagsLabel.textContent,'Tags');
+  assert.equal(result.tagsLabel.getAttribute('for'),'habit-form-tags');
+  assert.equal(result.tagsInput.id,'habit-form-tags');
+  assert.equal(result.tagsInput.maxLength,200);
+  assert.equal(result.tagsInput.value,'morning, deep work');
+  assert.match(result.tagsHelp.textContent,/up to 8 tags/);
+});
+
 test('Habit Form Category panel rejects missing or invalid category dependencies',()=>{
   const {view,container}=createHarness();
   assert.throws(()=>view.renderCategoryPanel(container,null),/category context/);

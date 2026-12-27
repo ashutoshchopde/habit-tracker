@@ -146,8 +146,9 @@ function createHarness(options={}){
       return result;
     },
     renderCategoryPanel(_container,context){
-      const result={categoryPanel:node('section'),categorySelect:node('select')};
+      const result={categoryPanel:node('section'),categorySelect:node('select'),tagsInput:node('input')};
       result.categorySelect.value=context.selectedCategory;
+      result.tagsInput.value=context.tags;
       contexts.category=result;
       return result;
     },
@@ -233,6 +234,8 @@ function createHarness(options={}){
     },
     sanitizeName:value=>String(value).trim().replace(/\s+/g,' ').slice(0,40),
     sanitizeCategory:value=>['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'].includes(value)?value:'Personal',
+    getHabitCategories:()=>['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'],
+    sanitizeTags:value=>Array.isArray(value)?value:String(value||'').split(',').map(tag=>tag.trim()).filter(Boolean).slice(0,8),
     types:['daily','weekdays','weekend','weekly','biweekly','triweekly','fortnightly','custom_week','specific_days'],
     typeLabels:{daily:'Daily',weekdays:'Mon–Fri',weekend:'Weekends',weekly:'1×/week',biweekly:'2×/week',triweekly:'3×/week',fortnightly:'Once/2 weeks',custom_week:'Custom (N/week)',specific_days:'Specific Days'},
     trackingTypes:['binary','quantitative','timer'],
