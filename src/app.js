@@ -17,7 +17,7 @@ import {
 } from './utils/export-formatters.mjs';
 import { HabitTrackerBuild } from '../release-version.mjs';
 import { StatsModel } from './models/stats-model.mjs';
-import { isRestActivityRecord } from './utils/activity-semantics.mjs';
+import { isRestActivityRecord,getSkippedActivityLabel } from './utils/activity-semantics.mjs';
 import { SettingsModel } from './models/settings-model.mjs';
 import { HabitFormModel } from './models/habit-form-model.mjs';
 import { HabitTaxonomyModel } from './models/habit-taxonomy-model.mjs';
@@ -2456,7 +2456,7 @@ function buildCSVContent(){
       const legacyDone = getBit(loadMonth(h.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
       let status = '', actual = '', target = '', unit = '';
       if (record && record.status === 'skipped'){
-        status = 'Rest day';
+        status = getSkippedActivityLabel(record);
       } else if (['quantitative','timer'].includes(h.trackingType)){
         const progress = getTrackingProgress(h,date);
         if (!record && !legacyDone) continue;
