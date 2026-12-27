@@ -130,6 +130,8 @@ test('Settings view renders the documented sections, backup health and single re
   assert.ok(!text.includes('APP_VERSION'));
   assert.ok(text.includes('Browser records are not encrypted at rest by default.'),
     'the opt-in vault state must be visible without opening the details sheet');
+  assert.ok(text.includes('Anyone with access to this browser profile may read them'));
+  assert.ok(text.includes('extensions with suitable access'));
   assert.equal(walk(view, node => node.id === 'setting-device-data-protection').length, 1);
 });
 
@@ -137,6 +139,8 @@ test('Settings communicates when device encryption is enabled',()=>{
   const {view}=createHarness({context:{vaultEnabled:true}});
   const text=view.textContent;
   assert.ok(text.includes('Device encryption is on: app records are encrypted before storage'));
+  assert.ok(text.includes('While unlocked, the running app can read your records'));
+  assert.ok(text.includes('malicious same-origin code, extensions with suitable access'));
   assert.ok(!text.includes('Browser records are not encrypted at rest by default.'));
 });
 

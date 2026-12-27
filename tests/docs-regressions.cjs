@@ -134,6 +134,9 @@ test('storage architecture page describes IndexedDB as primary and localStorage 
   assert.match(storage,/localStorage compatibility backend/);
   assert.doesNotMatch(storage,/The localStorage adapter is selected only when the automated test harness/);
   assert.doesNotMatch(storage,/This app is not production-live/);
+  assert.match(storage,/Browser storage and CacheStorage are scoped to an origin, not to a GitHub Pages repository path/);
+  assert.match(storage,/Changing the database\/key namespace requires a tested migration/);
+  assert.match(storage,/Do not host mutually untrusted applications under the same `github\.io` user\/organization origin/);
 });
 
 test('README distinguishes the dependency-free browser app from its optional Express server',()=>{

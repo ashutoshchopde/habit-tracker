@@ -35,6 +35,12 @@ The small `ht:theme:v1` localStorage entry is a separate appearance/bootstrap ca
 | `ht:autobackup_time`, `ht:backup_failed` | Backup timestamp and degraded/failure marker |
 | `ht:theme:v1` | Small localStorage theme bootstrap preference |
 
+### Shared-origin boundary
+
+Browser storage and CacheStorage are scoped to an origin, not to a GitHub Pages repository path. Project sites such as `https://OWNER.github.io/project-a/` and `https://OWNER.github.io/project-b/` therefore share the same origin-level IndexedDB, localStorage, and CacheStorage namespaces. The service worker is separately constrained by its registration scope and this app's fetch handler leaves requests outside that path untouched, but that path boundary does not partition IndexedDB or localStorage. Habit Tracker uses the `habit-tracker-data` database name, `ht:` localStorage key prefix, and versioned `habit-tracker-v…` cache names; unrelated applications must not reuse those identifiers. The adapter's clear/erase paths deliberately delete only `ht:` records, and the service worker deletes only its exact generated cache-name pattern plus its explicitly supported legacy cache.
+
+This is collision avoidance, not a security boundary against another script executing on the same origin. A same-origin application with sufficient script access can interact with origin-wide browser storage. Do not host mutually untrusted applications under the same `github.io` user/organization origin; use separate registrable domains or otherwise isolated origins when that threat matters. Changing the database/key namespace requires a tested migration and is not a safe opportunistic release change.
+
 ### Activity records
 
 `src/stores/activity-store.mjs` validates monthly buckets and daily records. Activity status is one of `completed`, `partial`, or `skipped`; measurements are stored as numeric `value` or integer `durationSeconds`. Date keys and day/month combinations are validated. Binary completion continues to interoperate with the older `ht:d:` bitmask path while the structured activity representation is used for daily activity and analytics.
