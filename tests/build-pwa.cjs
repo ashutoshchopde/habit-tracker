@@ -25,7 +25,7 @@ function createFixture(t, html = '<!doctype html><html><head></head><body><scrip
   );
   fs.mkdirSync(path.join(root, 'downloads'), { recursive: true });
   fs.writeFileSync(path.join(root, 'downloads', 'InstallWidgets.js'),
-    '// Variables used by Scriptable.\\nawait main();\\n');
+    ['// Variables used by Scriptable.', 'await main();', ''].join('\n'));
   return root;
 }
 
