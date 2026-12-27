@@ -18,7 +18,7 @@ IndexedDB is the normal production backend. If IndexedDB cannot be opened or ini
 
 Protected-vault metadata changes this decision. If the browser has a marker showing that protected data belongs to an IndexedDB vault, but that IndexedDB database is unavailable, startup reports protected storage as unavailable. It does **not** open another plaintext copy from localStorage. This fail-closed path prevents an unavailable encrypted database from being treated as permission to create or read an unprotected fallback.
 
-The small `ht:theme:v1` localStorage entry is a separate appearance/bootstrap cache used by synchronous theme scripts before the main application storage initializes. It is not the primary habit-data store.
+The small `ht:theme:v1` localStorage entry is a separate appearance/bootstrap cache used by synchronous theme scripts before the main application storage initializes. It is not the primary habit-data store. The pre-paint bootstrap reads at most 8,192 JavaScript characters before parsing, accepts only string preset IDs, validates custom palette tokens and rewrites the entry to the canonical appearance-only schema. The application loader enforces the same size bound. This key remains outside the optional vault and must never be used for secrets or habit content; same-origin code can still change it.
 
 ## Record namespaces
 

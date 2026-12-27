@@ -1656,3 +1656,39 @@ test('ESLint separates Node-only CommonJS files and blocks unsafe DOM HTML sinks
   assert.equal(safeClear[0].messages.some(message=>message.ruleId==='security/no-unsafe-dom-sinks'),false,
     'empty-string clears remain allowed');
 });
+
+
+test('theme bootstrap cache is bounded, canonical and limited to non-secret appearance settings',()=>{
+  const settingsModel=read('src/models/settings-model.mjs');
+  const themeBootstrap=read('src/bootstrap/theme.js');
+  assert.match(settingsModel,/const MAX_THEME_BOOTSTRAP_CHARS\s*=\s*8192/);
+  assert.match(themeBootstrap,/const MAX_THEME_BOOTSTRAP_CHARS\s*=\s*8192/);
+  assert.match(themeBootstrap,/rawSettings\.length\s*>\s*MAX_THEME_BOOTSTRAP_CHARS/,
+    'the synchronous bootstrap must bound persisted input before JSON.parse');
+  assert.match(themeBootstrap,/typeof stored\.themePreset\s*===\s*'string'/,
+    'untrusted preset identifiers must not be coerced to property keys');
+  assert.match(themeBootstrap,/JSON\.stringify\(canonicalSettings\)/,
+    'the bootstrap must rewrite only its canonical appearance preference schema');
+  assert.match(app,/raw\.length\s*>\s*SettingsModel\.MAX_THEME_BOOTSTRAP_CHARS/,
+    'the asynchronous app loader must apply the same size bound before parsing');
+  assert.match(settingsModel,/function sanitizeThemeBootstrap\(/);
+  assert.match(app,/const THEME_CACHE_KEY = 'ht:theme:v1'/);
+  assert.deepEqual(
+    [...app.matchAll(/(?:window\.)?localStorage\.getItem\(([^)]*)\)/g)].map(match=>match[1].trim()),
+    ['THEME_CACHE_KEY'],
+    'the application may read only the dedicated appearance cache through localStorage'
+  );
+});
+
+test('security policy distinguishes same-origin scripts, extensions and the optional vault boundary',()=>{
+  const policy=read('SECURITY.md');
+  const storageGuide=read('docs/storage-architecture.md');
+  assert.match(policy,/same-origin script execution/i);
+  assert.match(policy,/browser extensions/i);
+  assert.match(policy,/while unlocked/i);
+  assert.match(policy,/theme bootstrap preference remains outside the vault/i);
+  assert.match(storageGuide,/collision avoidance, not a security boundary against another script executing on the same origin/i);
+  assert.match(storageGuide,/separate registrable domains or otherwise isolated origins/i);
+  assert.match(policy,/extensions permitted to run on the site/i);
+  assert.match(policy,/theme bootstrap cache contains appearance preferences only/i);
+});

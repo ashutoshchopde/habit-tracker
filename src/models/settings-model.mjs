@@ -9,6 +9,7 @@ const TEXT_SIZE_OPTIONS=Object.freeze([
 const TEXT_SIZE_MODES=Object.freeze(['manual','system']);
 const STATS_DISCLOSURE_KEYS=Object.freeze(['monthly','yearly','weekly','categories']);
 const THEME_HEX=/^#[0-9A-Fa-f]{6}$/;
+export const MAX_THEME_BOOTSTRAP_CHARS=8192;
 const THEME_ALPHA=/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(,\s*(?:0?\.\d+|0|1)\s*)?\)$/;
 
 function validThemeAlpha(value){
@@ -446,6 +447,7 @@ function isHabitOnVacation(vacation,habit,dateKey,todayKey){
 }
 
 export const SettingsModel = Object.freeze({
+  MAX_THEME_BOOTSTRAP_CHARS,
   TEXT_SIZE_OPTIONS,
   TEXT_SIZE_MODES,
   STATS_DISCLOSURE_KEYS,
