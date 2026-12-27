@@ -753,6 +753,8 @@ const statsController=createStatsController({
   isSameDay,
   makeAvatar,
   openCalendar:habitDetailController.openCalendar,
+  openHabitForm,
+
   toggleHabitDay:(...args)=>habitDetailController.toggleDay(...args),
   openTrackingEntry:(...args)=>habitDetailController.openTrackingEntry(...args),
   pctFor,

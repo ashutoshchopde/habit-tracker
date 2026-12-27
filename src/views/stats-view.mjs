@@ -7,11 +7,11 @@ export function renderStatsView(view, context) {
       state, document, el, icon, HABIT_CATEGORIES, todayDate, rerender,
       CalendarHistoryModel, StatsModel, statsDisclosureKeys,
       viewState, computeBestDayOfWeek, computeForgivingSummary,
-      computeMostConsistent, computeWeekReview, computeYearActivity,
+      computeMostConsistent, computeWeekReview, computeHabitAdjustmentSuggestions, computeYearActivity,
       completedInMonth, daysInMonth, expectedForMonth, filterTodayHabits,
       formatDate, formatForgivingUnits, formatLocalDate, getTrackingProgress,
       getWeekStart, getWeekdayLabels, isCompletedOnDate, isRestDay,
-      isSameDay, isScheduledOn, makeAvatar, openCalendar, toggleHabitDay,
+      isSameDay, isScheduledOn, makeAvatar, openCalendar, openHabitForm, toggleHabitDay,
       openTrackingEntry, pctFor,
       renderSreReliabilityOverview, sanitizeCategory, saveStatsPreferences,
       statusFor
@@ -19,11 +19,11 @@ export function renderStatsView(view, context) {
 
     const requiredFunctions = [
       todayDate, rerender, computeBestDayOfWeek, computeForgivingSummary,
-      computeMostConsistent, computeWeekReview, computeYearActivity,
+      computeMostConsistent, computeWeekReview, computeHabitAdjustmentSuggestions, computeYearActivity,
       completedInMonth, daysInMonth, expectedForMonth, filterTodayHabits,
       formatDate, formatForgivingUnits, formatLocalDate, getTrackingProgress,
       getWeekStart, getWeekdayLabels, isCompletedOnDate, isRestDay, isSameDay,
-      isScheduledOn, makeAvatar, openCalendar, toggleHabitDay, openTrackingEntry,
+      isScheduledOn, makeAvatar, openCalendar, openHabitForm, toggleHabitDay, openTrackingEntry,
       pctFor, renderSreReliabilityOverview,
       sanitizeCategory, saveStatsPreferences, statusFor
     ];
@@ -185,6 +185,14 @@ function renderWeeklyReview(view, active, today){
   const weekStart = getWeekStart(today);
   weekStart.setDate(weekStart.getDate() + viewState.weekReviewOffset * 7);
   const review = computeWeekReview(active, weekStart, today);
+  const suggestions = computeHabitAdjustmentSuggestions(active,review.start);
+  const suggestionsByHabit = new Map();
+  for(const suggestion of suggestions){
+    if(!suggestion || typeof suggestion.habitId!=='string') continue;
+    const existing=suggestionsByHabit.get(suggestion.habitId)||[];
+    existing.push(suggestion);
+    suggestionsByHabit.set(suggestion.habitId,existing);
+  }
   const label = review.isCurrentWeek
     ? 'Week to date'
     : formatDate(review.start,{month:'short',day:'numeric'}) +
@@ -248,10 +256,36 @@ function renderWeeklyReview(view, active, today){
       track.appendChild(fill);
       row.appendChild(track);
     }
-    if (typeof habit.id === 'string' && habit.id && !habit.paused && habit.expected > 0){
-      const reviewButton = el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},'Review habit');
-      reviewButton.onclick = () => openCalendar(habit.id,review.cutoff);
-      row.appendChild(reviewButton);
+    const sourceHabit=active.find(item=>item && item.id===habit.id);
+    if(sourceHabit){
+      const actions=el('div',{class:'week-review-actions'});
+      const editButton=el('button',{class:'btn secondary',type:'button'},'Edit');
+      editButton.onclick=()=>openHabitForm(sourceHabit);
+      actions.appendChild(editButton);
+      if(!habit.paused && habit.expected>0){
+        const reviewButton=el('button',{class:'btn secondary',type:'button'},'Review habit');
+        reviewButton.onclick=()=>openCalendar(habit.id,review.cutoff);
+        actions.appendChild(reviewButton);
+      }
+      row.appendChild(actions);
+      for(const suggestion of (suggestionsByHabit.get(habit.id)||[])){
+        const panel=el('section',{class:'week-review-suggestion','aria-label':'Habit adjustment suggestion'},
+          el('strong',{class:'week-review-suggestion-title'},suggestion.title),
+          el('p',{class:'week-review-suggestion-summary'},suggestion.summary),
+          el('p',{class:'week-review-suggestion-note'},
+            'Review the proposed values in the habit editor. Save approves the change; Cancel leaves the current habit unchanged.')
+        );
+        const reviewChange=el('button',{class:'btn secondary',type:'button'},'Review change');
+        reviewChange.onclick=()=>{
+          const proposed={...sourceHabit,...suggestion.patch};
+          if(Array.isArray(suggestion.patch && suggestion.patch.specificDays)){
+            proposed.specificDays=[...suggestion.patch.specificDays];
+          }
+          openHabitForm(proposed);
+        };
+        panel.appendChild(reviewChange);
+        row.appendChild(panel);
+      }
     }
     list.appendChild(row);
   }

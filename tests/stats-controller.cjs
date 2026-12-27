@@ -25,7 +25,7 @@ function fakeNode(){
 
 function createHarness(options={}){
   const state={habits:[{id:'h1',name:'Read',goalDirection:'build'}],weekStart:1};
-  const calls={writes:[],diagnostics:[],renders:[],reliability:[]};
+  const calls={writes:[],diagnostics:[],renders:[],reliability:[],openHabitForm:null};
   const values=new Map();
   const storage={
     getItem:key=>{
@@ -54,7 +54,8 @@ function createHarness(options={}){
     getReducePeriodStart:(date,period,weekStart)=>({date,period,weekStart}),
     summarizeReduceUsage:(habit,date,events,weekStart)=>({habit,date,events,weekStart,total:2}),
     computeReliabilityMetrics:(habit,today,context)=>({habit,today,context,direction:'build',attainment:90}),
-    rankHabits:()=>[]
+    rankHabits:()=>[],
+    computeHabitAdjustmentSuggestions:(active,reviewStart,selectors)=>({active,reviewStart,selectors,kind:'suggestions'})
   };
   const calendarHistoryModel={
     summarizeHistoryRange:(active,start,end,today,selectors,optionsArg)=>({
@@ -89,6 +90,7 @@ function createHarness(options={}){
     isSameDay:()=>false,
     makeAvatar:()=>fakeNode(),
     openCalendar:()=>true,
+    openHabitForm:habit=>{calls.openHabitForm=habit;return true;},
     pctFor:()=>0,
     statusFor:()=> 'done',
     filterTodayHabits:habits=>habits,
@@ -232,3 +234,25 @@ test('reduce usage and reliability controller methods reject null habits clearly
   assert.throws(()=>h.controller.getReduceUsage(null,new Date(2026,11,20)),/habit/i);
   assert.throws(()=>h.controller.getSreReliabilityMetrics(null,new Date(2026,11,20)),/habit/i);
 });
+
+
+test('Stats controller derives suggestions from the model and passes edit workflow to the view',async()=>{
+  await modulesReady;
+  const h=createHarness();
+  const reviewStart=new Date(2026,11,14);
+  const result=h.controller.computeHabitAdjustmentSuggestions(h.state.habits,reviewStart);
+  assert.equal(result.kind,'suggestions');
+  assert.equal(result.active,h.state.habits);
+  assert.equal(result.reviewStart,reviewStart);
+  assert.equal(typeof result.selectors.isScheduledOn,'function');
+  assert.equal(typeof result.selectors.isRestDay,'function');
+  assert.equal(typeof result.selectors.isCompletedOnDate,'function');
+  assert.equal(typeof result.selectors.getWeekdayLabels,'function');
+  const mount=fakeNode();
+  h.controller.render(mount);
+  const context=h.calls.renders.at(-1).context;
+  assert.equal(typeof context.computeHabitAdjustmentSuggestions,'function');
+  assert.equal(context.openHabitForm(h.state.habits[0]),true);
+  assert.equal(h.calls.openHabitForm,h.state.habits[0]);
+});
+

@@ -361,3 +361,79 @@ test('reliability metrics reject malformed start dates and non-finite fortnightl
     assert.equal(metrics.completed,0);
   }
 });
+
+
+test('weekly adjustment suggestions use four completed weeks and require repeated weekday evidence',()=>{
+  const reviewStart=new Date(2025,1,3);
+  const habit={
+    id:'h1',name:'Read',type:'weekdays',goalDirection:'build',
+    startDate:'2025-01-01',specificDays:[1,2,3,4,5],sloTarget:70
+  };
+  const selectors={
+    isScheduledOn:(_habit,date)=>date.getDay()>=1&&date.getDay()<=5,
+    isRestDay:()=>false,
+    isCompletedOnDate:(_habit,date)=>date.getDay()!==2,
+    getWeekdayLabels:()=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
+  };
+  const suggestions=model.computeHabitAdjustmentSuggestions([habit],reviewStart,selectors);
+  const schedule=suggestions.find(item=>item.kind==='schedule');
+  const slo=suggestions.find(item=>item.kind==='slo');
+  assert.ok(schedule);
+  assert.deepEqual(schedule.patch,{type:'specific_days',specificDays:[1,3,4,5]});
+  assert.equal(schedule.evidence.windowWeeks,4);
+  assert.deepEqual(schedule.evidence.strongDays.map(day=>day.label),['Mon','Wed','Thu','Fri']);
+  assert.deepEqual(schedule.evidence.weakDays.map(day=>day.label),['Tue']);
+  assert.ok(slo);
+  assert.equal(slo.patch.sloTarget,75);
+  assert.equal(slo.evidence.qualifyingWeeks,4);
+});
+
+test('weekly adjustment suggestions lower an over-ambitious SLO only after repeated under-target weeks',()=>{
+  const reviewStart=new Date(2025,1,3);
+  const habit={
+    id:'h1',name:'Read',type:'weekdays',goalDirection:'build',
+    startDate:'2025-01-01',specificDays:[1,2,3,4,5],sloTarget:85
+  };
+  const suggestions=model.computeHabitAdjustmentSuggestions([habit],reviewStart,{
+    isScheduledOn:(_habit,date)=>date.getDay()>=1&&date.getDay()<=5,
+    isRestDay:()=>false,
+    isCompletedOnDate:(_habit,date)=>date.getDay()<=3,
+    getWeekdayLabels:()=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
+  });
+  const slo=suggestions.find(item=>item.kind==='slo');
+  assert.ok(slo);
+  assert.equal(slo.patch.sloTarget,80);
+  assert.equal(slo.evidence.qualifyingWeeks,4);
+});
+
+test('weekly adjustment suggestions exclude planned rest days and never infer from sparse or non-build histories',()=>{
+  const reviewStart=new Date(2025,1,3);
+  const habit={
+    id:'h1',name:'Read',type:'daily',goalDirection:'build',
+    startDate:'2025-01-27',specificDays:[0,1,2,3,4,5,6],sloTarget:80
+  };
+  const sparse=model.computeHabitAdjustmentSuggestions([habit],reviewStart,{
+    isScheduledOn:(_habit,date)=>date>=new Date(2025,0,27),
+    isRestDay:()=>false,isCompletedOnDate:()=>true,
+    getWeekdayLabels:()=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
+  });
+  assert.deepEqual(sparse,[]);
+  const nonBuild=model.computeHabitAdjustmentSuggestions([{
+    ...habit,startDate:'2025-01-01',goalDirection:'break'
+  }],reviewStart,{
+    isScheduledOn:()=>true,isRestDay:()=>false,isCompletedOnDate:()=>true,
+    getWeekdayLabels:()=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
+  });
+  assert.deepEqual(nonBuild,[]);
+  const rests=model.computeHabitAdjustmentSuggestions([{
+    ...habit,startDate:'2025-01-01'
+  }],reviewStart,{
+    isScheduledOn:()=>true,
+    isRestDay:(_habit,date)=>date.getDay()===1 || date.getDay()===2,
+    isCompletedOnDate:()=>true,
+    getWeekdayLabels:()=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
+  });
+  assert.ok(!rests.some(item=>item.kind==='schedule'),
+    'rest days must not be treated as weak weekdays');
+});
+

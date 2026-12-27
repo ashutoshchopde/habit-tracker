@@ -2861,3 +2861,11 @@ input.settings-switch{width:51px;height:31px;min-width:51px;min-height:31px;flex
   }
 }
 
+
+.week-review-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.week-review-actions .btn{margin:0}
+.week-review-suggestion{margin-top:10px;padding:12px;border:1px solid var(--sep);border-radius:12px;background:var(--surface-secondary,var(--fill))}
+.week-review-suggestion-title{display:block;font-size:var(--type-body);font-weight:650}
+.week-review-suggestion-summary{margin:6px 0;color:var(--text);font-size:var(--type-footnote);line-height:1.45}
+.week-review-suggestion-note{margin:0 0 10px;color:var(--muted);font-size:var(--type-caption-1);line-height:1.4}
+.week-review-suggestion .btn{margin:0}
