@@ -596,11 +596,22 @@ async function main(){
     await fallbackPage.evaluate(()=>window.HabitAppReady);
     assert.equal(await fallbackPage.evaluate(()=>window.__HT_TEST_API__.storage.getItem('ht:test:fallback-record')),
       'fallback private note');
-    await fallbackPage.evaluate(async()=>{
-      await window.__HT_TEST_API__.storage.lock({timeoutMs:100});
+    // Use the real inactivity lifecycle to reach the locked screen. This
+    // mirrors the IndexedDB recovery acceptance path and avoids manually
+    // locking only the storage adapter while leaving its controller active.
+    await fallbackPage.addInitScript(()=>{
+      const nativeSetTimeout=window.setTimeout.bind(window);
+      window.setTimeout=(callback,delay,...args)=>
+        nativeSetTimeout(callback,delay===300000?500:delay,...args);
     });
     await fallbackPage.reload({waitUntil:'networkidle'});
     await fallbackPage.locator('#vault-unlock').waitFor({state:'visible'});
+    await fallbackPage.locator('#vault-unlock-passphrase').fill('strong fallback device passphrase');
+    await fallbackPage.getByRole('button',{name:'Unlock Habit Tracker'}).click();
+    await fallbackPage.evaluate(()=>window.HabitAppReady);
+    await fallbackPage.locator('#vault-unlock').waitFor({state:'visible',timeout:5000});
+    assert.equal(await fallbackPage.locator('#view').innerText(),'',
+      'The localStorage inactivity timer must hide app data before locked-screen recovery');
     // Exercise the actual locked-vault recovery flow with the localStorage backend.
     fallbackPage.on('dialog',dialog=>dialog.accept());
     await fallbackPage.getByRole('button',{name:'Forgot your passphrase?'}).click();
