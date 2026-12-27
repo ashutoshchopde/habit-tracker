@@ -235,3 +235,5 @@
       applyThemeVariables(theme,resolved);
     }
 
+  }catch { /* Early theme bootstrap must not prevent the app from starting. */ }
+})();
