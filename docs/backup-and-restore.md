@@ -21,7 +21,16 @@ This is deliberately a replace/restore exercise. JSON import does not merge the 
 
 **Important:** importing JSON replaces all current Habit Tracker data. Export the current data first if it may need to be retained. The app creates a safety backup before applying an import; if it cannot create that safety backup, the import is cancelled to protect the current data. An import is also rejected when it contains duplicate habit IDs or when a habit that cannot be restored has linked completion, note, activity, or goal history. This prevents the app from silently dropping records whose habit identity cannot be preserved.
 
-## Use the Backup Center for on-device recovery
+## Export a read-only iPhone widget snapshot
+
+The optional Scriptable companion uses a separate, deliberately small export. In **Settings → Data & Backup → Export Widget Snapshot**, tap the row and choose Scriptable in the iOS share sheet. This action creates a `habit-tracker.widget-snapshot` JSON file; it does not create or rotate a full restore point.
+
+The widget file contains the current local date, timezone, the names and validated display colors of active Build habits due today or in the current week, their completion state, and aggregate progress. It excludes habit IDs, categories, notes, tasks, Break/Reduce details, raw activity history, goals, vault records and backup data. Habit names can still be personal information, so review the share destination and avoid placing the widget on a Lock Screen visible to others.
+
+The Scriptable importer previews the file and asks for confirmation before replacing its local widget snapshot. The widget reads that local file only. It cannot write into Habit Tracker, it makes no network requests, and it does not sync automatically. Export and import a fresh snapshot after changing progress or schedules. iOS decides when widget timelines refresh; the requested next-day refresh is not a guaranteed execution time.
+
+This file is a display snapshot, **not a backup** and cannot be imported into Habit Tracker. Keep using plain or encrypted JSON for recovery.
+
 
 1. Open **Settings → Data & Backup → Restore Auto-Backup**. This opens **Backup Center**.
 2. Review both restore points: **Latest snapshot** and **Previous snapshot**.
@@ -42,6 +51,7 @@ Automatic snapshots are stored locally in the current browser profile. They are 
 | Encrypted JSON | Password-protected Habit Tracker backup | **Yes**, with the correct password |
 | CSV | Spreadsheets and data analysis | No |
 | Calendar (.ics) | Importing habit events into a calendar app | No |
+| Widget snapshot | Read-only display in the Scriptable iPhone widget | **No** |
 
 The app cannot recover an encrypted export if you forget its password. Keep the password separately and securely; without it, the encrypted file cannot be restored.
 

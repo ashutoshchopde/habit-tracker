@@ -59,6 +59,7 @@ import {
 } from './views/backup-view.mjs';
 import { createBackupController } from './controllers/backup-controller.mjs';
 import { TodayModel } from './models/today-model.mjs';
+import { WidgetSnapshotModel } from './models/widget-snapshot-model.mjs';
 import { createTodayControllerState } from './controllers/today-controller-state.mjs';
 import { createTodayController } from './controllers/today-controller.mjs';
 import {
@@ -303,6 +304,19 @@ const backupController = createBackupController({
   validateImport:parsed=>sanitizeImport(parsed),
   applyImport:clean=>applyImport(clean),
   saveExportFile:json=>saveExportFile(json),
+  createWidgetSnapshot:()=>WidgetSnapshotModel.createWidgetSnapshot({
+    habits:state.habits,
+    today:todayDate(),
+    timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,
+    selectors:{
+      formatLocalDate, getWeekStart, isScheduledOn, isRestDay,
+      isCompletedOnDate, expectedForWeek, countDoneInRange
+    }
+  }),
+  FileCtor:File,
+  downloadWidgetSnapshot:(json,filename)=>downloadBlob(
+    new Blob([json],{type:'application/json'}),filename
+  ),
   flushStorage:()=>HabitStorage.flush(),
   encryptData:(contents,password)=>encryptData(contents,password),
   decryptData:(payload,password)=>decryptData(payload,password),
@@ -657,6 +671,7 @@ const settingsController=createSettingsController({
     formatDateTime,
     formatBackupSize:backupController.formatBackupSize,
     openExportSheet:backupController.openExportSheet,
+    exportWidgetSnapshot:backupController.exportWidgetSnapshot,
     importData:backupController.importFromFile,
     exportCSV,
     restoreAutoBackup:backupController.openRestoreCenter,

@@ -15,7 +15,7 @@ export function renderSettingsView(view, context) {
     'el', 'icon', 'openNameForm', 'applyTheme', 'rerender',
     'openThemePresetPicker', 'openTextSizePicker', 'textSizeOption',
     'supportsHaptics', 'setWeekStart', 'setHapticsEnabled', 'setGraceEnabled', 'openAccentPicker', 'getBackupHealth',
-    'formatDateTime', 'formatBackupSize', 'openExportSheet', 'importData',
+    'formatDateTime', 'formatBackupSize', 'openExportSheet', 'exportWidgetSnapshot', 'importData',
     'exportCSV', 'restoreAutoBackup', 'openDeviceDataProtection',
     'eraseAllDataOnThisDevice', 'loadSampleData', 'openPackPicker',
     'installState', 'triggerInstall', 'openPrivacy',
@@ -45,6 +45,7 @@ export function renderSettingsView(view, context) {
     formatDateTime,
     formatBackupSize,
     openExportSheet,
+    exportWidgetSnapshot,
     importData,
     exportCSV,
     restoreAutoBackup,
@@ -289,6 +290,7 @@ export function renderSettingsView(view, context) {
   g1.appendChild(mkRow('Export JSON', 'Saves a file on this device', openExportSheet));
   g1.appendChild(mkRow('Import', 'Restore from file', importData));
   g1.appendChild(mkRow('Export CSV', 'For Excel / Sheets', exportCSV));
+  g1.appendChild(mkRow('Export Widget Snapshot', 'Share a read-only file for iPhone widgets', exportWidgetSnapshot, 'setting-export-widget-snapshot'));
   g1.appendChild(mkRow('Restore Auto-Backup', 'Review and verify both restore points', restoreAutoBackup));
   g1.appendChild(mkRow(
     vaultEnabled ? 'Device data protection · On' : 'Device data protection',
