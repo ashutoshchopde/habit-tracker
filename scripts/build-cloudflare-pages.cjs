@@ -53,10 +53,10 @@ if(require.main===module){
     const result=buildCloudflarePages();
     process.stdout.write(
       'Built '+result.assets.length+' app-shell assets into '+result.outputDir+
-      '\\nCloudflare Pages response headers: '+result.headersFile+'\\n'
+      '\nCloudflare Pages response headers: '+result.headersFile+'\n'
     );
   }catch(error){
-    process.stderr.write((error.stack||String(error))+'\\n');
+    process.stderr.write((error.stack||String(error))+'\n');
     process.exitCode=1;
   }
 }
