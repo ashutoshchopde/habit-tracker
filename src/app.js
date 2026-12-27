@@ -355,6 +355,7 @@ function supportsSystemTextSize(){
 
 function sanitizeName(s) {
   if (typeof s !== 'string') return '';
+  // eslint-disable-next-line no-control-regex -- Remove control characters from user-entered habit names.
   return s.replace(/[\x00-\x1F\x7F-\x9F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
 }
 function newId() {
@@ -3439,7 +3440,7 @@ if (window.__HT_TEST__ === true) {
     loadMeta, loadThemeBootstrapSettings, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
     settingsController, isHabitOnVacation,
     loadStatsPreferences, readQuickLogFavorites:habitDetailController.readQuickLogFavorites, sanitizeQuickLogFavorites:habitDetailController.sanitizeQuickLogFavorites, deleteHabitAndHistory, eraseAllAppData,
-    noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, goalStore, backupStore, backupInspector, sanitizeTrackingConfig, resolveTheme, applyTheme, applyAccent,
+    noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, goalStore, backupStore, backupInspector, sanitizeTrackingConfig, resolveTheme,
     showToast, showAppAlert, showAppConfirm, showAppPrompt,
     createSampleData, finishFirstRun,
     isScheduledOn, isCompletedOnDate, expectedForMonth, expectedForWeek, completedInMonth,
