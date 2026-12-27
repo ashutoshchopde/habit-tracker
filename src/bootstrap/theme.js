@@ -159,48 +159,70 @@
     Object.keys(variables).forEach(name=>root.style.setProperty(name,variables[name]));
   }
 
+  const MAX_THEME_BOOTSTRAP_CHARS = 8192;
   try{
-    const stored = JSON.parse(localStorage.getItem('ht:theme:v1') || '{}');
-    const m = stored && typeof stored==='object' && !Array.isArray(stored) ? stored : {};
-    const pref = ['system','light','dark'].includes(m.theme) ? m.theme : 'system';
-    const accentColor = typeof m.accentColor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(m.accentColor)
-      ? m.accentColor : '';
+    let rawSettings = '{}';
+    try {
+      const candidate = localStorage.getItem('ht:theme:v1');
+      if (typeof candidate === 'string') rawSettings = candidate;
+    } catch { /* Appearance preferences are optional when storage is unavailable. */ }
+
+    let stored = {};
+    let invalidStoredSettings = rawSettings.length > MAX_THEME_BOOTSTRAP_CHARS;
+    if (!invalidStoredSettings){
+      try {
+        const parsed = JSON.parse(rawSettings);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) stored = parsed;
+        else invalidStoredSettings = true;
+      } catch {
+        invalidStoredSettings = true;
+      }
+    }
+
+    const pref = ['system','light','dark'].includes(stored.theme) ? stored.theme : 'system';
+    const accentColor = typeof stored.accentColor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(stored.accentColor)
+      ? stored.accentColor : '';
     const resolved = pref === 'system'
       ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
       : pref;
     document.documentElement.setAttribute('data-theme', resolved);
-    if(m.theme!==pref || m.accentColor!==accentColor){
-      try{
-        localStorage.setItem('ht:theme:v1',JSON.stringify({
-          theme:pref,
-          accentColor,
-          themePreset:m.themePreset || 'default',
-          customTheme:m.customTheme || null
-        }));
-      }catch { /* Canonical theme preferences are best-effort when storage is unavailable. */ }
-    }
-    let preset = m.themePreset || 'default';
+
+    let preset = typeof stored.themePreset === 'string' && stored.themePreset
+      ? stored.themePreset : 'default';
     let theme = null;
-    if (preset === 'custom') theme = validateCustomTheme(m.customTheme);
-    else if (preset !== 'default' && window.HABIT_THEMES &&
+    let customTheme = null;
+    if (preset === 'custom'){
+      customTheme = validateCustomTheme(stored.customTheme);
+      theme = customTheme;
+    }else if (preset !== 'default' && window.HABIT_THEMES &&
+        typeof window.HABIT_THEMES === 'object' &&
         Object.prototype.hasOwnProperty.call(window.HABIT_THEMES,preset)) {
       theme = window.HABIT_THEMES[preset];
     }
-    // Invalid or unknown early theme settings must be normalized before they
-    // can be reconsidered on another launch. Never inject unvalidated CSS.
-    if (preset !== 'default' && !theme) {
+    // Only a known preset or a fully validated custom palette may leave the
+    // default state. Untrusted values are strings/records, never CSS source.
+    if (preset !== 'default' && !theme){
       preset = 'default';
-      m.themePreset = 'default';
-      m.customTheme = null;
+      customTheme = null;
+    }
+    if (preset !== 'custom') customTheme = null;
+
+    // This cache is intentionally outside the device vault because it stores
+    // appearance only. Canonicalize its complete schema so arbitrary fields,
+    // secrets and oversized payloads are never retained by the bootstrap.
+    const canonicalSettings = {
+      theme:pref,
+      accentColor,
+      themePreset:preset,
+      customTheme
+    };
+    const canonicalRaw = JSON.stringify(canonicalSettings);
+    if (invalidStoredSettings || rawSettings !== canonicalRaw){
       try {
-        localStorage.setItem('ht:theme:v1',JSON.stringify({
-          theme:pref,
-          accentColor,
-          themePreset:'default',
-          customTheme:null
-        }));
+        localStorage.setItem('ht:theme:v1',canonicalRaw);
       } catch { /* Theme preference normalization is best-effort when storage is unavailable. */ }
     }
+
     if (preset === 'default') {
       applyThemeVariables(null,resolved);
       if (accentColor && accentColor.toLowerCase() !== '#007aff') {
@@ -209,8 +231,7 @@
         document.documentElement.style.setProperty('--blue', visibleAccent);
         document.documentElement.style.setProperty('--blue-foreground', contrastTextColor(visibleAccent));
       }
-    } else if (theme) {
+    } else {
       applyThemeVariables(theme,resolved);
     }
-  } catch { /* Early theme bootstrap must not prevent the app from starting. */ }
-})();
+
