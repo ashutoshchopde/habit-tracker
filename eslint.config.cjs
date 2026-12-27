@@ -44,7 +44,10 @@ const noUnsafeDomSinksRule={
       innerHTML:'Do not assign dynamic content to innerHTML. Build DOM nodes; assigning an empty string to clear a node is allowed.',
       outerHTML:'Do not assign to outerHTML. Replace nodes through safe DOM APIs.',
       documentWrite:'Do not use document.write().',
-      insertAdjacentHTML:'Do not use insertAdjacentHTML(). Build DOM nodes instead.'
+      insertAdjacentHTML:'Do not use insertAdjacentHTML(). Build DOM nodes instead.',
+      contextualFragment:'Do not parse untrusted HTML with createContextualFragment(). Build DOM nodes instead.',
+      domParser:'Do not parse HTML with DOMParser(). Build DOM nodes instead.',
+      srcdoc:'Do not assign or set iframe srcdoc content.'
     }
   },
   create(context){
@@ -56,15 +59,85 @@ const noUnsafeDomSinksRule={
         }else if(property==='innerHTML'&&
             !(node.operator==='='&&node.right.type==='Literal'&&node.right.value==='')){
           context.report({node,messageId:'innerHTML'});
+        }else if(property==='srcdoc'){
+          context.report({node,messageId:'srcdoc'});
+        }
+      },
+      NewExpression(node){
+        if(node.callee.type==='Identifier'&&node.callee.name==='DOMParser'){
+          context.report({node,messageId:'domParser'});
         }
       },
       CallExpression(node){
         const property=memberPropertyName(node.callee);
         if(property==='insertAdjacentHTML'){
           context.report({node,messageId:'insertAdjacentHTML'});
+        }else if(property==='createContextualFragment'){
+          context.report({node,messageId:'contextualFragment'});
         }else if(property==='write'&&node.callee.object&&
             node.callee.object.type==='Identifier'&&node.callee.object.name==='document'){
           context.report({node,messageId:'documentWrite'});
+        }else if(property==='setAttribute'&&node.arguments[0]&&
+            node.arguments[0].type==='Literal'&&String(node.arguments[0].value).toLowerCase()==='srcdoc'){
+          context.report({node,messageId:'srcdoc'});
+        }
+      }
+    };
+  }
+};
+
+function isTimerCallee(callee){
+  if(callee.type==='Identifier') return callee.name==='setTimeout'||callee.name==='setInterval';
+  if(callee.type==='MemberExpression'){
+    const property=memberPropertyName(callee);
+    const object=callee.object;
+    return (property==='setTimeout'||property==='setInterval')&&
+      object.type==='Identifier'&&['window','globalThis','self'].includes(object.name);
+  }
+  return false;
+}
+
+function isStringCodeArgument(node){
+  return Boolean(node&&(
+    (node.type==='Literal'&&typeof node.value==='string')||
+    node.type==='TemplateLiteral'||
+    (node.type==='BinaryExpression'&&node.operator==='+')
+  ));
+}
+
+const noDynamicCodeRule={
+  meta:{
+    type:'problem',
+    docs:{description:'Reject dynamic code constructors, string timers and remote executable resource loading.'},
+    schema:[],
+    messages:{
+      functionCall:'Do not invoke the Function constructor directly.',
+      stringTimer:'Do not pass source text to setTimeout or setInterval; pass a function callback.',
+      imageConstructor:'Do not create Image objects as an implicit outbound network request.',
+      remoteImport:'Dynamic imports must resolve to local modules.'
+    }
+  },
+  create(context){
+    return {
+      CallExpression(node){
+        if(node.callee.type==='Identifier'&&node.callee.name==='Function'){
+          context.report({node,messageId:'functionCall'});
+        }else if(isTimerCallee(node.callee)&&isStringCodeArgument(node.arguments[0])){
+          context.report({node,messageId:'stringTimer'});
+        }
+      },
+      NewExpression(node){
+        if(node.callee.type==='Identifier'&&node.callee.name==='Function'){
+          context.report({node,messageId:'functionCall'});
+        }else if(node.callee.type==='Identifier'&&node.callee.name==='Image'){
+          context.report({node,messageId:'imageConstructor'});
+        }
+      },
+      ImportExpression(node){
+        const source=node.source;
+        if(source&&source.type==='Literal'&&typeof source.value==='string'&&
+            /^(?:https?:)?\\/\\//i.test(source.value)){
+          context.report({node,messageId:'remoteImport'});
         }
       }
     };
@@ -72,7 +145,10 @@ const noUnsafeDomSinksRule={
 };
 
 const securityPlugin={
-  rules:{'no-unsafe-dom-sinks':noUnsafeDomSinksRule}
+  rules:{
+    'no-unsafe-dom-sinks':noUnsafeDomSinksRule,
+    'no-dynamic-code':noDynamicCodeRule
+  }
 };
 
 const sharedRules = {
@@ -95,7 +171,8 @@ const sharedRules = {
   'no-script-url': 'error',
   'no-proto': 'error',
   'no-extend-native': 'error',
-  'security/no-unsafe-dom-sinks':'error'
+  'security/no-unsafe-dom-sinks':'error',
+  'security/no-dynamic-code':'error'
 };
 
 module.exports = [
