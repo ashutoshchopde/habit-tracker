@@ -169,7 +169,7 @@ export function createStatsController(dependencies){
 
   function computeHabitAdjustmentSuggestions(active,reviewStart){
     return model.computeHabitAdjustmentSuggestions(active,reviewStart,{
-      isScheduledOn,isRestDay,isCompletedOnDate,getWeekdayLabels
+      isScheduledOn,isRestDay,isCompletedOnDate,getWeekdayLabels:()=>getWeekdayLabels(0,'short')
     });
   }
 

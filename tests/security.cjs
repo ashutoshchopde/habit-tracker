@@ -505,6 +505,16 @@ test('Custom habit taxonomy is bounded, persisted in metadata and included in th
     'The taxonomy sanitizer must be available offline');
 });
 
+test('Weekly review proposals require an explicit Habit Form save and never write application state directly',()=>{
+  assert.match(statsController,/function computeHabitAdjustmentSuggestions\(/);
+  assert.match(statsView,/openHabitForm\(proposed\)/);
+  assert.match(statsView,/Save approves the change; Cancel leaves the current habit unchanged/);
+  assert.doesNotMatch(statsView,/commitHabitDraft|saveMeta\(|activityStore\.set\(/,
+    'Stats View must only open the existing editor; the editor owns persistence');
+  assert.match(habitFormController,/function saveHabit\(/);
+  assert.match(statsModel,/previous full weeks/);
+});
+
 test('All runtime modules avoid dynamic code execution, unsafe HTML parsing and outbound loaders',()=>{
   for(const sourcePath of securityRuntimePaths){
     const source=read(sourcePath);
