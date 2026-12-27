@@ -44,6 +44,7 @@ The Cloudflare Pages Git project settings should be:
 | Build command | `npm ci --no-audit --no-fund --no-progress && npm run build:cloudflare` |
 | Build output directory | `_site` |
 | Build runtime | Node.js 24 (repository `.nvmrc`) |
+| Build environment variable | `SKIP_DEPENDENCY_INSTALL=1` (the command runs the locked `npm ci` itself) |
 | Root directory | Repository root |
 | Pages Functions / Workers | None for the static app |
 
