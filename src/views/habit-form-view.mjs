@@ -663,12 +663,13 @@
       id:'habit-form-tags',
       type:'text',
       maxlength:'200',
+      'aria-describedby':'habit-form-tags-help',
       autocomplete:'off',
       placeholder:'e.g. outdoors, morning, deep work',
       value:typeof context.tags==='string' ? context.tags :
         Array.isArray(context.draft.tags) ? context.draft.tags.join(', ') : ''
     });
-    const tagsHelp=el('p',{class:'habit-meta'},'Optional · up to 8 tags, separated by commas.');
+    const tagsHelp=el('p',{id:'habit-form-tags-help',class:'habit-meta'},'Optional · up to 8 tags, separated by commas.');
     categoryPanel.appendChild(categoryLabel);
     categoryPanel.appendChild(categorySelect);
     categoryPanel.appendChild(tagsLabel);

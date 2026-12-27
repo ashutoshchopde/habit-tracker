@@ -16,6 +16,12 @@ test('taxonomy exposes immutable built-in categories and bounded custom-category
   assert.equal(model.MAX_CATEGORY_LENGTH,30);
 });
 
+test('custom category sanitizer treats missing or malformed collections as empty',async()=>{
+  await ready;
+  assert.deepEqual(model.sanitizeCustomCategories(null),[]);
+  assert.deepEqual(model.getCategories(null),[...model.DEFAULT_CATEGORIES]);
+});
+
 test('custom categories are normalized, case-insensitively unique and exclude built-ins',async()=>{
   await ready;
   assert.deepEqual(model.sanitizeCustomCategories([
@@ -62,4 +68,6 @@ test('tag text accepts comma, semicolon and newline separators while preserving 
   assert.deepEqual(model.parseTagText('morning, outdoors; deep work\nreading, MORNING'),[
     'morning','outdoors','deep work','reading'
   ]);
+  assert.deepEqual(model.parseTagText(['one','two','one']),['one','two']);
+  assert.deepEqual(model.parseTagText(null),[]);
 });
