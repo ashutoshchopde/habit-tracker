@@ -143,7 +143,7 @@ test('Settings view renders the documented sections, backup health and single re
 test('Settings exposes a separate read-only widget snapshot export action',()=>{
   const {view,calls}=createHarness();
   const row=walk(view,node=>node.id==='setting-export-widget-snapshot')[0];
-  assert.ok(row,'the widget snapshot action should be discoverable under Data & Backup');
+  assert.ok(row,'the widget snapshot action should be discoverable in the iPhone Widget section');
   assert.match(row.textContent,/read-only snapshot with Scriptable/i);
   row.onclick();
   assert.ok(calls.some(call=>call[0]==='exportWidgetSnapshot'));
