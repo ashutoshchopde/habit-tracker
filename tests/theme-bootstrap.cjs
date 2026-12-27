@@ -10,8 +10,8 @@ const root=path.resolve(__dirname,'..');
 const source=fs.readFileSync(path.join(root,'src/bootstrap/theme.js'),'utf8');
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');
 
-function runBootstrap(settings,prefersDark=false){
-  let persisted=JSON.stringify(settings);
+function runBootstrap(settings,prefersDark=false,rawOverride){
+  let persisted=typeof rawOverride==='string' ? rawOverride : JSON.stringify(settings);
   const properties=Object.create(null);
   const attributes=Object.create(null);
   const rootElement={
@@ -56,6 +56,61 @@ test('pre-paint bootstrap allowlists theme preference and canonicalizes unsafe a
     customTheme:null
   });
   assert.equal(result.properties['--blue'],undefined);
+});
+
+test('pre-paint bootstrap rejects oversized theme cache before JSON parsing',()=>{
+  const raw=JSON.stringify({
+    theme:'dark',
+    accentColor:'#123456',
+    themePreset:'custom',
+    customTheme:{
+      name:'A valid theme',
+      light:{bg:'#FFFFFF'},
+      dark:{bg:'#111111'}
+    }
+  })+' '.repeat(9000);
+  const result=runBootstrap(null,false,raw);
+  assert.equal(result.attributes['data-theme'],'light');
+  assert.deepEqual(result.persisted,{
+    theme:'system',
+    accentColor:'',
+    themePreset:'default',
+    customTheme:null
+  });
+  assert.equal(result.properties['--bg'],undefined);
+});
+
+test('pre-paint bootstrap rejects non-string preset identifiers without coercion',()=>{
+  const result=runBootstrap({
+    theme:'dark',
+    accentColor:'',
+    themePreset:{toString:null,valueOf:null},
+    customTheme:null
+  });
+  assert.equal(result.attributes['data-theme'],'dark');
+  assert.deepEqual(result.persisted,{
+    theme:'dark',
+    accentColor:'',
+    themePreset:'default',
+    customTheme:null
+  });
+});
+
+test('pre-paint bootstrap writes only the canonical theme preference schema',()=>{
+  const result=runBootstrap({
+    theme:'light',
+    accentColor:'#112233',
+    themePreset:'default',
+    customTheme:{name:'Unused custom data',light:{bg:'#FFFFFF'},dark:{bg:'#000000'}},
+    privateNote:'must not be copied into the bootstrap cache',
+    unknown:{nested:true}
+  });
+  assert.deepEqual(result.persisted,{
+    theme:'light',
+    accentColor:'#112233',
+    themePreset:'default',
+    customTheme:null
+  });
 });
 
 test('pre-paint bootstrap normalizes non-object persisted theme state',()=>{
