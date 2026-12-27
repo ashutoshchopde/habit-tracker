@@ -64,7 +64,9 @@ const noUnsafeDomSinksRule={
         }
       },
       NewExpression(node){
-        if(node.callee.type==='Identifier'&&node.callee.name==='DOMParser'){
+        const constructorName=node.callee.type==='Identifier'
+          ?node.callee.name:memberPropertyName(node.callee);
+        if(constructorName==='DOMParser'){
           context.report({node,messageId:'domParser'});
         }
       },
@@ -120,14 +122,16 @@ const noDynamicCodeRule={
   create(context){
     return {
       CallExpression(node){
-        if(node.callee.type==='Identifier'&&node.callee.name==='Function'){
+        const calleeName=node.callee.type==='Identifier'?node.callee.name:memberPropertyName(node.callee);
+        if(calleeName==='Function'){
           context.report({node,messageId:'functionCall'});
         }else if(isTimerCallee(node.callee)&&isStringCodeArgument(node.arguments[0])){
           context.report({node,messageId:'stringTimer'});
         }
       },
       NewExpression(node){
-        if(node.callee.type==='Identifier'&&node.callee.name==='Function'){
+        const constructorName=node.callee.type==='Identifier'?node.callee.name:memberPropertyName(node.callee);
+        if(constructorName==='Function'){
           context.report({node,messageId:'functionCall'});
         }else if(node.callee.type==='Identifier'&&node.callee.name==='Image'){
           context.report({node,messageId:'imageConstructor'});
@@ -136,7 +140,7 @@ const noDynamicCodeRule={
       ImportExpression(node){
         const source=node.source;
         if(source&&source.type==='Literal'&&typeof source.value==='string'&&
-            /^(?:https?:)?\\/\\//i.test(source.value)){
+            (source.value.startsWith('https://')||source.value.startsWith('http://')||source.value.startsWith('//'))){
           context.report({node,messageId:'remoteImport'});
         }
       }
