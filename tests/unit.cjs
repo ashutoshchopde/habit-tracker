@@ -1577,6 +1577,16 @@ test('JSON import rejects duplicate habit IDs instead of silently dropping one h
   );
 });
 
+test('JSON import rejects numeric habit IDs when history uses their string form', async () => {
+  await assert.rejects(
+    () => call('sanitizeImport',{
+      meta:{habits:[habit({id:123,name:'Numeric ID'})]},
+      data:{'ht:d:123:2025-01':'1'}
+    }),
+    /invalid habit id cannot be restored with its history/i
+  );
+});
+
 test('untrusted habit names render as text instead of executable markup', async () => {
   const context = await browser.newContext();
   try {
