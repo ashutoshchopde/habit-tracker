@@ -139,6 +139,8 @@ test('Settings communicates when device encryption is enabled',()=>{
   const {view}=createHarness({context:{vaultEnabled:true}});
   const text=view.textContent;
   assert.ok(text.includes('Device encryption is on: app records are encrypted before storage'));
+  assert.ok(text.includes('While unlocked, the running app can read your records'));
+  assert.ok(text.includes('malicious same-origin code, extensions with suitable access'));
   assert.ok(!text.includes('Browser records are not encrypted at rest by default.'));
 });
 
