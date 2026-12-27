@@ -2028,8 +2028,8 @@ function sanitizeImport(parsed){
     }
   }
 
-  // A malformed habit ID is repairable only when it has no associated history.
-  // Otherwise regenerating the ID would silently detach and discard those records.
+  // A habit ID may be repaired or a malformed habit discarded only when no
+  // history refers to it; duplicate IDs are ambiguous and must be rejected.
   const historyPrefixes={data:'ht:d:',notes:'ht:n:',activities:'ht:a:',goalEvents:'ht:g:'};
   const importedHabitIds=new Set();
   const hasHistoryForHabitId=habitId=>historySections.some(section=>{
