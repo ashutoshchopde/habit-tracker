@@ -1607,7 +1607,7 @@ test('ESLint separates Node-only CommonJS files and blocks unsafe DOM HTML sinks
   assert.equal(browserTest[0].messages.some(message=>message.ruleId==='no-undef'),false,
     'browser-backed tests keep browser globals for page.evaluate callbacks');
   const testHarnessConfig=await eslint.calculateConfigForFile(path.join(root,'tests','date-key.cjs'));
-  assert.equal(severity(testHarnessConfig.rules['security/no-dynamic-code']),'off',
+  assert.ok([0,'off'].includes(severity(testHarnessConfig.rules['security/no-dynamic-code'])),
     'Node test harnesses may import local ESM fixtures through pathToFileURL while runtime modules remain statically constrained');
 
   const unsafeDomSamples=[
