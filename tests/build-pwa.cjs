@@ -126,7 +126,7 @@ test('build accepts only strict stable semantic versions',t=>{
   assert.equal(buildPwa({rootDir:root}).cacheName.startsWith('habit-tracker-v0.1.0-'),true);
 });
 
-test('build copies and precaches the same-origin Scriptable installer package', t => {
+test('build copies and precaches the raw JavaScript Scriptable installer', t => {
   const root = createFixture(t);
   const asset = './downloads/InstallWidgets.js';
   const source = fs.readFileSync(path.join(root, 'downloads', 'InstallWidgets.js'), 'utf8');
