@@ -66,8 +66,8 @@ function discoverAssets(rootDir = DEFAULT_ROOT){
 
   add('./index.html','./index.html');
   add('./sw.js','./index.html');
-  // Keep the Scriptable helper same-origin so Safari honors the .scriptable download name.
-  add('./downloads/InstallWidgets.scriptable','./index.html');
+  // Bundle the installer as JavaScript so iOS assigns the standard JavaScript UTI.
+  add('./downloads/InstallWidgets.js','./index.html');
   const html = fs.readFileSync(resolveAssetFile(root,'./index.html'),'utf8');
   const moduleEntries = [];
   for(const match of html.matchAll(/<(?:script|link|img|source)\b[^>]*?\b(?:src|href|poster)\s*=\s*["']([^"']+)["']/gi)){
