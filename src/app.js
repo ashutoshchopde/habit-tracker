@@ -101,6 +101,7 @@ import { createProtectedStorageController } from './controllers/protected-storag
 import { createApplicationStartupController } from './controllers/application-startup-controller.mjs';
 
 const SCRIPTABLE_WIDGET_INSTALL_URL = 'https://open.scriptable.app/run/InstallWidgets?target=habit-tracker';
+const SCRIPTABLE_INSTALLER_PACKAGE_URL = 'https://raw.githubusercontent.com/ashutoshchopde/Iphone_Widgets/main/Daily_Motivational_Quotes/install/InstallWidgets.scriptable';
 const META_KEY = 'ht:meta:v1';
 const DATA_PREFIX = 'ht:d:';
 const NOTE_PREFIX = 'ht:n:';
@@ -674,6 +675,7 @@ const settingsController=createSettingsController({
     openExportSheet:backupController.openExportSheet,
     exportWidgetSnapshot:backupController.exportWidgetSnapshot,
     openScriptableInstaller:()=>{ window.location.href = SCRIPTABLE_WIDGET_INSTALL_URL; },
+    downloadScriptableSetup:()=>{ window.location.href = SCRIPTABLE_INSTALLER_PACKAGE_URL; },
     importData:backupController.importFromFile,
     exportCSV,
     restoreAutoBackup:backupController.openRestoreCenter,
