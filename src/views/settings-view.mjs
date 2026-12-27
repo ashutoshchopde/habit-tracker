@@ -15,7 +15,7 @@ export function renderSettingsView(view, context) {
     'el', 'icon', 'openNameForm', 'applyTheme', 'rerender',
     'openThemePresetPicker', 'openTextSizePicker', 'textSizeOption',
     'supportsHaptics', 'setWeekStart', 'setHapticsEnabled', 'setGraceEnabled', 'openAccentPicker', 'getBackupHealth',
-    'formatDateTime', 'formatBackupSize', 'openExportSheet', 'exportWidgetSnapshot', 'openScriptableInstaller', 'importData',
+    'formatDateTime', 'formatBackupSize', 'openExportSheet', 'exportWidgetSnapshot', 'openScriptableInstaller', 'downloadScriptableSetup', 'importData',
     'exportCSV', 'restoreAutoBackup', 'openDeviceDataProtection',
     'eraseAllDataOnThisDevice', 'loadSampleData', 'openPackPicker',
     'installState', 'triggerInstall', 'openPrivacy',
@@ -47,6 +47,7 @@ export function renderSettingsView(view, context) {
     openExportSheet,
     exportWidgetSnapshot,
     openScriptableInstaller,
+    downloadScriptableSetup,
     importData,
     exportCSV,
     restoreAutoBackup,
@@ -307,8 +308,14 @@ export function renderSettingsView(view, context) {
   view.appendChild(el('div', { class: 'section-header' }, 'iPhone Widget'));
   const widgetGroup = el('div', { class: 'grouped settings-grouped' });
   widgetGroup.appendChild(mkRow(
+    'Download Scriptable Setup',
+    'First-time setup · save the helper package, then share it to Scriptable',
+    downloadScriptableSetup,
+    'setting-download-scriptable-setup'
+  ));
+  widgetGroup.appendChild(mkRow(
     'Install / Update Scriptable Scripts',
-    'Open Scriptable to install the iPhone widget and snapshot importer',
+    'Run the installer in Scriptable after the one-time setup',
     openScriptableInstaller,
     'setting-install-scriptable-widget'
   ));
