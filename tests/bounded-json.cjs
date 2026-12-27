@@ -52,7 +52,7 @@ test('bounded JSON parser safely preserves prototype-named keys as own data prop
   const parsed=parseBoundedJson('{"__proto__":{"polluted":true},"constructor":{"prototype":{"polluted":true}}}');
   assert.equal(Object.getPrototypeOf(parsed),Object.prototype);
   assert.equal(Object.hasOwn(parsed,'__proto__'),true);
-  assert.equal(parsed.__proto__.polluted,true);
+  assert.equal(Object.getOwnPropertyDescriptor(parsed,'__proto__').value.polluted,true);
   assert.equal(Object.hasOwn(parsed,'constructor'),true);
   assert.equal({}.polluted,undefined);
 });
