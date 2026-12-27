@@ -314,6 +314,21 @@ test('edit flow clones the record, preserves the start date and applies history 
   assert.deepEqual(h.calls.toast,['Habit updated']);
 });
 
+test('multi-tags survive habit-form editing, summary updates and commit',async()=>{
+  await modulesReady;
+  const h=createHarness();
+  h.controller.open();
+  const input=h.contexts.category.tagsInput;
+  input.value='morning, deep work, morning';
+  input.oninput();
+  assert.deepEqual(h.contexts.sheet.draft.tags,['morning','deep work']);
+  assert.match(h.contexts.sheet.categoryChip.textContent,/2 tags/);
+  h.contexts.sheet.nameInput.value='Read';
+  h.contexts.sheet.saveButton.onclick();
+  assert.equal(h.calls.commit.length,1);
+  assert.deepEqual(h.calls.commit[0].draft.tags,['morning','deep work']);
+});
+
 test('schedule changes refresh SLO guidance and day selection updates the draft',async()=>{
   await modulesReady;
   const h=createHarness();

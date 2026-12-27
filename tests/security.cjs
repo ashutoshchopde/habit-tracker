@@ -487,10 +487,11 @@ test('Custom habit taxonomy is bounded, persisted in metadata and included in th
   assert.match(habitTaxonomyModel,/MAX_CUSTOM_CATEGORIES=20/);
   assert.match(habitTaxonomyModel,/MAX_HABIT_TAGS=8/);
   assert.match(app,/function getHabitCategories\(\)/);
-  assert.match(app,/customCategories,tags:|tags:HabitTaxonomyModel\.sanitizeTags/);
+  assert.match(app,/tags:\s*HabitTaxonomyModel\.sanitizeTags\(h\.tags\)/);
+  assert.match(app,/h\.tags = HabitTaxonomyModel\.sanitizeTags\(h\.tags\)/);
   assert.match(app,/customCategories,\n      userName:/);
   assert.match(app,/const customCategories=HabitTaxonomyModel\.sanitizeCustomCategories\(parsed\.meta\.customCategories\)/);
-  assert.match(app,/const customCategories=HabitTaxonomyModel\.sanitizeCustomCategories\(state\.customCategories\)/);
+  assert.match(app,/state\.customCategories=HabitTaxonomyModel\.sanitizeCustomCategories\(state\.customCategories\)/);
   assert.match(app,/function collectExportSnapshot\(/);
   assert.match(app,/meta:\s*\{\s*\.\.\.snapshotState/);
   assert.match(habitFormModel,/HabitTaxonomyModel\.parseTagText/);

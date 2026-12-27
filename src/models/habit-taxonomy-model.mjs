@@ -19,12 +19,12 @@ function normalizeLabel(value,maximum,pattern){
 
 function sanitizeCustomCategories(value){
   if(!Array.isArray(value)) return [];
-  const seen=new Set(DEFAULT_CATEGORIES.map(category=>category.toLocaleLowerCase()));
+  const seen=new Set(DEFAULT_CATEGORIES.map(category=>category.toLowerCase()));
   const clean=[];
   for(const item of value){
     const category=normalizeLabel(item,MAX_CATEGORY_LENGTH,CATEGORY_LABEL_RE);
     if(!category) continue;
-    const key=category.toLocaleLowerCase();
+    const key=category.toLowerCase();
     if(seen.has(key)) continue;
     seen.add(key);
     clean.push(category);
@@ -41,7 +41,7 @@ function sanitizeCategory(value,customCategories){
   const candidate=normalizeLabel(value,MAX_CATEGORY_LENGTH,CATEGORY_LABEL_RE);
   if(!candidate) return 'Personal';
   const match=getCategories(customCategories).find(category=>
-    category.toLocaleLowerCase()===candidate.toLocaleLowerCase()
+    category.toLowerCase()===candidate.toLowerCase()
   );
   return match || 'Personal';
 }
@@ -51,7 +51,7 @@ function validateCustomCategory(value,currentCategories){
   if(!category) return {valid:false,error:'invalid-category'};
   const current=sanitizeCustomCategories(currentCategories);
   const all=getCategories(current);
-  if(all.some(existing=>existing.toLocaleLowerCase()===category.toLocaleLowerCase())){
+  if(all.some(existing=>existing.toLowerCase()===category.toLowerCase())){
     return {valid:false,error:'duplicate-category'};
   }
   if(current.length>=MAX_CUSTOM_CATEGORIES){
@@ -71,7 +71,7 @@ function sanitizeTags(value){
   for(const item of value){
     const tag=normalizeLabel(item,MAX_TAG_LENGTH,TAG_LABEL_RE);
     if(!tag) continue;
-    const key=tag.toLocaleLowerCase();
+    const key=tag.toLowerCase();
     if(seen.has(key)) continue;
     seen.add(key);
     clean.push(tag);
