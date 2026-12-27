@@ -8,6 +8,7 @@ const path=require('node:path');
 const {
   buildCloudflarePages,resolveRegularFileWithinRoot,isPathWithin
 }=require('../scripts/build-cloudflare-pages.cjs');
+const {buildPwa}=require('../scripts/build-pwa.cjs');
 
 const root=path.resolve(__dirname,'..');
 const headerSource=path.join(root,'hosting/cloudflare/_headers');
@@ -109,6 +110,16 @@ test('Cloudflare artifact builder copies host-only headers without adding them t
   const worker=fs.readFileSync(path.join(result.outputDir,'sw.js'),'utf8');
   assert.match(worker,/habit-tracker-v7\.0\.0-[a-f0-9]{12}/);
   assert.doesNotMatch(worker,/_headers/);
+});
+
+test('default GitHub Pages build stays isolated from Cloudflare response-header configuration',()=>{
+  const result=buildPwa({rootDir:root});
+  assert.equal(fs.existsSync(path.join(result.outputDir,'_headers')),false,
+    'the GitHub Pages artifact must not contain provider-specific response-header configuration');
+  const workflow=fs.readFileSync(path.join(root,'.github/workflows/pages.yml'),'utf8');
+  assert.match(workflow,/npm run build:pwa/);
+  assert.doesNotMatch(workflow,/npm run build:cloudflare/,
+    'the active GitHub Pages deployment must keep its existing build path');
 });
 
 test('Cloudflare header copy rejects traversal and symlinks escaping the repository root',()=>{
