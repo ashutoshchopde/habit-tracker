@@ -119,9 +119,8 @@ test('GDPR access and portability backup includes every personal dataset and sav
   }
   assert.match(app,/clean\.preferences\.stats/);
   assert.match(app,/clean\.preferences\.quickLogFavorites/);
-  const exportBlock=app.slice(app.indexOf('function collectExportSnapshot'),app.indexOf('function listLegacyLocalAppKeys'));
   assert.match(todoStore,/TODO_STORAGE_KEY/,'the dedicated To-Do record key must remain identified in its store');
-  assert.match(app,/import \{ createTodoStore, TODO_STORAGE_KEY \} from '\.\/stores\/todo-store\.mjs';/);
+  assert.ok(app.includes("import { createTodoStore, TODO_STORAGE_KEY } from './stores/todo-store.mjs';"));
   assert.match(exportBlock,/todos:sanitizeStoredTodos\(snapshotState\.todos\)/,
     'portable export must include validated To-Do entries even though they use a separate storage key');
   assert.match(exportBlock,/data\.customLists=CustomListModel\.sanitizeData\(customListData\)/,
@@ -235,7 +234,7 @@ test('GDPR data protection by design, transparency and technical safeguards are 
 
 test('Canadian PIPEDA and provincial privacy safeguards, incident duties and erasure limits are mapped', () => {
   assert.match(complianceGuide,/PIPEDA/);
-  assert.match(complianceGuide,/As of [A-Z][a-z]+ \\d{1,2}, \\d{4}/,
+  assert.match(complianceGuide,/As of [A-Z][a-z]+ [0-9]{1,2}, [0-9]{4}/,
     'the Canadian-law review must retain a dated current-status statement without pinning a stale day in the test');
   assert.match(complianceGuide,/Bill C-36/);
   assert.match(complianceGuide,/has not passed/i);
