@@ -6,7 +6,7 @@ const packageJson = require('../package.json');
 const {
   parseReleaseVersion,extractMetaContent,extractMetaHttpEquiv,
   cspHasExactRequirements,hasPositiveHstsMaxAge,enforcesNoReferrer,
-  validateHttpsUrl,fetchHttpsSameOrigin
+  hasSecurePermissionsPolicy,hasSecureResponseHeader,validateHttpsUrl,fetchHttpsSameOrigin
 } = require('./deployed-security-headers.cjs');
 
 test('deployed release-version asset must match the generated repository release',()=>{
@@ -133,4 +133,44 @@ test('deployed release-version validation rejects non-canonical or non-stable se
     const source='export const HabitTrackerBuild = Object.freeze({version:'+JSON.stringify(version)+'});';
     assert.throws(()=>parseReleaseVersion(source,version),/stable semantic release version/,version);
   }
+});
+
+
+test('deployed posture verifier validates every required HTTP response header',()=>{
+  const permissions='camera=(), microphone=(), geolocation=(), payment=(), usb=()';
+  const accepted=[
+    ['strict-transport-security','max-age=31556952'],
+    ['x-content-type-options','nosniff'],
+    ['x-frame-options','DENY'],
+    ['x-frame-options','SAMEORIGIN'],
+    ['referrer-policy','no-referrer'],
+    ['referrer-policy','strict-origin, no-referrer'],
+    ['permissions-policy',permissions],
+    ['cross-origin-opener-policy','same-origin'],
+    ['cross-origin-resource-policy','same-origin']
+  ];
+  for(const [name,value] of accepted){
+    assert.equal(hasSecureResponseHeader(name,value),true,name+' should be accepted');
+    assert.equal(hasSecureResponseHeader(name.toUpperCase(),value),true,name+' header matching is case-insensitive');
+  }
+  const rejected=[
+    ['strict-transport-security','max-age=0'],
+    ['strict-transport-security','max-age=31556952; max-age=0'],
+    ['x-content-type-options','nosniff, nosniff'],
+    ['x-frame-options','allow-from https://example.test'],
+    ['referrer-policy','no-referrer-when-downgrade'],
+    ['referrer-policy','no-referrer, unsafe-url'],
+    ['permissions-policy','camera=(), microphone=(), geolocation=(), payment=()'],
+    ['permissions-policy','camera=(self), microphone=(), geolocation=(), payment=(), usb=()'],
+    ['permissions-policy',permissions+', camera=(self)'],
+    ['permissions-policy','camera=(), microphone=(), geolocation=(), payment=(), usb=(), usb=(self)'],
+    ['cross-origin-opener-policy','same-origin-allow-popups'],
+    ['cross-origin-resource-policy','cross-origin'],
+    ['x-unknown-security-header','safe']
+  ];
+  for(const [name,value] of rejected){
+    assert.equal(hasSecureResponseHeader(name,value),false,name+' should reject '+value);
+  }
+  assert.equal(hasSecurePermissionsPolicy(permissions),true);
+  assert.equal(hasSecurePermissionsPolicy('camera=(), microphone=()'),false);
 });

@@ -117,6 +117,18 @@ test('Bun lock graph must include every npm transitive package at the same versi
   assert.throws(()=>verifyBunPackageGraph(bunPackages,npmPackages),/must include npm package/);
 });
 
+test('Bun lock graph rejects extra packages absent from the npm lock graph',()=>{
+  const bunPackages={
+    'transitive-fixture':['transitive-fixture@2.0.0','',{},integrity],
+    'unexpected-fixture':['unexpected-fixture@1.0.0','',{},integrity]
+  };
+  const npmPackages=[
+    ['node_modules/express/node_modules/transitive-fixture',
+      packageEntry('transitive-fixture','2.0.0')]
+  ];
+  assert.throws(()=>verifyBunPackageGraph(bunPackages,npmPackages),/must not introduce a package absent/);
+});
+
 test('Bun lock graph rejects a transitive package with mismatched SHA-512 integrity',()=>{
   const bunPackages={
     'transitive-fixture':['transitive-fixture@2.0.0','',{},'sha512-'+Buffer.alloc(64,8).toString('base64')]
@@ -214,4 +226,37 @@ test('lockfile verifier rejects wildcard ignores that hide package manifests',()
   withFixture(({root})=>{
     assert.throws(()=>verifyLockfile(root),/must remain tracked/);
   },'bun.lock\n');
+});
+
+
+test('lockfile verifier rejects trusted Bun dependencies and package install scripts',()=>{
+  withFixture(({root,bunLock})=>{
+    bunLock.workspaces[''].trustedDependencies=['unexpected-fixture'];
+    fs.writeFileSync(path.join(root,'bun.lock'),JSON.stringify(bunLock,null,2));
+    assert.throws(()=>verifyLockfile(root),/must not authorize trusted dependency/);
+  });
+  withFixture(({root,lockfile})=>{
+    lockfile.packages['node_modules/express'].hasInstallScript=true;
+    fs.writeFileSync(path.join(root,'package-lock.json'),JSON.stringify(lockfile));
+    assert.throws(()=>verifyLockfile(root),/must not introduce install lifecycle scripts/);
+  });
+  withFixture(({root,packageJson})=>{
+    packageJson.scripts.postinstall='node scripts/untrusted-install.cjs';
+    fs.writeFileSync(path.join(root,'package.json'),JSON.stringify(packageJson));
+    assert.throws(()=>verifyLockfile(root),/must not define installation lifecycle script postinstall/);
+  });
+});
+
+test('lockfile verifier rejects registry host spoofing with credentials or suffix domains',()=>{
+  for(const resolved of [
+    'https://registry.npmjs.org@evil.test/transitive-fixture.tgz',
+    'https://registry.npmjs.org.evil.test/transitive-fixture.tgz',
+    'https://evil.test/registry.npmjs.org/transitive-fixture.tgz'
+  ]){
+    withFixture(({root,lockfile})=>{
+      lockfile.packages['node_modules/express/node_modules/transitive-fixture'].resolved=resolved;
+      fs.writeFileSync(path.join(root,'package-lock.json'),JSON.stringify(lockfile));
+      assert.throws(()=>verifyLockfile(root),/registry\.npmjs\.org|credentials/);
+    });
+  }
 });

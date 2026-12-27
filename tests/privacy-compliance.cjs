@@ -27,20 +27,73 @@ const readme = read('README.md');
 const workflow = read('.github/workflows/ci.yaml');
 const eslintConfig = read('eslint.config.cjs');
 const packageJson = JSON.parse(read('package.json'));
+const todoStore = read('src/stores/todo-store.mjs');
+const customListStore = read('src/stores/custom-list-store.mjs');
+const {extractMetaHttpEquiv,extractMetaContent}=require('./deployed-security-headers.cjs');
+
+function parseHtmlStartTagsForPrivacy(source){
+  const tags=[];
+  const pattern=/<([a-z][a-z0-9:-]*)\b([^<>]*)>/gi;
+  for(const match of source.matchAll(pattern)){
+    const attrs=Object.create(null);
+    const attributePattern=/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+)))?/g;
+    for(const attribute of match[2].matchAll(attributePattern)){
+      const name=attribute[1].toLowerCase();
+      if(Object.prototype.hasOwnProperty.call(attrs,name)) continue;
+      attrs[name]=attribute[2]!==undefined?attribute[2]
+        :attribute[3]!==undefined?attribute[3]
+          :attribute[4]!==undefined?attribute[4]:'';
+    }
+    tags.push({tag:match[1].toLowerCase(),attrs});
+  }
+  return tags;
+}
+
+function runtimeSourceFiles(directory){
+  return fs.readdirSync(path.join(root,directory),{withFileTypes:true}).flatMap(entry=>{
+    const relative=path.posix.join(directory,entry.name);
+    if(entry.isDirectory()) return runtimeSourceFiles(relative);
+    return /\.(?:js|mjs)$/.test(entry.name)?[relative]:[];
+  });
+}
+
+const privacyRuntimePaths=['app-entry.js',...runtimeSourceFiles('src'),'release-version.mjs'];
 const projectContext = read('docs/PROJECT_CONTEXT.md');
 const complianceGuide = read('docs/PRIVACY_SECURITY_COMPLIANCE.md');
 const encryptedBackupFormat = read('docs/encrypted-backup-format.md');
 
 test('GDPR data protection by design and Canadian safeguards keep habit content on-device', () => {
-  const csp = html.match(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"/i);
+  const csp=extractMetaHttpEquiv(html,'content-security-policy');
   assert.ok(csp,'the app shell must declare a restrictive Content Security Policy');
-  assert.match(csp[1],/connect-src\s+'self'/);
-  assert.match(csp[1],/script-src\s+'self'/);
-  assert.match(csp[1],/object-src\s+'none'/);
-  assert.match(html,/<meta\s+name="referrer"\s+content="no-referrer"/i,
+  assert.match(csp,/connect-src\s+'self'/);
+  assert.match(csp,/script-src\s+'self'/);
+  assert.match(csp,/object-src\s+'none'/);
+  assert.equal(extractMetaContent(html,'referrer'),'no-referrer',
     'page navigation must not leak referrer paths or query strings');
-  assert.doesNotMatch(app,/\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|document\.cookie/,
-    'application logic must not transmit or identify users through a remote data endpoint');
+
+  for(const sourcePath of privacyRuntimePaths){
+    const source=read(sourcePath);
+    assert.doesNotMatch(source,/\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|document\.cookie/,
+      sourcePath+' must not transmit user data to a remote data endpoint');
+    assert.doesNotMatch(source,/\bimport\s*\(\s*(['"])\s*(?:https?:)?\/\//i,
+      sourcePath+' must not dynamically import remote modules');
+    assert.doesNotMatch(source,/\bnew\s+Image\s*\(/,
+      sourcePath+' must not create an implicit outbound image request');
+    assert.doesNotMatch(source,/(?:\.src|\[\s*['"]src['"]\s*\])\s*=\s*(['"])(?:https?:)?\/\//i,
+      sourcePath+' must not assign a remote URL to an image or media source');
+  }
+  const scriptAndStyles=parseHtmlStartTagsForPrivacy(html);
+  for(const element of scriptAndStyles){
+    if(element.tag==='script'&&element.attrs.src){
+      assert.ok(element.attrs.src.startsWith('./'),
+        'all app scripts must be same-origin: '+element.attrs.src);
+    }
+    if(element.tag==='link'&&element.attrs.href&&
+        /^(?:stylesheet|preload|modulepreload)$/i.test(element.attrs.rel||'')){
+      assert.ok(element.attrs.href.startsWith('./'),
+        'app stylesheets and preload links must be same-origin: '+element.attrs.href);
+    }
+  }
   assert.match(storage,/const DATABASE_NAME = 'habit-tracker-data'/,
     'production personal records must use the app-owned IndexedDB database');
   assert.match(storage,/indexedDBApi\.open\(/);
@@ -66,6 +119,15 @@ test('GDPR access and portability backup includes every personal dataset and sav
   }
   assert.match(app,/clean\.preferences\.stats/);
   assert.match(app,/clean\.preferences\.quickLogFavorites/);
+  assert.match(todoStore,/TODO_STORAGE_KEY/,'the dedicated To-Do record key must remain identified in its store');
+  assert.ok(app.includes("import { createTodoStore, TODO_STORAGE_KEY } from './stores/todo-store.mjs';"));
+  assert.match(exportBlock,/todos:sanitizeStoredTodos\(snapshotState\.todos\)/,
+    'portable export must include validated To-Do entries even though they use a separate storage key');
+  assert.match(exportBlock,/data\.customLists=CustomListModel\.sanitizeData\(customListData\)/,
+    'portable export must include validated reusable lists');
+  assert.match(customListStore,/CUSTOM_LIST_STORAGE_KEY|custom-list/);
+  assert.match(app,/TODO_STORAGE_KEY/,'backup restore must split imported To-Do data back into its dedicated record');
+
 });
 
 test('GDPR erasure and Canadian destruction safeguards remove all app-owned local records', () => {
@@ -172,7 +234,8 @@ test('GDPR data protection by design, transparency and technical safeguards are 
 
 test('Canadian PIPEDA and provincial privacy safeguards, incident duties and erasure limits are mapped', () => {
   assert.match(complianceGuide,/PIPEDA/);
-  assert.match(complianceGuide,/As of December 17, 2026/);
+  assert.match(complianceGuide,/As of [A-Z][a-z]+ [0-9]{1,2}, [0-9]{4}/,
+    'the Canadian-law review must retain a dated current-status statement without pinning a stale day in the test');
   assert.match(complianceGuide,/Bill C-36/);
   assert.match(complianceGuide,/has not passed/i);
   assert.match(complianceGuide,/Principle 4\.7/);

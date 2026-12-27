@@ -68,3 +68,54 @@ test('deployed PWA harness disables redirects and binds its local server atomica
   assert.ok(source.includes("server.listen(0,'127.0.0.1',resolve)"));
   assert.doesNotMatch(source,/reservePort/);
 });
+
+
+test('deployed acceptance URL rejects localhost and IPv6 loopback aliases unless explicitly supported',()=>{
+  for(const value of [
+    'http://localhost:4173/',
+    'http://localhost.:4173/',
+    'http://[::1]:4173/',
+    'http://[0:0:0:0:0:0:0:1]:4173/'
+  ]){
+    assert.throws(()=>validateDeployedUrl(value),/HABIT_TRACKER_URL/);
+  }
+  assert.equal(validateDeployedUrl('http://127.0.0.1:4173/'),'http://127.0.0.1:4173/');
+});
+
+test('static path resolver rejects URL-encoded and double-encoded traversal separators',()=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'habit-pwa-site-'));
+  try{
+    for(const pathname of [
+      '/%2e%2e/secret.txt',
+      '/%2E%2E/secret.txt',
+      '/%252e%252e/secret.txt',
+      '/%5c..%5csecret.txt',
+      '/%255c..%255csecret.txt'
+    ]){
+      assert.throws(()=>resolveStaticFile(root,pathname),error=>error.code==='ERR_STATIC_PATH',
+        'encoded path syntax must be rejected before filesystem resolution: '+pathname);
+    }
+  }finally{
+    fs.rmSync(root,{recursive:true,force:true});
+  }
+});
+
+test('static path resolver uses path-segment containment for sibling-prefix collisions',()=>{
+  const parent=fs.mkdtempSync(path.join(os.tmpdir(),'habit-pwa-parent-'));
+  const root=path.join(parent,'site');
+  const sibling=path.join(parent,'site-evil');
+  try{
+    fs.mkdirSync(root);
+    fs.mkdirSync(sibling);
+    fs.writeFileSync(path.join(sibling,'secret.txt'),'secret');
+    assert.throws(()=>resolveStaticFile(root,'/../site-evil/secret.txt'),
+      error=>error.code==='ERR_STATIC_ESCAPE');
+    const siblingTarget=path.join(sibling,'linked-secret.txt');
+    fs.writeFileSync(siblingTarget,'secret');
+    fs.symlinkSync(siblingTarget,path.join(root,'sibling-link.txt'));
+    assert.throws(()=>resolveStaticFile(root,'/sibling-link.txt'),
+      error=>error.code==='ERR_STATIC_ESCAPE');
+  }finally{
+    fs.rmSync(parent,{recursive:true,force:true});
+  }
+});

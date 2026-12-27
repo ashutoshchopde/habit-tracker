@@ -19,28 +19,45 @@ export function parseBoundedJson(source, options = {}){
   if(byteLength>maxBytes) throw new RangeError('JSON input exceeds the maximum byte limit');
 
   const closing=[];
+  const objectKeys=[];
   let depth=0;
   let tokens=0;
   let inString=false;
   let escaped=false;
+  let stringStart=-1;
   for(let index=0;index<source.length;index++){
     const character=source[index];
     if(inString){
       if(escaped){escaped=false;continue;}
       if(character==='\\'){escaped=true;continue;}
-      if(character==='"') inString=false;
+      if(character==='"'){
+        inString=false;
+        let next=index+1;
+        while(next<source.length&&' \t\r\n'.includes(source[next])) next++;
+        const currentKeys=objectKeys[objectKeys.length-1];
+        if(source[next]===':'&&currentKeys instanceof Set){
+          const key=JSON.parse(source.slice(stringStart,index+1));
+          if(currentKeys.has(key)){
+            throw new SyntaxError('JSON input contains a duplicate object key: '+key);
+          }
+          currentKeys.add(key);
+        }
+      }
       continue;
     }
     if(character==='"'){
       inString=true;
+      stringStart=index;
       tokens++;
     }else if(character==='{'||character==='['){
       closing.push(character==='{'?'}':']');
+      objectKeys.push(character==='{'?new Set():null);
       depth++;
       tokens++;
       if(depth>maxDepth) throw new RangeError('JSON input exceeds the maximum nesting depth');
     }else if(character==='}'||character===']'){
       if(closing.pop()!==character) throw new SyntaxError('JSON input has mismatched container delimiters');
+      objectKeys.pop();
       depth--;
     }else if(character===','||character===':'){
       tokens++;

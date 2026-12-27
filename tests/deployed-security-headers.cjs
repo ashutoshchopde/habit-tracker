@@ -169,6 +169,33 @@ async function fetchHttpsSameOrigin(input,options={},fetchImpl=fetch){
   throw unsafeUrlError('Deployment exceeded the maximum number of HTTPS redirects.');
 }
 
+function hasSecurePermissionsPolicy(value){
+  if(typeof value!=='string'||!value.trim()) return false;
+  const directives=new Map();
+  for(const raw of value.split(',')){
+    const item=raw.trim();
+    const equals=item.indexOf('=');
+    const open=item.indexOf('(',equals+1);
+    const close=item.lastIndexOf(')');
+    if(equals<1||open<0||close!==item.length-1||item.slice(equals+1,open).trim()!=='') return false;
+    const name=item.slice(0,equals).trim().toLowerCase();
+    if(!/^[a-z][a-z0-9-]*$/i.test(name)||directives.has(name)) return false;
+    directives.set(name,item.slice(open+1,close).trim());
+  }
+  return ['camera','microphone','geolocation','payment','usb']
+    .every(name=>directives.get(name)==='');
+}
+
+function hasSecureResponseHeader(name,value){
+  const header=String(name||'').toLowerCase();
+  const normalized=typeof value==='string'?value.trim():'';
+  if(!Object.prototype.hasOwnProperty.call(REQUIRED_POLICY,header)||!normalized) return false;
+  if(header==='strict-transport-security') return hasPositiveHstsMaxAge(normalized);
+  if(header==='referrer-policy') return enforcesNoReferrer(normalized);
+  if(header==='permissions-policy') return hasSecurePermissionsPolicy(normalized);
+  return REQUIRED_POLICY[header].test(normalized);
+}
+
 async function main(){
   const configuredUrl=validateHttpsUrl(SITE_URL);
   let response=null;
@@ -219,11 +246,9 @@ async function main(){
   if(!csp){
     throw new Error('No deployed Content-Security-Policy response header or HTML meta policy was found.');
   }
-  for(const [header,pattern] of Object.entries(REQUIRED_POLICY)){
+  for(const header of Object.keys(REQUIRED_POLICY)){
     const value=response.headers.get(header) || '';
-    const passed=header==='strict-transport-security'
-      ?hasPositiveHstsMaxAge(value)
-      :Boolean(value&&pattern.test(value));
+    const passed=hasSecureResponseHeader(header,value);
     if(passed){
       findings.push({header,status:'present',value});
     }else{
@@ -271,5 +296,6 @@ if(require.main===module){
 module.exports={
   parseReleaseVersion,extractMetaContent,extractMetaHttpEquiv,
   parseCspDirectives,cspHasExactRequirements,hasPositiveHstsMaxAge,
-  enforcesNoReferrer,validateHttpsUrl,fetchHttpsSameOrigin
+  enforcesNoReferrer,hasSecurePermissionsPolicy,hasSecureResponseHeader,
+  validateHttpsUrl,fetchHttpsSameOrigin
 };
