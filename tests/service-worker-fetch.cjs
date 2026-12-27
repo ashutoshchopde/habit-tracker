@@ -417,3 +417,67 @@ test('install activates only after the versioned app shell has been cached', asy
   assert.ok(harness.entries.has(new URL('./index.html',ORIGIN).href),
     'the validated shell must be stored before the worker activates');
 });
+
+test('install precaches the same-origin Scriptable package before activation', async () => {
+  const asset='./downloads/InstallWidgets.scriptable';
+  const scope=ORIGIN+'/habit-tracker/';
+  const packageBody='{"name":"InstallWidgets","script":"await main();"}';
+  const packageUrl=new URL(asset,scope).href;
+
+  for(const contentType of ['application/octet-stream','text/plain']){
+    const harness=createHarness({
+      scope,
+      assets:[asset],
+      fetchImpl:async request=>{
+        assert.equal(request.url,packageUrl);
+        return typedContentResponse(packageBody,contentType+'; charset=utf-8',{status:200});
+      }
+    });
+
+    await harness.dispatchLifecycle('install');
+
+    assert.equal(harness.skipWaitingCalls,1,
+      'the worker must not activate until the Scriptable package has been validated and cached');
+    assert.deepEqual(harness.putCalls,[packageUrl]);
+    assert.equal(await responseText(Promise.resolve(await harness.cache.match(packageUrl))),packageBody);
+  }
+});
+
+test('navigation to a precached Scriptable download returns the package instead of the app shell', async () => {
+  const scope=ORIGIN+'/habit-tracker/';
+  const asset='./downloads/InstallWidgets.scriptable';
+  const packageUrl=new URL(asset,scope).href;
+  const packageBody='{"name":"InstallWidgets","script":"await main();"}';
+  const harness=createHarness({
+    scope,
+    assets:[asset],
+    fetchImpl:async()=>{throw new Error('a precached download must not need the network');}
+  });
+  harness.seed(packageUrl,
+    typedContentResponse(packageBody,'application/octet-stream; charset=utf-8',{status:200}));
+
+  const event=harness.dispatch(request('/habit-tracker/downloads/InstallWidgets.scriptable','navigate'));
+
+  assert.equal(event.respondWithCalls,1);
+  assert.equal(await responseText(event.responsePromise),packageBody,
+    'a download navigation must receive the cached package, not index.html');
+  await Promise.all(event.waitUntilPromises);
+  assert.equal(harness.fetchCalls.length,0);
+});
+
+test('HTML document navigations retain the offline app-shell timeout', async () => {
+  const req=request('/habit-tracker/index.html','navigate');
+  const harness=createHarness({
+    scope:ORIGIN+'/habit-tracker/',
+    fetchImpl:()=>new Promise(()=>{})
+  });
+  const event=harness.dispatch(req);
+
+  assert.equal(event.waitUntilPromises.length,1);
+  while(harness.timers.size===0) await new Promise(resolve=>setImmediate(resolve));
+  harness.fireTimers();
+  const response=await event.responsePromise;
+  assert.equal(response.status,503,
+    'HTML navigations must use the app-shell fallback instead of unbounded asset fetching');
+  await Promise.all(event.waitUntilPromises);
+});

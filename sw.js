@@ -31,6 +31,7 @@ const EXPECTED_CONTENT_TYPES = Object.freeze({
   woff2:['font/woff2','font/woff'],
   ttf:['font/ttf','application/x-font-ttf'],
   otf:['font/otf','application/x-font-opentype'],
+  scriptable:['application/octet-stream','text/plain'],
   txt:['text/plain'],
   xml:['application/xml','text/xml']
 });
@@ -242,13 +243,18 @@ function handleNavigation(event) {
   };
 }
 
+function isAppShellNavigation(url, scope) {
+  const relativePath=url.pathname.slice(scope.pathname.length);
+  return relativePath==='' || relativePath.endsWith('/') || /\.html?$/i.test(relativePath);
+}
+
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   const scope = new URL(self.registration.scope);
   if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
 
-  if (e.request.mode === 'navigate') {
+  if (e.request.mode === 'navigate' && isAppShellNavigation(url, scope)) {
     const navigation = handleNavigation(e);
     e.waitUntil(navigation.lifetimePromise);
     e.respondWith(navigation.responsePromise);

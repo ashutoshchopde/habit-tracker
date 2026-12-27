@@ -35,6 +35,9 @@ function createFixture(){
     "import './features/feature.js';",
     'export const sharedValue = 41 + example.length - example.length;'
   ].join('\n'));
+  fs.mkdirSync(path.join(root,'downloads'),{recursive:true});
+  fs.writeFileSync(path.join(root,'downloads','InstallWidgets.scriptable'),
+    JSON.stringify({name:'InstallWidgets',script:'await main();'}));
   return root;
 }
 

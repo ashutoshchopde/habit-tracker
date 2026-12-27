@@ -23,6 +23,9 @@ function createFixture(t, html = '<!doctype html><html><head></head><body><scrip
       'const NAVIGATION_TIMEOUT_MS = 2500;\n' +
       'const ASSETS = [];\n'
   );
+  fs.mkdirSync(path.join(root, 'downloads'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'downloads', 'InstallWidgets.scriptable'),
+    JSON.stringify({ name: 'InstallWidgets', script: 'await main();' }, null, 2));
   return root;
 }
 
@@ -121,4 +124,19 @@ test('build accepts only strict stable semantic versions',t=>{
   }
   fs.writeFileSync(packagePath,JSON.stringify({version:'0.1.0'}));
   assert.equal(buildPwa({rootDir:root}).cacheName.startsWith('habit-tracker-v0.1.0-'),true);
+});
+
+test('build copies and precaches the same-origin Scriptable installer package', t => {
+  const root = createFixture(t);
+  const asset = './downloads/InstallWidgets.scriptable';
+  const source = fs.readFileSync(path.join(root, 'downloads', 'InstallWidgets.scriptable'), 'utf8');
+  const result = buildPwa({ rootDir: root });
+  const copiedPath = path.join(result.outputDir, 'downloads', 'InstallWidgets.scriptable');
+
+  assert.ok(result.assets.includes(asset), 'the helper package must be part of the app shell');
+  assert.equal(fs.readFileSync(copiedPath, 'utf8'), source,
+    'the deployed package must retain its .scriptable contents and filename');
+  const worker = fs.readFileSync(path.join(result.outputDir, 'sw.js'), 'utf8');
+  assert.ok(worker.includes(JSON.stringify(asset)),
+    'offline precache must include the same-origin helper package');
 });
