@@ -97,6 +97,7 @@ function createHarness(overrides = {}) {
     openExportSheet: () => calls.push(['openExportSheet']),
     exportWidgetSnapshot: () => calls.push(['exportWidgetSnapshot']),
     openScriptableInstaller: () => calls.push(['openScriptableInstaller']),
+    downloadScriptableSetup: () => calls.push(['downloadScriptableSetup']),
     importData: () => calls.push(['importData']),
     exportCSV: () => calls.push(['exportCSV']),
     restoreAutoBackup: () => calls.push(['restoreAutoBackup']),
@@ -146,6 +147,15 @@ test('Settings exposes a separate read-only widget snapshot export action',()=>{
   assert.match(row.textContent,/read-only snapshot with Scriptable/i);
   row.onclick();
   assert.ok(calls.some(call=>call[0]==='exportWidgetSnapshot'));
+});
+
+test('Settings provides the one-time Scriptable helper package action',()=>{
+  const {view,calls}=createHarness();
+  const row=walk(view,node=>node.id==='setting-download-scriptable-setup')[0];
+  assert.ok(row,'first-time Scriptable setup should be available from Settings');
+  assert.match(row.textContent,/first-time setup/i);
+  row.onclick();
+  assert.ok(calls.some(call=>call[0]==='downloadScriptableSetup'));
 });
 
 test('Settings exposes a direct Scriptable install and update action',()=>{
@@ -224,6 +234,8 @@ test('Settings View is composed through the Settings Controller with explicit se
   assert.match(app, /const settingsController=createSettingsController\(\{/);
   assert.match(app, /const SCRIPTABLE_WIDGET_INSTALL_URL = 'https:\/\/open\.scriptable\.app\/run\/InstallWidgets\?target=habit-tracker';/);
   assert.match(app, /openScriptableInstaller:\(\)=>\{ window\.location\.href = SCRIPTABLE_WIDGET_INSTALL_URL; \}/);
+  assert.match(app, /const SCRIPTABLE_INSTALLER_PACKAGE_URL = 'https:\/\/raw\.githubusercontent\.com\/ashutoshchopde\/Iphone_Widgets\/main\/Daily_Motivational_Quotes\/install\/InstallWidgets\.scriptable';/);
+  assert.match(app, /downloadScriptableSetup:\(\)=>\{ window\.location\.href = SCRIPTABLE_INSTALLER_PACKAGE_URL; \}/);
   assert.match(app, /function renderSettings\(view\)\s*\{\s*return settingsController\.renderSettings\(view\);\s*\}/);
   assert.doesNotMatch(app, /window\.HabitSettingsView/);
   assert.doesNotMatch(entry, /settings-view\.js|settings-view\.mjs|settings-controller\.mjs/);
