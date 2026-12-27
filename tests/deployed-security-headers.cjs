@@ -88,7 +88,7 @@ function parseCspDirectives(policy){
 function cspHasExactRequirements(policy){
   const directives=parseCspDirectives(policy);
   if(!directives) return false;
-  const dangerousSources=new Set([\"'unsafe-inline'\",\"'unsafe-eval'\",'https:','*']);
+  const dangerousSources=new Set(["'unsafe-inline'","'unsafe-eval'",'https:','*']);
   if(Object.values(directives).some(sources=>sources.some(source=>dangerousSources.has(source)))) return false;
   return REQUIRED_CSP_DIRECTIVES.every(([name,expected])=>{
     if(!Object.prototype.hasOwnProperty.call(directives,name)) return false;
