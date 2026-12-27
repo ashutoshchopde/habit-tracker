@@ -95,6 +95,7 @@ function createHarness(overrides = {}) {
     formatDateTime: () => 'Not recorded',
     formatBackupSize: bytes => bytes + ' bytes',
     openExportSheet: () => calls.push(['openExportSheet']),
+    exportWidgetSnapshot: () => calls.push(['exportWidgetSnapshot']),
     importData: () => calls.push(['importData']),
     exportCSV: () => calls.push(['exportCSV']),
     restoreAutoBackup: () => calls.push(['restoreAutoBackup']),
@@ -135,6 +136,15 @@ test('Settings view renders the documented sections, backup health and single re
   assert.ok(text.includes('Anyone with access to this browser profile may read them'));
   assert.ok(text.includes('extensions with suitable access'));
   assert.equal(walk(view, node => node.id === 'setting-device-data-protection').length, 1);
+});
+
+test('Settings exposes a separate read-only widget snapshot export action',()=>{
+  const {view,calls}=createHarness();
+  const row=walk(view,node=>node.id==='setting-export-widget-snapshot')[0];
+  assert.ok(row,'the widget snapshot action should be discoverable under Data & Backup');
+  assert.match(row.textContent,/read-only file for iPhone widgets/i);
+  row.onclick();
+  assert.ok(calls.some(call=>call[0]==='exportWidgetSnapshot'));
 });
 
 test('Settings communicates when device encryption is enabled',()=>{

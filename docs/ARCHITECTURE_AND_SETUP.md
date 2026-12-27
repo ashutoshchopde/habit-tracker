@@ -307,7 +307,12 @@ The app cannot provide true offline-first access on the very first uncached visi
 
 A newly installed worker is detected and the app presents an update action. When the user refreshes, the application flushes pending storage writes before reloading. On worker controller change, an already-controlled page follows the same flush-before-reload path so that an update does not interrupt pending saves.
 
-## 9. Security and privacy boundaries
+### Read-only Scriptable widget export
+
+The app exposes a separate `WidgetSnapshotModel` projection for the optional Scriptable iPhone companion. It is generated from the current in-memory habit list and the canonical schedule, rest-day, completion, weekly-target and range-count selectors. The projection includes only active Build habit display names, sanitized hex colors, daily/weekly progress, the local date and timezone. It is never persisted by the PWA and does not use the full backup store. On iOS, the controller invokes `navigator.share()` synchronously from the Settings row action so the native share sheet retains transient user activation. A direct JSON download is the fallback where file sharing is unavailable.
+
+The Scriptable side imports a user-selected file into its own local documents directory after schema validation, preview and explicit confirmation. Widget rendering only reads that file. There is no network sync, cloud account, shared storage, credential, or write path back into the PWA. The imported widget snapshot is stale until the user exports and imports a replacement; iOS may defer widget refreshes. See [Backup and restore](backup-and-restore.md) for the payload fields and privacy implications.
+
 
 Security controls present in the repository include:
 

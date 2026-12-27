@@ -63,6 +63,10 @@ function createHarness(overrides={}){
     }
   }
   let eraseCalls=0;
+  const downloads=[];
+  class FakeFile{
+    constructor(parts,name,options={}){this.content=parts.join('');this.name=name;this.type=options.type||'';this.size=Buffer.byteLength(this.content,'utf8');}
+  }
   const dependencies={
     store,inspector,storage:{
       getItem:key=>storageValues.get(key)||null,
@@ -73,6 +77,9 @@ function createHarness(overrides={}){
     validateImport:value=>value&&value.valid?{clean:true,payload:value}:null,
     applyImport:async value=>{applied.push(value);return true;},
     saveExportFile:json=>{const file={json};saved.push(file);return file;},
+    createWidgetSnapshot:overrides.createWidgetSnapshot||(()=>({type:'habit-tracker.widget-snapshot',dateKey:'2026-12-27',dailyHabits:[],weeklyHabits:[]})),
+    FileCtor:FakeFile,
+    downloadWidgetSnapshot:(json,filename)=>downloads.push({json,filename}),
     flushStorage:async()=>{calls.push(['flush']);if(overrides.flushError) throw new Error('flush failed');},
     encryptData:async(contents,password)=>({encrypted:true,contents,password}),
     decryptData:overrides.decryptData||(async(_payload,password)=>{
@@ -92,7 +99,7 @@ function createHarness(overrides={}){
     now:()=>overrides.now??100_000_000
   };
   const controller=createBackupController(dependencies);
-  return {controller,calls,scheduled,notices,alerts,prompts,confirmations,applied,saved,writes,storageValues,view,dependencies,getFileInput:()=>fileInput,setTimestamp:value=>{timestamp=value;},get eraseCalls(){return eraseCalls;}};
+  return {controller,calls,scheduled,notices,alerts,prompts,confirmations,applied,saved,writes,downloads,storageValues,view,dependencies,getFileInput:()=>fileInput,setTimestamp:value=>{timestamp=value;},get eraseCalls(){return eraseCalls;}};
 }
 
 test('controller rejects missing explicit dependencies',()=>{
@@ -132,6 +139,40 @@ test('export sheet delegates markup and plain/encrypted save actions to controll
   assert.equal(JSON.parse(secure.json).password,'a sufficiently long password');
   assert.equal(await context.onShare(secure),true);
   assert.ok(h.calls.some(call=>call[0]==='share'));
+});
+
+test('widget snapshot invokes the native share sheet synchronously without touching full backup state',()=>{
+  let shared=null;
+  const h=createHarness({navigator:{
+    canShare:value=>value.files?.[0]?.name==='habit-tracker-widget-2026-12-27.json',
+    share:value=>{shared=value;return Promise.resolve();}
+  }});
+  assert.equal(h.controller.exportWidgetSnapshot(),true);
+  assert.equal(shared.title,'Habit Tracker Widget Snapshot');
+  assert.equal(shared.files[0].type,'application/json');
+  assert.equal(JSON.parse(shared.files[0].content).type,'habit-tracker.widget-snapshot');
+  assert.equal(h.writes.length,0,'widget export must not write a full backup snapshot');
+  assert.equal(h.saved.length,0,'widget export must not update backup restore points');
+  assert.equal(h.downloads.length,0);
+});
+
+test('widget snapshot falls back to a direct download when file sharing is unavailable',()=>{
+  const h=createHarness({navigator:{}});
+  assert.equal(h.controller.exportWidgetSnapshot(),true);
+  assert.equal(h.downloads.length,1);
+  assert.equal(h.downloads[0].filename,'habit-tracker-widget-2026-12-27.json');
+  assert.equal(JSON.parse(h.downloads[0].json).type,'habit-tracker.widget-snapshot');
+  assert.equal(h.saved.length,0);
+});
+
+test('widget snapshot refuses oversized exports and records snapshot failures without mutation',()=>{
+  const oversized=createHarness({createWidgetSnapshot:()=>({dateKey:'2026-12-27',data:'x'.repeat(110_000)})});
+  assert.equal(oversized.controller.exportWidgetSnapshot(),false);
+  assert.equal(oversized.downloads.length,0);
+  const failed=createHarness({createWidgetSnapshot:()=>{throw new Error('snapshot unavailable');}});
+  assert.equal(failed.controller.exportWidgetSnapshot(),false);
+  assert.ok(failed.calls.some(call=>call[0]==='diagnostic'&&call[1]==='app-widget-snapshot-failed'));
+  assert.equal(failed.writes.length,0);
 });
 
 test('export flush failure does not create a file or report a successful save',async()=>{

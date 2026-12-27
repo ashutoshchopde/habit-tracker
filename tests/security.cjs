@@ -529,6 +529,22 @@ test('Per-habit consistency analytics remain read-only, bounded and explicit abo
   assert.match(activityStore,/function get\(/);
 });
 
+test('Widget snapshot export is isolated from full backups and only receives the safe public projection',()=>{
+  const widgetModel=read('src/models/widget-snapshot-model.mjs');
+  const backupController=read('src/controllers/backup-controller.mjs');
+  const settingsView=read('src/views/settings-view.mjs');
+  assert.match(widgetModel,/type: 'habit-tracker\\.widget-snapshot'/);
+  assert.match(widgetModel,/dailyHabits/);
+  assert.match(widgetModel,/weeklyHabits/);
+  assert.doesNotMatch(widgetModel,/noteKey|notePrefix|todo|goalStore|backupStore|vault/i,
+    'the widget projection must not include notes, tasks, goal event stores or backups');
+  assert.match(backupController,/function exportWidgetSnapshot\\(\\)/);
+  assert.match(backupController,/navigator\\.share\\(\\{files:\\[file\\],title:'Habit Tracker Widget Snapshot'\\}\\)/);
+  assert.match(settingsView,/setting-export-widget-snapshot/);
+  assert.doesNotMatch(backupController,/exportWidgetSnapshot[\\s\\S]{0,1100}writeSnapshot\\(/,
+    'a widget export must not write or rotate automatic restore points');
+});
+
 test('All runtime modules avoid dynamic code execution, unsafe HTML parsing and outbound loaders',()=>{
   for(const sourcePath of securityRuntimePaths){
     const source=read(sourcePath);

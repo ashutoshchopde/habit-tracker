@@ -6,6 +6,7 @@ const MAX_IMPORT_BYTES=MAX_BACKUP_FILE_BYTES;
 const MAX_EXPORT_BYTES=MAX_IMPORT_BYTES;
 const BACKUP_INTERVAL_MS=86400000;
 const MIN_PASSWORD_LENGTH=12;
+const MAX_WIDGET_SNAPSHOT_BYTES=100_000;
 
 function validate(dependencies){
   if(!dependencies||typeof dependencies!=='object'||Array.isArray(dependencies)){
@@ -16,7 +17,7 @@ function validate(dependencies){
     'flushStorage','encryptData','decryptData','getModalHost','createFileInput',
     'captureModalFocusRestore','showModal','hideModal','showAppPrompt',
     'showAppConfirm','showAppAlert','showToast','recordDiagnostic','rerender',
-    'eraseAllData','schedule'
+    'eraseAllData','schedule','createWidgetSnapshot','FileCtor','downloadWidgetSnapshot'
   ];
   for(const name of functions){
     if(typeof dependencies[name]!=='function') throw new TypeError('Backup controller requires '+name);
@@ -57,7 +58,7 @@ export function createBackupController(dependencies){
     decryptData,getModalHost,createFileInput,FileReaderCtor,
     captureModalFocusRestore,showModal,hideModal,showAppPrompt,
     showAppConfirm,showAppAlert,showToast,recordDiagnostic,rerender,
-    eraseAllData,schedule,navigator,now=Date.now
+    eraseAllData,schedule,navigator,createWidgetSnapshot,FileCtor,downloadWidgetSnapshot,now=Date.now
   }=dependencies;
   let disposed=false;
 
@@ -188,6 +189,42 @@ export function createBackupController(dependencies){
     }catch(error){
       if(error&&error.name==='AbortError') showToast('Share cancelled');
       else showToast('Could not open the share sheet');
+      return false;
+    }
+  }
+
+  function exportWidgetSnapshot(){
+    if(!active()) return false;
+    try{
+      // Build synchronously and invoke Web Share before returning to preserve
+      // the transient user activation required by iOS Safari.
+      const snapshot=createWidgetSnapshot();
+      const serialized=JSON.stringify(snapshot);
+      const bytes=new TextEncoder().encode(serialized).length;
+      if(bytes>MAX_WIDGET_SNAPSHOT_BYTES){
+        showToast('Widget snapshot is too large to share');
+        return false;
+      }
+      const filename='habit-tracker-widget-'+snapshot.dateKey+'.json';
+      const file=new FileCtor([serialized],filename,{type:'application/json'});
+      if(typeof navigator.share==='function' && typeof navigator.canShare==='function' &&
+          navigator.canShare({files:[file]})){
+        const sharing=navigator.share({files:[file],title:'Habit Tracker Widget Snapshot'});
+        Promise.resolve(sharing).then(()=>{
+          if(active()) showToast('Widget snapshot shared');
+        }).catch(error=>{
+          if(!active()) return;
+          if(error&&error.name==='AbortError') showToast('Share cancelled');
+          else showToast('Could not share widget snapshot');
+        });
+        return true;
+      }
+      downloadWidgetSnapshot(serialized,filename);
+      showToast('Widget snapshot downloaded');
+      return true;
+    }catch(_error){
+      recordDiagnostic('app-widget-snapshot-failed');
+      showToast('Could not create widget snapshot');
       return false;
     }
   }
@@ -377,6 +414,7 @@ export function createBackupController(dependencies){
     getBackupHealth,
     formatBackupSize,
     openExportSheet,
+    exportWidgetSnapshot,
     importFromFile,
     importFile,
     restoreSnapshot,
