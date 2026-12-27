@@ -47,7 +47,7 @@ function createHarness(initialTab = 'habits') {
       querySelectorAll(selector) {
         const found = [];
         const matches = node => selector === '.heatmap-day[aria-pressed="true"]' &&
-          String(node.attributes.class || '').split(/\\s+/).includes('heatmap-day') &&
+          String(node.attributes.class || '').split(' ').includes('heatmap-day') &&
           node.attributes['aria-pressed'] === 'true';
         const visit = node => {
           for (const child of node.children || []) {
