@@ -167,6 +167,15 @@ module.exports = [
       }
     }
   },
+
+  {
+    files: ['scripts/test-deployed-pwa.cjs'],
+    languageOptions: {
+      globals: {
+        ...globals.browser
+      }
+    }
+  },
   {
     files: ['server.js'],
     languageOptions: {
