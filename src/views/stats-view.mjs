@@ -11,7 +11,8 @@ export function renderStatsView(view, context) {
       completedInMonth, daysInMonth, expectedForMonth, filterTodayHabits,
       formatDate, formatForgivingUnits, formatLocalDate, getTrackingProgress,
       getWeekStart, getWeekdayLabels, isCompletedOnDate, isRestDay,
-      isSameDay, isScheduledOn, makeAvatar, openCalendar, pctFor,
+      isSameDay, isScheduledOn, makeAvatar, openCalendar, toggleHabitDay,
+      openTrackingEntry, pctFor,
       renderSreReliabilityOverview, sanitizeCategory, saveStatsPreferences,
       statusFor
     } = context;
@@ -22,7 +23,8 @@ export function renderStatsView(view, context) {
       completedInMonth, daysInMonth, expectedForMonth, filterTodayHabits,
       formatDate, formatForgivingUnits, formatLocalDate, getTrackingProgress,
       getWeekStart, getWeekdayLabels, isCompletedOnDate, isRestDay, isSameDay,
-      isScheduledOn, makeAvatar, openCalendar, pctFor, renderSreReliabilityOverview,
+      isScheduledOn, makeAvatar, openCalendar, toggleHabitDay, openTrackingEntry,
+      pctFor, renderSreReliabilityOverview,
       sanitizeCategory, saveStatsPreferences, statusFor
     ];
     if (requiredFunctions.some(fn => typeof fn !== 'function') ||
@@ -90,10 +92,26 @@ function renderHeatmapDayDetails(container,active,date){
     const tracked = ['quantitative','timer'].includes(habit.trackingType) ? getTrackingProgress(habit,date) : null;
     const status = rest ? 'Rest day' : done ? 'Completed' :
       tracked && tracked.current>0 ? 'In progress' : 'Not completed';
-    list.appendChild(el('div',{class:'heatmap-day-detail-row'},
+    const row = el('div',{class:'heatmap-day-detail-row'},
       el('span',{},habit.name),
       el('span',{class:'heatmap-day-detail-status'+(done?' is-complete':'')},status)
-    ));
+    );
+    if (!rest && !habit.paused && !habit.archived && date <= todayDate()){
+      if (['quantitative','timer'].includes(habit.trackingType) &&
+          (!habit.goalDirection || habit.goalDirection === 'build')){
+        const action = el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},'Log progress');
+        action.onclick = () => openTrackingEntry(habit.id,date);
+        row.appendChild(action);
+      } else if (!habit.goalDirection || habit.goalDirection === 'build'){
+        const action = el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},
+          done ? 'Undo completion' : 'Backfill');
+        action.onclick = () => {
+          if (toggleHabitDay(habit.id,date)) rerender();
+        };
+        row.appendChild(action);
+      }
+    }
+    list.appendChild(row);
   }
   container.appendChild(list);
 }
@@ -231,6 +249,11 @@ function renderWeeklyReview(view, active, today){
       setPercentageStyle(fill,'width',habit.completionRate);
       track.appendChild(fill);
       row.appendChild(track);
+    }
+    if (typeof habit.id === 'string' && habit.id && !habit.paused && habit.expected > 0){
+      const reviewButton = el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},'Review habit');
+      reviewButton.onclick = () => openCalendar(habit.id,review.cutoff);
+      row.appendChild(reviewButton);
     }
     list.appendChild(row);
   }

@@ -1,5 +1,6 @@
 import { setHexColorStyle,setPercentageStyle } from '../utils/view-style.mjs';
-export function openCalendarView(habitId, context) {
+import { isRestActivityRecord } from '../utils/activity-semantics.mjs';
+export function openCalendarView(habitId, context, initialDate) {
   if (!context || typeof context !== 'object') throw new TypeError('Calendar view requires an application context');
   const { state, document, setFocusRestore, todayDate, computeStreaks, el, hideModal, makeAvatar, openHabitForm, logReduceMeasurement, logBreakOccurrence, getReduceUsage, goalStore, formatLocalDate, showAppConfirm, showToast, exportICS, openStreakCardModal, icon, CalendarHistoryModel, getWeekdayLabels, formatDate, getActivityRecordForDate, getTrackingProgress, formatTrackingAmount, isCompletedOnDate, isSameDay, isScheduledOn, isHabitOnVacation, HabitStorage, maxNoteLength, noteKey, toggleDay, openTrackingEntry, activityStore, activitySchemaVersion, haptic, render, showModal } = context;
   const requiredFunctions = [setFocusRestore,todayDate,computeStreaks,el,hideModal,makeAvatar,openHabitForm,logReduceMeasurement,logBreakOccurrence,getReduceUsage,formatLocalDate,showAppConfirm,showToast,exportICS,openStreakCardModal,icon,getWeekdayLabels,formatDate,getActivityRecordForDate,getTrackingProgress,formatTrackingAmount,isCompletedOnDate,isSameDay,isScheduledOn,noteKey,toggleDay,openTrackingEntry,haptic,render,showModal];
@@ -9,8 +10,11 @@ export function openCalendarView(habitId, context) {
   const h = state.habits.find(x => x.id === habitId);
   if (!h) return false;
   const today = todayDate();
-  let y = today.getFullYear(), m = today.getMonth();
-  let selectedDate = new Date(today);
+  const requestedDate = initialDate === undefined ? null : new Date(initialDate);
+  const selectedDate = requestedDate && Number.isFinite(requestedDate.getTime()) && requestedDate <= today
+    ? new Date(requestedDate) : new Date(today);
+  selectedDate.setHours(0,0,0,0);
+  let y = selectedDate.getFullYear(), m = selectedDate.getMonth();
 
   function draw(){
     const c = document.getElementById('modal-content'); c.innerHTML = '';
@@ -119,7 +123,7 @@ export function openCalendarView(habitId, context) {
       const isSelected = isSameDay(date, selectedDate);
       const scheduled = isScheduledOn(h, date);
       const vacationDay = checkVacation(h, date);
-      const restDay = !done && (vacationDay || (!!activityRecord && activityRecord.status === 'skipped'));
+      const restDay = !done && (vacationDay || isRestActivityRecord(activityRecord));
       const dateLabel = formatDate(date,{weekday:'long',year:'numeric',month:'long',day:'numeric'});
       const progressDescription = trackedProgress
         ? (h.trackingType === 'timer'
@@ -194,7 +198,7 @@ export function openCalendarView(habitId, context) {
     const selectedRecord = getActivityRecordForDate(h,selectedDate);
     const selectedVacation = checkVacation(h,selectedDate);
     const selectedProgress = getTrackingProgress(h,selectedDate);
-    if (selectedProgress && !selectedVacation && (!selectedRecord || selectedRecord.status !== 'skipped') &&
+    if (selectedProgress && !selectedVacation && !isRestActivityRecord(selectedRecord) &&
         isScheduledOn(h,selectedDate) && selectedDate <= today){
       const progressText = h.trackingType === 'timer'
         ? formatTrackingAmount(selectedProgress.current,'timer') + ' / ' +
@@ -211,9 +215,54 @@ export function openCalendarView(habitId, context) {
       logProgressButton.onclick = () => openTrackingEntry(h.id,selectedDate);
       c.appendChild(logProgressButton);
     }
-    const isRestDay = !!selectedRecord && selectedRecord.status === 'skipped' &&
-      selectedRecord.reason === 'Rest day';
+    const isRestDay = isRestActivityRecord(selectedRecord);
     const selectedDone = isCompletedOnDate(h,selectedDate);
+    const isTaggedSkip = !!selectedRecord && selectedRecord.status === 'skipped' && !isRestDay;
+    if ((!h.goalDirection || h.goalDirection === 'build') &&
+        (h.trackingType || 'binary') === 'binary' && isScheduledOn(h,selectedDate) &&
+        selectedDate <= today && !selectedVacation && !selectedDone && !isRestDay){
+      const reasons = ['Busy','Sick','Rest','Forgot'];
+      const skipPanel = el('div',{class:'row-actions',style:'margin-top:10px;align-items:center'});
+      const reasonSelect = el('select',{'aria-label':'Skip reason'});
+      reasonSelect.appendChild(el('option',{value:''},'Choose a reason'));
+      for (const reason of reasons){
+        reasonSelect.appendChild(el('option',{value:reason},reason));
+      }
+      if (isTaggedSkip && reasons.includes(selectedRecord.reason)) reasonSelect.value = selectedRecord.reason;
+      const saveSkip = el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},
+        isTaggedSkip ? 'Update skip' : 'Save skip');
+      saveSkip.onclick = () => {
+        const reason = String(reasonSelect.value || '');
+        if (!reasons.includes(reason)){
+          showToast('Choose a skip reason');
+          return;
+        }
+        const timestamp = new Date().toISOString();
+        activityStore.set({
+          habitId:h.id,date:dateStr,schemaVersion:activitySchemaVersion,
+          status:'skipped',source:'app',value:null,durationSeconds:null,
+          completedAt:null,createdAt:timestamp,updatedAt:timestamp,reason
+        });
+        showToast(reason === 'Rest' ? 'Rest day recorded' : 'Skip recorded');
+        haptic(8);
+        render();
+        draw();
+      };
+      skipPanel.appendChild(reasonSelect);
+      skipPanel.appendChild(saveSkip);
+      if (isTaggedSkip){
+        const undoSkip = el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},'Undo skip');
+        undoSkip.onclick = () => {
+          activityStore.remove(h.id,dateStr);
+          showToast('Skip removed');
+          haptic(8);
+          render();
+          draw();
+        };
+        skipPanel.appendChild(undoSkip);
+      }
+      c.appendChild(skipPanel);
+    }
     if (selectedVacation && !selectedDone){
       c.appendChild(el('div',{class:'habit-meta','aria-live':'polite'},'Vacation day — streak frozen on this date.'));
     } else if (isScheduledOn(h,selectedDate) && selectedDate <= today &&

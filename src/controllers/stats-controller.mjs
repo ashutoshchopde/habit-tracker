@@ -287,6 +287,10 @@ export function createStatsController(dependencies){
       isScheduledOn,
       makeAvatar,
       openCalendar,
+      toggleHabitDay:typeof dependencies.toggleHabitDay === 'function'
+        ? dependencies.toggleHabitDay : () => false,
+      openTrackingEntry:typeof dependencies.openTrackingEntry === 'function'
+        ? dependencies.openTrackingEntry : () => false,
       pctFor,
       renderSreReliabilityOverview,
       sanitizeCategory,

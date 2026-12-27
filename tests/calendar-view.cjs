@@ -372,7 +372,7 @@ test('Calendar View is a named ESM dependency and removes the legacy global', ()
   assert.match(app,/openCalendar:habitDetailController\.openCalendar/);
   assert.match(detailController,/^export function createHabitDetailController\(/m);
   assert.doesNotMatch(detailController,/window\.HabitDetailController|globalThis\.HabitDetailController/);
-  assert.match(detailController,/return calendarView\.open\(habitId,getCalendarContext\(\)\)/);
+  assert.match(detailController,/return calendarView\.open\(habitId,getCalendarContext\(\),initialDate\)/);
 });
 
 test('Break-habit calendar delegates occurrence logging to the application controller', async () => {
