@@ -105,7 +105,7 @@ Run:
 node tests/deployed-security-headers.cjs
 ```
 
-The scheduled/manual workflow `.github/workflows/security-posture.yml` verifies HTTPS, the deployed version, HTML-meta CSP supported directives, no-referrer policy and actual HTTP response headers.
+The scheduled/manual workflow `.github/workflows/security-posture.yml` verifies HTTPS, the deployed version, the CSP directives, the no-referrer policy and actual HTTP response headers. It separately reports `frame-ancestors 'none'` as protected only when that directive is present in the CSP **HTTP response header**; an HTML meta policy cannot enforce it.
 
 A green audit means the page and checked policies are available; it does **not** mean missing response headers are enforced. Missing `X-Frame-Options`, `X-Content-Type-Options`, Permissions Policy and cross-origin isolation headers must remain visible as warnings while direct GitHub Pages hosting is used.
 
