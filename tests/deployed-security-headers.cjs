@@ -6,7 +6,7 @@ const REQUIRED_POLICY={
   'strict-transport-security':/max-age=\d+/i,
   'x-content-type-options':/^nosniff$/i,
   'x-frame-options':/^(deny|sameorigin)$/i,
-  'referrer-policy':/^(no-referrer|strict-origin|strict-origin-when-cross-origin)$/i,
+  'referrer-policy':/^no-referrer$/i,
   'permissions-policy':/(?=.*camera=\(\))(?=.*microphone=\(\))(?=.*geolocation=\(\))(?=.*payment=\(\))(?=.*usb=\(\))/i,
   'cross-origin-opener-policy':/^same-origin$/i,
   'cross-origin-resource-policy':/^same-origin$/i
@@ -29,20 +29,146 @@ function parseReleaseVersion(source,expectedVersion=EXPECTED_RELEASE_VERSION){
   return version;
 }
 
-function metaContent(html,name){
-  const tags=html.match(/<meta\b[^>]*>/gi) || [];
+function parseMetaAttributes(tag){
+  const source=String(tag).replace(/^<meta\b/i,'').replace(/\/?\s*>$/,'');
+  const attributes=Object.create(null);
+  const pattern=/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+)))?/g;
+  for(const match of source.matchAll(pattern)){
+    const name=match[1].toLowerCase();
+    if(Object.prototype.hasOwnProperty.call(attributes,name)) continue;
+    attributes[name]=match[2]!==undefined?match[2]
+      :match[3]!==undefined?match[3]
+        :match[4]!==undefined?match[4]:'';
+  }
+  return attributes;
+}
+
+function findMetaValue(html,selectorName,expectedValue,contentAttribute){
+  const tags=String(html).match(/<meta\b[^>]*>/gi) || [];
   for(const tag of tags){
-    const nameMatch=tag.match(/\bname\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
-    if(!nameMatch) continue;
-    const actualName=nameMatch[1] || nameMatch[2] || '';
-    if(actualName.toLowerCase()!==String(name).toLowerCase()) continue;
-    const contentMatch=tag.match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
-    return contentMatch ? (contentMatch[1] || contentMatch[2] || '') : '';
+    const attributes=parseMetaAttributes(tag);
+    if(String(attributes[selectorName]||'').toLowerCase()!==String(expectedValue).toLowerCase()) continue;
+    return typeof attributes[contentAttribute]==='string'?attributes[contentAttribute]:'';
   }
   return '';
 }
 
+function extractMetaContent(html,name){
+  return findMetaValue(html,'name',name,'content');
+}
+
+function extractMetaHttpEquiv(html,value){
+  return findMetaValue(html,'http-equiv',value,'content');
+}
+
+const REQUIRED_CSP_DIRECTIVES=[
+  ['script-src',["'self'"]],
+  ['style-src-attr',["'none'"]],
+  ['connect-src',["'self'"]],
+  ['object-src',["'none'"]],
+  ['frame-src',["'none'"]],
+  ['base-uri',["'none'"]],
+  ['form-action',["'none'"]]
+];
+
+function parseCspDirectives(policy){
+  if(typeof policy!=='string'||!policy.trim()) return null;
+  const directives=Object.create(null);
+  for(const rawDirective of policy.split(';')){
+    const tokens=rawDirective.trim().split(/\s+/).filter(Boolean);
+    if(!tokens.length) continue;
+    const name=tokens.shift().toLowerCase();
+    if(!/^[a-z][a-z0-9-]*$/.test(name) ||
+        Object.prototype.hasOwnProperty.call(directives,name)) return null;
+    directives[name]=tokens.map(token=>token.toLowerCase());
+  }
+  return directives;
+}
+
+function cspHasExactRequirements(policy){
+  const directives=parseCspDirectives(policy);
+  if(!directives) return false;
+  return REQUIRED_CSP_DIRECTIVES.every(([name,expected])=>{
+    if(!Object.prototype.hasOwnProperty.call(directives,name)) return false;
+    const actual=directives[name];
+    return actual.length===expected.length&&
+      expected.every((token,index)=>actual[index]===token);
+  });
+}
+
+function hasPositiveHstsMaxAge(value){
+  if(typeof value!=='string') return false;
+  const directives=value.split(';').map(item=>item.trim()).filter(Boolean);
+  const maxAge=directives.filter(item=>/^max-age\s*=\s*\d+$/i.test(item));
+  if(maxAge.length!==1) return false;
+  const age=Number(maxAge[0].split('=')[1].trim());
+  return Number.isSafeInteger(age)&&age>0;
+}
+
+const REFERRER_POLICIES=new Set([
+  'no-referrer','no-referrer-when-downgrade','origin','origin-when-cross-origin',
+  'same-origin','strict-origin','strict-origin-when-cross-origin','unsafe-url'
+]);
+
+function enforcesNoReferrer(value){
+  if(typeof value!=='string'||!value.trim()) return false;
+  const policies=value.split(',').map(item=>item.trim().toLowerCase());
+  return policies.length>0&&policies.every(item=>REFERRER_POLICIES.has(item))&&
+    policies[policies.length-1]==='no-referrer';
+}
+
+function unsafeUrlError(message){
+  const error=new Error(message);
+  error.code='UNSAFE_DEPLOYMENT_URL';
+  return error;
+}
+
+function validateHttpsUrl(value,expectedOrigin){
+  let url;
+  try{ url=new URL(value); }
+  catch(_error){ throw unsafeUrlError('Deployment URL must be a valid absolute HTTPS URL.'); }
+  if(url.protocol!=='https:'||!url.hostname){
+    throw unsafeUrlError('Deployment URL and every redirect hop must use HTTPS.');
+  }
+  if(url.username||url.password){
+    throw unsafeUrlError('Deployment URL must not contain credentials.');
+  }
+  if(expectedOrigin&&url.origin!==expectedOrigin){
+    throw unsafeUrlError('Deployment redirect must remain on the configured HTTPS origin.');
+  }
+  return url;
+}
+
+const REDIRECT_STATUSES=new Set([301,302,303,307,308]);
+const MAX_REDIRECTS=5;
+
+async function fetchHttpsSameOrigin(input,options={},fetchImpl=fetch){
+  let current=validateHttpsUrl(input);
+  const origin=current.origin;
+  for(let redirects=0;redirects<=MAX_REDIRECTS;redirects++){
+    const response=await fetchImpl(current.href,{...options,redirect:'manual'});
+    if(!response||typeof response.status!=='number'){
+      throw new TypeError('Deployment fetch did not return a valid response.');
+    }
+    if(REDIRECT_STATUSES.has(response.status)){
+      if(redirects===MAX_REDIRECTS){
+        throw unsafeUrlError('Deployment exceeded the maximum number of HTTPS redirects.');
+      }
+      const location=response.headers&&response.headers.get('location');
+      if(!location){
+        throw unsafeUrlError('Deployment redirect did not include a Location header.');
+      }
+      current=validateHttpsUrl(new URL(location,current).href,origin);
+      continue;
+    }
+    if(response.url) validateHttpsUrl(response.url,origin);
+    return response;
+  }
+  throw unsafeUrlError('Deployment exceeded the maximum number of HTTPS redirects.');
+}
+
 async function main(){
+  const configuredUrl=validateHttpsUrl(SITE_URL);
   let response=null;
   let html='';
   let deployedReleaseVersion='';
@@ -51,16 +177,20 @@ async function main(){
     const controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),15000);
     try{
-      const candidate=await fetch(SITE_URL,{redirect:'follow',signal:controller.signal});
+      const candidate=await fetchHttpsSameOrigin(configuredUrl.href,{signal:controller.signal},fetch);
+      const candidateUrl=validateHttpsUrl(candidate.url||configuredUrl.href,configuredUrl.origin);
       const body=await candidate.text();
-      const policyMatch=body.match(/<meta\s+http-equiv=["']Content-Security-Policy["']\s+content="([^"]+)"/i);
-      const policy=candidate.headers.get('content-security-policy') || (policyMatch && policyMatch[1]) || '';
-      if(candidate.ok && candidate.url.startsWith('https://') &&
-          /frame-src\s+'none'/i.test(policy)){
-        const releaseUrl=new URL('release-version.mjs',candidate.url);
-        const releaseResponse=await fetch(releaseUrl,{cache:'no-store',redirect:'follow',signal:controller.signal});
-        if(!releaseResponse.ok || !releaseResponse.url.startsWith('https://') ||
-            new URL(releaseResponse.url).origin!==new URL(candidate.url).origin){
+      const policy=candidate.headers.get('content-security-policy') ||
+        extractMetaHttpEquiv(body,'content-security-policy');
+      if(candidate.ok && cspHasExactRequirements(policy)){
+        const releaseUrl=new URL('release-version.mjs',candidateUrl);
+        const releaseResponse=await fetchHttpsSameOrigin(releaseUrl.href,{
+          cache:'no-store',signal:controller.signal
+        },fetch);
+        const releaseResponseUrl=validateHttpsUrl(
+          releaseResponse.url||releaseUrl.href,candidateUrl.origin
+        );
+        if(!releaseResponse.ok || releaseResponseUrl.origin!==candidateUrl.origin){
           throw new Error('The deployed release-version.mjs asset is missing or was not served over the app HTTPS origin.');
         }
         deployedReleaseVersion=parseReleaseVersion(await releaseResponse.text());
@@ -70,6 +200,7 @@ async function main(){
       }
       lastError=new Error('The deployed page is not yet serving the latest HTTPS/CSP policy (HTTP '+candidate.status+').');
     }catch(error){
+      if(error&&error.code==='UNSAFE_DEPLOYMENT_URL') throw error;
       lastError=error;
     }finally{
       clearTimeout(timeout);
@@ -78,38 +209,35 @@ async function main(){
   }
   if(!response) throw new Error(lastError ? lastError.message : 'The deployed site did not become ready.');
   if(!response.ok) throw new Error('Deployed site returned HTTP '+response.status);
-  if(!response.url.startsWith('https://')) throw new Error('Deployed site did not finish on HTTPS: '+response.url);
+  validateHttpsUrl(response.url||configuredUrl.href,configuredUrl.origin);
   const findings=[];
   const cspHeader=response.headers.get('content-security-policy') || '';
-  const cspMetaMatch=html.match(/<meta\s+http-equiv=["']Content-Security-Policy["']\s+content="([^"]+)"/i);
-  const cspMeta=cspMetaMatch ? cspMetaMatch[1] : '';
+  const cspMeta=extractMetaHttpEquiv(html,'content-security-policy');
   const csp=cspHeader || cspMeta;
   if(!csp){
     throw new Error('No deployed Content-Security-Policy response header or HTML meta policy was found.');
   }
   for(const [header,pattern] of Object.entries(REQUIRED_POLICY)){
     const value=response.headers.get(header) || '';
-    if(value && pattern.test(value)){
+    const passed=header==='strict-transport-security'
+      ?hasPositiveHstsMaxAge(value)
+      :Boolean(value&&pattern.test(value));
+    if(passed){
       findings.push({header,status:'present',value});
     }else{
       findings.push({header,status:'missing-or-weak',value:value || '(not returned by host)'});
     }
   }
-  const policyChecks=[
-    ['script-src self',/script-src\s+[^;]*'self'/i.test(csp)],
-    ['style-src-attr none',/style-src-attr\s+'none'/i.test(csp)],
-    ['connect-src self',/connect-src\s+[^;]*'self'/i.test(csp)],
-    ['object-src none',/object-src\s+'none'/i.test(csp)],
-    ['frame-src none',/frame-src\s+'none'/i.test(csp)],
-    ['base-uri none',/base-uri\s+'none'/i.test(csp)],
-    ['form-action none',/form-action\s+'none'/i.test(csp)]
-  ];
-  for(const [name,passed] of policyChecks){
-    if(!passed) throw new Error('Deployed CSP is missing required directive: '+name);
+  const policyChecks=REQUIRED_CSP_DIRECTIVES.map(([name,tokens])=>[
+    name+' '+tokens.join(' '),
+    cspHasExactRequirements(csp)
+  ]);
+  if(!cspHasExactRequirements(csp)){
+    throw new Error('Deployed CSP contains missing, duplicate or weakened required directives.');
   }
   const referrerHeader=response.headers.get('referrer-policy') || '';
-  const referrerMeta=metaContent(html,'referrer');
-  if(!/no-referrer/i.test(referrerHeader) && !/no-referrer/i.test(referrerMeta)){
+  const referrerMeta=extractMetaContent(html,'referrer');
+  if(!enforcesNoReferrer(referrerHeader) && !enforcesNoReferrer(referrerMeta)){
     throw new Error('The deployed site does not enforce the expected no-referrer policy.');
   }
   console.log('Deployed URL:',response.url);
@@ -138,4 +266,8 @@ if(require.main===module){
   });
 }
 
-module.exports={parseReleaseVersion};
+module.exports={
+  parseReleaseVersion,extractMetaContent,extractMetaHttpEquiv,
+  parseCspDirectives,cspHasExactRequirements,hasPositiveHstsMaxAge,
+  enforcesNoReferrer,validateHttpsUrl,fetchHttpsSameOrigin
+};
