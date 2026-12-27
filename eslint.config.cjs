@@ -133,14 +133,18 @@ const noDynamicCodeRule={
         const constructorName=node.callee.type==='Identifier'?node.callee.name:memberPropertyName(node.callee);
         if(constructorName==='Function'){
           context.report({node,messageId:'functionCall'});
-        }else if(node.callee.type==='Identifier'&&node.callee.name==='Image'){
+        }else if(constructorName==='Image'){
           context.report({node,messageId:'imageConstructor'});
         }
       },
       ImportExpression(node){
         const source=node.source;
-        if(source&&source.type==='Literal'&&typeof source.value==='string'&&
-            (source.value.startsWith('https://')||source.value.startsWith('http://')||source.value.startsWith('//'))){
+        const value=source&&source.type==='Literal'
+          ?source.value
+          :source&&source.type==='TemplateLiteral'&&source.expressions.length===0
+            ?source.quasis[0].value.cooked:'';
+        if(typeof value==='string'&&
+            (value.startsWith('https://')||value.startsWith('http://')||value.startsWith('//'))){
           context.report({node,messageId:'remoteImport'});
         }
       }
