@@ -88,7 +88,7 @@ function createHarness(initialTab = 'habits') {
     weekReviewOffset: 0,
     yearHeatmapOffset: 0
   };
-  const calls = { rerenders: 0, openCalendar:[], toggleHabitDay:[], openTrackingEntry:[] };
+  const calls = { rerenders: 0, openCalendar:[], openHabitForm:[], toggleHabitDay:[], openTrackingEntry:[] };
   const fn = () => null;
   const context = {
     state: { habits: [], todos: [], weekStart: 1 },
@@ -123,6 +123,8 @@ function createHarness(initialTab = 'habits') {
     isScheduledOn: fn,
     makeAvatar: () => createNode('span'),
     openCalendar: (...args) => calls.openCalendar.push(args),
+    openHabitForm: habit => calls.openHabitForm.push(habit),
+    computeHabitAdjustmentSuggestions: () => [],
     toggleHabitDay: (...args) => { calls.toggleHabitDay.push(args); calls.rerenders++; return true; },
     openTrackingEntry: (...args) => calls.openTrackingEntry.push(args),
     pctFor: fn,
@@ -658,5 +660,57 @@ test('Monthly heatmap details offer direct backfill for scheduled binary habits'
   assert.equal(harness.calls.toggleHabitDay[0][0],'h1');
   assert.equal(harness.context.formatLocalDate(harness.calls.toggleHabitDay[0][1]),'2026-06-14');
   assert.equal(harness.calls.rerenders,1,'the completion controller performs the single required refresh');
+});
+
+
+
+test('Weekly review exposes direct editing and data-backed changes that require an explicit editor save',()=>{
+  const harness=createHarness('trends');
+  const habit={id:'h1',name:'Read',category:'Learning',goalDirection:'build',
+    trackingType:'binary',type:'weekdays',specificDays:[1,2,3,4,5],
+    sloTarget:80,startDate:'2026-01-01',archived:false,paused:false};
+  harness.context.state.habits=[habit];
+  harness.viewState.statsPreferences.weeklyCollapsed=false;
+  const cutoff=new Date(2026,5,14);
+  harness.context.getWeekStart=date=>new Date(date.getFullYear(),date.getMonth(),date.getDate()-((date.getDay()+6)%7));
+  harness.context.computeYearActivity=()=>({
+    completionRate:0,totalDone:0,totalScheduled:0,activeDays:0,days:[]
+  });
+  harness.context.computeWeekReview=()=>({
+    start:new Date(2026,5,8),end:new Date(2026,5,14),cutoff,isCurrentWeek:false,
+    totalExpected:5,totalCompleted:4,completionRate:80,activeDays:4,
+    habits:[{id:'h1',name:'Read',category:'Learning',expected:5,completed:4,completionRate:80,paused:false}]
+  });
+  const suggestion={
+    habitId:'h1',kind:'schedule',title:'Try a more focused schedule',
+    summary:'The previous four full weeks show a repeated weekday completion difference.',
+    evidence:{windowWeeks:4},
+    patch:{type:'specific_days',specificDays:[1,3,4,5]}
+  };
+  harness.context.computeHabitAdjustmentSuggestions=()=>[suggestion];
+  assert.equal(harness.render(),true);
+  const walk=(node,predicate,results=[])=>{
+    if(!node||typeof node!=='object') return results;
+    if(predicate(node)) results.push(node);
+    for(const child of node.children||[]) walk(child,predicate,results);
+    return results;
+  };
+  const edit=walk(harness.view,node=>node.tag==='button'&&node.textContent==='Edit')[0];
+  const review=walk(harness.view,node=>node.tag==='button'&&node.textContent==='Review habit')[0];
+  const apply=walk(harness.view,node=>node.tag==='button'&&node.textContent==='Review change')[0];
+  assert.ok(edit);
+  assert.ok(review);
+  assert.ok(apply);
+  edit.onclick();
+  assert.equal(harness.calls.openHabitForm[0],habit);
+  review.onclick();
+  assert.equal(harness.calls.openCalendar[0][0],'h1');
+  apply.onclick();
+  const proposed=harness.calls.openHabitForm[1];
+  assert.equal(proposed.id,'h1');
+  assert.equal(proposed.type,'specific_days');
+  assert.deepEqual(proposed.specificDays,[1,3,4,5]);
+  assert.equal(habit.type,'weekdays','the recommendation must not mutate live application state');
+  assert.deepEqual(habit.specificDays,[1,2,3,4,5]);
 });
 
