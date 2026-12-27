@@ -245,7 +245,7 @@ function handleNavigation(event) {
 
 function isAppShellNavigation(url, scope) {
   const relativePath=url.pathname.slice(scope.pathname.length);
-  return relativePath==='' || relativePath.endsWith('/') || /\\.html?$/i.test(relativePath);
+  return relativePath==='' || relativePath.endsWith('/') || /\.html?$/i.test(relativePath);
 }
 
 self.addEventListener('fetch', e => {

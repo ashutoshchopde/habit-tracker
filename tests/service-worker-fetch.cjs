@@ -464,3 +464,20 @@ test('navigation to a precached Scriptable download returns the package instead 
   await Promise.all(event.waitUntilPromises);
   assert.equal(harness.fetchCalls.length,0);
 });
+
+test('HTML document navigations retain the offline app-shell timeout', async () => {
+  const req=request('/habit-tracker/index.html','navigate');
+  const harness=createHarness({
+    scope:ORIGIN+'/habit-tracker/',
+    fetchImpl:()=>new Promise(()=>{})
+  });
+  const event=harness.dispatch(req);
+
+  assert.equal(event.waitUntilPromises.length,1);
+  while(harness.timers.size===0) await new Promise(resolve=>setImmediate(resolve));
+  harness.fireTimers();
+  const response=await event.responsePromise;
+  assert.equal(response.status,503,
+    'HTML navigations must use the app-shell fallback instead of unbounded asset fetching');
+  await Promise.all(event.waitUntilPromises);
+});
