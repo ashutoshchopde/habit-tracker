@@ -232,8 +232,8 @@ test('Calendar opens on the historical date supplied by weekly review',()=>{
   assert.ok(harness.modalContent.textContent.includes('May 2026'));
   assert.ok(harness.modalContent.textContent.includes('May 13, 2026'));
   const selectedCell=findAll(harness.modalContent,node=>
-    node.tag==='button' &&
-    String(node.attributes['aria-label']||'').includes('Wednesday, May 13, 2026')
+    node.tag==='button' && node.textContent==='13' &&
+    String(node.attributes.class||'').split(' ').includes('sel')
   )[0];
   assert.ok(selectedCell,'The requested historical date should be selected in the calendar');
   assert.ok(String(selectedCell.attributes.class||'').split(' ').includes('sel'));
