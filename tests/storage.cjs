@@ -601,6 +601,34 @@ async function main(){
     await fallbackPage.evaluate(()=>window.HabitAppReady);
     assert.equal(await fallbackPage.evaluate(()=>window.__HT_TEST_API__.storage.getItem('ht:test:fallback-record')),
       'fallback private note');
+
+    // Exercise the legacy KDF metadata upgrade on the localStorage backend.
+    // Version 0 and version 1 use the same 600k work factor, so migration must
+    // update metadata without rewriting any record ciphertext.
+    await fallbackPage.evaluate(()=>{
+      const marker=JSON.parse(localStorage.getItem('ht:__vault_meta:v1'));
+      delete marker.kdfVersion;
+      localStorage.setItem('ht:__vault_meta:v1',JSON.stringify(marker));
+    });
+    await fallbackPage.reload({waitUntil:'networkidle'});
+    await fallbackPage.locator('#vault-unlock').waitFor({state:'visible'});
+    await fallbackPage.locator('#vault-unlock-passphrase').fill('strong fallback device passphrase');
+    await fallbackPage.getByRole('button',{name:'Unlock Habit Tracker'}).click();
+    await fallbackPage.evaluate(()=>window.HabitAppReady);
+    const fallbackKdfMigration=await fallbackPage.evaluate(()=>({
+      marker:JSON.parse(localStorage.getItem('ht:__vault_meta:v1')||'null'),
+      ciphertext:localStorage.getItem('ht:test:fallback-record'),
+      value:window.__HT_TEST_API__.storage.getItem('ht:test:fallback-record'),
+      unrelated:localStorage.getItem('unrelated-app:key')
+    }));
+    assert.equal(fallbackKdfMigration.marker.kdfVersion,1,
+      'legacy localStorage vault metadata must be upgraded after a successful unlock');
+    assert.equal(fallbackKdfMigration.marker.iterations,600000);
+    assert.equal(fallbackKdfMigration.ciphertext,fallbackEnable.raw,
+      'metadata-only KDF migration must not rewrite localStorage record ciphertext');
+    assert.equal(fallbackKdfMigration.value,'fallback private note');
+    assert.equal(fallbackKdfMigration.unrelated,'leave this other app alone');
+
     // Use the real inactivity lifecycle to reach the locked screen. This
     // mirrors the IndexedDB recovery acceptance path and avoids manually
     // locking only the storage adapter while leaving its controller active.
