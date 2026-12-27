@@ -116,3 +116,19 @@ test('post-install preview runs the Habit Tracker widget instead of only opening
   assert.ok(source.includes('await Safari.open("scriptable:///run/" + encodeURIComponent(scriptToRun));'));
   assert.doesNotMatch(source, /scriptable:\/\/\/open\//);
 });
+
+
+test('installer selects iCloud storage from Scriptable iCloud script paths', () => {
+  const root = path.resolve(__dirname, '..');
+  const source = fs.readFileSync(path.join(root, 'downloads', 'InstallWidgets.js'), 'utf8');
+  const helper = source.match(/function usesICloudScriptDirectory\(filename\) \{[\s\S]*?\n\}/);
+  assert.ok(helper, 'the installer must expose its iCloud path decision as a testable helper');
+  const usesICloudScriptDirectory = vm.runInNewContext('(' + helper[0].replace(/^function usesICloudScriptDirectory/, 'function') + ')');
+
+  assert.equal(
+    usesICloudScriptDirectory('/private/var/mobile/Library/Mobile Documents/iCloud~dk.simonbs.Scriptable/Documents/InstallWidgets.js'),
+    true
+  );
+  assert.equal(usesICloudScriptDirectory('/var/mobile/Containers/Data/Application/123/Documents/InstallWidgets.js'), false);
+  assert.equal(usesICloudScriptDirectory(undefined), false);
+});

@@ -33,6 +33,13 @@ function selectTarget(target) {
   throw new Error("Unsupported install target. Use habit-tracker or an individual Habit Tracker script name.");
 }
 
+function usesICloudScriptDirectory(filename) {
+  // Scriptable iCloud script paths contain /iCloud~<bundle-id>/Documents/.
+  // The iCloud~ component appears before /Documents/, not after it.
+  return typeof filename === "string" && /(?:^|\/)iCloud~[^/]+\/Documents\//.test(filename);
+}
+
+
 function validateHttpResponse(file, statusCode) {
   if (statusCode !== 200) {
     throw new Error(file.filename + " download returned HTTP " + statusCode + ".");
@@ -127,7 +134,7 @@ async function main() {
     return;
   }
 
-  const existingManager = module.filename.indexOf("/Documents/iCloud~") !== -1
+  const existingManager = usesICloudScriptDirectory(module.filename)
     ? FileManager.iCloud()
     : FileManager.local();
 
