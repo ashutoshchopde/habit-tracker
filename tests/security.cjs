@@ -1499,7 +1499,7 @@ test('timezone matrix discovers model tests from the repository and aggregates a
   const matrix=require('../scripts/test-timezone-matrix.cjs');
   const discovered=matrix.discoverModelTests(root);
   const expected=fs.readdirSync(path.join(root,'tests'))
-    .filter(name=>/-model\\.cjs$/.test(name)||name==='date-key.cjs')
+    .filter(name=>/-model\.cjs$/.test(name)||name==='date-key.cjs')
     .sort()
     .map(name=>'tests/'+name);
   assert.deepEqual(discovered,expected);
