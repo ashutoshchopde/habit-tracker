@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 let installer;
 const ready = import('../src/utils/scriptable-installer.mjs').then(module => {
@@ -80,4 +81,27 @@ test('bundled Scriptable helper is a valid InstallWidgets package', () => {
   assert.ok(source.includes('habit-tracker'));
   assert.ok(source.includes('validateDownloadedSource'));
   assert.ok(source.includes('writeVerifiedFile'));
+});
+
+test('Scriptable installer defaults to Habit Tracker only and rejects other projects', () => {
+  const root = path.resolve(__dirname, '..');
+  const source = fs.readFileSync(path.join(root, 'downloads', 'InstallWidgets.js'), 'utf8');
+  const selector = source.match(/const INSTALL_FILES = \\[[\\s\\S]*?\\];\\s*function selectTarget\\(target\\) \\{[\\s\\S]*?\\n\\}/);
+
+  assert.ok(selector, 'the installer must keep its explicit approved-file allowlist');
+  const selectTarget = vm.runInNewContext(selector[0] + '\\nselectTarget');
+
+  const defaultFiles = JSON.parse(JSON.stringify(selectTarget(undefined)));
+  assert.deepEqual(defaultFiles.map(file => file.filename), [
+    'HabitTrackerWidget.js',
+    'ImportHabitSnapshot.js'
+  ]);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(selectTarget('habit-tracker'))).map(file => file.filename),
+    ['HabitTrackerWidget.js', 'ImportHabitSnapshot.js']
+  );
+  assert.equal(selectTarget('HabitTrackerWidget.js').length, 1);
+  assert.throws(() => selectTarget('all'), /Unsupported install target/);
+  assert.throws(() => selectTarget('QuoteWidget.js'), /Unsupported install target/);
+  assert.doesNotMatch(source, /Daily_Motivational_Quotes|ImportQuotes\\.js|QuoteWidget\\.js|quotes\\.txt/);
 });
