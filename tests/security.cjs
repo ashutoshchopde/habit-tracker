@@ -450,8 +450,12 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     assert.ok(assets.includes(source),'PWA discovery must precache module dependency ' + source);
   }
 
-  assert.match(themes,/window\.HABIT_THEMES\s*=/,
-    'First synchronous bootstrap defines the theme preset catalog');
+  assert.match(themes,/const THEMES\s*=/,
+    'First synchronous bootstrap defines the immutable theme preset catalog');
+  assert.match(themes,/Object\.defineProperty\(window,'HABIT_THEMES'/,
+    'The theme catalog global must be exposed as a non-writable property');
+  assert.match(themes,/deepFreezeTheme\(THEMES\)/,
+    'The built-in theme catalog must be recursively frozen before exposure');
   assert.match(theme,/window\.HABIT_THEMES/,
     'Second synchronous bootstrap consumes the theme preset catalog');
   assert.match(theme,/document\.documentElement\.setAttribute\('data-theme', resolved\)/,
@@ -1202,7 +1206,7 @@ test('ESLint scopes Service Worker globals and enables the requested correctness
     'only explicitly underscore-prefixed ignored catch bindings are exempt');
   assert.deepEqual(rules.eqeqeq, ['error', 'smart']);
   assert.equal(rules['no-var'], 'error');
-  assert.equal(rules['prefer-const'], 'warn');
+  assert.equal(rules['prefer-const'], 'error');
 });
 
 test('Required CI gate is reproducible, parallel, least-privilege and immutable', () => {
@@ -1492,4 +1496,81 @@ test('Browser smoke waits for HabitAppReady before inspecting post-reload state'
     'the raw promise await belongs only inside the readiness helper; reload assertions must use the helper');
   assert.ok((smoke.match(/await waitForHabitAppReady\(/g)||[]).length>=8,
     'the browser smoke suite must use the readiness helper across browser startup/reload paths');
+});
+
+
+test('timezone matrix discovers model tests from the repository and aggregates all zone failures',()=>{
+  const matrix=require('../scripts/test-timezone-matrix.cjs');
+  const discovered=matrix.discoverModelTests(root);
+  const expected=fs.readdirSync(path.join(root,'tests'))
+    .filter(name=>/-model\.cjs$/.test(name)||name==='date-key.cjs')
+    .sort()
+    .map(name=>'tests/'+name);
+  assert.deepEqual(discovered,expected);
+  assert.deepEqual(matrix.zones,[
+    'UTC','Asia/Kolkata','America/Los_Angeles','America/Phoenix','Pacific/Auckland'
+  ]);
+  assert.equal(matrix.ROOT,root,'the runner root must be derived from __dirname, not process.cwd()');
+
+  const calls=[];
+  const output={text:'' ,write(value){this.text+=value;}};
+  const result=matrix.runMatrix({
+    rootDir:root,
+    spawnSyncImpl:(executable,args,options)=>{
+      calls.push({executable,args,options});
+      return options.env.TZ==='America/Los_Angeles'
+        ?{status:null,signal:'SIGTERM'}
+        :{status:0,signal:null};
+    },
+    stdout:{write(){}},
+    stderr:output
+  });
+  assert.equal(calls.length,matrix.zones.length,'all configured timezones must run after a failure');
+  assert.ok(calls.every(call=>call.options.cwd===root));
+  assert.ok(calls.every(call=>!Object.prototype.hasOwnProperty.call(call.options,'shell')),
+    'the runner must keep spawnSync shell execution disabled');
+  assert.deepEqual(result.failures,[{timezone:'America/Los_Angeles',reason:'terminated by signal SIGTERM'}]);
+  assert.match(output.text,/SIGTERM/);
+});
+
+test('ESLint separates Node-only CommonJS files and blocks unsafe DOM HTML sinks',async()=>{
+  const {ESLint}=require('eslint');
+  const eslint=new ESLint({cwd:root});
+  const config=await eslint.calculateConfigForFile(path.join(root,'scripts','node-only-fixture.cjs'));
+  assert.equal(config.languageOptions.globals.window,undefined,
+    'Node-only .cjs scripts must not inherit the browser window global');
+  assert.equal(config.languageOptions.globals.document,undefined,
+    'Node-only .cjs scripts must not inherit the browser document global');
+  const severity=value=>Array.isArray(value)?value[0]:value;
+  for(const rule of [
+    'no-unreachable','no-fallthrough','no-redeclare','no-unsafe-finally',
+    'valid-typeof','no-global-assign'
+  ]){
+    assert.ok(config.rules[rule],'recommended core rule '+rule+' must be enabled');
+    assert.ok([2,'error'].includes(severity(config.rules[rule])),rule+' must be an error');
+  }
+  assert.ok([2,'error'].includes(severity(config.rules['prefer-const'])));
+  assert.ok([2,'error'].includes(severity(config.rules['security/no-unsafe-dom-sinks'])));
+
+  const lint=(code,file)=>eslint.lintText(code,{filePath:path.join(root,file)});
+  const nodeOnly=await lint('window.location.reload();','scripts/node-only-fixture.cjs');
+  assert.ok(nodeOnly[0].messages.some(message=>message.ruleId==='no-undef'),
+    'browser globals must be undefined in Node-only CommonJS scripts');
+  const browserTest=await lint('window.location.reload();','tests/browser-fixture.cjs');
+  assert.equal(browserTest[0].messages.some(message=>message.ruleId==='no-undef'),false,
+    'browser-backed tests keep browser globals for page.evaluate callbacks');
+
+  for(const [code,expectedRule] of [
+    ['target.innerHTML = input;','security/no-unsafe-dom-sinks'],
+    ['target.outerHTML = input;','security/no-unsafe-dom-sinks'],
+    ['document.write(input);','security/no-unsafe-dom-sinks'],
+    ["target.insertAdjacentHTML('beforeend', input);",'security/no-unsafe-dom-sinks']
+  ]){
+    const result=await lint(code,'src/views/dom-sink-fixture.mjs');
+    assert.ok(result[0].messages.some(message=>message.ruleId===expectedRule),
+      'unsafe DOM sink must be reported: '+code);
+  }
+  const safeClear=await lint("target.innerHTML = '';",'src/views/dom-clear-fixture.mjs');
+  assert.equal(safeClear[0].messages.some(message=>message.ruleId==='security/no-unsafe-dom-sinks'),false,
+    'empty-string clears remain allowed');
 });

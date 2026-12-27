@@ -108,3 +108,17 @@ test('build writes the app shell to the allowed _site directory', t => {
   assert.equal(fs.existsSync(path.join(output, 'sw.js')), true);
   assert.equal(fs.existsSync(path.join(output, 'release-version.mjs')), true);
 });
+
+
+test('build accepts only strict stable semantic versions',t=>{
+  const root=createFixture(t);
+  const packagePath=path.join(root,'package.json');
+  for(const version of ['01.2.3','1.02.3','1.2.03','1.2.3-rc.1','1.2.3+build.1']){
+    fs.writeFileSync(packagePath,JSON.stringify({version}));
+    assert.throws(()=>buildPwa({rootDir:root}),
+      /stable semantic product version/,
+      'non-stable or non-canonical version must be rejected: '+version);
+  }
+  fs.writeFileSync(packagePath,JSON.stringify({version:'0.1.0'}));
+  assert.equal(buildPwa({rootDir:root}).cacheName.startsWith('habit-tracker-v0.1.0-'),true);
+});

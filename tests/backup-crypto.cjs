@@ -21,7 +21,7 @@ test('versioned AES-GCM backup round-trips with bounded PBKDF2 metadata',async()
   assert.equal(envelope.kdf,'PBKDF2-HMAC-SHA-256');
   assert.equal(envelope.iterations,600000);
   assert.equal(await cryptoApi.decryptData(envelope,PASSWORD),'synthetic private habit data');
-  await assert.rejects(()=>cryptoApi.decryptData(envelope,'incorrect password'));
+  await assert.rejects(()=>cryptoApi.decryptData(envelope,'incorrect password'),error=>error && error.name==='OperationError');
 });
 
 test('version-2 encrypted backups remain decryptable without AAD',async()=>{
@@ -49,17 +49,17 @@ test('version-3 backup authentication binds the header and prevents downgrade to
   const envelope=await cryptoApi.encryptData(plaintext,PASSWORD);
   assert.equal(envelope.version,3);
 
-  await assert.rejects(()=>cryptoApi.decryptData({...envelope,version:2},PASSWORD),undefined,
+  await assert.rejects(()=>cryptoApi.decryptData({...envelope,version:2},PASSWORD),error=>error && error.name==='OperationError',
     'editing a v3 header to v2 must not bypass its authenticated additional data');
-  await assert.rejects(()=>cryptoApi.decryptData({...envelope,iterations:599999},PASSWORD));
-  await assert.rejects(()=>cryptoApi.decryptData({...envelope,kdf:'PBKDF2-HMAC-SHA-1'},PASSWORD));
+  await assert.rejects(()=>cryptoApi.decryptData({...envelope,iterations:599999},PASSWORD),TypeError);
+  await assert.rejects(()=>cryptoApi.decryptData({...envelope,kdf:'PBKDF2-HMAC-SHA-1'},PASSWORD),TypeError);
 
   const changedCiphertext=cryptoApi.b64ToU8(envelope.data);
   changedCiphertext[changedCiphertext.length-1]^=0x80;
   await assert.rejects(()=>cryptoApi.decryptData({
     ...envelope,
     data:cryptoApi.u8ToB64(changedCiphertext)
-  },PASSWORD));
+  },PASSWORD),error=>error && error.name==='OperationError');
 });
 
 test('encrypted backup rejects authenticated plaintext containing malformed UTF-8',async()=>{
@@ -112,7 +112,9 @@ test('Base64 conversion round-trips empty, single-byte, chunk-boundary, multi-ch
 test('AES-GCM rejects malformed, truncated and tampered salt, IV and ciphertext',async()=>{
   const envelope=await cryptoApi.encryptData('synthetic backup payload',PASSWORD);
   const shortSalt={...envelope,salt:Buffer.from([1,2,3]).toString('base64')};
+  const oversizedSalt={...envelope,salt:Buffer.alloc(17,5).toString('base64')};
   const shortIv={...envelope,iv:Buffer.from([1,2,3]).toString('base64')};
+  const oversizedIv={...envelope,iv:Buffer.alloc(13,6).toString('base64')};
   const shortCiphertext={...envelope,data:Buffer.from([1,2,3]).toString('base64')};
   const invalidBase64={...envelope,data:'***not-base64***'};
   const tamperedBytes=cryptoApi.b64ToU8(envelope.data);
@@ -120,20 +122,23 @@ test('AES-GCM rejects malformed, truncated and tampered salt, IV and ciphertext'
   const tamperedCiphertext={...envelope,data:cryptoApi.u8ToB64(tamperedBytes)};
   for(const [label,candidate] of [
     ['short salt',shortSalt],
+    ['oversized salt',oversizedSalt],
     ['short IV',shortIv],
+    ['oversized IV',oversizedIv],
     ['truncated ciphertext',shortCiphertext],
     ['invalid base64',invalidBase64],
-    ['modified ciphertext',tamperedCiphertext]
   ]){
-    await assert.rejects(()=>cryptoApi.decryptData(candidate,PASSWORD),undefined,label);
+    await assert.rejects(()=>cryptoApi.decryptData(candidate,PASSWORD),TypeError,label);
   }
+  await assert.rejects(()=>cryptoApi.decryptData(tamperedCiphertext,PASSWORD),
+    error=>error&&error.name==='OperationError','modified ciphertext must fail AES-GCM authentication');
 });
 
 test('encrypted backup rejects unsupported versions and attacker-selected KDF work factors',async()=>{
   const envelope=await cryptoApi.encryptData('synthetic backup payload',PASSWORD);
-  await assert.rejects(()=>cryptoApi.decryptData({...envelope,version:99},PASSWORD));
-  await assert.rejects(()=>cryptoApi.decryptData({...envelope,iterations:999999999},PASSWORD));
-  await assert.rejects(()=>cryptoApi.decryptData({...envelope,kdf:'PBKDF2-SHA-1'},PASSWORD));
+  await assert.rejects(()=>cryptoApi.decryptData({...envelope,version:99},PASSWORD),TypeError);
+  await assert.rejects(()=>cryptoApi.decryptData({...envelope,iterations:999999999},PASSWORD),TypeError);
+  await assert.rejects(()=>cryptoApi.decryptData({...envelope,kdf:'PBKDF2-SHA-1'},PASSWORD),TypeError);
 });
 
 test('legacy unversioned encrypted backup remains decryptable at its fixed legacy work factor',async()=>{

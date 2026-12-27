@@ -4,6 +4,7 @@ export function csvCell(v){
   let s = String(v == null ? '' : v);
   // Strip unsafe ASCII controls while retaining tabs and line breaks so CSV
   // remains readable and the formula-prefix check sees the normalized value.
+  // eslint-disable-next-line no-control-regex -- Strip non-tab/newline control bytes from spreadsheet cell content.
   s = s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
   // Spreadsheet apps may ignore leading whitespace and recognize fullwidth
   // formula operators as formula prefixes.

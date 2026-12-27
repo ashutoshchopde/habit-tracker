@@ -23,6 +23,7 @@ function assertRelativeSpecifier(specifier,filename,location){
   if(!specifier.startsWith('./') && !specifier.startsWith('../')){
     fail(filename,location,'only relative same-origin module imports are supported: ' + specifier);
   }
+  // eslint-disable-next-line no-control-regex -- Explicitly reject control characters and path/query separators in untrusted module specifiers.
   if(/[\u0000-\u0020\u007f-\u009f?#%\\]/.test(specifier)){
     fail(filename,location,'module imports must not contain whitespace, query, fragment, percent encoding or backslashes: ' + specifier);
   }

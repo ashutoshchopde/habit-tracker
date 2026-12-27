@@ -6,6 +6,9 @@ const path = require('node:path');
 const { discoverStaticModuleGraph } = require('./module-graph.cjs');
 
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
+const STABLE_SEMVER = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
+const VERSIONED_CACHE_NAME = /^habit-tracker-v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)-[a-f0-9]{12}$/;
+const TEST_CACHE_NAME = /^habit-tracker-v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)-testfingerprint$/;
 
 function normalizeLocalAsset(reference, fromFile = './index.html'){
   if(typeof reference !== 'string' || !reference.trim()) return null;
@@ -114,9 +117,9 @@ function renderServiceWorker(template,metadata){
   if(!metadata || typeof metadata.cacheName !== 'string' || !Array.isArray(metadata.assets)){
     throw new TypeError('Service-worker generation requires a cacheName and asset array');
   }
-  if(!/^habit-tracker-v\d+\.\d+\.\d+-[a-f0-9]{12}$/.test(metadata.cacheName) &&
-      !/^habit-tracker-v\d+\.\d+\.\d+-testfingerprint$/.test(metadata.cacheName)){
-    throw new Error('Cache name must include the semantic app version and a 12-character asset fingerprint');
+  if(!VERSIONED_CACHE_NAME.test(metadata.cacheName) &&
+      !TEST_CACHE_NAME.test(metadata.cacheName)){
+    throw new Error('Cache name must include a strict stable semantic app version and a 12-character asset fingerprint');
   }
   const block = /const CACHE = ['"][^'"]+['"];\s*const NAVIGATION_TIMEOUT_MS = \d+;\s*const ASSETS = \[[\s\S]*?\];/;
   if(!block.test(template)) throw new Error('Service worker template does not contain the generated CACHE/timeout/ASSETS block');
@@ -181,7 +184,7 @@ function buildPwa(options = {}){
     if(error.code !== 'ENOENT') throw error;
   }
   const packageJson = JSON.parse(fs.readFileSync(resolveAssetFile(root,'./package.json'),'utf8'));
-  if(!/^\d+\.\d+\.\d+$/.test(packageJson.version)){
+  if(!STABLE_SEMVER.test(packageJson.version)){
     throw new Error('package.json must contain a stable semantic product version');
   }
   const includeTestHooks=options.includeTestHooks===true;
