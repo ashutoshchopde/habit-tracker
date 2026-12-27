@@ -515,6 +515,20 @@ test('Weekly review proposals require an explicit Habit Form save and never writ
   assert.match(statsModel,/previous full weeks/);
 });
 
+test('Per-habit consistency analytics remain read-only, bounded and explicit about historical schedule limits',()=>{
+  assert.match(statsModel,/function computeHabitConsistencyTrend\(/);
+  assert.match(statsModel,/Math\.max\(4,Math\.min\(52,requestedWeeks\)\)/,
+    'Consistency trend windows must remain bounded');
+  assert.match(statsModel,/scheduleBasis:'current'/);
+  assert.match(statsModel,/Past weeks use the current saved schedule/);
+  assert.match(statsController,/function getHabitConsistencyTrend\(/);
+  assert.match(statsView,/getHabitConsistencyTrend\(habit,today,\{windowWeeks:12\}\)/);
+  assert.doesNotMatch(statsView,/activityStore\.set\(|saveMeta\(|commitHabitDraft/,
+    'Stats View may render history but must not persist activity or habit changes');
+  assert.match(activityStore,/function listForHabit\(/);
+  assert.match(activityStore,/function get\(/);
+});
+
 test('All runtime modules avoid dynamic code execution, unsafe HTML parsing and outbound loaders',()=>{
   for(const sourcePath of securityRuntimePaths){
     const source=read(sourcePath);

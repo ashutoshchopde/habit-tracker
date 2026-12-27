@@ -437,3 +437,113 @@ test('weekly adjustment suggestions exclude planned rest days and never infer fr
     'rest days must not be treated as weak weekdays');
 });
 
+
+test('per-habit consistency trends use completed weeks and distinguish rest days from missed skip reasons',()=>{
+  const today=new Date(2026,11,27);
+  const habit={id:'read',name:'Read',goalDirection:'build',type:'daily',
+    startDate:'2026-10-01',sloTarget:80};
+  const key=date=>date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+
+    String(date.getDate()).padStart(2,'0');
+  const restDays=new Set(['2026-12-08']);
+  const missedDays=new Set(['2026-12-09']);
+  const selectors={
+    getWeekStart:date=>{
+      const start=new Date(date);
+      start.setDate(start.getDate()-((start.getDay()+6)%7));
+      return start;
+    },
+    isScheduledOn:(_habit,date)=>date>=new Date(habit.startDate+'T00:00:00'),
+    isRestDay:(_habit,date)=>restDays.has(key(date)),
+    isCompletedOnDate:(_habit,date)=>!restDays.has(key(date))&&!missedDays.has(key(date))
+  };
+  const trend=model.computeHabitConsistencyTrend(habit,today,selectors,{windowWeeks:4});
+  assert.equal(trend.status,'ready');
+  assert.equal(trend.scheduleBasis,'current');
+  assert.equal(trend.weeks.length,4);
+  assert.deepEqual(trend.weeks.map(week=>week.startKey),[
+    '2026-11-23','2026-11-30','2026-12-07','2026-12-14'
+  ]);
+  assert.deepEqual(trend.weeks.map(week=>[week.eligible,week.completed,week.attainment]),[
+    [7,7,100],[7,7,100],[6,5,83],[7,7,100]
+  ]);
+  assert.equal(trend.totalEligible,27);
+  assert.equal(trend.totalCompleted,26);
+  assert.equal(trend.overallAttainment,96);
+  assert.equal(trend.weeks.some(week=>week.startKey==='2026-12-21'),false,
+    'the unfinished current week must not appear as a zero-rate week');
+});
+
+test('per-habit consistency trends reuse weekly-frequency targets and cap excess completions',()=>{
+  const today=new Date(2026,11,27);
+  const habit={id:'weekly',name:'Weekly',goalDirection:'build',type:'weekly',
+    startDate:'2026-10-01',sloTarget:80};
+  const trend=model.computeHabitConsistencyTrend(habit,today,{
+    getWeekStart:date=>{
+      const start=new Date(date);
+      start.setDate(start.getDate()-((start.getDay()+6)%7));
+      return start;
+    },
+    isScheduledOn:()=>false,
+    isRestDay:()=>false,
+    isCompletedOnDate:()=>true,
+    expectedForWeek:()=>1
+  },{windowWeeks:4});
+  assert.equal(trend.status,'ready');
+  assert.deepEqual(trend.weeks.map(week=>[week.eligible,week.completed,week.attainment]),
+    [[1,1,100],[1,1,100],[1,1,100],[1,1,100]]);
+});
+
+test('per-habit consistency trends retain no-opportunity gaps and report sparse or paused history honestly',()=>{
+  const today=new Date(2026,11,27);
+  const getWeekStart=date=>{
+    const start=new Date(date);
+    start.setDate(start.getDate()-((start.getDay()+6)%7));
+    return start;
+  };
+  const selectors={
+    getWeekStart,
+    isScheduledOn:(habit,date)=>!habit.paused&&date>=new Date(habit.startDate+'T00:00:00'),
+    isRestDay:()=>false,
+    isCompletedOnDate:()=>true,
+    expectedForWeek:()=>1
+  };
+  const recent=model.computeHabitConsistencyTrend({
+    id:'new',goalDirection:'build',type:'daily',startDate:'2026-12-10'
+  },today,selectors,{windowWeeks:8});
+  assert.equal(recent.status,'insufficient-history');
+  assert.equal(recent.sampledWeeks,2);
+  assert.equal(recent.weeks.length,8);
+  assert.equal(recent.weeks.filter(week=>week.attainment===null).length,6);
+
+  const paused=model.computeHabitConsistencyTrend({
+    id:'paused',goalDirection:'build',type:'daily',startDate:'2026-10-01',paused:true
+  },today,selectors,{windowWeeks:8});
+  assert.equal(paused.status,'paused');
+  assert.equal(paused.sampledWeeks,0);
+  assert.deepEqual(paused.weeks,[]);
+
+  const breakTrend=model.computeHabitConsistencyTrend({
+    id:'break',goalDirection:'break',type:'daily',startDate:'2026-10-01'
+  },today,selectors,{windowWeeks:8});
+  assert.equal(breakTrend.status,'not-applicable');
+  assert.deepEqual(breakTrend.weeks,[]);
+});
+
+test('per-habit consistency trends clamp long windows and reject missing selectors',()=>{
+  const today=new Date(2026,11,27);
+  const habit={id:'bounded',goalDirection:'build',type:'daily',startDate:'2020-01-01'};
+  const selectors={
+    getWeekStart:date=>{
+      const start=new Date(date);
+      start.setDate(start.getDate()-((start.getDay()+6)%7));
+      return start;
+    },
+    isScheduledOn:()=>false,
+    isRestDay:()=>false,
+    isCompletedOnDate:()=>false
+  };
+  const bounded=model.computeHabitConsistencyTrend(habit,today,selectors,{windowWeeks:10000});
+  assert.equal(bounded.windowWeeks,52);
+  assert.equal(bounded.weeks.length,52);
+  assert.throws(()=>model.computeHabitConsistencyTrend(habit,today,{}),/Consistency trends require/);
+});

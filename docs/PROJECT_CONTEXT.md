@@ -40,7 +40,7 @@ The following capabilities are present in the current product and should be pres
 
 ### Progress and reflection
 - Monthly and yearly activity heatmaps.
-- Stats dashboard with Overview, Habits, and Trends views; searchable and sortable habit performance; collapsible historical analytics.
+- Stats dashboard with Overview, Habits, and Trends views; searchable and sortable habit performance; collapsible historical analytics; and per-Build-habit 12-week consistency trends in the reliability overview.
 - Category-level progress and per-habit insights.
 - Weekly habit review and annual consistency metrics.
 - Rolling 7-day/30-day forgiving progress, proportional partial credit, planned-rest exclusions, and recovery insights.

@@ -26,6 +26,7 @@ function validate(dependencies){
       typeof dependencies.model.getReducePeriodStart!=='function' ||
       typeof dependencies.model.summarizeReduceUsage!=='function' ||
       typeof dependencies.model.computeReliabilityMetrics!=='function' ||
+      typeof dependencies.model.computeHabitConsistencyTrend!=='function' ||
       typeof dependencies.model.rankHabits!=='function'){
     throw new TypeError('Stats controller requires the Stats model');
   }
@@ -203,6 +204,20 @@ export function createStatsController(dependencies){
     );
   }
 
+  function getHabitConsistencyTrend(habit,today,options){
+    if(!ensureActive()) return false;
+    if(!habit || typeof habit!=='object' || typeof habit.id!=='string' || !habit.id){
+      throw new TypeError('Consistency trends require a valid habit');
+    }
+    return model.computeHabitConsistencyTrend(habit,today,{
+      getWeekStart,
+      expectedForWeek,
+      isScheduledOn,
+      isRestDay,
+      isCompletedOnDate
+    },options);
+  }
+
   function getSreReliabilityMetrics(habit,today,options){
     if(!habit || typeof habit!=='object' || typeof habit.id!=='string' || !habit.id){
       throw new TypeError('Reliability metrics require a valid habit');
@@ -239,6 +254,7 @@ export function createStatsController(dependencies){
       el,
       document:documentRef,
       getSreReliabilityMetrics,
+      getHabitConsistencyTrend,
       computeStreaks:dependencies.computeStreaks,
       sanitizeCategory,
       viewState,
@@ -328,6 +344,7 @@ export function createStatsController(dependencies){
     getReducePeriodStart,
     getReduceUsage,
     getSreReliabilityMetrics,
+    getHabitConsistencyTrend,
     renderSreReliabilityOverview,
     dispose,
     get isDisposed(){return disposed;},
