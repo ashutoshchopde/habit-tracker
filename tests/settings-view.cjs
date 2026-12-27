@@ -96,6 +96,7 @@ function createHarness(overrides = {}) {
     formatBackupSize: bytes => bytes + ' bytes',
     openExportSheet: () => calls.push(['openExportSheet']),
     exportWidgetSnapshot: () => calls.push(['exportWidgetSnapshot']),
+    openScriptableInstaller: () => calls.push(['openScriptableInstaller']),
     importData: () => calls.push(['importData']),
     exportCSV: () => calls.push(['exportCSV']),
     restoreAutoBackup: () => calls.push(['restoreAutoBackup']),
@@ -122,7 +123,7 @@ function createHarness(overrides = {}) {
 test('Settings view renders the documented sections, backup health and single release version', () => {
   const { view } = createHarness();
   const text = view.textContent;
-  for (const label of ['Personalize', 'Reusable Lists', 'Backup health', 'Data & Backup', 'Home Screen', 'Privacy']) {
+  for (const label of ['Personalize', 'Reusable Lists', 'Backup health', 'Data & Backup', 'iPhone Widget', 'Home Screen', 'Privacy']) {
     assert.ok(text.includes(label), 'Settings must render ' + label);
   }
   assert.ok(text.includes('1 of 2 restore points verified'));
@@ -142,9 +143,18 @@ test('Settings exposes a separate read-only widget snapshot export action',()=>{
   const {view,calls}=createHarness();
   const row=walk(view,node=>node.id==='setting-export-widget-snapshot')[0];
   assert.ok(row,'the widget snapshot action should be discoverable under Data & Backup');
-  assert.match(row.textContent,/read-only file for iPhone widgets/i);
+  assert.match(row.textContent,/read-only snapshot with Scriptable/i);
   row.onclick();
   assert.ok(calls.some(call=>call[0]==='exportWidgetSnapshot'));
+});
+
+test('Settings exposes a direct Scriptable install and update action',()=>{
+  const {view,calls}=createHarness();
+  const row=walk(view,node=>node.id==='setting-install-scriptable-widget')[0];
+  assert.ok(row,'the Scriptable installer should be discoverable in the iPhone Widget section');
+  assert.match(row.textContent,/install the iPhone widget and snapshot importer/i);
+  row.onclick();
+  assert.ok(calls.some(call=>call[0]==='openScriptableInstaller'));
 });
 
 test('Settings communicates when device encryption is enabled',()=>{
@@ -212,6 +222,8 @@ test('Settings View is composed through the Settings Controller with explicit se
   assert.match(app, /renderSettingsView,\s*renderTextSizePicker as renderSettingsTextSizePicker/);
   assert.match(app, /^import \{ createSettingsController \} from '\.\/controllers\/settings-controller\.mjs';/m);
   assert.match(app, /const settingsController=createSettingsController\(\{/);
+  assert.match(app, /const SCRIPTABLE_WIDGET_INSTALL_URL = 'https:\/\/open\.scriptable\.app\/run\/InstallWidgets\?target=habit-tracker';/);
+  assert.match(app, /openScriptableInstaller:\(\)=>\{ window\.location\.href = SCRIPTABLE_WIDGET_INSTALL_URL; \}/);
   assert.match(app, /function renderSettings\(view\)\s*\{\s*return settingsController\.renderSettings\(view\);\s*\}/);
   assert.doesNotMatch(app, /window\.HabitSettingsView/);
   assert.doesNotMatch(entry, /settings-view\.js|settings-view\.mjs|settings-controller\.mjs/);
