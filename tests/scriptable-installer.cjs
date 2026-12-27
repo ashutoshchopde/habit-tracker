@@ -35,7 +35,7 @@ function createDocument(options = {}) {
   return { documentRef, link, calls };
 }
 
-test('Scriptable setup uses a same-origin download with the .scriptable filename', async () => {
+test('Scriptable setup uses a same-origin download with the .js filename', async () => {
   await ready;
   const { documentRef, link, calls } = createDocument();
 
