@@ -19,7 +19,7 @@ This is deliberately a replace/restore exercise. JSON import does not merge the 
 - Save the exported file somewhere separate from the browser profile, such as a secure personal backup location. An export left only in a browser download folder that is later deleted is not a reliable backup.
 - To restore on another browser or device, open Habit Tracker there, choose **Settings → Data & Backup → Import**, select the JSON file, enter its password if it is encrypted, and confirm the replacement.
 
-**Important:** importing JSON replaces all current Habit Tracker data. Export the current data first if it may need to be retained. The app creates a safety backup before applying an import; if it cannot create that safety backup, the import is cancelled to protect the current data.
+**Important:** importing JSON replaces all current Habit Tracker data. Export the current data first if it may need to be retained. The app creates a safety backup before applying an import; if it cannot create that safety backup, the import is cancelled to protect the current data. An import is also rejected when it contains duplicate habit IDs or when a habit that cannot be restored has linked completion, note, activity, or goal history. This prevents the app from silently dropping records whose habit identity cannot be preserved.
 
 ## Use the Backup Center for on-device recovery
 

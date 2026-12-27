@@ -139,6 +139,13 @@ test('storage architecture page describes IndexedDB as primary and localStorage 
   assert.match(storage,/Do not host mutually untrusted applications under the same `github\.io` user\/organization origin/);
 });
 
+test('backup guidance explains why ambiguous habit identities are rejected on import',()=>{
+  const guide=read('docs/backup-and-restore.md');
+  assert.match(guide,/duplicate habit IDs/);
+  assert.match(guide,/completion, note, activity, or goal history/);
+  assert.match(guide,/silently dropping records whose habit identity cannot be preserved/);
+});
+
 test('README distinguishes the dependency-free browser app from its optional Express server',()=>{
   const readme=read('README.md');
   assert.match(readme,/browser application[^.]*no runtime package dependencies/i);

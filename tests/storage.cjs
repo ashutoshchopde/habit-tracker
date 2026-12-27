@@ -513,11 +513,16 @@ async function main(){
     const fallbackPage=await fallbackContext.newPage();
     await fallbackPage.addInitScript(()=>{
       Object.defineProperty(window,'indexedDB',{configurable:true,value:undefined});
-      if(!localStorage.getItem('ht:test:fallback-record')){
-        localStorage.setItem('ht:test:fallback-record','fallback private note');
-      }
-      if(!localStorage.getItem('unrelated-app:key')){
-        localStorage.setItem('unrelated-app:key','leave this other app alone');
+      // addInitScript runs on every reload; seed once so a successful erase is
+      // not undone by the test fixture on the post-erasure navigation.
+      if(sessionStorage.getItem('ht-test:fallback-fixture-seeded')!=='1'){
+        sessionStorage.setItem('ht-test:fallback-fixture-seeded','1');
+        if(!localStorage.getItem('ht:test:fallback-record')){
+          localStorage.setItem('ht:test:fallback-record','fallback private note');
+        }
+        if(!localStorage.getItem('unrelated-app:key')){
+          localStorage.setItem('unrelated-app:key','leave this other app alone');
+        }
       }
     });
     await fallbackPage.goto(origin,{waitUntil:'networkidle'});
@@ -596,13 +601,66 @@ async function main(){
     await fallbackPage.evaluate(()=>window.HabitAppReady);
     assert.equal(await fallbackPage.evaluate(()=>window.__HT_TEST_API__.storage.getItem('ht:test:fallback-record')),
       'fallback private note');
-    await fallbackPage.evaluate(async()=>{
-      await window.__HT_TEST_API__.storage.clear();
-      await window.__HT_TEST_API__.storage.flush();
+    // Use the real inactivity lifecycle to reach the locked screen. This
+    // mirrors the IndexedDB recovery acceptance path and avoids manually
+    // locking only the storage adapter while leaving its controller active.
+    await fallbackPage.addInitScript(()=>{
+      const nativeSetTimeout=window.setTimeout.bind(window);
+      window.setTimeout=(callback,delay,...args)=>
+        nativeSetTimeout(callback,delay===300000?500:delay,...args);
     });
-    assert.equal(await fallbackPage.evaluate(()=>localStorage.getItem('unrelated-app:key')),
-      'leave this other app alone',
-      'The localStorage fallback clear operation must not erase other same-origin applications');
+    await fallbackPage.reload({waitUntil:'networkidle'});
+    await fallbackPage.locator('#vault-unlock').waitFor({state:'visible'});
+    await fallbackPage.locator('#vault-unlock-passphrase').fill('strong fallback device passphrase');
+    await fallbackPage.getByRole('button',{name:'Unlock Habit Tracker'}).click();
+    await fallbackPage.evaluate(()=>window.HabitAppReady);
+    await fallbackPage.locator('#vault-unlock').waitFor({state:'visible',timeout:5000});
+    assert.equal(await fallbackPage.locator('#view').innerText(),'',
+      'The localStorage inactivity timer must hide app data before locked-screen recovery');
+    // Exercise the actual locked-vault recovery flow with the localStorage backend.
+    fallbackPage.on('dialog',dialog=>dialog.accept());
+    await fallbackPage.getByRole('button',{name:'Forgot your passphrase?'}).click();
+    const fallbackEraseReload=fallbackPage.waitForNavigation({waitUntil:'networkidle'});
+    await fallbackPage.getByRole('button',{name:'Erase this device'}).click();
+    await fallbackEraseReload;
+    await fallbackPage.evaluate(()=>window.HabitAppReady);
+    const fallbackErasure=await fallbackPage.evaluate(()=>({
+      enabled:window.__HT_TEST_API__.storage.isVaultEnabled,
+      record:window.__HT_TEST_API__.storage.getItem('ht:test:fallback-record'),
+      marker:localStorage.getItem('ht:__vault_meta:v1'),
+      unrelated:localStorage.getItem('unrelated-app:key'),
+      remainingAppKeys:Object.keys(localStorage).filter(key=>
+        key.startsWith('ht:') && key!=='ht:theme:v1'
+      ),
+      meta:JSON.parse(localStorage.getItem('ht:meta:v1')||'{}'),
+      snapshot:JSON.parse(localStorage.getItem('ht:autobackup_1')||'null')
+    }));
+    assert.equal(fallbackErasure.enabled,false);
+    assert.equal(fallbackErasure.record,null);
+    assert.equal(fallbackErasure.marker,null);
+    assert.equal(fallbackErasure.unrelated,'leave this other app alone',
+      'Locked-vault erasure on the localStorage backend must preserve other same-origin applications');
+    // Startup creates fresh empty metadata and an automatic snapshot after a
+    // successful erase. These are expected new records, not surviving user data.
+    assert.deepEqual(
+      fallbackErasure.remainingAppKeys.sort(),
+      ['ht:autobackup_1','ht:autobackup_time','ht:meta:v1'],
+      'Only fresh startup metadata and the empty auto-backup may be recreated after vault erasure'
+    );
+    assert.deepEqual(fallbackErasure.meta.habits,[],
+      'A fresh app metadata record after vault erasure must not restore any prior habits');
+    assert.ok(fallbackErasure.snapshot && fallbackErasure.snapshot.meta,
+      'The app may create a fresh automatic restore point after erasure');
+    assert.deepEqual(fallbackErasure.snapshot.meta.habits,[],
+      'The fresh automatic restore point must not contain erased habits');
+    for(const section of ['data','notes','activities','goalEvents']){
+      assert.deepEqual(fallbackErasure.snapshot[section]||{}, {},
+        'The fresh automatic restore point must not contain erased '+section+' records');
+    }
+    assert.equal(JSON.stringify({
+      meta:fallbackErasure.meta,snapshot:fallbackErasure.snapshot
+    }).includes('fallback private note'),false,
+    'Fresh startup records must not resurrect the protected test value');
     await fallbackContext.close();
 
     // Confirm that an open failure is recorded while the existing fallback remains usable.

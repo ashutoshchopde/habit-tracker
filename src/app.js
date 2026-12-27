@@ -2028,19 +2028,34 @@ function sanitizeImport(parsed){
     }
   }
 
-  // A malformed habit ID is repairable only when it has no associated history.
-  // Otherwise regenerating the ID would silently detach and discard those records.
+  // A habit ID may be repaired or a malformed habit discarded only when no
+  // history refers to it; duplicate IDs are ambiguous and must be rejected.
   const historyPrefixes={data:'ht:d:',notes:'ht:n:',activities:'ht:a:',goalEvents:'ht:g:'};
+  const importedHabitIds=new Set();
+  const hasHistoryForHabitId=habitId=>historySections.some(section=>{
+    const records=parsed[section];
+    if(!records) return false;
+    const prefix=historyPrefixes[section]+habitId+':';
+    return Object.keys(records).some(key=>key.startsWith(prefix));
+  });
   for(const rawHabit of parsed.meta.habits){
-    if(!rawHabit||typeof rawHabit!=='object'||typeof rawHabit.id!=='string'||
-        /^[A-Za-z0-9_-]{1,64}$/.test(rawHabit.id)) continue;
-    for(const section of historySections){
-      const records=parsed[section];
-      if(!records) continue;
-      const prefix=historyPrefixes[section]+rawHabit.id+':';
-      if(Object.keys(records).some(key=>key.startsWith(prefix))){
-        throw new TypeError('Invalid habit id cannot be restored with its history');
+    if(!rawHabit||typeof rawHabit!=='object'||Array.isArray(rawHabit)) continue;
+    const hasValidId=typeof rawHabit.id==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(rawHabit.id);
+    if(hasValidId){
+      if(importedHabitIds.has(rawHabit.id)){
+        throw new TypeError('Duplicate habit id cannot be restored safely');
       }
+      importedHabitIds.add(rawHabit.id);
+      if(!sanitizeName(rawHabit.name)&&hasHistoryForHabitId(rawHabit.id)){
+        throw new TypeError('A discarded habit cannot be restored with its history');
+      }
+      continue;
+    }
+    const recoverableId=typeof rawHabit.id==='string'
+      ? rawHabit.id
+      : (typeof rawHabit.id==='number'&&Number.isSafeInteger(rawHabit.id)?String(rawHabit.id):'');
+    if(recoverableId&&hasHistoryForHabitId(recoverableId)){
+      throw new TypeError('Invalid habit id cannot be restored with its history');
     }
   }
 
