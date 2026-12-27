@@ -450,11 +450,11 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
     assert.ok(assets.includes(source),'PWA discovery must precache module dependency ' + source);
   }
 
-  assert.match(themes,/const THEMES\\s*=/,
+  assert.match(themes,/const THEMES\s*=/,
     'First synchronous bootstrap defines the immutable theme preset catalog');
-  assert.match(themes,/Object\\.defineProperty\\(window,'HABIT_THEMES'/,
+  assert.match(themes,/Object\.defineProperty\(window,'HABIT_THEMES'/,
     'The theme catalog global must be exposed as a non-writable property');
-  assert.match(themes,/deepFreezeTheme\\(THEMES\\)/,
+  assert.match(themes,/deepFreezeTheme\(THEMES\)/,
     'The built-in theme catalog must be recursively frozen before exposure');
   assert.match(theme,/window\.HABIT_THEMES/,
     'Second synchronous bootstrap consumes the theme preset catalog');
