@@ -59,7 +59,7 @@ export function createHabitFormController(dependencies){
     formatTrackingAmount,summarizeSloObjective,sanitizeName,sanitizeCategory,
     getHabitCategories,sanitizeTags,
     types,typeLabels,trackingTypes,timeOfDayOptions,timeOfDayByValue,quickIcons,
-    categories,colors,colorNames
+    colors,colorNames
   } = dependencies;
 
   let disposed = false;
