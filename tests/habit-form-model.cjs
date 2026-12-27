@@ -67,6 +67,7 @@ test('new habit draft includes the current product defaults', () => {
   assert.deepEqual(Array.from(draft.specificDays), [1, 2, 3, 4, 5]);
   assert.equal(draft.timeOfDay, 'anytime');
   assert.equal(draft.category, 'Personal');
+  assert.deepEqual(draft.tags,[]);
   assert.equal(draft.trackingType, 'binary');
   assert.equal(draft.goalDirection, 'build');
   assert.equal(draft.limitPeriod, 'daily');
@@ -92,10 +93,11 @@ test('editing clones the habit and its specific-day array', () => {
 });
 
 test('save preparation sanitizes the name and builds a binary daily habit', () => {
-  const result = model.prepareSave(validInput({ name: '  Read   daily  ' }), sanitizers);
+  const result = model.prepareSave(validInput({ name: '  Read   daily  ',tags:' morning, outdoors; morning, bad<tag> ' }), sanitizers);
   assert.equal(result.valid, true);
   assert.equal(result.draft.name, 'Read daily');
   assert.equal(result.draft.category, 'Learning');
+  assert.deepEqual(result.draft.tags,['morning','outdoors']);
   assert.equal(result.draft.type, 'daily');
   assert.equal(result.draft.startDate, '2026-12-17');
   assert.equal(result.draft.trackingType, 'binary');

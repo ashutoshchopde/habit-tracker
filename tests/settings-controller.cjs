@@ -5,12 +5,15 @@ const assert=require('node:assert/strict');
 
 let createSettingsController;
 let SettingsModel;
+let HabitTaxonomyModel;
 const modulesReady=Promise.all([
   import('../src/controllers/settings-controller.mjs'),
-  import('../src/models/settings-model.mjs')
-]).then(([controllerModule,modelModule])=>{
+  import('../src/models/settings-model.mjs'),
+  import('../src/models/habit-taxonomy-model.mjs')
+]).then(([controllerModule,modelModule,taxonomyModule])=>{
   createSettingsController=controllerModule.createSettingsController;
   SettingsModel=modelModule.SettingsModel;
+  HabitTaxonomyModel=taxonomyModule.HabitTaxonomyModel;
 });
 
 function fakeNode(tag='div'){
@@ -49,6 +52,8 @@ function createHarness(options={}){
     hapticsEnabled:true,
     graceEnabled:false,
     userName:'',
+    customCategories:[],
+    habits:[],
     ...options.state
   };
   const calls={
@@ -122,6 +127,7 @@ function createHarness(options={}){
   };
   const dependencies={
     model:SettingsModel,
+    taxonomyModel:HabitTaxonomyModel,
     view,
     getState:()=>state,
     getSettingsServices:()=>({supportsHaptics:()=>true,serviceMarker:'from-settings-services'}),
@@ -480,3 +486,35 @@ test('retained Settings modal callbacks become inert after controller disposal',
   assert.equal(h.calls.render,0);
   assert.equal(h.calls.save,0);
 });
+
+test('custom categories persist atomically and duplicate categories are rejected',async()=>{
+  await modulesReady;
+  const h=createHarness();
+  assert.equal(h.controller.addHabitCategory('  Outdoors  '),true);
+  assert.deepEqual(h.state.customCategories,['Outdoors']);
+  assert.equal(h.calls.save,1);
+  assert.equal(h.calls.render,1);
+  assert.equal(h.controller.addHabitCategory('outdoors'),false);
+  assert.equal(h.controller.addHabitCategory('Health'),false);
+  assert.deepEqual(h.state.customCategories,['Outdoors']);
+  assert.equal(h.calls.save,1);
+});
+
+test('in-use categories cannot be removed and failed category writes roll back state',async()=>{
+  await modulesReady;
+  const h=createHarness({state:{
+    customCategories:['Outdoors','Creative'],
+    habits:[{id:'h1',category:'Outdoors'}]
+  }});
+  assert.equal(h.controller.removeHabitCategory('Outdoors'),false);
+  assert.deepEqual(h.state.customCategories,['Outdoors','Creative']);
+  assert.equal(h.controller.removeHabitCategory('Creative'),true);
+  assert.deepEqual(h.state.customCategories,['Outdoors']);
+  assert.equal(h.calls.save,1);
+
+  const failed=createHarness({saveError:true});
+  assert.equal(failed.controller.addHabitCategory('Reading'),false);
+  assert.deepEqual(failed.state.customCategories,[]);
+  assert.equal(failed.calls.save,1);
+});
+

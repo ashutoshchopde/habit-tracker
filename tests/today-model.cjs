@@ -331,3 +331,14 @@ test('completion toggle rejects invalid dates and rest days before reading or wr
   assert.equal(reads,1);
   assert.equal(bitWrites,1);
 });
+
+test('Today search matches multi-tags without changing category filtering',()=>{
+  const habits=[
+    {...habit('read','Read 10 Pages','Learning'),tags:['morning','deep work']},
+    {...habit('run','Morning Run','Fitness'),tags:['outdoors','cardio']}
+  ];
+  assert.deepEqual(plain(model.filterHabits(habits,'deep work','all')),[habits[0]]);
+  assert.deepEqual(plain(model.filterHabits(habits,'outdoors','Fitness')),[habits[1]]);
+  assert.deepEqual(plain(model.filterHabits(habits,'morning','Learning')),[habits[0]]);
+});
+

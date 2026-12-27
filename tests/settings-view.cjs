@@ -106,6 +106,8 @@ function createHarness(overrides = {}) {
     triggerInstall: () => calls.push(['triggerInstall']),
     openPrivacy: () => calls.push(['openPrivacy']),
     openCustomListManager:options=>calls.push(options===undefined?['openCustomListManager']:['openCustomListManager',options]),
+    addHabitCategory:value=>calls.push(['addHabitCategory',value])||true,
+    removeHabitCategory:value=>calls.push(['removeHabitCategory',value])||true,
     getCustomListSummary:()=>({listCount:2,itemCount:7,presetCount:18,lists:[{id:'groceries',name:'Groceries',itemCount:4},{id:'household',name:'Household',itemCount:3}]}),
     habitThemes: { default: { name: 'Default' }, ocean: { name: 'Ocean' } },
     vaultEnabled: false,
@@ -447,3 +449,27 @@ test('Settings exposes saved reusable lists, summary and a direct Add List actio
   add.onclick();
   assert.deepEqual(calls.at(-1),['openCustomListManager',{createNew:true}]);
 });
+
+test('Settings exposes custom-category management and prevents removing categories in use',()=>{
+  const {view,calls}=createHarness({
+    state:{
+      customCategories:['Outdoors','Creative'],
+      habits:[{id:'h1',name:'Walk',category:'Outdoors'}]
+    }
+  });
+  const input=walk(view,node=>node.tag==='input'&&node.id==='setting-new-category')[0];
+  const add=walk(view,node=>node.tag==='button'&&node.id==='setting-add-category')[0];
+  assert.ok(input);
+  assert.ok(add);
+  input.value='Reading';
+  add.onclick();
+  assert.deepEqual(calls.at(-1),['addHabitCategory','Reading']);
+  const inUse=walk(view,node=>node.tag==='button'&&node.id==='setting-remove-category-outdoors')[0];
+  const unused=walk(view,node=>node.tag==='button'&&node.id==='setting-remove-category-creative')[0];
+  assert.ok(inUse);
+  assert.equal(inUse.disabled,true);
+  assert.ok(unused);
+  unused.onclick();
+  assert.deepEqual(calls.at(-1),['removeHabitCategory','Creative']);
+});
+
