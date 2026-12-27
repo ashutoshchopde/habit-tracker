@@ -118,17 +118,24 @@ test('post-install preview runs the Habit Tracker widget instead of only opening
 });
 
 
-test('installer selects iCloud storage from Scriptable iCloud script paths', () => {
+test('installer writes beside its registered Scriptable script in both iCloud and app-group storage', () => {
   const root = path.resolve(__dirname, '..');
   const source = fs.readFileSync(path.join(root, 'downloads', 'InstallWidgets.js'), 'utf8');
-  const helper = source.match(/function usesICloudScriptDirectory\(filename\) \{[\s\S]*?\n\}/);
-  assert.ok(helper, 'the installer must expose its iCloud path decision as a testable helper');
-  const usesICloudScriptDirectory = vm.runInNewContext('(' + helper[0].replace(/^function usesICloudScriptDirectory/, 'function') + ')');
+  const helper = source.match(/function scriptDirectoryFromFilename\(filename\) \{[\s\S]*?\n\}/);
+  assert.ok(helper, 'the installer must derive the destination from its own registered script path');
+  const scriptDirectoryFromFilename = vm.runInNewContext('(' + helper[0].replace(/^function scriptDirectoryFromFilename/, 'function') + ')');
 
   assert.equal(
-    usesICloudScriptDirectory('/private/var/mobile/Library/Mobile Documents/iCloud~dk.simonbs.Scriptable/Documents/InstallWidgets.js'),
-    true
+    scriptDirectoryFromFilename('/private/var/mobile/Library/Mobile Documents/iCloud~dk.simonbs.Scriptable/Documents/InstallWidgets.js'),
+    '/private/var/mobile/Library/Mobile Documents/iCloud~dk.simonbs.Scriptable/Documents'
   );
-  assert.equal(usesICloudScriptDirectory('/var/mobile/Containers/Data/Application/123/Documents/InstallWidgets.js'), false);
-  assert.equal(usesICloudScriptDirectory(undefined), false);
+  assert.equal(
+    scriptDirectoryFromFilename('/private/var/mobile/Containers/Shared/AppGroup/4BEF/Documents/InstallWidgets.js'),
+    '/private/var/mobile/Containers/Shared/AppGroup/4BEF/Documents'
+  );
+  assert.throws(() => scriptDirectoryFromFilename(undefined), /Cannot determine/);
+  assert.throws(() => scriptDirectoryFromFilename('/tmp/other.js'), /Cannot determine/);
+  assert.ok(source.includes('writeVerifiedFile(existingManager, item.file, item.code, scriptsDirectory)'));
+  assert.ok(source.includes('existingManager.listContents(scriptsDirectory)'));
+  assert.doesNotMatch(source, /existingManager\.documentsDirectory\(\), file\.filename/);
 });

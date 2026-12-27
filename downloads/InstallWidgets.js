@@ -35,8 +35,19 @@ function selectTarget(target) {
 
 function usesICloudScriptDirectory(filename) {
   // Scriptable iCloud script paths contain /iCloud~<bundle-id>/Documents/.
-  // The iCloud~ component appears before /Documents/, not after it.
   return typeof filename === "string" && /(?:^|\/)iCloud~[^/]+\/Documents\//.test(filename);
+}
+
+function scriptDirectoryFromFilename(filename) {
+  if (typeof filename !== "string" || filename.charAt(0) !== "/" ||
+      !filename.endsWith("/InstallWidgets.js")) {
+    throw new Error("Cannot determine the Scriptable scripts folder from this installer location.");
+  }
+  const separator = filename.lastIndexOf("/");
+  if (separator <= 0) {
+    throw new Error("The Scriptable installer does not have a valid scripts folder.");
+  }
+  return filename.slice(0, separator);
 }
 
 
@@ -64,8 +75,10 @@ function validateDownloadedSource(file, code, responseUrl) {
   return true;
 }
 
-function writeVerifiedFile(fileManager, file, code) {
-  const directory = fileManager.documentsDirectory();
+function writeVerifiedFile(fileManager, file, code, directory) {
+  if (typeof directory !== "string" || directory.charAt(0) !== "/") {
+    throw new Error("A verified Scriptable scripts folder is required.");
+  }
   const destination = fileManager.joinPath(directory, file.filename);
   const temporary = destination + ".installing";
   const hadOriginal = fileManager.fileExists(destination);
@@ -137,11 +150,29 @@ async function main() {
   const existingManager = usesICloudScriptDirectory(module.filename)
     ? FileManager.iCloud()
     : FileManager.local();
+  let scriptsDirectory;
+  try {
+    // The installer itself is already inside Scriptable's registered scripts
+    // directory (including the private app-group directory when iCloud is off).
+    // Write beside that script; FileManager.local().documentsDirectory() is a
+    // different, user-files directory on some Scriptable/iOS configurations.
+    scriptsDirectory = scriptDirectoryFromFilename(module.filename);
+    if (!existingManager.fileExists(module.filename)) {
+      throw new Error("The running installer could not be found in its Scriptable scripts folder.");
+    }
+  } catch (error) {
+    const failed = new Alert();
+    failed.title = "Cannot locate Scriptable scripts";
+    failed.message = error.message;
+    failed.addAction("OK");
+    await failed.presentAlert();
+    return;
+  }
 
   const projectTitle = "Install Habit Tracker Widget";
   const scriptToRun = "HabitTrackerWidget";
   const existingNames = files.filter(file =>
-    existingManager.fileExists(existingManager.joinPath(existingManager.documentsDirectory(), file.filename))
+    existingManager.fileExists(existingManager.joinPath(scriptsDirectory, file.filename))
   ).map(file => file.filename);
 
   const confirm = new Alert();
@@ -180,7 +211,7 @@ async function main() {
   const installed = [];
   try {
     for (const item of downloaded) {
-      installed.push(writeVerifiedFile(existingManager, item.file, item.code));
+      installed.push(writeVerifiedFile(existingManager, item.file, item.code, scriptsDirectory));
     }
   } catch (error) {
     const failed = new Alert();
@@ -193,10 +224,23 @@ async function main() {
 
   const finished = new Alert();
   finished.title = "Scripts installed";
+  const visibleFiles = existingManager.listContents(scriptsDirectory);
+  const missingFiles = installed.filter(item => !visibleFiles.includes(item.filename));
+  if (missingFiles.length) {
+    const failed = new Alert();
+    failed.title = "Scriptable registration check failed";
+    failed.message = "The files were written but are not visible in the running Scriptable scripts folder: " +
+      missingFiles.map(item => item.filename).join(", ") +
+      ". No preview was launched. Installer folder: " + scriptsDirectory;
+    failed.addAction("OK");
+    await failed.presentAlert();
+    return;
+  }
+
   finished.message = installed.map(item =>
     item.filename + (item.backup ? "\nBackup: " + item.backup : "")
   ).join("\n\n") +
-    "\n\nYour Habit Tracker snapshot was not changed. Import an export with ImportHabitSnapshot.js. To add the widget to your Home Screen, add a Scriptable widget and choose HabitTrackerWidget.";
+    "\n\nVerified in Scriptable's active scripts folder. Your Habit Tracker snapshot was not changed. Import an export with ImportHabitSnapshot.js. To add the widget to your Home Screen, add a Scriptable widget and choose HabitTrackerWidget.";
   finished.addAction("Preview Habit Tracker widget");
   finished.addAction("Done");
   if (await finished.presentAlert() === 0) {
