@@ -16,6 +16,14 @@ export function openCalendarView(habitId, context, initialDate) {
   selectedDate.setHours(0,0,0,0);
   let y = selectedDate.getFullYear(), m = selectedDate.getMonth();
 
+  function refreshAfterSkipChange(){
+    render();
+    setFocusRestore(document.querySelector('#tabs .tab[aria-current="page"]') ||
+      document.getElementById('btnAdd'));
+    draw();
+    showModal('.skip-reason-action');
+  }
+
   function draw(){
     const c = document.getElementById('modal-content'); c.innerHTML = '';
     const s = h.goalDirection === 'break' || h.goalDirection === 'reduce' ? {current:0,best:0} : computeStreaks(h, today);
@@ -234,7 +242,7 @@ export function openCalendarView(habitId, context, initialDate) {
           ? 'Rest' : reasons.includes(selectedRecord.reason) ? selectedRecord.reason : 'Rest';
         reasonSelect.value = savedReason;
       }
-      const saveSkip = el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},
+      const saveSkip = el('button',{class:'btn secondary skip-reason-action',type:'button',style:'margin-top:0'},
         isSkipRecord ? 'Update skip' : 'Save skip');
       saveSkip.onclick = () => {
         const reason = String(reasonSelect.value || '');
@@ -243,15 +251,19 @@ export function openCalendarView(habitId, context, initialDate) {
           return;
         }
         const timestamp = new Date().toISOString();
-        activityStore.set({
-          habitId:h.id,date:dateStr,schemaVersion:activitySchemaVersion,
-          status:'skipped',source:'app',value:null,durationSeconds:null,
-          completedAt:null,createdAt:timestamp,updatedAt:timestamp,reason
-        });
+        try{
+          activityStore.set({
+            habitId:h.id,date:dateStr,schemaVersion:activitySchemaVersion,
+            status:'skipped',source:'app',value:null,durationSeconds:null,
+            completedAt:null,createdAt:timestamp,updatedAt:timestamp,reason
+          });
+        }catch(_error){
+          showToast('Could not save skip. Check available storage.');
+          return;
+        }
         showToast(reason === 'Rest' ? 'Rest day recorded' : 'Skip recorded');
         haptic(8);
-        render();
-        draw();
+        refreshAfterSkipChange();
       };
       skipPanel.appendChild(reasonSelect);
       skipPanel.appendChild(saveSkip);
@@ -259,11 +271,15 @@ export function openCalendarView(habitId, context, initialDate) {
         const undoSkip = el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},
           isRestDay ? 'Undo rest day' : 'Undo skip');
         undoSkip.onclick = () => {
-          activityStore.remove(h.id,dateStr);
+          try{
+            activityStore.remove(h.id,dateStr);
+          }catch(_error){
+            showToast('Could not remove skip. Check available storage.');
+            return;
+          }
           showToast('Skip removed');
           haptic(8);
-          render();
-          draw();
+          refreshAfterSkipChange();
         };
         skipPanel.appendChild(undoSkip);
       }

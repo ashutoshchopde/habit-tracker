@@ -123,7 +123,7 @@ function createHarness(initialTab = 'habits') {
     isScheduledOn: fn,
     makeAvatar: () => createNode('span'),
     openCalendar: (...args) => calls.openCalendar.push(args),
-    toggleHabitDay: (...args) => { calls.toggleHabitDay.push(args); return true; },
+    toggleHabitDay: (...args) => { calls.toggleHabitDay.push(args); calls.rerenders++; return true; },
     openTrackingEntry: (...args) => calls.openTrackingEntry.push(args),
     pctFor: fn,
     renderSreReliabilityOverview: fn,
@@ -657,5 +657,6 @@ test('Monthly heatmap details offer direct backfill for scheduled binary habits'
   assert.equal(harness.calls.toggleHabitDay.length,1);
   assert.equal(harness.calls.toggleHabitDay[0][0],'h1');
   assert.equal(harness.context.formatLocalDate(harness.calls.toggleHabitDay[0][1]),'2026-06-14');
+  assert.equal(harness.calls.rerenders,1,'the completion controller performs the single required refresh');
 });
 

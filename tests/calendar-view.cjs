@@ -215,7 +215,7 @@ function createHarness(options = {}) {
     modalContent,
     habit,
     storage,
-    open: (habitId = habit.id) => openCalendarView(habitId, context)
+    open: (habitId = habit.id, initialDate) => openCalendarView(habitId, context, initialDate)
   };
 }
 
@@ -223,6 +223,21 @@ test('Calendar view exports an explicit renderer and rejects a missing context',
   assert.equal(typeof openCalendarView, 'function');
   assert.throws(() => openCalendarView('habit-1', null),
     /application context/);
+});
+
+test('Calendar opens on the historical date supplied by weekly review',()=>{
+  const harness=createHarness();
+  const selectedDate=new Date(2026,4,13);
+  assert.equal(harness.open('habit-1',selectedDate),true);
+  assert.ok(harness.modalContent.textContent.includes('May 2026'));
+  assert.ok(harness.modalContent.textContent.includes('May 13, 2026'));
+  const selectedCell=findAll(harness.modalContent,node=>
+    node.tag==='button' &&
+    String(node.attributes['aria-label']||'').includes('Wednesday, May 13, 2026')
+  )[0];
+  assert.ok(selectedCell,'The requested historical date should be selected in the calendar');
+  assert.ok(String(selectedCell.attributes.class||'').split(' ').includes('sel'));
+  assert.equal(selectedDate.getDate(),13,'the caller-owned date must not be mutated');
 });
 
 test('opening a missing habit is a no-op and does not show the modal', () => {

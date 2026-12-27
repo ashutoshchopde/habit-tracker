@@ -105,9 +105,7 @@ function renderHeatmapDayDetails(container,active,date){
       } else if (!habit.goalDirection || habit.goalDirection === 'build'){
         const action = el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},
           done ? 'Undo completion' : 'Backfill');
-        action.onclick = () => {
-          if (toggleHabitDay(habit.id,date)) rerender();
-        };
+        action.onclick = () => toggleHabitDay(habit.id,date);
         row.appendChild(action);
       }
     }
