@@ -64,23 +64,23 @@ test('Cloudflare Pages header policy protects every static response without weak
   }
   const csp=parseCsp(headers['content-security-policy']);
   const expected={
-    'default-src':['self'],
-    'script-src':['self'],
+    'default-src':["'self'"],
+    'script-src':["'self'"],
     'script-src-attr':['none'],
-    'style-src':['self'],
-    'style-src-elem':['self'],
+    'style-src':["'self'"],
+    'style-src-elem':["'self'"],
     'style-src-attr':['none'],
     'img-src':['self','data:','blob:'],
-    'connect-src':['self'],
-    'font-src':['self','data:'],
-    'frame-src':['none'],
-    'frame-ancestors':['none'],
-    'worker-src':['self'],
-    'manifest-src':['self'],
-    'media-src':['self','blob:'],
-    'base-uri':['none'],
-    'object-src':['none'],
-    'form-action':['none']
+    'connect-src':["'self'"],
+    'font-src':["'self'",'data:'],
+    'frame-src':["'none'"],
+    'frame-ancestors':["'none'"],
+    'worker-src':["'self'"],
+    'manifest-src':["'self'"],
+    'media-src':["'self'",'blob:'],
+    'base-uri':["'none'"],
+    'object-src':["'none'"],
+    'form-action':["'none'"]
   };
   for(const [name,values] of Object.entries(expected)){
     assert.deepEqual(csp.get(name),values,name+' must be exact');
