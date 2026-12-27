@@ -1631,7 +1631,10 @@ test('ESLint separates Node-only CommonJS files and blocks unsafe DOM HTML sinks
     'setInterval('+String.fromCharCode(96)+'alert(1)'+String.fromCharCode(96)+',0);',
     "window.setTimeout('alert(1)',0);",
     'new Image();',
-    "import('https://example.test/module.mjs');"
+    "import('https://example.test/module.mjs');",
+    'import(`https://${remoteHost}/module.mjs`);',
+    'import(moduleUrl);',
+    'import(`./${moduleName}.mjs`);'
   ];
   for(const code of unsafeDynamicCode){
     const result=await lint(code,'src/views/dynamic-code-fixture.mjs');

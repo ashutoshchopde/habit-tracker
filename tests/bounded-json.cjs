@@ -75,7 +75,12 @@ test('byte, depth and token guards fail before invoking the final JSON.parse',()
     assert.throws(()=>parseBoundedJson('['.repeat(5)+'0'+']'.repeat(5),{maxDepth:4}),/nesting depth/);
     assert.equal(parseCalled,false,'depth guard must reject before JSON.parse');
     assert.throws(()=>parseBoundedJson('[0,0,0,0]',{maxTokens:4}),/token count/);
-    assert.equal(parseCalled,false,'token guard must reject before JSON.parse');
+    assert.equal(parseCalled,false,'array token guard must reject before JSON.parse');
+    const nestedObjectSource='{"a":'.repeat(5)+'0'+'}'.repeat(5);
+    assert.throws(()=>parseBoundedJson(nestedObjectSource,{maxDepth:4}),/nesting depth/);
+    assert.equal(parseCalled,false,'object depth guard must reject without parsing earlier object keys');
+    assert.throws(()=>parseBoundedJson('{"a":0,"b":0}',{maxTokens:4}),/token count/);
+    assert.equal(parseCalled,false,'object token guard must reject without parsing earlier object keys');
   }finally{
     JSON.parse=originalParse;
   }
