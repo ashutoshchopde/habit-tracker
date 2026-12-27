@@ -134,8 +134,8 @@ test('built-in theme palettes are deeply frozen and cannot be replaced globally'
   assert.equal(Object.getOwnPropertyDescriptor(sandbox.window,'HABIT_THEMES').writable,false);
   assert.throws(()=>vm.runInNewContext(
     "'use strict'; window.HABIT_THEMES.nord.light.bg='#000000';",sandbox
-  ),TypeError);
+  ),error=>error&&error.name==='TypeError');
   assert.throws(()=>vm.runInNewContext(
     "'use strict'; window.HABIT_THEMES={};",sandbox
-  ),TypeError);
+  ),error=>error&&error.name==='TypeError');
 });
