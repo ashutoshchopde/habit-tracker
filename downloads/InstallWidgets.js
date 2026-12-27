@@ -24,6 +24,12 @@ const INSTALL_FILES = [
   }
 ];
 
+function usesICloudScriptDirectory(filename) {
+  // Scriptable iCloud script paths contain /iCloud~<bundle-id>/Documents/.
+  // The iCloud~ component appears before /Documents/, not after it.
+  return typeof filename === "string" && /(?:^|\/)iCloud~[^/]+\/Documents\//.test(filename);
+}
+
 function selectTarget(target) {
   const selected = target || "habit-tracker";
   if (selected === "habit-tracker") return INSTALL_FILES;
@@ -127,7 +133,7 @@ async function main() {
     return;
   }
 
-  const existingManager = module.filename.indexOf("/Documents/iCloud~") !== -1
+  const existingManager = usesICloudScriptDirectory(module.filename)
     ? FileManager.iCloud()
     : FileManager.local();
 
