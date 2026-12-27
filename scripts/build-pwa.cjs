@@ -6,9 +6,9 @@ const path = require('node:path');
 const { discoverStaticModuleGraph } = require('./module-graph.cjs');
 
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
-const STABLE_SEMVER = /^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)$/;
-const VERSIONED_CACHE_NAME = /^habit-tracker-v(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)-[a-f0-9]{12}$/;
-const TEST_CACHE_NAME = /^habit-tracker-v(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)-testfingerprint$/;
+const STABLE_SEMVER = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
+const VERSIONED_CACHE_NAME = /^habit-tracker-v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)-[a-f0-9]{12}$/;
+const TEST_CACHE_NAME = /^habit-tracker-v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)-testfingerprint$/;
 
 function normalizeLocalAsset(reference, fromFile = './index.html'){
   if(typeof reference !== 'string' || !reference.trim()) return null;
@@ -184,7 +184,7 @@ function buildPwa(options = {}){
     if(error.code !== 'ENOENT') throw error;
   }
   const packageJson = JSON.parse(fs.readFileSync(resolveAssetFile(root,'./package.json'),'utf8'));
-  if(!/^\d+\.\d+\.\d+$/.test(packageJson.version)){
+  if(!STABLE_SEMVER.test(packageJson.version)){
     throw new Error('package.json must contain a stable semantic product version');
   }
   const includeTestHooks=options.includeTestHooks===true;
