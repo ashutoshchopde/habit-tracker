@@ -117,6 +117,8 @@ test('same-origin Scriptable setup downloads as a JavaScript file in ' + browser
   assert.ok(source.includes('habit-tracker'));
   assert.ok(source.includes('validateDownloadedSource'));
   assert.ok(source.includes('writeVerifiedFile'));
+  assert.match(source, /const selected = target \|\| "habit-tracker"/);
+  assert.doesNotMatch(source, /Daily_Motivational_Quotes|ImportQuotes\.js|QuoteWidget\.js|quotes\.txt/);
   assert.ok(source.length > 1000, 'the file must contain the complete Scriptable installer');
 
   console.log('Scriptable setup download passed (' + browserName + '): ' + download.suggestedFilename());
