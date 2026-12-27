@@ -13,7 +13,7 @@ function validate(dependencies){
     'sanitizeCategory','computeBestDayOfWeek','computeForgivingSummary',
     'computeMostConsistent','completedInMonth','daysInMonth','expectedForMonth',
     'formatDate','formatForgivingUnits','formatLocalDate','getTrackingProgress',
-    'isSameDay','makeAvatar','openCalendar','pctFor','statusFor','filterTodayHabits','computeStreaks'
+    'isSameDay','makeAvatar','openCalendar','openHabitForm','pctFor','statusFor','filterTodayHabits','computeStreaks'
   ];
   for(const name of functions){
     if(typeof dependencies[name]!=='function'){
@@ -22,6 +22,7 @@ function validate(dependencies){
   }
   if(!dependencies.model ||
       typeof dependencies.model.computeWeekReview!=='function' ||
+      typeof dependencies.model.computeHabitAdjustmentSuggestions!=='function' ||
       typeof dependencies.model.getReducePeriodStart!=='function' ||
       typeof dependencies.model.summarizeReduceUsage!=='function' ||
       typeof dependencies.model.computeReliabilityMetrics!=='function' ||
@@ -63,7 +64,7 @@ export function createStatsController(dependencies){
     expectedForWeek,countDoneInRange,sanitizeCategory,computeBestDayOfWeek,
     computeForgivingSummary,computeMostConsistent,completedInMonth,daysInMonth,
     expectedForMonth,formatDate,formatForgivingUnits,formatLocalDate,getTrackingProgress,
-    isSameDay,makeAvatar,openCalendar,pctFor,statusFor,filterTodayHabits,
+    isSameDay,makeAvatar,openCalendar,openHabitForm,pctFor,statusFor,filterTodayHabits,
     storageKey
   }=dependencies;
 
@@ -164,6 +165,12 @@ export function createStatsController(dependencies){
       {excludeFuture:true,levelThresholds:[1,0.75,0.5]}
     );
     return {year,...summary};
+  }
+
+  function computeHabitAdjustmentSuggestions(active,reviewStart){
+    return model.computeHabitAdjustmentSuggestions(active,reviewStart,{
+      isScheduledOn,isRestDay,isCompletedOnDate,getWeekdayLabels
+    });
   }
 
   function computeWeekReview(active,weekStart,today){
@@ -270,6 +277,7 @@ export function createStatsController(dependencies){
       computeForgivingSummary,
       computeMostConsistent,
       computeWeekReview,
+      computeHabitAdjustmentSuggestions,
       computeYearActivity,
       completedInMonth,
       daysInMonth,
@@ -287,6 +295,7 @@ export function createStatsController(dependencies){
       isScheduledOn,
       makeAvatar,
       openCalendar,
+      openHabitForm,
       toggleHabitDay:typeof dependencies.toggleHabitDay === 'function'
         ? dependencies.toggleHabitDay : () => false,
       openTrackingEntry:typeof dependencies.openTrackingEntry === 'function'
@@ -315,6 +324,7 @@ export function createStatsController(dependencies){
     resetViewState,
     computeYearActivity,
     computeWeekReview,
+    computeHabitAdjustmentSuggestions,
     getReducePeriodStart,
     getReduceUsage,
     getSreReliabilityMetrics,

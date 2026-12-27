@@ -55,6 +55,7 @@ function createHarness(options={}){
     summarizeReduceUsage:(habit,date,events,weekStart)=>({habit,date,events,weekStart,total:2}),
     computeReliabilityMetrics:(habit,today,context)=>({habit,today,context,direction:'build',attainment:90}),
     rankHabits:()=>[],
+    computeHabitAdjustmentSuggestions:(active,reviewStart,selectors)=>({active,reviewStart,selectors,kind:'suggestions'}),
     computeHabitAdjustmentSuggestions:(active,reviewStart,selectors)=>({active,reviewStart,selectors,kind:'suggestions'})
   };
   const calendarHistoryModel={
@@ -90,6 +91,7 @@ function createHarness(options={}){
     isSameDay:()=>false,
     makeAvatar:()=>fakeNode(),
     openCalendar:()=>true,
+    openHabitForm:habit=>{calls.openHabitForm=habit;return true;},
     openHabitForm:habit=>{calls.openHabitForm=habit;return true;},
     pctFor:()=>0,
     statusFor:()=> 'done',

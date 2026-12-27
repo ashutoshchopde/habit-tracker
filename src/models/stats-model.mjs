@@ -118,6 +118,112 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     };
   }
 
+
+
+  function computeHabitAdjustmentSuggestions(active,reviewStart,selectors){
+    requireSelectors(selectors,[
+      'isScheduledOn','isRestDay','isCompletedOnDate','getWeekdayLabels'
+    ],'Habit adjustment suggestions require schedule, rest-day, completion and weekday selectors');
+    const reviewAnchor=cloneLocalDate(reviewStart,'Review week start');
+    const windowStart=new Date(reviewAnchor);
+    windowStart.setDate(windowStart.getDate()-28);
+    const weekdayLabels=selectors.getWeekdayLabels();
+    const suggestions=[];
+
+    for(const habit of (Array.isArray(active)?active:[])){
+      if(!habit || typeof habit.id!=='string' || !habit.id ||
+          habit.archived || habit.paused ||
+          (habit.goalDirection && habit.goalDirection!=='build')) continue;
+      if(!['daily','weekdays','weekend','specific_days'].includes(habit.type)) continue;
+
+      const weekdayStats=Array.from({length:7},()=>({scheduled:0,completed:0}));
+      const weeks=[];
+      for(let weekIndex=0;weekIndex<4;weekIndex++){
+        const weekStart=new Date(windowStart);
+        weekStart.setDate(weekStart.getDate()+weekIndex*7);
+        const weekEnd=new Date(weekStart);
+        weekEnd.setDate(weekEnd.getDate()+6);
+        let expected=0;
+        let completed=0;
+        const cursor=new Date(weekStart);
+        while(cursor<=weekEnd){
+          if(selectors.isScheduledOn(habit,cursor) && !selectors.isRestDay(habit,cursor)){
+            expected++;
+            const day=weekdayStats[cursor.getDay()];
+            day.scheduled++;
+            if(selectors.isCompletedOnDate(habit,cursor)){
+              completed++;
+              day.completed++;
+            }
+          }
+          cursor.setDate(cursor.getDate()+1);
+        }
+        if(expected>=3) weeks.push({expected,completed,rate:completed/expected});
+      }
+
+      const currentTarget=Number.isFinite(habit.sloTarget)
+        ? Math.max(50,Math.min(100,habit.sloTarget)) : 80;
+      const requiredWeeks=Math.max(3,Math.ceil(weeks.length*0.75));
+      if(weeks.length>=3 && requiredWeeks<=weeks.length){
+        const highWeeks=weeks.filter(week=>week.rate*100>=Math.min(100,currentTarget+10)).length;
+        const lowWeeks=weeks.filter(week=>week.rate*100<=Math.max(0,currentTarget-10)).length;
+        if(currentTarget<100 && highWeeks>=requiredWeeks){
+          const nextTarget=Math.min(100,currentTarget+5);
+          suggestions.push({
+            habitId:habit.id,kind:'slo',title:'Raise the weekly SLO objective',
+            summary:'The completion rate was at least '+Math.min(100,currentTarget+10)+'% in '+
+              highWeeks+' of '+weeks.length+' previous full weeks. Consider raising the objective from '+
+              currentTarget+'% to '+nextTarget+'%.',
+            evidence:{windowWeeks:4,qualifyingWeeks:highWeeks,sampledWeeks:weeks.length,
+              weeklyRates:weeks.map(week=>Math.round(week.rate*100))},
+            patch:{sloTarget:nextTarget}
+          });
+        }else if(currentTarget>50 && lowWeeks>=requiredWeeks){
+          const nextTarget=Math.max(50,currentTarget-5);
+          suggestions.push({
+            habitId:habit.id,kind:'slo',title:'Recalibrate the weekly SLO objective',
+            summary:'The completion rate was at least 10 percentage points below the current objective in '+
+              lowWeeks+' of '+weeks.length+' previous full weeks. Consider adjusting the objective from '+
+              currentTarget+'% to '+nextTarget+'%.',
+            evidence:{windowWeeks:4,qualifyingWeeks:lowWeeks,sampledWeeks:weeks.length,
+              weeklyRates:weeks.map(week=>Math.round(week.rate*100))},
+            patch:{sloTarget:nextTarget}
+          });
+        }
+      }
+
+      const strongDays=[];
+      const weakDays=[];
+      for(let weekday=0;weekday<7;weekday++){
+        const sample=weekdayStats[weekday];
+        if(sample.scheduled<3) continue;
+        const item={
+          weekday,
+          label:Array.isArray(weekdayLabels)&&typeof weekdayLabels[weekday]==='string'
+            ? weekdayLabels[weekday] : ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][weekday],
+          scheduled:sample.scheduled,completed:sample.completed,rate:sample.completed/sample.scheduled
+        };
+        if(item.rate>=0.75) strongDays.push(item);
+        else if(item.rate<=0.25) weakDays.push(item);
+      }
+      const currentScheduledDays=weekdayStats.filter(day=>day.scheduled>0).length;
+      if(strongDays.length>=2 && weakDays.length>=1 &&
+          strongDays.length<currentScheduledDays){
+        const orderedDays=strongDays.map(day=>day.weekday)
+          .sort((a,b)=>(a===0?7:a)-(b===0?7:b));
+        const dayList=items=>items.map(item=>item.label+' '+item.completed+'/'+item.scheduled).join(', ');
+        suggestions.push({
+          habitId:habit.id,kind:'schedule',title:'Focus the schedule on stronger weekdays',
+          summary:'In the previous four full weeks, stronger days were '+dayList(strongDays)+
+            '; weaker days were '+dayList(weakDays)+'. Consider scheduling only the stronger days.',
+          evidence:{windowWeeks:4,strongDays,weakDays},
+          patch:{type:'specific_days',specificDays:orderedDays}
+        });
+      }
+    }
+    return suggestions;
+  }
+
   function computeBestDayOfWeek(active,today,selectors,options){
     requireSelectors(selectors,['isScheduledOn','isCompletedOnDate'],
       'Best-day insight requires scheduling and completion selectors');
@@ -393,6 +499,7 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
 
 export const StatsModel = Object.freeze({
   computeWeekReview,
+  computeHabitAdjustmentSuggestions,
   computeBestDayOfWeek,
   computeMostConsistent,
   rankHabits,
