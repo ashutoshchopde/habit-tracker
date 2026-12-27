@@ -1202,7 +1202,7 @@ test('ESLint scopes Service Worker globals and enables the requested correctness
     'only explicitly underscore-prefixed ignored catch bindings are exempt');
   assert.deepEqual(rules.eqeqeq, ['error', 'smart']);
   assert.equal(rules['no-var'], 'error');
-  assert.equal(rules['prefer-const'], 'warn');
+  assert.equal(rules['prefer-const'], 'error');
 });
 
 test('Required CI gate is reproducible, parallel, least-privilege and immutable', () => {
