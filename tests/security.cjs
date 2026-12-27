@@ -1665,7 +1665,7 @@ test('theme bootstrap cache is bounded, canonical and limited to non-secret appe
   assert.match(themeBootstrap,/const MAX_THEME_BOOTSTRAP_CHARS\s*=\s*8192/);
   assert.match(themeBootstrap,/rawSettings\.length\s*>\s*MAX_THEME_BOOTSTRAP_CHARS/,
     'the synchronous bootstrap must bound persisted input before JSON.parse');
-  assert.match(themeBootstrap,/typeof m\.themePreset\s*===\s*'string'/,
+  assert.match(themeBootstrap,/typeof stored\.themePreset\s*===\s*'string'/,
     'untrusted preset identifiers must not be coerced to property keys');
   assert.match(themeBootstrap,/JSON\.stringify\(canonicalSettings\)/,
     'the bootstrap must rewrite only its canonical appearance preference schema');
