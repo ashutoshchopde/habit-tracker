@@ -5,6 +5,7 @@ const REPOSITORY_PATTERN=/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 function cleanText(value){
   if(value===null || value===undefined || value==='') return 'not reported';
+  // eslint-disable-next-line no-control-regex -- Remove terminal and Markdown control characters before rendering alert metadata.
   return String(value).replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim() || 'not reported';
 }
 function markdownCell(value){
