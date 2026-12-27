@@ -127,10 +127,11 @@ test('AES-GCM rejects malformed, truncated and tampered salt, IV and ciphertext'
     ['oversized IV',oversizedIv],
     ['truncated ciphertext',shortCiphertext],
     ['invalid base64',invalidBase64],
-    ['modified ciphertext',tamperedCiphertext]
   ]){
     await assert.rejects(()=>cryptoApi.decryptData(candidate,PASSWORD),TypeError,label);
   }
+  await assert.rejects(()=>cryptoApi.decryptData(tamperedCiphertext,PASSWORD),
+    error=>error&&error.name==='OperationError','modified ciphertext must fail AES-GCM authentication');
 });
 
 test('encrypted backup rejects unsupported versions and attacker-selected KDF work factors',async()=>{
