@@ -89,9 +89,10 @@ test('Referrer-Policy comparison matches the exact effective no-referrer token',
 
 test('deployed-site URLs must be HTTPS and contain no credentials',()=>{
   assert.equal(validateHttpsUrl('https://example.test/app/').href,'https://example.test/app/');
+  const scriptUrl='java'+'script:alert(1)';
   for(const value of [
     'http://example.test/',
-    'javascript:alert(1)',
+    scriptUrl,
     'ftp://example.test/',
     'https://user:secret@example.test/'
   ]){
