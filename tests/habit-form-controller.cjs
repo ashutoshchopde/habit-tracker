@@ -5,12 +5,15 @@ const assert = require('node:assert/strict');
 
 let createHabitFormController;
 let HabitFormModel;
+let HabitTaxonomyModel;
 const modulesReady = Promise.all([
   import('../src/controllers/habit-form-controller.mjs'),
-  import('../src/models/habit-form-model.mjs')
-]).then(([controllerModule,modelModule])=>{
+  import('../src/models/habit-form-model.mjs'),
+  import('../src/models/habit-taxonomy-model.mjs')
+]).then(([controllerModule,modelModule,taxonomyModule])=>{
   createHabitFormController = controllerModule.createHabitFormController;
   HabitFormModel = modelModule.HabitFormModel;
+  HabitTaxonomyModel = taxonomyModule.HabitTaxonomyModel;
 });
 
 function node(tag='div',attributes={}){
@@ -146,8 +149,9 @@ function createHarness(options={}){
       return result;
     },
     renderCategoryPanel(_container,context){
-      const result={categoryPanel:node('section'),categorySelect:node('select')};
+      const result={categoryPanel:node('section'),categorySelect:node('select'),tagsInput:node('input')};
       result.categorySelect.value=context.selectedCategory;
+      result.tagsInput.value=context.tags;
       contexts.category=result;
       return result;
     },
@@ -233,6 +237,8 @@ function createHarness(options={}){
     },
     sanitizeName:value=>String(value).trim().replace(/\s+/g,' ').slice(0,40),
     sanitizeCategory:value=>['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'].includes(value)?value:'Personal',
+    getHabitCategories:()=>['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'],
+    sanitizeTags:value=>HabitTaxonomyModel.parseTagText(value),
     types:['daily','weekdays','weekend','weekly','biweekly','triweekly','fortnightly','custom_week','specific_days'],
     typeLabels:{daily:'Daily',weekdays:'Mon–Fri',weekend:'Weekends',weekly:'1×/week',biweekly:'2×/week',triweekly:'3×/week',fortnightly:'Once/2 weeks',custom_week:'Custom (N/week)',specific_days:'Specific Days'},
     trackingTypes:['binary','quantitative','timer'],
@@ -309,6 +315,21 @@ test('edit flow clones the record, preserves the start date and applies history 
   assert.equal(h.calls.commit[0].draft.startDate,'2025-10-01');
   assert.equal(h.habits[0].name,'Evening walk');
   assert.deepEqual(h.calls.toast,['Habit updated']);
+});
+
+test('multi-tags survive habit-form editing, summary updates and commit',async()=>{
+  await modulesReady;
+  const h=createHarness();
+  h.controller.open();
+  const input=h.contexts.category.tagsInput;
+  input.value='morning, deep work, morning';
+  input.oninput();
+  assert.deepEqual(h.contexts.sheet.draft.tags,['morning','deep work']);
+  assert.match(h.contexts.summary.categoryChip.textContent,/2 tags/);
+  h.contexts.sheet.nameInput.value='Read';
+  h.contexts.sheet.saveButton.onclick();
+  assert.equal(h.calls.commit.length,1);
+  assert.deepEqual(h.calls.commit[0].draft.tags,['morning','deep work']);
 });
 
 test('schedule changes refresh SLO guidance and day selection updates the draft',async()=>{

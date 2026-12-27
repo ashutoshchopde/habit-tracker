@@ -1674,7 +1674,7 @@ async function main() {
 
     // Search and category filters narrow habit rows without changing overall daily progress.
     const progressBeforeFilter = await page.locator('#today-progress-card').innerText();
-    const habitSearch = page.getByRole('searchbox', { name:'Search habits by name or category' });
+    const habitSearch = page.getByRole('searchbox', { name:'Search habits by name, category or tag' });
     await habitSearch.fill('journaling');
     const filteredRows = page.locator('.today-slide.active [data-habit-id]');
     assert.equal(await filteredRows.count(), 1);
@@ -1851,11 +1851,11 @@ async function main() {
     await page.getByText('Last 30 days', { exact:true }).waitFor();
     assert.equal(await page.locator('[data-stats-habit]').count(), 0);
 
-    // The Habits view searches by habit name or category and opens an individual habit calendar.
+    // The Habits view searches by habit name, category or tag and opens an individual habit calendar.
     await page.getByRole('tab', { name:'Habits' }).click();
     assert.equal(await page.getByRole('tab', { name:'Habits' }).getAttribute('aria-selected'), 'true');
     assert.equal(await page.locator('[data-stats-habit]').count(), 2);
-    const statsHabitSearch = page.getByRole('searchbox', { name:'Search habits by name or category' });
+    const statsHabitSearch = page.getByRole('searchbox', { name:'Search habits by name, category or tag' });
     await statsHabitSearch.fill('Learning');
     await page.locator('[data-stats-habit]').filter({hasText:'Evening journaling'}).waitFor();
     await statsHabitSearch.fill('journaling');
@@ -3404,7 +3404,7 @@ async function main() {
     // searchable all-habits list instead of assuming it is in the active Today panel.
     await formPage.locator('#tabs [data-view="stats"]').click();
     await formPage.getByRole('tab',{name:'Habits'}).click();
-    await formPage.getByRole('searchbox',{name:'Search habits by name or category'}).fill('Specific days QA');
+    await formPage.getByRole('searchbox',{name:'Search habits by name, category or tag'}).fill('Specific days QA');
     await formPage.locator('[data-stats-habit]').filter({hasText:'Specific days QA'}).click();
     await formPage.locator('#modal-content').getByRole('button', { name: 'Edit', exact: true }).click();
     scheduleModal = formPage.locator('#modal-content');

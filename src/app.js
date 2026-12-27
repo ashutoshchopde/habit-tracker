@@ -20,6 +20,7 @@ import { StatsModel } from './models/stats-model.mjs';
 import { isRestActivityRecord } from './utils/activity-semantics.mjs';
 import { SettingsModel } from './models/settings-model.mjs';
 import { HabitFormModel } from './models/habit-form-model.mjs';
+import { HabitTaxonomyModel } from './models/habit-taxonomy-model.mjs';
 import { createHabitFormController } from './controllers/habit-form-controller.mjs';
 import {
   renderSheetChrome as renderHabitFormSheetChrome,
@@ -125,7 +126,7 @@ function recordAppDiagnostic(code){
 
 // Muted pastel accents make habit colours softer while retaining clear hue distinctions.
 const COLORS = ['#E7B0B8','#F0C7A1','#EBDD9D','#B9D0B0','#AFCFC5','#B7CDE3','#BCC3E6','#CBBBE5','#E2BED3','#C6C4BD'];
-const HABIT_CATEGORIES = ['Health','Fitness','Learning','Work','Mindfulness','Personal','Other'];
+const HABIT_CATEGORIES = HabitTaxonomyModel.DEFAULT_CATEGORIES;
 /* Accessible names for the habit colour swatches, in COLORS order. */
 const COLOR_NAMES = ['Rose','Peach','Butter','Sage','Mint','Sky','Periwinkle','Lavender','Blush','Stone'];
 const ACCENT_COLORS = ['#007AFF','#34C759','#FF9500','#FF3B30','#AF52DE','#FF2D55','#00C7BE','#5856D6'];
@@ -196,7 +197,7 @@ function createEmptyAppState(){
     graceEnabled:false, graceUsed:{},
     vacation:SettingsModel.defaultVacation(),
     activityMigrationVersion:0,
-    themePreset:'default', customTheme:null
+    themePreset:'default', customTheme:null, customCategories:[]
   };
 }
 let state = createEmptyAppState();
@@ -533,6 +534,8 @@ const habitFormController = createHabitFormController({
   summarizeSloObjective:StatsModel.summarizeSloObjective,
   sanitizeName,
   sanitizeCategory,
+  getHabitCategories,
+  sanitizeTags:HabitTaxonomyModel.parseTagText,
   types:TYPES,
   typeLabels:TYPE_LABELS,
   trackingTypes:TRACKING_TYPES,
@@ -633,6 +636,7 @@ const todayController = createTodayController({
 
 const settingsController=createSettingsController({
   model:SettingsModel,
+  taxonomyModel:HabitTaxonomyModel,
   view:Object.freeze({
     renderSettingsView,
     renderTextSizePicker:renderSettingsTextSizePicker,
@@ -794,12 +798,15 @@ async function loadMeta(){
   let metaChanged=false;
   if(hasMetadata){
     const themeSettings=sanitizeThemeSettings(parsed.themePreset,parsed.customTheme);
+    const customCategories=HabitTaxonomyModel.sanitizeCustomCategories(parsed.customCategories);
+    const categoryOptions=HabitTaxonomyModel.getCategories(customCategories);
+    const taxonomyChanged=JSON.stringify(parsed.customCategories===undefined?[]:parsed.customCategories)!==JSON.stringify(customCategories);
     const themeSettingsChanged=parsed.themePreset!==themeSettings.themePreset ||
       JSON.stringify(parsed.customTheme == null ? null : parsed.customTheme) !== JSON.stringify(themeSettings.customTheme);
     const preferences=SettingsModel.sanitizeAppPreferences(
       parsed,themeSettings,sanitizeName
     );
-    const habits=parsed.habits.map(migrateHabit).filter(Boolean);
+    const habits=parsed.habits.map((habit,index)=>migrateHabit(habit,index,categoryOptions)).filter(Boolean);
     const validHabitIds=new Set(habits.map(habit=>habit.id));
     const reconciledVacation=SettingsModel.reconcileExpiredVacation(
       parsed.vacation,formatLocalDate(todayDate()),validHabitIds
@@ -810,12 +817,13 @@ async function loadMeta(){
       version:APP_DATA_SCHEMA_VERSION,
       habits,
       todos:todoSnapshot.tasks,
+      customCategories,
       ...preferences,
       vacation:reconciledVacation.vacation
     };
     // Remove legacy embedded tasks and persist the standalone record in the
     // same IndexedDB transaction. This keeps migration crash-safe.
-    metaChanged=themeSettingsChanged || schemaChanged || legacyTodosPresent || reconciledVacation.changed;
+    metaChanged=themeSettingsChanged || taxonomyChanged || schemaChanged || legacyTodosPresent || reconciledVacation.changed;
   }else{
     state={...createEmptyAppState(),todos:todoSnapshot.tasks};
   }
@@ -839,7 +847,8 @@ function sanitizeGraceUsed(obj){
   return SettingsModel.sanitizeGraceUsed(obj);
 }
 
-function sanitizeCategory(value){ return HABIT_CATEGORIES.includes(value) ? value : 'Personal'; }
+function getHabitCategories(){ return HabitTaxonomyModel.getCategories(state.customCategories); }
+function sanitizeCategory(value,categories=state.customCategories){ return HabitTaxonomyModel.sanitizeCategory(value,categories); }
 function sanitizeTrackingConfig(h){
   const trackingType = TRACKING_TYPES.includes(h && h.trackingType) ? h.trackingType : 'binary';
   if (trackingType === 'binary') return { trackingType:'binary', targetValue:null, unit:'' };
@@ -849,13 +858,14 @@ function sanitizeTrackingConfig(h){
   if (targetValue === null || !unit) return { trackingType:'binary', targetValue:null, unit:'' };
   return { trackingType:trackingType, targetValue:targetValue, unit:unit };
 }
-function migrateHabit(h, i){
+function migrateHabit(h, i, categoryOptions=getHabitCategories()){
   if (!h || typeof h !== 'object') return null;
   if (!h.id || !/^[A-Za-z0-9_-]{1,64}$/.test(h.id)) h.id = 'h' + i + Date.now().toString(36);
   if (typeof h.order !== 'number') h.order = i;
   if (typeof h.archived !== 'boolean') h.archived = false;
   h.color = sanitizeColor(h.color);
-  h.category = sanitizeCategory(h.category);
+  h.category = sanitizeCategory(h.category,categoryOptions);
+  h.tags = HabitTaxonomyModel.sanitizeTags(h.tags);
   if (!TYPE_LABELS[h.type]) h.type = 'daily';
   if (typeof h.icon !== 'string') h.icon = '';
   if (typeof h.paused !== 'boolean') h.paused = false;
@@ -957,9 +967,11 @@ async function commitCustomListChanges(nextData,nextTodos){
   return true;
 }
 function saveMeta(){
+  state.customCategories=HabitTaxonomyModel.sanitizeCustomCategories(state.customCategories);
   for (const h of state.habits){
     if (h && typeof h === 'object') {
       h.category = sanitizeCategory(h.category);
+      h.tags = HabitTaxonomyModel.sanitizeTags(h.tags);
       Object.assign(h, sanitizeTrackingConfig(h));
       Object.assign(h, HabitGoalStore.sanitizeGoalConfig(h));
     }
@@ -1983,7 +1995,7 @@ function checkMilestone(h, date){
 
 
 /* ---------- import sanitization ---------- */
-function sanitizeHabit(h, i){
+function sanitizeHabit(h, i, categoryOptions=getHabitCategories()){
   if (!h || typeof h !== 'object') return null;
   const name = sanitizeName(h.name);
   if (!name) return null;
@@ -1995,7 +2007,8 @@ function sanitizeHabit(h, i){
     : [];
   return {
     id, name,
-    category: sanitizeCategory(h.category),
+    category: sanitizeCategory(h.category,categoryOptions),
+    tags: HabitTaxonomyModel.sanitizeTags(h.tags),
     type: TYPE_LABELS[h.type] ? h.type : 'daily',
     color: sanitizeColor(h.color),
     icon: (typeof h.icon === 'string') ? h.icon.slice(0, 12) : '',
@@ -2068,11 +2081,13 @@ function sanitizeImport(parsed){
     }
   }
 
+  const customCategories=HabitTaxonomyModel.sanitizeCustomCategories(parsed.meta.customCategories);
+  const categoryOptions=HabitTaxonomyModel.getCategories(customCategories);
   const validIds = new Set();
   const seen = new Set();
   const habits = [];
   for (let i = 0; i < parsed.meta.habits.length; i++){
-    const h = sanitizeHabit(parsed.meta.habits[i], i);
+    const h = sanitizeHabit(parsed.meta.habits[i], i, categoryOptions);
     if (!h) continue;
     if (seen.has(h.id)) continue;
     seen.add(h.id);
@@ -2157,6 +2172,7 @@ function sanitizeImport(parsed){
       version: APP_DATA_SCHEMA_VERSION,
       habits,
       todos,
+      customCategories,
       userName: sanitizeName(parsed.meta.userName),
       theme: ['system','light','dark'].includes(parsed.meta.theme) ? parsed.meta.theme : 'system',
       weekStart: [0,1].includes(parsed.meta.weekStart) ? parsed.meta.weekStart : 1,

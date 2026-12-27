@@ -294,7 +294,7 @@ async function findHabitInStats(page,title){
   // current time slot and the habit's schedule.
   await page.locator('#tabs [data-view="stats"]').click();
   await page.getByRole('tab',{name:'Habits'}).click();
-  const search = page.getByRole('searchbox',{name:'Search habits by name or category'});
+  const search = page.getByRole('searchbox',{name:'Search habits by name, category or tag'});
   await search.fill(title);
   await page.locator('[data-stats-habit]').filter({hasText:title}).waitFor({
     state:'visible',

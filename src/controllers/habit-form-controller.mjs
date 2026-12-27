@@ -9,7 +9,7 @@ function validate(dependencies){
   const functions = [
     'getHabits','createDraftDefaults','getModalHost','getModalSheet','el',
     'captureModalFocusRestore','showModal','hideModal','render','showToast',
-    'getHistoryLocks','commitHabitDraft','moveHabit','updateHabitStatus',
+    'getHistoryLocks','commitHabitDraft','moveHabit','updateHabitStatus','getHabitCategories','sanitizeTags',
     'showAppConfirm','deleteHabitAndHistory','todayDate','getWeekStart',
     'expectedForWeek','getWeekdayLabels','formatLocalDate','formatDate',
     'formatTrackingAmount','summarizeSloObjective','sanitizeName','sanitizeCategory'
@@ -57,8 +57,9 @@ export function createHabitFormController(dependencies){
     commitHabitDraft,moveHabit,updateHabitStatus,showAppConfirm,deleteHabitAndHistory,
     todayDate,getWeekStart,expectedForWeek,getWeekdayLabels,formatLocalDate,formatDate,
     formatTrackingAmount,summarizeSloObjective,sanitizeName,sanitizeCategory,
+    getHabitCategories,sanitizeTags,
     types,typeLabels,trackingTypes,timeOfDayOptions,timeOfDayByValue,quickIcons,
-    categories,colors,colorNames
+    colors,colorNames
   } = dependencies;
 
   let disposed = false;
@@ -273,6 +274,7 @@ export function createHabitFormController(dependencies){
           : 'Quantity'+(trackingTarget > 0 ? ' · '+formatTrackingAmount(trackingTarget,'quantitative')+
             ' '+trackingUnitInput.value.trim() : '');
       const categoryText = draft.category || 'Personal';
+      const tagCount = sanitizeTags(tagsInput.value).length;
       const colorIndex = colors.indexOf(draft.color);
       const colorText = colorIndex >= 0 ? colorNames[colorIndex] : 'Custom';
       scheduleChip.textContent = scheduleText;
@@ -281,8 +283,8 @@ export function createHabitFormController(dependencies){
       trackingChip.setAttribute('aria-label','Tracking: '+trackingText);
       timeChip.textContent = timeText;
       timeChip.setAttribute('aria-label','Time of day: '+timeText);
-      categoryChip.textContent = categoryText;
-      categoryChip.setAttribute('aria-label','Category: '+categoryText);
+      categoryChip.textContent = categoryText + (tagCount ? ' · '+tagCount+' tags' : '');
+      categoryChip.setAttribute('aria-label','Category: '+categoryText+(tagCount ? ', '+tagCount+' tags' : ''));
       colorChip.setAttribute('aria-label','Color: '+colorText);
       if(!setHexColorStyle(colorDot,'background',draft.color)){
         colorDot.style.background='var(--blue)';
@@ -393,14 +395,25 @@ export function createHabitFormController(dependencies){
       };
     });
 
-    const {categoryPanel,categorySelect} = view.renderCategoryPanel(host,{
+    const categoryOptions=getHabitCategories();
+    if(!Array.isArray(categoryOptions)||!categoryOptions.length){
+      throw new TypeError('Habit form requires at least one category');
+    }
+    const {categoryPanel,categorySelect,tagsInput} = view.renderCategoryPanel(host,{
       el,
-      categories,
-      selectedCategory:sanitizeCategory(draft.category)
+      draft,
+      categories:categoryOptions,
+      selectedCategory:sanitizeCategory(draft.category),
+      tags:Array.isArray(draft.tags) ? draft.tags.join(', ') : ''
     });
     categorySelect.onchange = () => {
       if(!active()) return;
       draft.category = sanitizeCategory(categorySelect.value);
+      updateSummary();
+    };
+    tagsInput.oninput = () => {
+      if(!active()) return;
+      draft.tags=sanitizeTags(tagsInput.value);
       updateSummary();
     };
 
@@ -499,6 +512,7 @@ export function createHabitFormController(dependencies){
         draft,
         name:nameInput.value,
         category:categorySelect.value,
+        tags:tagsInput.value,
         scheduleType:select.value,
         isEdit,
         startDate:startInput ? startInput.value : '',

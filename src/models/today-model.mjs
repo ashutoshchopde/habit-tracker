@@ -22,8 +22,10 @@ function filterHabits(habits,query,category,sanitizeCategory){
     const habitCategory = sanitize(habit && habit.category);
     if (selectedCategory !== 'all' && habitCategory !== selectedCategory) return false;
     if (!term) return true;
+    const tags=Array.isArray(habit && habit.tags) ? habit.tags.join(' ') : '';
     return String(habit && habit.name || '').toLowerCase().includes(term) ||
-      habitCategory.toLowerCase().includes(term);
+      habitCategory.toLowerCase().includes(term) ||
+      tags.toLowerCase().includes(term);
   });
 }
 

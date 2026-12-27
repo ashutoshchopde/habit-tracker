@@ -1,4 +1,5 @@
 import { isHexColor,setHexColorStyle } from '../utils/view-style.mjs';
+import { HabitTaxonomyModel } from '../models/habit-taxonomy-model.mjs';
 /**
  * Render the Settings view using explicit application dependencies.
  *
@@ -18,7 +19,7 @@ export function renderSettingsView(view, context) {
     'exportCSV', 'restoreAutoBackup', 'openDeviceDataProtection',
     'eraseAllDataOnThisDevice', 'loadSampleData', 'openPackPicker',
     'installState', 'triggerInstall', 'openPrivacy',
-    'openCustomListManager','getCustomListSummary'
+    'openCustomListManager','getCustomListSummary','addHabitCategory','removeHabitCategory'
   ];
   const missingCommand = requiredCommands.find(name => typeof context[name] !== 'function');
   if (missingCommand) {
@@ -56,6 +57,8 @@ export function renderSettingsView(view, context) {
     openPrivacy,
     openCustomListManager,
     getCustomListSummary,
+    addHabitCategory,
+    removeHabitCategory,
     openVacationSheet,
     formatDate,
     habitThemes,
@@ -183,6 +186,55 @@ export function renderSettingsView(view, context) {
     if (typeof openVacationSheet === 'function') openVacationSheet();
   }, 'setting-vacation'));
   view.appendChild(gp);
+
+  view.appendChild(el('div',{class:'section-header'},'Habit categories'));
+  const categoryGroup=el('div',{class:'grouped settings-grouped'});
+  const customCategories=HabitTaxonomyModel.sanitizeCustomCategories(state.customCategories);
+  categoryGroup.appendChild(el('div',{class:'settings-category-builtins'},
+    el('span',{class:'settings-row-title'},'Built-in categories'),
+    el('span',{class:'settings-row-value'},HabitTaxonomyModel.DEFAULT_CATEGORIES.join(' · '))
+  ));
+  for(const [categoryIndex,category] of customCategories.entries()){
+    const usageCount=(Array.isArray(state.habits)?state.habits:[])
+      .filter(habit=>habit && habit.category===category).length;
+    const row=el('div',{class:'settings-custom-category-row'});
+    row.appendChild(el('span',{class:'settings-row-copy'},
+      el('span',{class:'settings-row-title'},category),
+      el('span',{class:'settings-row-value'},usageCount
+        ? usageCount+' habit'+(usageCount===1?'':'s')+' · Reassign before removing'
+        : 'Custom category')));
+    const remove=el('button',{
+      id:'setting-remove-category-'+(categoryIndex+1),
+      class:'btn secondary settings-category-remove',
+      type:'button',
+      disabled:usageCount>0,
+      'aria-label':'Remove category '+category
+    },'Remove');
+    remove.onclick=()=>removeHabitCategory(category);
+    row.appendChild(remove);
+    categoryGroup.appendChild(row);
+  }
+  const addRow=el('div',{class:'settings-custom-category-add'});
+  const categoryInput=el('input',{
+    id:'setting-new-category',
+    type:'text',
+    maxlength:String(HabitTaxonomyModel.MAX_CATEGORY_LENGTH),
+    autocomplete:'off',
+    placeholder:'Add a category',
+    'aria-label':'New category'
+  });
+  const addCategoryButton=el('button',{
+    id:'setting-add-category',
+    class:'btn secondary',
+    type:'button'
+  },'Add');
+  addCategoryButton.onclick=()=>{
+    if(addHabitCategory(categoryInput.value)) categoryInput.value='';
+  };
+  addRow.appendChild(categoryInput);
+  addRow.appendChild(addCategoryButton);
+  categoryGroup.appendChild(addRow);
+  view.appendChild(categoryGroup);
 
   view.appendChild(el('div',{class:'section-header'},'Reusable Lists'));
   const customListSummary=getCustomListSummary()||{};

@@ -273,7 +273,7 @@ async function main() {
 
     await page.getByRole('tab', { name:'Habits' }).click();
     await audit(page, 'Stats Habits list (light theme)');
-    await page.getByRole('searchbox', { name:'Search habits by name or category' }).fill('Automated');
+    await page.getByRole('searchbox', { name:'Search habits by name, category or tag' }).fill('Automated');
     await audit(page, 'Stats Habits filtered list (light theme)');
 
     await page.getByRole('tab', { name:'Trends' }).click();
