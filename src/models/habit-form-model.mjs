@@ -1,5 +1,7 @@
 'use strict';
 
+import { HabitTaxonomyModel } from './habit-taxonomy-model.mjs';
+
 const SCHEDULE_TYPES=new Set([
   'daily','weekdays','weekend','weekly','biweekly','triweekly','fortnightly','custom_week','specific_days'
 ]);
@@ -22,6 +24,7 @@ function createDraft(habit,defaults){
     return {
       ...habit,
       color:typeof habit.color==='string'&&THEME_HEX.test(habit.color)?habit.color:'#E7B0B8',
+      tags:HabitTaxonomyModel.sanitizeTags(habit.tags),
       specificDays:Array.isArray(habit.specificDays) ? [...habit.specificDays] : []
     };
   }
@@ -41,6 +44,7 @@ function createDraft(habit,defaults){
     specificDays:[1,2,3,4,5],
     timeOfDay:'anytime',
     category:'Personal',
+    tags:[],
     trackingType:'binary',
     targetValue:null,
     unit:'',
@@ -75,6 +79,7 @@ function prepareSave(input,sanitizers){
     : (typeof params.category === 'string' && params.category.trim() ? params.category.trim() : 'Personal');
   draft.category=typeof sanitizedCategory==='string'&&sanitizedCategory.trim()
     ?sanitizedCategory.trim().slice(0,40):'Personal';
+  draft.tags=HabitTaxonomyModel.parseTagText(params.tags===undefined ? draft.tags : params.tags);
   if(typeof params.scheduleType!=='string'||!SCHEDULE_TYPES.has(params.scheduleType)){
     return invalid('invalid-schedule-type','scheduleType');
   }
