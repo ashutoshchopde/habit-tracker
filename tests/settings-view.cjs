@@ -234,7 +234,9 @@ test('Settings View is composed through the Settings Controller with explicit se
   assert.match(app, /const settingsController=createSettingsController\(\{/);
   assert.match(app, /const SCRIPTABLE_WIDGET_INSTALL_URL = 'https:\/\/open\.scriptable\.app\/run\/InstallWidgets\?target=habit-tracker';/);
   assert.match(app, /openScriptableInstaller:\(\)=>\{ window\.location\.href = SCRIPTABLE_WIDGET_INSTALL_URL; \}/);
-  assert.match(app, /const SCRIPTABLE_INSTALLER_PACKAGE_URL = 'https:\/\/raw\.githubusercontent\.com\/ashutoshchopde\/Iphone_Widgets\/main\/Daily_Motivational_Quotes\/install\/InstallWidgets\.scriptable';/);
+  assert.match(app, /^import \{ downloadScriptableSetup \} from '\.\/utils\/scriptable-installer\.mjs';/m);
+  assert.match(app, /downloadScriptableSetup:\(\)=>downloadScriptableSetup\(document\),/);
+  assert.doesNotMatch(app, /SCRIPTABLE_INSTALLER_PACKAGE_URL|raw\.githubusercontent\.com\/ashutoshchopde\/Iphone_Widgets\/main\/Daily_Motivational_Quotes\/install\/InstallWidgets\.scriptable/);
   assert.match(app, /downloadScriptableSetup:\(\)=>\{ window\.location\.href = SCRIPTABLE_INSTALLER_PACKAGE_URL; \}/);
   assert.match(app, /function renderSettings\(view\)\s*\{\s*return settingsController\.renderSettings\(view\);\s*\}/);
   assert.doesNotMatch(app, /window\.HabitSettingsView/);
