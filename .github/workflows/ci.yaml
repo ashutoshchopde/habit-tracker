@@ -76,10 +76,18 @@ jobs:
         run: sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list.d 2>/dev/null | sudo xargs -0 -r rm -f
       - name: Install ${{ matrix.browser }}
         run: npx playwright install --with-deps ${{ matrix.browser }}
-      - name: Run cross-browser UI and PWA smoke tests
+      # The full end-to-end PWA journey is comprehensive and runs once in Chromium.
+      # Firefox and WebKit exercise the changed same-origin .scriptable download directly.
+      - name: Run full UI and PWA smoke suite (Chromium)
+        if: ${{ matrix.browser == 'chromium' }}
         env:
           PLAYWRIGHT_BROWSER: ${{ matrix.browser }}
         run: npm run test:smoke
+      - name: Verify Scriptable setup download (Firefox / WebKit)
+        if: ${{ matrix.browser != 'chromium' }}
+        env:
+          PLAYWRIGHT_BROWSER: ${{ matrix.browser }}
+        run: npm run test:browser-compat
       - name: Run browser-backed unit regressions once
         if: ${{ matrix.browser == 'chromium' }}
         run: npm run test:unit-browser
