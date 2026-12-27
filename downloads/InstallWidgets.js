@@ -132,7 +132,7 @@ async function main() {
     : FileManager.local();
 
   const projectTitle = "Install Habit Tracker Widget";
-  const scriptToOpen = "HabitTrackerWidget";
+  const scriptToRun = "HabitTrackerWidget";
   const existingNames = files.filter(file =>
     existingManager.fileExists(existingManager.joinPath(existingManager.documentsDirectory(), file.filename))
   ).map(file => file.filename);
@@ -189,11 +189,11 @@ async function main() {
   finished.message = installed.map(item =>
     item.filename + (item.backup ? "\nBackup: " + item.backup : "")
   ).join("\n\n") +
-    "\n\nYour Habit Tracker snapshot was not changed. Import an export with ImportHabitSnapshot, then add HabitTrackerWidget.";
-  finished.addAction("Open " + scriptToOpen);
+    "\n\nYour Habit Tracker snapshot was not changed. Import an export with ImportHabitSnapshot.js. To add the widget to your Home Screen, add a Scriptable widget and choose HabitTrackerWidget.";
+  finished.addAction("Preview Habit Tracker widget");
   finished.addAction("Done");
   if (await finished.presentAlert() === 0) {
-    await Safari.open("scriptable:///open/" + scriptToOpen);
+    await Safari.open("scriptable:///run/" + encodeURIComponent(scriptToRun));
   }
 }
 
