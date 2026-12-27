@@ -18,6 +18,12 @@ function validate(dependencies){
       throw new TypeError('Settings controller requires '+name);
     }
   }
+  if(!dependencies.taxonomyModel ||
+      typeof dependencies.taxonomyModel.sanitizeCustomCategories!=='function' ||
+      typeof dependencies.taxonomyModel.validateCustomCategory!=='function' ||
+      typeof dependencies.taxonomyModel.sanitizeCategory!=='function'){
+    throw new TypeError('Settings controller requires the Habit Taxonomy model');
+  }
   if(!dependencies.model ||
       typeof dependencies.model.sanitizeThemeSettings!=='function' ||
       typeof dependencies.model.validateTheme!=='function' ||
@@ -49,7 +55,7 @@ function validate(dependencies){
 export function createSettingsController(dependencies){
   validate(dependencies);
   const {
-    model,view,getState,getSettingsServices,getThemeCatalog,getModalHost,
+    model,taxonomyModel,view,getState,getSettingsServices,getThemeCatalog,getModalHost,
     documentRef,windowRef,getComputedStyleFn,
     captureModalFocusRestore,showModal,hideModal,saveMeta,render,showToast,
     showAppAlert,readThemeFile,getTextSizeOption,supportsSystemTextSize,
@@ -311,6 +317,62 @@ export function createSettingsController(dependencies){
 
   function setUserName(value){
     return setPreference('userName',sanitizeName(value),false);
+  }
+
+  function addHabitCategory(value){
+    if(!ensureActive()) return false;
+    const state=requireState();
+    const result=taxonomyModel.validateCustomCategory(value,state.customCategories);
+    if(!result.valid){
+      const message=result.error==='duplicate-category'
+        ?'That category already exists.'
+        :result.error==='category-limit'
+          ?'You can add up to '+taxonomyModel.MAX_CUSTOM_CATEGORIES+' custom categories.'
+          :'Use a name of up to '+taxonomyModel.MAX_CATEGORY_LENGTH+' letters or numbers.';
+      showToast(message);
+      return false;
+    }
+    const previous=state.customCategories;
+    state.customCategories=result.categories;
+    try{
+      saveMeta();
+    }catch{
+      state.customCategories=previous;
+      recordDiagnostic('storage-write-failed');
+      showToast('Category could not be saved. Your existing categories were preserved.');
+      return false;
+    }
+    render();
+    showToast('Category added');
+    return true;
+  }
+
+  function removeHabitCategory(value){
+    if(!ensureActive()) return false;
+    const state=requireState();
+    const current=taxonomyModel.sanitizeCustomCategories(state.customCategories);
+    const category=current.find(item=>item===value);
+    if(!category) return false;
+    const inUse=Array.isArray(state.habits) && state.habits.some(habit=>
+      habit && taxonomyModel.sanitizeCategory(habit.category,current)===category
+    );
+    if(inUse){
+      showToast('Move habits to another category before removing it.');
+      return false;
+    }
+    const previous=state.customCategories;
+    state.customCategories=current.filter(item=>item!==category);
+    try{
+      saveMeta();
+    }catch{
+      state.customCategories=previous;
+      recordDiagnostic('storage-write-failed');
+      showToast('Category could not be removed. Your existing categories were preserved.');
+      return false;
+    }
+    render();
+    showToast('Category removed');
+    return true;
   }
 
   function setTextSize(value,mode){
@@ -656,6 +718,8 @@ export function createSettingsController(dependencies){
       setWeekStart,
       setHapticsEnabled,
       setGraceEnabled,
+      addHabitCategory,
+      removeHabitCategory,
       openAccentPicker,
       openVacationSheet,
       formatDate
@@ -699,6 +763,8 @@ export function createSettingsController(dependencies){
     setHapticsEnabled,
     setGraceEnabled,
     setUserName,
+    addHabitCategory,
+    removeHabitCategory,
     dispose,
     get isDisposed(){return disposed;}
   });
