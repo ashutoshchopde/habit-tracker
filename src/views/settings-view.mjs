@@ -194,7 +194,7 @@ export function renderSettingsView(view, context) {
     el('span',{class:'settings-row-title'},'Built-in categories'),
     el('span',{class:'settings-row-value'},HabitTaxonomyModel.DEFAULT_CATEGORIES.join(' · '))
   ));
-  for(const category of customCategories){
+  for(const [categoryIndex,category] of customCategories.entries()){
     const usageCount=(Array.isArray(state.habits)?state.habits:[])
       .filter(habit=>habit && habit.category===category).length;
     const row=el('div',{class:'settings-custom-category-row'});
@@ -204,7 +204,7 @@ export function renderSettingsView(view, context) {
         ? usageCount+' habit'+(usageCount===1?'':'s')+' · Reassign before removing'
         : 'Custom category')));
     const remove=el('button',{
-      id:'setting-remove-category-'+category.toLocaleLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''),
+      id:'setting-remove-category-'+(categoryIndex+1),
       class:'btn secondary settings-category-remove',
       type:'button',
       disabled:usageCount>0,

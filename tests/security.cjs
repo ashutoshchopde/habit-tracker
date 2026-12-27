@@ -62,6 +62,7 @@ const todayModel = read('src/models/today-model.mjs');
 const todayViewModule = read('src/views/today-view.mjs');
 const habitFormViewModule = read('src/views/habit-form-view.mjs');
 const habitFormModel = read('src/models/habit-form-model.mjs');
+const habitTaxonomyModel = read('src/models/habit-taxonomy-model.mjs');
 const todoModel = read('src/models/todo-model.mjs');
 const calendarHistoryModel = read('src/models/calendar-history-model.mjs');
 const statsModel = read('src/models/stats-model.mjs');
@@ -481,6 +482,28 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
   assert.doesNotMatch(theme,/document\.createElement\(['"]style['"]\)|document\.head\.appendChild\(style\)/,
     'The synchronous theme bootstrap must not generate an inline style element');
 });
+test('Custom habit taxonomy is bounded, persisted in metadata and included in the offline module graph',()=>{
+  assert.match(app,/^import \{ HabitTaxonomyModel \} from '\.\/models\/habit-taxonomy-model\.mjs';/m);
+  assert.match(habitTaxonomyModel,/MAX_CUSTOM_CATEGORIES=20/);
+  assert.match(habitTaxonomyModel,/MAX_HABIT_TAGS=8/);
+  assert.match(app,/function getHabitCategories\(\)/);
+  assert.match(app,/customCategories,tags:|tags:HabitTaxonomyModel\.sanitizeTags/);
+  assert.match(app,/customCategories,\n      userName:/);
+  assert.match(app,/const customCategories=HabitTaxonomyModel\.sanitizeCustomCategories\(parsed\.meta\.customCategories\)/);
+  assert.match(app,/const customCategories=HabitTaxonomyModel\.sanitizeCustomCategories\(state\.customCategories\)/);
+  assert.match(app,/function collectExportSnapshot\(/);
+  assert.match(app,/meta:\s*\{\s*\.\.\.snapshotState/);
+  assert.match(habitFormModel,/HabitTaxonomyModel\.parseTagText/);
+  assert.match(todayModel,/habit\.tags/);
+  assert.match(todayViewModule,/class:'habit-tag'/);
+  assert.match(statsView,/Search by habit, category or tag/);
+  assert.match(settingsView,/setting-remove-category-/);
+  assert.match(settingsController,/function addHabitCategory\(/);
+  assert.match(settingsController,/function removeHabitCategory\(/);
+  assert.match(generatedSw,/\.\/src\/models\/habit-taxonomy-model\.mjs/,
+    'The taxonomy sanitizer must be available offline');
+});
+
 test('All runtime modules avoid dynamic code execution, unsafe HTML parsing and outbound loaders',()=>{
   for(const sourcePath of securityRuntimePaths){
     const source=read(sourcePath);

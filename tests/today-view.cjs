@@ -296,8 +296,8 @@ test('Today filters render categories, preserve control state and delegate searc
   const context = {
     el:createNode,
     habits:[
-      {name:'Read',category:'Learning'},
-      {name:'Run',category:'Fitness'},
+      {name:'Read',category:'Learning',tags:['morning','deep work']},
+      {name:'Run',category:'Fitness',tags:['outdoors']},
       {name:'Plan',category:null}
     ],
     filteredActive:[{name:'Read'}],
@@ -322,7 +322,8 @@ test('Today filters render categories, preserve control state and delegate searc
   assert.ok(panel);
   assert.equal(panel.hidden,false);
   assert.equal(search.value,'read');
-  assert.equal(search.getAttribute('aria-label'),'Search habits by name or category');
+  assert.equal(search.getAttribute('aria-label'),'Search habits by name, category or tag');
+  assert.equal(search.getAttribute('placeholder'),'Search habits, categories or tags');
   assert.equal(category.value,'Learning');
   assert.deepEqual(category.children.map(option => option.value),['all','Fitness','Learning','Personal']);
   assert.ok(clear);
@@ -721,12 +722,14 @@ test('Today habit row keeps completion, tracking and calendar actions accessible
     loadMonth:()=>0,
     isSameDay:(a,b)=>a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate()
   };
-  const habit={id:'read',name:'Read',type:'daily',timeOfDay:'morning',color:'#AABBCC'};
+  const habit={id:'read',name:'Read',type:'daily',timeOfDay:'morning',color:'#AABBCC',tags:['morning','deep work','bad<tag>']};
   const row=view.renderHabitRow(habit,today,2026,11,{},context);
   const opener=walk(row,node=>node.attributes.class==='habit-open')[0];
   const toggle=walk(row,node=>node.attributes.class==='check on')[0];
   assert.ok(opener);
   assert.ok(toggle);
+  const tagPills=walk(row,node=>node.attributes.class==='habit-tag');
+  assert.deepEqual(tagPills.map(node=>node.textContent),['morning','deep work']);
   assert.equal(toggle.getAttribute('aria-pressed'),'true');
   opener.onclick({preventDefault(){},stopPropagation(){}});
   toggle.onclick({stopPropagation(){}});

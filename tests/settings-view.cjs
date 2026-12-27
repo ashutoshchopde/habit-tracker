@@ -457,17 +457,17 @@ test('Settings exposes custom-category management and prevents removing categori
       habits:[{id:'h1',name:'Walk',category:'Outdoors'}]
     }
   });
-  const input=walk(view,node=>node.tag==='input'&&node.id==='setting-new-category')[0];
-  const add=walk(view,node=>node.tag==='button'&&node.id==='setting-add-category')[0];
+  const input=walk(view,node=>node.tag==='input'&&node.getAttribute('id')==='setting-new-category')[0];
+  const add=walk(view,node=>node.tag==='button'&&node.getAttribute('id')==='setting-add-category')[0];
   assert.ok(input);
   assert.ok(add);
   input.value='Reading';
   add.onclick();
   assert.deepEqual(calls.at(-1),['addHabitCategory','Reading']);
-  const inUse=walk(view,node=>node.tag==='button'&&node.id==='setting-remove-category-outdoors')[0];
-  const unused=walk(view,node=>node.tag==='button'&&node.id==='setting-remove-category-creative')[0];
+  const inUse=walk(view,node=>node.tag==='button'&&node.getAttribute('id')==='setting-remove-category-1')[0];
+  const unused=walk(view,node=>node.tag==='button'&&node.getAttribute('id')==='setting-remove-category-2')[0];
   assert.ok(inUse);
-  assert.equal(inUse.disabled,true);
+  assert.equal(inUse.getAttribute('disabled'),true);
   assert.ok(unused);
   unused.onclick();
   assert.deepEqual(calls.at(-1),['removeHabitCategory','Creative']);

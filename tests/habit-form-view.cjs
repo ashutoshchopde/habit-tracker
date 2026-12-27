@@ -447,7 +447,7 @@ test('Habit Form Category panel also exposes an optional bounded multi-tag input
   assert.equal(result.tagsLabel.textContent,'Tags');
   assert.equal(result.tagsLabel.getAttribute('for'),'habit-form-tags');
   assert.equal(result.tagsInput.id,'habit-form-tags');
-  assert.equal(result.tagsInput.maxLength,200);
+  assert.equal(result.tagsInput.getAttribute('maxlength'),'200');
   assert.equal(result.tagsInput.value,'morning, deep work');
   assert.match(result.tagsHelp.textContent,/up to 8 tags/);
 });
