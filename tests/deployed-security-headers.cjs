@@ -20,8 +20,8 @@ function parseReleaseVersion(source,expectedVersion=EXPECTED_RELEASE_VERSION){
   if(version==='development'){
     throw new Error('Deployed release-version.mjs reports "development". GitHub Pages may be serving the raw source branch instead of the generated Actions artifact.');
   }
-  if(!/^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)$/.test(version)){
   if(!/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(version)){
+    throw new Error('Deployed release-version.mjs does not contain a stable semantic release version.');
   }
   if(version!==expectedVersion){
     throw new Error('Deployed release version '+version+' does not match repository package.json version '+expectedVersion+'.');
