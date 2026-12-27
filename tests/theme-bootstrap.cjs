@@ -114,3 +114,28 @@ test('CI pins the Pillow wheel with a SHA-256 requirement hash and scopes pull-r
   assert.match(workflow,/pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r requirements-gif\.txt/);
   assert.match(requirements,/^Pillow==13\.0\.0 \\\n\s+--hash=sha256:42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca$/m);
 });
+
+
+test('built-in theme palettes are deeply frozen and cannot be replaced globally',()=>{
+  const themesSource=read('src/bootstrap/themes.js');
+  const sandbox={window:{}};
+  vm.runInNewContext(themesSource,sandbox,{timeout:1000});
+  const themes=sandbox.window.HABIT_THEMES;
+  assert.deepEqual(Object.keys(themes).sort(),[
+    'catppuccin','dracula','github','gruvbox','nord','solarized'
+  ]);
+  for(const theme of Object.values(themes)){
+    assert.equal(Object.isFrozen(theme),true);
+    for(const mode of ['light','dark']){
+      assert.equal(Object.isFrozen(theme[mode]),true);
+      assert.equal(Object.isFrozen(theme[mode].gradColors),true);
+    }
+  }
+  assert.equal(Object.getOwnPropertyDescriptor(sandbox.window,'HABIT_THEMES').writable,false);
+  assert.throws(()=>vm.runInNewContext(
+    "'use strict'; window.HABIT_THEMES.nord.light.bg='#000000';",sandbox
+  ),TypeError);
+  assert.throws(()=>vm.runInNewContext(
+    "'use strict'; window.HABIT_THEMES={};",sandbox
+  ),TypeError);
+});
