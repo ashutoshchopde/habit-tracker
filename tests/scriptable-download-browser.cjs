@@ -96,16 +96,18 @@ test('same-origin Scriptable setup downloads as a JavaScript file in ' + browser
 
   const setupAction = page.locator('#setting-download-scriptable-setup');
   await setupAction.waitFor({ state: 'visible' });
-  const [download, assetResponse] = await Promise.all([
+  const assetResponse = await page.request.get(new URL('./downloads/InstallWidgets.js', origin).href);
+  assert.equal(assetResponse.ok(), true, 'the same-origin JavaScript installer must be served successfully');
+  assert.match(assetResponse.headers()['content-type'] || '', /javascript/i,
+    'the installer must be served with a JavaScript MIME type so iOS can identify its UTI');
+
+  const [download] = await Promise.all([
     page.waitForEvent('download', { timeout: 15000 }),
-    page.waitForResponse(response => response.url().endsWith('/downloads/InstallWidgets.js')),
     setupAction.click()
   ]);
 
   assert.equal(download.suggestedFilename(), 'InstallWidgets.js',
     'Safari/Firefox must download a raw JavaScript file with the standard JavaScript extension');
-  assert.match(assetResponse.headers()['content-type'] || '', /javascript/i,
-    'the installer must be served with a JavaScript MIME type so iOS can identify its UTI');
 
   const downloadedPath = await download.path();
   assert.ok(downloadedPath, 'the browser must provide the downloaded package');
