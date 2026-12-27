@@ -24,12 +24,6 @@ const INSTALL_FILES = [
   }
 ];
 
-function usesICloudScriptDirectory(filename) {
-  // Scriptable iCloud script paths contain /iCloud~<bundle-id>/Documents/.
-  // The iCloud~ component appears before /Documents/, not after it.
-  return typeof filename === "string" && /(?:^|\/)iCloud~[^/]+\/Documents\//.test(filename);
-}
-
 function selectTarget(target) {
   const selected = target || "habit-tracker";
   if (selected === "habit-tracker") return INSTALL_FILES;
@@ -38,6 +32,13 @@ function selectTarget(target) {
   }
   throw new Error("Unsupported install target. Use habit-tracker or an individual Habit Tracker script name.");
 }
+
+function usesICloudScriptDirectory(filename) {
+  // Scriptable iCloud script paths contain /iCloud~<bundle-id>/Documents/.
+  // The iCloud~ component appears before /Documents/, not after it.
+  return typeof filename === "string" && /(?:^|\/)iCloud~[^/]+\/Documents\//.test(filename);
+}
+
 
 function validateHttpResponse(file, statusCode) {
   if (statusCode !== 200) {
