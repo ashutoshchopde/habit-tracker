@@ -413,7 +413,8 @@ test('weekly adjustment suggestions exclude planned rest days and never infer fr
     startDate:'2025-01-27',specificDays:[0,1,2,3,4,5,6],sloTarget:80
   };
   const sparse=model.computeHabitAdjustmentSuggestions([habit],reviewStart,{
-    isScheduledOn:()=>true,isRestDay:()=>false,isCompletedOnDate:()=>true,
+    isScheduledOn:(_habit,date)=>date>=new Date(2025,0,27),
+    isRestDay:()=>false,isCompletedOnDate:()=>true,
     getWeekdayLabels:()=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
   });
   assert.deepEqual(sparse,[]);
