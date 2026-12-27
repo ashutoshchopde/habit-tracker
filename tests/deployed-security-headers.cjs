@@ -169,6 +169,30 @@ async function fetchHttpsSameOrigin(input,options={},fetchImpl=fetch){
   throw unsafeUrlError('Deployment exceeded the maximum number of HTTPS redirects.');
 }
 
+function hasSecurePermissionsPolicy(value){
+  if(typeof value!=='string'||!value.trim()) return false;
+  const directives=new Map();
+  for(const raw of value.split(',')){
+    const match=/^\\s*([a-z][a-z0-9-]*)\\s*=\\s*\\(([^)]*)\\)\\s*$/i.exec(raw);
+    if(!match) return false;
+    const name=match[1].toLowerCase();
+    if(directives.has(name)) return false;
+    directives.set(name,match[2].trim());
+  }
+  return ['camera','microphone','geolocation','payment','usb']
+    .every(name=>directives.get(name)==='');
+}
+
+function hasSecureResponseHeader(name,value){
+  const header=String(name||'').toLowerCase();
+  const normalized=typeof value==='string'?value.trim():'';
+  if(!Object.prototype.hasOwnProperty.call(REQUIRED_POLICY,header)||!normalized) return false;
+  if(header==='strict-transport-security') return hasPositiveHstsMaxAge(normalized);
+  if(header==='referrer-policy') return enforcesNoReferrer(normalized);
+  if(header==='permissions-policy') return hasSecurePermissionsPolicy(normalized);
+  return REQUIRED_POLICY[header].test(normalized);
+}
+
 async function main(){
   const configuredUrl=validateHttpsUrl(SITE_URL);
   let response=null;
@@ -221,9 +245,7 @@ async function main(){
   }
   for(const [header,pattern] of Object.entries(REQUIRED_POLICY)){
     const value=response.headers.get(header) || '';
-    const passed=header==='strict-transport-security'
-      ?hasPositiveHstsMaxAge(value)
-      :Boolean(value&&pattern.test(value));
+    const passed=hasSecureResponseHeader(header,value);
     if(passed){
       findings.push({header,status:'present',value});
     }else{
@@ -271,5 +293,6 @@ if(require.main===module){
 module.exports={
   parseReleaseVersion,extractMetaContent,extractMetaHttpEquiv,
   parseCspDirectives,cspHasExactRequirements,hasPositiveHstsMaxAge,
-  enforcesNoReferrer,validateHttpsUrl,fetchHttpsSameOrigin
+  enforcesNoReferrer,hasSecurePermissionsPolicy,hasSecureResponseHeader,
+  validateHttpsUrl,fetchHttpsSameOrigin
 };
