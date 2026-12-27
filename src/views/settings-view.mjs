@@ -231,8 +231,8 @@ export function renderSettingsView(view, context) {
     class:'settings-security-note',
     role:'note'
   },vaultEnabled
-    ? 'Device encryption is on: app records are encrypted before storage and the vault auto-locks after five minutes. Keep a separate encrypted JSON backup.'
-    : 'Browser records are not encrypted at rest by default. Enable Device data protection to encrypt local records with a passphrase. Create a separate encrypted JSON backup first; a forgotten vault passphrase cannot be recovered.'));
+    ? 'Device encryption is on: app records are encrypted before storage and the vault auto-locks after five minutes. While unlocked, the running app can read your records; malicious same-origin code, extensions with suitable access, or malware on an unlocked device may also access them. Keep a separate encrypted JSON backup; the vault passphrase cannot be recovered.'
+    : 'Browser records are not encrypted at rest by default. Anyone with access to this browser profile may read them; malicious same-origin code, extensions with suitable access, or malware may also access them. Enable Device data protection to encrypt local records with a passphrase. Create a separate encrypted JSON backup first; a forgotten vault passphrase cannot be recovered.'));
   const g1 = el('div', { class: 'grouped settings-grouped' });
   g1.appendChild(mkRow('Export JSON', 'Saves a file on this device', openExportSheet));
   g1.appendChild(mkRow('Import', 'Restore from file', importData));
