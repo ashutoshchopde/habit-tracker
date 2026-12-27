@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const packageJson = require('../package.json');
 const {
   parseReleaseVersion,extractMetaContent,extractMetaHttpEquiv,
-  cspHasExactRequirements,hasPositiveHstsMaxAge,enforcesNoReferrer,
+  cspHasExactRequirements,cspHasFrameAncestorsNone,hasPositiveHstsMaxAge,enforcesNoReferrer,
   hasSecurePermissionsPolicy,hasSecureResponseHeader,validateHttpsUrl,fetchHttpsSameOrigin
 } = require('./deployed-security-headers.cjs');
 
@@ -68,6 +68,15 @@ test('CSP audit requires exact safe directive source lists and rejects dangerous
   }
   assert.equal(cspHasExactRequirements(safe+"; script-src 'unsafe-inline'"),false,
     'duplicate directives must not make policy interpretation ambiguous');
+});
+
+test('anti-clickjacking CSP requires frame-ancestors none in the HTTP response policy',()=>{
+  assert.equal(cspHasFrameAncestorsNone("default-src 'self'; frame-ancestors 'none'"),true);
+  assert.equal(cspHasFrameAncestorsNone("default-src 'self'; frame-ancestors 'self'"),false);
+  assert.equal(cspHasFrameAncestorsNone("default-src 'self'; frame-ancestors https:"),false);
+  assert.equal(cspHasFrameAncestorsNone("default-src 'self'"),false);
+  assert.equal(cspHasFrameAncestorsNone("default-src 'self'; frame-ancestors 'none'; frame-ancestors 'self'"),false);
+  assert.equal(cspHasFrameAncestorsNone(''),false);
 });
 
 test('HSTS requires exactly one positive max-age directive',()=>{
