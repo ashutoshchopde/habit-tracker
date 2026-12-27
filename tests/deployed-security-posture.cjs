@@ -31,7 +31,7 @@ test('deployed release-version asset rejects malformed exports',()=>{
 
 test('CSP meta extraction handles attribute order, quote styles and case',()=>{
   const html=[
-    "<META content='default-src \'self\'; frame-src \'none\'' HTTP-EQUIV='Content-Security-Policy'>",
+    '<META content="default-src \'self\'; frame-src \'none\'" HTTP-EQUIV="Content-Security-Policy">',
     '<meta content="no-referrer" NAME="referrer">',
     '<meta name=referrer content=no-referrer>'
   ].join('');
@@ -124,4 +124,12 @@ test('deployed-site fetch handles redirects manually and rejects HTTP or cross-o
   await assert.rejects(()=>fetchHttpsSameOrigin('https://example.test/start',{},async()=>{
     return response(302,'https://attacker.test/redirect');
   }),/origin/);
+});
+
+
+test('deployed release-version validation rejects non-canonical or non-stable semver',()=>{
+  for(const version of ['01.2.3','1.02.3','1.2.03','1.2.3-rc.1','1.2.3+build.1']){
+    const source='export const HabitTrackerBuild = Object.freeze({version:'+JSON.stringify(version)+'});';
+    assert.throws(()=>parseReleaseVersion(source,version),/stable semantic release version/,version);
+  }
 });
