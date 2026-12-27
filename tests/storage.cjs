@@ -597,12 +597,33 @@ async function main(){
     assert.equal(await fallbackPage.evaluate(()=>window.__HT_TEST_API__.storage.getItem('ht:test:fallback-record')),
       'fallback private note');
     await fallbackPage.evaluate(async()=>{
-      await window.__HT_TEST_API__.storage.clear();
-      await window.__HT_TEST_API__.storage.flush();
+      await window.__HT_TEST_API__.storage.lock({timeoutMs:100});
     });
-    assert.equal(await fallbackPage.evaluate(()=>localStorage.getItem('unrelated-app:key')),
-      'leave this other app alone',
-      'The localStorage fallback clear operation must not erase other same-origin applications');
+    await fallbackPage.reload({waitUntil:'networkidle'});
+    await fallbackPage.locator('#vault-unlock').waitFor({state:'visible'});
+    // Exercise the actual locked-vault recovery flow with the localStorage backend.
+    fallbackPage.on('dialog',dialog=>dialog.accept());
+    await fallbackPage.getByRole('button',{name:'Forgot your passphrase?'}).click();
+    const fallbackEraseReload=fallbackPage.waitForNavigation({waitUntil:'networkidle'});
+    await fallbackPage.getByRole('button',{name:'Erase this device'}).click();
+    await fallbackEraseReload;
+    await fallbackPage.evaluate(()=>window.HabitAppReady);
+    const fallbackErasure=await fallbackPage.evaluate(()=>({
+      enabled:window.__HT_TEST_API__.storage.isVaultEnabled,
+      record:window.__HT_TEST_API__.storage.getItem('ht:test:fallback-record'),
+      marker:localStorage.getItem('ht:__vault_meta:v1'),
+      unrelated:localStorage.getItem('unrelated-app:key'),
+      remainingAppKeys:Object.keys(localStorage).filter(key=>
+        key.startsWith('ht:') && key!=='ht:theme:v1'
+      )
+    }));
+    assert.equal(fallbackErasure.enabled,false);
+    assert.equal(fallbackErasure.record,null);
+    assert.equal(fallbackErasure.marker,null);
+    assert.equal(fallbackErasure.unrelated,'leave this other app alone',
+      'Locked-vault erasure on the localStorage backend must preserve other same-origin applications');
+    assert.deepEqual(fallbackErasure.remainingAppKeys,[],
+      'Locked-vault erasure must remove every Habit Tracker fallback record except the documented theme bootstrap key');
     await fallbackContext.close();
 
     // Confirm that an open failure is recorded while the existing fallback remains usable.
