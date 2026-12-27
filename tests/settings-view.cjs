@@ -162,7 +162,7 @@ test('Settings exposes a direct Scriptable install and update action',()=>{
   const {view,calls}=createHarness();
   const row=walk(view,node=>node.id==='setting-install-scriptable-widget')[0];
   assert.ok(row,'the Scriptable installer should be discoverable in the iPhone Widget section');
-  assert.match(row.textContent,/install the iPhone widget and snapshot importer/i);
+  assert.match(row.textContent,/run the installer in Scriptable after the one-time setup/i);
   row.onclick();
   assert.ok(calls.some(call=>call[0]==='openScriptableInstaller'));
 });
