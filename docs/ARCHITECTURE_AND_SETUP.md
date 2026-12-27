@@ -153,7 +153,7 @@ The browser application is loaded through one deferred module entry point. The t
 
 - **Today:** `today-controller.mjs`, `today-controller-state.mjs`, `today-model.mjs`, and `today-view.mjs`. It displays scheduled habits and due/overdue tasks in time-slot panels.
 - **To-Do:** `todo-controller.mjs`, `todo-controller-state.mjs`, `todo-model.mjs`, `todo-store.mjs`, `todo-view.mjs`, and `todo-form-view.mjs`. Recurring tasks create a next occurrence only after the current occurrence is completed.
-- **Stats:** `stats-controller.mjs`, `stats-controller-state.mjs`, `stats-model.mjs`, and `stats-view.mjs`. Habit statistics are calculated from schedules/activity; the Tasks tab is a separate task-count summary.
+- **Stats:** `stats-controller.mjs`, `stats-controller-state.mjs`, `stats-model.mjs`, and `stats-view.mjs`. Habit statistics are calculated from schedules/activity; the reliability overview includes per-Build-habit trends over 12 completed weeks. Historical weeks use the current saved schedule because prior schedule revisions are not persisted. The Tasks tab is a separate task-count summary.
 - **Habit creation/editing:** `habit-form-controller.mjs`, `habit-form-model.mjs`, and `habit-form-view.mjs`.
 - **Habit calendar and tracked entries:** `habit-detail-controller.mjs`, `habit-detail-view.mjs`, and `calendar-history-model.mjs`.
 - **Custom reusable lists:** `custom-list-controller.mjs`, `custom-list-model.mjs`, `custom-list-store.mjs`, and `custom-list-view.mjs`.

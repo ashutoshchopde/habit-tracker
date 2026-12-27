@@ -1427,6 +1427,71 @@ function buildGrafanaTrendPanel(el,context,series,targetPct,windowDays){
   return panel;
 }
 
+function renderSreConsistencyTrend(el,habit,trend){
+  const card=el('section',{
+    class:'sre-consistency-card',
+    'aria-label':habit.name+' weekly consistency trend'
+  });
+  const heading=el('div',{class:'sre-consistency-heading'},
+    el('strong',{},'Weekly consistency'));
+
+  if(trend.status==='paused'){
+    card.appendChild(heading);
+    card.appendChild(el('p',{class:'sre-consistency-empty'},
+      'Paused · resume this habit to collect new trend data.'));
+    return card;
+  }
+
+  if(trend.status!=='ready'){
+    card.appendChild(heading);
+    const sampled=Number.isFinite(trend.sampledWeeks)?trend.sampledWeeks:0;
+    const message=sampled===0
+      ? 'No completed weeks with eligible opportunities yet.'
+      : 'Need 3 completed weeks with eligible opportunities · '+sampled+'/3 so far.';
+    card.appendChild(el('p',{class:'sre-consistency-empty'},message));
+    return card;
+  }
+
+  heading.appendChild(el('span',{class:'sre-consistency-overall'},
+    trend.overallAttainment===null?'—':trend.overallAttainment+'% overall'));
+  card.appendChild(heading);
+
+  const weekLabels=trend.weeks.map(week=>week.attainment===null
+    ? week.startKey+': no eligible opportunities'
+    : week.startKey+': '+week.attainment+'%, '+week.completed+'/'+week.eligible+' opportunities');
+  const bars=el('div',{
+    class:'sre-consistency-bars',
+    role:'img',
+    'aria-label':'Weekly consistency for the last '+trend.windowWeeks+' completed weeks. '+weekLabels.join('; ')
+  });
+  for(const week of trend.weeks){
+    const item=el('span',{
+      class:'sre-consistency-week'+(week.attainment===null?' is-empty':''),
+      'aria-hidden':'true'
+    });
+    const track=el('span',{class:'sre-consistency-track'});
+    if(week.attainment!==null){
+      const tone=week.attainment>=80?'healthy':week.attainment>=50?'warning':'breached';
+      const fill=el('span',{class:'sre-consistency-fill is-'+tone});
+      setPercentageStyle(fill,'width',week.attainment);
+      track.appendChild(fill);
+    }
+    item.appendChild(track);
+    bars.appendChild(item);
+  }
+  card.appendChild(bars);
+
+  let trendLabel='Building baseline';
+  if(trend.trend==='improving') trendLabel='Improving · +'+trend.changePoints+' pp';
+  else if(trend.trend==='declining') trendLabel='Declining · '+trend.changePoints+' pp';
+  else if(trend.trend==='steady') trendLabel='Steady · '+(trend.changePoints>0?'+':'')+trend.changePoints+' pp';
+  card.appendChild(el('div',{class:'sre-consistency-summary'},
+    trendLabel+' · '+trend.sampledWeeks+'/'+trend.windowWeeks+' sampled weeks · '+
+    trend.totalCompleted+'/'+trend.totalEligible+' opportunities'));
+  card.appendChild(el('p',{class:'sre-consistency-footnote'},trend.scheduleNote));
+  return card;
+}
+
 export function renderSreReliabilityOverview(view,habits,today,context){
   if(!view || typeof view.appendChild!=='function' ||
       !Array.isArray(habits) ||
@@ -1437,7 +1502,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
       typeof context.computeStreaks!=='function'){
     throw new TypeError('Stats reliability overview requires a complete view context');
   }
-  const {el,getSreReliabilityMetrics,computeStreaks,openCalendar}=context;
+  const {el,getSreReliabilityMetrics,computeStreaks,openCalendar,getHabitConsistencyTrend}=context;
   const categoryOf=typeof context.sanitizeCategory==='function'
     ? habit=>context.sanitizeCategory(habit.category)
     : habit=>(habit && habit.category ? String(habit.category) : 'Personal');
@@ -1786,6 +1851,12 @@ export function renderSreReliabilityOverview(view,habits,today,context){
         const eventsByDate=habit.id ? goalLookup.get(habit.id) : null;
         const uptime=buildSreUptimeStrip(habit,today,windowDays,eventsByDate,context);
         if(uptime) row.appendChild(uptime);
+        if(direction==='build' && typeof getHabitConsistencyTrend==='function'){
+          const consistency=getHabitConsistencyTrend(habit,today,{windowWeeks:12});
+          if(consistency && consistency.status!=='not-applicable'){
+            row.appendChild(renderSreConsistencyTrend(el,habit,consistency));
+          }
+        }
 
         const metricGroup=el('div',{
           class:'stats-sre-metrics',

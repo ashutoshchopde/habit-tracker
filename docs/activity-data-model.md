@@ -83,6 +83,22 @@ Both rolling windows use completed calendar days through yesterday. Today's acti
 
 No schema migration was needed: all records continue to use activity schema v1. The measured `value` and `durationSeconds` fields were already part of the validated record contract and are included by JSON export, encrypted export, automatic backup, import and restore. CSV export includes each recorded measurement, target, unit, partial/completed state, and explicit rest-day entries; timer quantities are exported in seconds with the unit labelled. Native widget integration remains future work.
 
+## Per-habit weekly consistency trends
+
+The Personal reliability overview can show a 12-week consistency series for each Build habit. It uses 12 completed calendar weeks, aligned to the user's configured week start; the unfinished current week is never plotted as a zero. Break occurrence counts and Reduce measurements remain separate metrics and are not converted into Build completion percentages.
+
+Each weekly point reuses the Stats reliability calculation:
+
+- A scheduled opportunity is eligible unless the date is a planned rest day or vacation day.
+- A recorded intentional rest day is excluded. Reason-aware non-rest skips such as Busy, Sick, and Forgot remain eligible missed opportunities.
+- Daily schedules use scheduled dates; weekly-frequency habits use their existing weekly target, including the fortnightly target cadence.
+- A tracked partial entry is not counted as a completed opportunity until its target is reached; forgiving progress continues to provide its separate proportional-credit view.
+- Weeks with no eligible opportunities remain gaps, not 0% values. A trend chart requires at least three sampled completed weeks; the direction comparison is shown only after six sampled weeks and compares the first three with the latest three.
+- A currently paused Build habit is shown as paused rather than assigned a zero trend.
+
+The trend is calculated from existing activity and schedule functions. It adds no persisted records or schema migration. **Historical schedule revisions are not stored:** past weeks are evaluated using the habit's current saved schedule, and changing a schedule can therefore change how earlier weeks are interpreted. The interface discloses this limitation; exact historical cadence reconstruction would require effective-dated schedule history in a future storage change.
+
+
 ## Regression coverage
 
 `tests/unit.cjs` covers record validation, dates within calendar months, idempotent migration, preservation of existing records, retry after a partial storage failure, backup/import compatibility, quantitative and timer accumulation, target completion, limit rejection, forgiving window calculations, weekly targets, proportional partial credit, and recovery after rest days. `tests/smoke.cjs` verifies binary completion mirroring, rest-day recording and undo, quantitative/duration habit creation, incremental progress logging, Add/Edit persistence, target edits without history rewrites, and reload behavior.

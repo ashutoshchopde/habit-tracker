@@ -495,6 +495,21 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
       return metricsById[habit.id];
     },
     computeStreaks:habit=>habit.id==='h-build-ok'?{current:7,best:14}:{current:0,best:3},
+    getHabitConsistencyTrend:habit=>({
+      status:habit.id==='h-build-ok'?'ready':'insufficient-history',
+      windowWeeks:12,
+      sampledWeeks:habit.id==='h-build-ok'?12:1,
+      totalEligible:84,
+      totalCompleted:76,
+      overallAttainment:90,
+      trend:'improving',
+      changePoints:8,
+      scheduleNote:'Past weeks use the current saved schedule.' ,
+      weeks:Array.from({length:12},(_,index)=>({
+        startKey:'2026-03-'+String(index+1).padStart(2,'0'),
+        eligible:7,completed:index<6?5:7,attainment:index<6?71:100
+      }))
+    }),
     isScheduledOn:()=>true,
     isRestDay:()=>false,
     isCompletedOnDate:(_habit,date)=>date.getDate()%2===0,
@@ -519,6 +534,15 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
 
   assert.equal(walk(mount,n=>n.attributes.class==='grafana-gauge-svg').length,1);
   assert.equal(walk(mount,n=>n.attributes.class==='grafana-trend-svg').length,1);
+  const consistencyCards=walk(mount,n=>n.attributes.class==='sre-consistency-card');
+  assert.equal(consistencyCards.length,2,'only Build habits should render completion consistency trends');
+  assert.match(initialText,/Weekly consistency/);
+  assert.match(initialText,/90% overall/);
+  assert.match(initialText,/Improving · \+8 pp/);
+  assert.match(initialText,/Past weeks use the current saved schedule/);
+  assert.equal(walk(mount,n=>n.attributes.class==='sre-consistency-bars').length,1,
+    'sparse histories should render an explanation instead of a misleading chart');
+  assert.match(initialText,/Need 3 completed weeks with eligible opportunities/);
 
   const strips=walk(mount,node=>node.attributes.class==='sre-uptime-strip');
   assert.equal(strips.length,4);
@@ -714,3 +738,34 @@ test('Weekly review exposes direct editing and data-backed changes that require 
   assert.deepEqual(habit.specificDays,[1,2,3,4,5]);
 });
 
+
+test('Stats reliability overview explains paused Build trends instead of showing a zero-rate chart',()=>{
+  const node=(tag,attributes={})=>({
+    tag,attributes,children:[],
+    appendChild(child){this.children.push(child);return child;}
+  });
+  const el=(tag,attributes={},...children)=>{
+    const item=node(tag,attributes);
+    for(const child of children){
+      if(child!==undefined&&child!==null) item.appendChild(child);
+    }
+    return item;
+  };
+  const textOf=item=>typeof item==='string'
+    ? item : (item.children||[]).map(textOf).join(' ');
+  const mount=node('main');
+  renderSreReliabilityOverview(mount,[{
+    id:'paused',name:'Paused habit',goalDirection:'build',paused:true
+  }],new Date(2026,11,27),{
+    el,
+    getSreReliabilityMetrics:()=>({
+      direction:'build',attainment:null,sloTarget:80,eligible:0,
+      errorBudgetRemaining:0,allowedFailures:0,missed:0,errorBudgetUsedPercent:0
+    }),
+    getHabitConsistencyTrend:()=>({status:'paused',sampledWeeks:0}),
+    computeStreaks:()=>({current:0,best:0})
+  });
+  const rendered=textOf(mount);
+  assert.match(rendered,/Paused · resume this habit to collect new trend data/);
+  assert.equal(rendered.includes('sre-consistency-bars'),false);
+});

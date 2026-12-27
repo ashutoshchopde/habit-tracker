@@ -497,6 +497,106 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     };
   }
 
+
+  function computeHabitConsistencyTrend(habit,today,selectors,options){
+    if(!habit || typeof habit!=='object'){
+      throw new TypeError('Consistency trends require a habit');
+    }
+    requireSelectors(selectors,[
+      'getWeekStart','isScheduledOn','isRestDay','isCompletedOnDate'
+    ],'Consistency trends require week, schedule, rest-day and completion selectors');
+
+    const direction=habit.goalDirection || 'build';
+    const settings=options && typeof options==='object' ? options : {};
+    const requestedWeeks=Number.isInteger(settings.windowWeeks) ? settings.windowWeeks : 12;
+    const windowWeeks=Math.max(4,Math.min(52,requestedWeeks));
+    const base={
+      habitId:typeof habit.id==='string' ? habit.id : null,
+      direction,
+      windowWeeks,
+      weeks:[],
+      sampledWeeks:0,
+      totalEligible:0,
+      totalCompleted:0,
+      overallAttainment:null,
+      baselineAttainment:null,
+      recentAttainment:null,
+      changePoints:null,
+      trend:'insufficient',
+      scheduleBasis:'current',
+      minimumSampleWeeks:3,
+      scheduleNote:'Past weeks use the current saved schedule; earlier schedule versions are not stored.'
+    };
+
+    if(direction!=='build') return {...base,status:'not-applicable'};
+    if(habit.paused) return {...base,status:'paused'};
+
+    const currentDate=cloneLocalDate(today,'Today');
+    const currentWeekStart=cloneLocalDate(
+      selectors.getWeekStart(currentDate),'Current week start'
+    );
+    const firstWeekStart=new Date(currentWeekStart);
+    firstWeekStart.setDate(firstWeekStart.getDate()-windowWeeks*7);
+
+    const weeks=[];
+    let totalEligible=0;
+    let totalCompleted=0;
+    for(let index=0;index<windowWeeks;index++){
+      const start=new Date(firstWeekStart);
+      start.setDate(start.getDate()+index*7);
+      const end=new Date(start);
+      end.setDate(end.getDate()+6);
+      const reviewDate=new Date(end);
+      reviewDate.setDate(reviewDate.getDate()+1);
+      const metrics=computeReliabilityMetrics(habit,reviewDate,{
+        ...selectors,
+        windowDays:7
+      });
+      const eligible=Number.isFinite(metrics.eligible)?Math.max(0,metrics.eligible):0;
+      const completed=eligible>0&&Number.isFinite(metrics.completed)
+        ?Math.min(eligible,Math.max(0,metrics.completed)):0;
+      const attainment=eligible>0?Math.round(completed/eligible*100):null;
+      totalEligible+=eligible;
+      totalCompleted+=completed;
+      weeks.push({
+        startKey:formatLocalDate(start),
+        endKey:formatLocalDate(end),
+        eligible,
+        completed,
+        missed:Math.max(0,eligible-completed),
+        attainment,
+        sloTarget:Number.isFinite(metrics.sloTarget)?metrics.sloTarget:80
+      });
+    }
+
+    const sampled=weeks.filter(week=>week.attainment!==null);
+    const result={
+      ...base,
+      weeks,
+      sampledWeeks:sampled.length,
+      totalEligible,
+      totalCompleted,
+      overallAttainment:totalEligible?Math.round(totalCompleted/totalEligible*100):null,
+      status:sampled.length>=base.minimumSampleWeeks?'ready':'insufficient-history'
+    };
+
+    if(sampled.length>=6){
+      const baseline=sampled.slice(0,3);
+      const recent=sampled.slice(-3);
+      const mean=items=>items.reduce((sum,week)=>sum+week.attainment,0)/items.length;
+      const baselineAttainment=Math.round(mean(baseline));
+      const recentAttainment=Math.round(mean(recent));
+      const changePoints=recentAttainment-baselineAttainment;
+      result.baselineAttainment=baselineAttainment;
+      result.recentAttainment=recentAttainment;
+      result.changePoints=changePoints;
+      result.trend=changePoints>=5?'improving':changePoints<=-5?'declining':'steady';
+    }else if(sampled.length>=base.minimumSampleWeeks){
+      result.trend='building-baseline';
+    }
+    return result;
+  }
+
 export const StatsModel = Object.freeze({
   computeWeekReview,
   computeHabitAdjustmentSuggestions,
@@ -506,5 +606,6 @@ export const StatsModel = Object.freeze({
   getReducePeriodStart,
   summarizeReduceUsage,
   computeReliabilityMetrics,
+  computeHabitConsistencyTrend,
   summarizeSloObjective
 });

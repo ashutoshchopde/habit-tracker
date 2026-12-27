@@ -54,6 +54,7 @@ function createHarness(options={}){
     getReducePeriodStart:(date,period,weekStart)=>({date,period,weekStart}),
     summarizeReduceUsage:(habit,date,events,weekStart)=>({habit,date,events,weekStart,total:2}),
     computeReliabilityMetrics:(habit,today,context)=>({habit,today,context,direction:'build',attainment:90}),
+    computeHabitConsistencyTrend:(habit,today,selectors,options)=>({habit,today,selectors,options}),
     rankHabits:()=>[],
     computeHabitAdjustmentSuggestions:(active,reviewStart,selectors)=>({active,reviewStart,selectors,kind:'suggestions'})
   };
@@ -195,6 +196,23 @@ test('Stats aggregation and reduce/reliability helpers use injected models and s
   assert.equal(reliability.context.weekStart,1);
 });
 
+test('per-habit consistency trends delegate through the canonical schedule and rest-day selectors',async()=>{
+  await modulesReady;
+  const h=createHarness();
+  const habit=h.state.habits[0];
+  const today=new Date(2026,11,20);
+  const result=h.controller.getHabitConsistencyTrend(habit,today,{windowWeeks:8});
+  assert.equal(result.habit,habit);
+  assert.equal(result.today,today);
+  assert.equal(result.options.windowWeeks,8);
+  assert.equal(result.selectors.isScheduledOn,h.dependencies.isScheduledOn);
+  assert.equal(result.selectors.isRestDay,h.dependencies.isRestDay);
+  assert.equal(result.selectors.isCompletedOnDate,h.dependencies.isCompletedOnDate);
+  assert.equal(result.selectors.expectedForWeek,h.dependencies.expectedForWeek);
+  assert.equal(result.selectors.getWeekStart,h.dependencies.getWeekStart);
+  assert.throws(()=>h.controller.getHabitConsistencyTrend(null,today),/valid habit/);
+});
+
 test('SLO reliability markup is delegated to Stats View with injected metrics and streak helpers',async()=>{
   await modulesReady;
   const h=createHarness();
@@ -205,6 +223,7 @@ test('SLO reliability markup is delegated to Stats View with injected metrics an
   assert.equal(result.mount,mount);
   assert.equal(result.habits,h.state.habits);
   assert.equal(typeof result.context.getSreReliabilityMetrics,'function');
+  assert.equal(typeof result.context.getHabitConsistencyTrend,'function');
   assert.equal(typeof result.context.computeStreaks,'function');
 });
 
