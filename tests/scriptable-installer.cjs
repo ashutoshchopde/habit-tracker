@@ -105,3 +105,14 @@ test('Scriptable installer defaults to Habit Tracker only and rejects other proj
   assert.throws(() => selectTarget('QuoteWidget.js'), /Unsupported install target/);
   assert.doesNotMatch(source, /Daily_Motivational_Quotes|ImportQuotes\.js|QuoteWidget\.js|quotes\.txt/);
 });
+
+
+test('post-install preview runs the Habit Tracker widget instead of only opening its editor', () => {
+  const root = path.resolve(__dirname, '..');
+  const source = fs.readFileSync(path.join(root, 'downloads', 'InstallWidgets.js'), 'utf8');
+
+  assert.ok(source.includes('const scriptToRun = "HabitTrackerWidget";'));
+  assert.ok(source.includes('finished.addAction("Preview Habit Tracker widget");'));
+  assert.ok(source.includes('await Safari.open("scriptable:///run/" + encodeURIComponent(scriptToRun));'));
+  assert.doesNotMatch(source, /scriptable:\/\/\/open\//);
+});
