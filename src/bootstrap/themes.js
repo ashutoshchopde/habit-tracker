@@ -1,4 +1,6 @@
-window.HABIT_THEMES = {
+'use strict';
+
+const THEMES = {
   nord: {
     name: 'Nord',
     light: {
@@ -102,3 +104,16 @@ window.HABIT_THEMES = {
     }
   }
 };
+
+function deepFreezeTheme(value){
+  if(!value||typeof value!=='object'||Object.isFrozen(value)) return value;
+  Object.keys(value).forEach(key=>deepFreezeTheme(value[key]));
+  return Object.freeze(value);
+}
+
+Object.defineProperty(window,'HABIT_THEMES',{
+  value:deepFreezeTheme(THEMES),
+  enumerable:true,
+  writable:false,
+  configurable:false
+});
