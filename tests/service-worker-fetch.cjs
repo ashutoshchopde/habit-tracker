@@ -417,3 +417,28 @@ test('install activates only after the versioned app shell has been cached', asy
   assert.ok(harness.entries.has(new URL('./index.html',ORIGIN).href),
     'the validated shell must be stored before the worker activates');
 });
+
+test('install precaches the same-origin Scriptable package before activation', async () => {
+  const asset='./downloads/InstallWidgets.scriptable';
+  const scope=ORIGIN+'/habit-tracker/';
+  const packageBody='{"name":"InstallWidgets","script":"await main();"}';
+  const packageUrl=new URL(asset,scope).href;
+
+  for(const contentType of ['application/octet-stream','text/plain']){
+    const harness=createHarness({
+      scope,
+      assets:[asset],
+      fetchImpl:async request=>{
+        assert.equal(request.url,packageUrl);
+        return typedContentResponse(packageBody,contentType+'; charset=utf-8',{status:200});
+      }
+    });
+
+    await harness.dispatchLifecycle('install');
+
+    assert.equal(harness.skipWaitingCalls,1,
+      'the worker must not activate until the Scriptable package has been validated and cached');
+    assert.deepEqual(harness.putCalls,[packageUrl]);
+    assert.equal(await responseText(Promise.resolve(await harness.cache.match(packageUrl))),packageBody);
+  }
+});

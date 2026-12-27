@@ -31,6 +31,7 @@ const EXPECTED_CONTENT_TYPES = Object.freeze({
   woff2:['font/woff2','font/woff'],
   ttf:['font/ttf','application/x-font-ttf'],
   otf:['font/otf','application/x-font-opentype'],
+  scriptable:['application/octet-stream','text/plain'],
   txt:['text/plain'],
   xml:['application/xml','text/xml']
 });
