@@ -14,17 +14,17 @@ const headerSource=path.join(root,'hosting/cloudflare/_headers');
 const headersText=fs.readFileSync(headerSource,'utf8');
 
 function parseHeaders(source){
-  const lines=String(source).split(/\\r?\\n/);
+  const lines=String(source).split(/\r?\n/);
   const rules=[];
   let current=null;
   for(const line of lines){
     if(!line.trim()) continue;
-    if(!/^\\s/.test(line)){
+    if(!/^\s/.test(line)){
       current={pattern:line.trim(),headers:Object.create(null)};
       rules.push(current);
       continue;
     }
-    const match=/^\\s+([^:]+):\\s*(.*)$/.exec(line);
+    const match=/^\s+([^:]+):\s*(.*)$/.exec(line);
     assert.ok(match,'Header lines must use name: value syntax');
     const name=match[1].trim().toLowerCase();
     assert.equal(Object.hasOwn(current.headers,name),false,'Duplicate header '+name);
@@ -36,7 +36,7 @@ function parseHeaders(source){
 function parseCsp(value){
   const directives=new Map();
   for(const item of value.split(';')){
-    const tokens=item.trim().split(/\\s+/).filter(Boolean);
+    const tokens=item.trim().split(/\s+/).filter(Boolean);
     if(!tokens.length) continue;
     const name=tokens.shift().toLowerCase();
     assert.equal(directives.has(name),false,'CSP directives must not be duplicated');
@@ -107,7 +107,7 @@ test('Cloudflare artifact builder copies host-only headers without adding them t
   assert.equal(manifest.scope,'./');
   assert.equal(manifest.id,'./');
   const worker=fs.readFileSync(path.join(result.outputDir,'sw.js'),'utf8');
-  assert.match(worker,/habit-tracker-v7\\.0\\.0-[a-f0-9]{12}/);
+  assert.match(worker,/habit-tracker-v7\.0\.0-[a-f0-9]{12}/);
   assert.doesNotMatch(worker,/_headers/);
 });
 
