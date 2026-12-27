@@ -237,7 +237,6 @@ test('Settings View is composed through the Settings Controller with explicit se
   assert.match(app, /^import \{ downloadScriptableSetup \} from '\.\/utils\/scriptable-installer\.mjs';/m);
   assert.match(app, /downloadScriptableSetup:\(\)=>downloadScriptableSetup\(document\),/);
   assert.doesNotMatch(app, /SCRIPTABLE_INSTALLER_PACKAGE_URL|raw\.githubusercontent\.com\/ashutoshchopde\/Iphone_Widgets\/main\/Daily_Motivational_Quotes\/install\/InstallWidgets\.scriptable/);
-  assert.match(app, /downloadScriptableSetup:\(\)=>\{ window\.location\.href = SCRIPTABLE_INSTALLER_PACKAGE_URL; \}/);
   assert.match(app, /function renderSettings\(view\)\s*\{\s*return settingsController\.renderSettings\(view\);\s*\}/);
   assert.doesNotMatch(app, /window\.HabitSettingsView/);
   assert.doesNotMatch(entry, /settings-view\.js|settings-view\.mjs|settings-controller\.mjs/);
