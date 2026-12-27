@@ -149,11 +149,11 @@ test('Settings exposes a separate read-only widget snapshot export action',()=>{
   assert.ok(calls.some(call=>call[0]==='exportWidgetSnapshot'));
 });
 
-test('Settings provides the one-time Scriptable helper package action',()=>{
+test('Settings provides the one-time Scriptable JavaScript installer action',()=>{
   const {view,calls}=createHarness();
   const row=walk(view,node=>node.id==='setting-download-scriptable-setup')[0];
   assert.ok(row,'first-time Scriptable setup should be available from Settings');
-  assert.match(row.textContent,/first-time setup/i);
+  assert.ok(row.textContent.includes('iCloud Drive/Scriptable'));
   row.onclick();
   assert.ok(calls.some(call=>call[0]==='downloadScriptableSetup'));
 });

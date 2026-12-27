@@ -308,8 +308,8 @@ export function renderSettingsView(view, context) {
   view.appendChild(el('div', { class: 'section-header' }, 'iPhone Widget'));
   const widgetGroup = el('div', { class: 'grouped settings-grouped' });
   widgetGroup.appendChild(mkRow(
-    'Download Scriptable Setup',
-    'First-time setup · save the helper package, then share it to Scriptable',
+    'Download Scriptable Setup (.js)',
+    'Save to iCloud Drive/Scriptable, or copy the code into a new Scriptable script',
     downloadScriptableSetup,
     'setting-download-scriptable-setup'
   ));

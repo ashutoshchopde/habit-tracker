@@ -35,13 +35,13 @@ function createDocument(options = {}) {
   return { documentRef, link, calls };
 }
 
-test('Scriptable setup uses a same-origin download with the .scriptable filename', async () => {
+test('Scriptable setup uses a same-origin download with the .js filename', async () => {
   await ready;
   const { documentRef, link, calls } = createDocument();
 
   assert.equal(installer.downloadScriptableSetup(documentRef), true);
-  assert.equal(link.href, './downloads/InstallWidgets.scriptable');
-  assert.equal(link.download, 'InstallWidgets.scriptable');
+  assert.equal(link.href, './downloads/InstallWidgets.js');
+  assert.equal(link.download, 'InstallWidgets.js');
   assert.equal(link.rel, 'noopener');
   assert.equal(link.hidden, true);
   assert.deepEqual(calls.map(call => Array.isArray(call) ? call[0] : call),
@@ -66,14 +66,18 @@ test('Scriptable setup rejects an unavailable document without navigation fallba
 test('bundled Scriptable helper is a valid InstallWidgets package', () => {
   const root = path.resolve(__dirname, '..');
   const packagePath = path.join(root, 'downloads', 'InstallWidgets.scriptable');
-  const raw = fs.readFileSync(packagePath, 'utf8');
-  const parsed = JSON.parse(raw);
+  const sourcePath = path.join(root, 'downloads', 'InstallWidgets.js');
+  const parsed = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
+  const source = fs.readFileSync(sourcePath, 'utf8');
 
   assert.equal(parsed.name, 'InstallWidgets');
   assert.equal(parsed.always_run_in_app, true);
   assert.equal(typeof parsed.script, 'string');
-  assert.ok(parsed.script.includes('selectTarget'));
-  assert.ok(parsed.script.includes('habit-tracker'));
-  assert.ok(parsed.script.includes('validateDownloadedSource'));
-  assert.ok(parsed.script.includes('writeVerifiedFile'));
+  assert.equal(source, parsed.script,
+    'the JavaScript import file must contain the exact script from the native package');
+  assert.ok(source.startsWith('// Variables used by Scriptable.'));
+  assert.ok(source.includes('selectTarget'));
+  assert.ok(source.includes('habit-tracker'));
+  assert.ok(source.includes('validateDownloadedSource'));
+  assert.ok(source.includes('writeVerifiedFile'));
 });

@@ -1,7 +1,7 @@
 'use strict';
 
-export const SCRIPTABLE_SETUP_ASSET = './downloads/InstallWidgets.scriptable';
-export const SCRIPTABLE_SETUP_FILENAME = 'InstallWidgets.scriptable';
+export const SCRIPTABLE_SETUP_ASSET = './downloads/InstallWidgets.js';
+export const SCRIPTABLE_SETUP_FILENAME = 'InstallWidgets.js';
 
 export function downloadScriptableSetup(documentRef) {
   if (!documentRef || typeof documentRef.createElement !== 'function' ||
