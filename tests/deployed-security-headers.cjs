@@ -173,11 +173,14 @@ function hasSecurePermissionsPolicy(value){
   if(typeof value!=='string'||!value.trim()) return false;
   const directives=new Map();
   for(const raw of value.split(',')){
-    const match=/^\\s*([a-z][a-z0-9-]*)\\s*=\\s*\\(([^)]*)\\)\\s*$/i.exec(raw);
-    if(!match) return false;
-    const name=match[1].toLowerCase();
-    if(directives.has(name)) return false;
-    directives.set(name,match[2].trim());
+    const item=raw.trim();
+    const equals=item.indexOf('=');
+    const open=item.indexOf('(',equals+1);
+    const close=item.lastIndexOf(')');
+    if(equals<1||open<0||close!==item.length-1||item.slice(equals+1,open).trim()!=='') return false;
+    const name=item.slice(0,equals).trim().toLowerCase();
+    if(!/^[a-z][a-z0-9-]*$/i.test(name)||directives.has(name)) return false;
+    directives.set(name,item.slice(open+1,close).trim());
   }
   return ['camera','microphone','geolocation','payment','usb']
     .every(name=>directives.get(name)==='');
