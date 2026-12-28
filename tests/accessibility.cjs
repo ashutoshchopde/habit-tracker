@@ -137,8 +137,8 @@ async function audit(page, label) {
           ruleId:rule.id,
           target:node.target,
           message:check.message,
-          data:check.data,
-
+          data:check.data
+        }));
       })),
 
     };
