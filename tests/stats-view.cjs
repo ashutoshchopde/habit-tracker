@@ -42,6 +42,8 @@ function createHarness(initialTab = 'habits') {
       children: [],
       listeners: Object.create(null),
       focused: false,
+      hidden: !!attributes.hidden,
+      disabled: !!attributes.disabled,
       appendChild(child) { this.children.push(child); return child; },
       replaceChildren(...items) { this.children = items.filter(item => item !== undefined && item !== null); },
       setAttribute(name, value) { this.attributes[name] = String(value); },
