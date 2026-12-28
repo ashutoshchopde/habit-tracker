@@ -59,7 +59,7 @@ import {
 } from './views/backup-view.mjs';
 import { createBackupController } from './controllers/backup-controller.mjs';
 import { TodayModel } from './models/today-model.mjs';
-import { WidgetSnapshotModel } from './models/widget-snapshot-model.mjs';
+import { WidgetSnapshotModel, parseWidgetDeepLink } from './models/widget-snapshot-model.mjs';
 import { createTodayControllerState } from './controllers/today-controller-state.mjs';
 import { createTodayController } from './controllers/today-controller.mjs';
 import {
@@ -308,6 +308,8 @@ const backupController = createBackupController({
   saveExportFile:json=>saveExportFile(json),
   createWidgetSnapshot:()=>WidgetSnapshotModel.createWidgetSnapshot({
     habits:state.habits,
+    tasks:state.todos,
+    todoModel:TodoModel,
     today:todayDate(),
     timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,
     selectors:{
@@ -3359,8 +3361,22 @@ async function init(){
   void backupController.checkAutoBackup();
 
   const params = new URLSearchParams(window.location.search);
+  const widgetTarget = parseWidgetDeepLink(window.location.search);
+  if (widgetTarget && widgetTarget.type === 'task') {
+    currentView = 'todo';
+    todoControllerState.setMonth(widgetTarget.date.slice(0, 7));
+  } else if (widgetTarget) {
+    currentView = 'today';
+  }
   if (params.get('action') === 'add') setTimeout(() => openHabitForm(null), 300);
   if (params.get('selftest') === '1') setTimeout(runSelfTest, 300);
+  if (widgetTarget && window.history && typeof window.history.replaceState === 'function') {
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('widgetItem');
+    cleanUrl.searchParams.delete('widgetId');
+    cleanUrl.searchParams.delete('widgetDate');
+    window.history.replaceState(window.history.state, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+  }
 
   try {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -3386,6 +3402,34 @@ async function init(){
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { /* Persistent-storage grants are browser-controlled and optional. */ });
 
   render();
+
+  if (widgetTarget) {
+    setTimeout(() => {
+      if (widgetTarget.type === 'habit') {
+        const habit = state.habits.find(item => item && item.id === widgetTarget.id);
+        if (!habit) {
+          showToast('This habit is no longer available from the widget snapshot.');
+          return;
+        }
+        const opened = habitDetailController.openCalendar(
+          widgetTarget.id,
+          new Date(widgetTarget.date + 'T12:00:00')
+        );
+        if (!opened) showToast('This habit could not be opened. Refresh the widget snapshot.');
+        return;
+      }
+      const row = Array.from(document.querySelectorAll('[data-task-id]')).find(item =>
+        item.dataset.taskId === widgetTarget.id && item.dataset.dueDate === widgetTarget.date
+      );
+      if (!row) {
+        showToast('This task occurrence is no longer available from the widget snapshot.');
+        return;
+      }
+      if (typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      const action = row.querySelector('.todo-task-toggle, .todo-reminder-complete');
+      if (action && typeof action.focus === 'function') action.focus({ preventScroll: true });
+    }, 150);
+  }
 
   if ('serviceWorker' in navigator){
     const updateBanner = document.getElementById('update-banner');
