@@ -1336,7 +1336,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 }
 .stats-metric strong{font-size:var(--type-title-2);font-weight:750;letter-spacing:-.55px;font-variant-numeric:tabular-nums}
 .stats-metric span{font-size:var(--type-caption-2);line-height:1.25;color:var(--muted)}
-.stats-progress-cockpit{margin:0 0 16px;padding:16px;border:1px solid color-mix(in srgb,var(--blue) 22%,var(--sep));border-radius:18px;background:linear-gradient(135deg,color-mix(in srgb,var(--blue) 9%,var(--card)),var(--card) 72%);}
+.stats-progress-cockpit{margin:0 0 16px;padding:16px;border:1px solid color-mix(in srgb,var(--blue) 22%,var(--sep));border-radius:18px;background:var(--card);}
 .stats-progress-cockpit-header{display:flex;align-items:center;justify-content:space-between;gap:12px;}
 .stats-progress-cockpit-header>div{display:flex;flex-direction:column;gap:3px;min-width:0;}
 .stats-progress-eyebrow,.stats-progress-story-label{font-size:var(--type-caption-2);font-weight:750;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;}
