@@ -503,16 +503,22 @@ function renderStatsOverview(view,active,today){
   const completedToday = scheduledToday.filter(h => isCompletedOnDate(h,today)).length;
   const todayLabel = scheduledToday.length ? completedToday + '/' + scheduledToday.length : '—';
   const weeklyLabel = review.totalExpected ? review.totalCompleted + '/' + review.totalExpected : '—';
+  const metricWithHelp=(value,label,explanation)=>{
+    const metric=el('div',{class:'stats-metric'},
+      el('strong',{},value),
+      el('span',{},label));
+    metric.appendChild(el('details',{class:'stats-metric-help'},
+      el('summary',{},'How this is counted'),
+      el('p',{},explanation)));
+    return metric;
+  };
   const metrics = el('div',{class:'stats-metrics'},
-    el('div',{class:'stats-metric'},
-      el('strong',{},todayLabel),
-      el('span',{},'Today')),
-    el('div',{class:'stats-metric'},
-      el('strong',{},weeklyLabel),
-      el('span',{},'This week')),
-    el('div',{class:'stats-metric'},
-      el('strong',{},String(review.activeDays)),
-      el('span',{},'Active days'))
+    metricWithHelp(todayLabel,'Today',
+      'Completed Build habits scheduled for today, divided by Build habits due today. Planned rest days are excluded. A dash means nothing was due.'),
+    metricWithHelp(weeklyLabel,'This week',
+      'Completed Build opportunities divided by opportunities expected so far this week. Daily habits count scheduled days elapsed; weekly-frequency habits use their weekly target.'),
+    metricWithHelp(String(review.activeDays),'Active days',
+      'Distinct days this week with at least one completed scheduled Build habit. This is not a streak.')
   );
   view.appendChild(metrics);
   renderWeeklyProgressCockpit(view,buildHabits,review);
@@ -1384,12 +1390,15 @@ function buildGrafanaTrendPanel(el,context,series,targetPct,windowDays){
     el('span',{class:'grafana-panel-meta'},headRight)
   ));
 
+  const describePoint=point=>point.rate===null
+    ? point.label+': no scheduled opportunities'
+    : point.label+': '+point.rate+'% ('+point.met+'/'+point.scheduled+
+      ' opportunities) · '+(point.rate>=targetPct?'at or above':'below')+' the '+targetPct+'% target';
   const readout=el('div',{
     class:'grafana-trend-readout',
     'aria-live':'polite'
   },evaluated.length
-    ? 'Latest ('+evaluated[evaluated.length-1].label+'): '+evaluated[evaluated.length-1].rate+
-      '% ('+evaluated[evaluated.length-1].met+'/'+evaluated[evaluated.length-1].scheduled+')'
+    ? 'Latest: '+describePoint(evaluated[evaluated.length-1])
     : 'No scheduled data in selected window');
 
   const chartW=560;
@@ -1483,9 +1492,7 @@ function buildGrafanaTrendPanel(el,context,series,targetPct,windowDays){
   });
   const intervalButtons=[];
   const updateReadout=point=>{
-    readout.textContent=point.rate===null
-      ? point.label+': no scheduled opportunities'
-      : point.label+': '+point.rate+'% ('+point.met+'/'+point.scheduled+' opportunities)';
+    readout.textContent=describePoint(point);
   };
   series.forEach((point,index)=>{
     const button=el('button',{
@@ -1505,6 +1512,8 @@ function buildGrafanaTrendPanel(el,context,series,targetPct,windowDays){
     intervalButtons.push(button);
     axis.appendChild(button);
   });
+  panel.appendChild(el('p',{class:'grafana-trend-help'},
+    'Select an interval below to see its exact completion count and how it compares with the target.'));
   panel.appendChild(axis);
   panel.appendChild(readout);
   return panel;
@@ -1608,7 +1617,19 @@ export function renderSreReliabilityOverview(view,habits,today,context){
   const header=el('div',{class:'sre-dashboard-header'});
   header.appendChild(el('div',{class:'sre-dashboard-heading'},
     el('strong',{class:'sre-dashboard-title'},'Personal reliability overview'),
-    el('p',{class:'sre-dashboard-subtitle'},'Grafana-style SLO attainment, burn rate, and error-budget monitoring; streaks are tracked separately.')));
+    el('p',{class:'sre-dashboard-subtitle'},'SLO progress and habit reliability, with streaks tracked separately.')));
+  const metricGuide=el('details',{class:'grafana-metric-guide'},
+    el('summary',{},'Understand SLO, error budget and burn rate'),
+    el('div',{class:'grafana-metric-guide-content'},
+      el('p',{},el('strong',{},'SLO attainment: '),
+        'The share of eligible scheduled opportunities completed, compared with the habit’s objective.'),
+      el('p',{},el('strong',{},'Error budget: '),
+        'The missed opportunities allowed by the objective in the selected time window. Remaining budget is the allowance minus misses.'),
+      el('p',{},el('strong',{},'Burn rate: '),
+        'Misses divided by the allowed misses. 1× uses the full allowance; above 1× means the allowance has been exceeded.'),
+      el('p',{},'These reliability measures apply to Build habits. Break and Reduce habits use their own goal-specific measures.')
+    ));
+  section.appendChild(metricGuide);
   const scopeMeta=el('span',{class:'grafana-scope-meta'});
   header.appendChild(scopeMeta);
   section.appendChild(header);
