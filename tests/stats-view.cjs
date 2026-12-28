@@ -157,6 +157,24 @@ test('Stats view renders accessible section tabs and the empty Habits state', ()
   assert.equal(harness.nodes.get('stats-tab-overview').getAttribute('aria-selected'), 'false');
 });
 
+test('Stats Overview presents a weekly progress cockpit with a useful next action',()=>{
+  const harness=createHarness('overview');
+  const habit={id:'h1',name:'Read',category:'Learning',goalDirection:'build',startDate:'2026-01-01',archived:false,order:0};
+  harness.context.state.habits=[habit];
+  harness.context.computeWeekReview=()=>({totalExpected:5,totalCompleted:3,activeDays:3,
+    habits:[{id:'h1',name:'Read',completionRate:60,completed:3,expected:5,paused:false}]});
+  harness.context.isScheduledOn=()=>true; harness.context.isRestDay=()=>false; harness.context.isCompletedOnDate=()=>true;
+  harness.context.computeForgivingSummary=()=>({last7Days:{completionRate:60,earned:3,eligible:5,tolerated:0},
+    last30Days:{completionRate:60,earned:12,eligible:20,tolerated:1,restDays:1},recovery:{lastRecovery:null,currentMissRun:0}});
+  assert.equal(harness.render(),true);
+  assert.match(harness.view.textContent,/Your week, in motion/); assert.match(harness.view.textContent,/60%/);
+  assert.match(harness.view.textContent,/A win worth noticing/); assert.match(harness.view.textContent,/One small next step/);
+  const walk=(node,predicate)=>{if(predicate(node))return node;for(const child of node.children||[]){if(child&&typeof child==='object'){const found=walk(child,predicate);if(found)return found;}}return null;};
+  const action=walk(harness.view,node=>node.tag==='button'&&node.textContent==='Open habit');
+  assert.ok(action,'weekly focus should offer a direct action'); action.click();
+  assert.deepEqual(harness.calls.openCalendar,[['h1']]);
+});
+
 test('Stats Overview tab omits the Habit snapshot section', () => {
   const harness = createHarness('overview');
   harness.context.state.habits = [
