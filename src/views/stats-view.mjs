@@ -443,6 +443,52 @@ function renderForgivingInsights(view,active,today){
   view.appendChild(card);
 }
 
+function renderWeeklyProgressCockpit(view,buildHabits,review){
+  const eligibleHabits=(Array.isArray(review.habits)?review.habits:[])
+    .filter(item=>item && Number.isFinite(item.expected) && item.expected>0 && !item.paused);
+  const completionRate=review.totalExpected>0
+    ? Math.max(0,Math.min(100,Math.round(review.totalCompleted/review.totalExpected*100))) : 0;
+  const best=eligibleHabits.filter(item=>Number.isFinite(item.completed)&&item.completed>0)
+    .sort((a,b)=>(b.completed/b.expected)-(a.completed/a.expected)||b.completed-a.completed)[0];
+  const next=eligibleHabits.filter(item=>Number.isFinite(item.completed)&&item.completed<item.expected)
+    .sort((a,b)=>(a.completed/a.expected)-(b.completed/b.expected)||a.name.localeCompare(b.name))[0];
+  const card=el('section',{class:'stats-progress-cockpit','aria-label':'Your weekly progress'});
+  card.appendChild(el('div',{class:'stats-progress-cockpit-header'},
+    el('div',{},el('span',{class:'stats-progress-eyebrow'},'YOUR WEEK'),el('strong',{class:'stats-progress-title'},'Your week, in motion')),
+    el('strong',{class:'stats-progress-rate'},review.totalExpected>0?completionRate+'%':'—')));
+  const progress=el('div',{class:'stats-progress-track',role:'progressbar','aria-label':'Weekly scheduled habit progress',
+    'aria-valuemin':'0','aria-valuemax':'100','aria-valuenow':String(completionRate)});
+  const fill=el('span',{class:'stats-progress-fill'});
+  setPercentageStyle(fill,'width',completionRate);
+  progress.appendChild(fill); card.appendChild(progress);
+  card.appendChild(el('p',{class:'stats-progress-summary'},review.totalExpected>0
+    ? review.totalCompleted+' of '+review.totalExpected+' scheduled opportunities completed. Every completed opportunity counts.'
+    : 'No scheduled opportunities have come due yet. Your progress will appear here as the week unfolds.'));
+  const story=el('div',{class:'stats-progress-story'});
+  if(best){
+    const source=buildHabits.find(h=>h&&h.id===best.id);
+    story.appendChild(el('div',{class:'stats-progress-win'},el('span',{class:'stats-progress-story-label'},'A win worth noticing'),
+      el('strong',{},best.name),el('span',{},best.completed+' of '+best.expected+' opportunities completed this week')));
+    if(source&&typeof openCalendar==='function'){
+      const winButton=el('button',{class:'stats-progress-link',type:'button'},'See progress');
+      winButton.onclick=()=>openCalendar(source.id); story.appendChild(winButton);
+    }
+  }
+  if(next){
+    const source=buildHabits.find(h=>h&&h.id===next.id);
+    story.appendChild(el('div',{class:'stats-progress-focus'},el('span',{class:'stats-progress-story-label'},'One small next step'),
+      el('strong',{},next.name),el('span',{},next.completed+' of '+next.expected+' this week. A small action is enough to move it forward.')));
+    if(source&&typeof openCalendar==='function'){
+      const action=el('button',{class:'btn secondary stats-progress-action',type:'button'},'Open habit');
+      action.onclick=()=>openCalendar(source.id); story.appendChild(action);
+    }
+  }else if(eligibleHabits.length){
+    story.appendChild(el('p',{class:'stats-progress-all-done'},'You have met every scheduled Build opportunity so far. Keep the rhythm comfortable.'));
+  }
+  if(story.children.length) card.appendChild(story);
+  view.appendChild(card); return card;
+}
+
 function renderStatsOverview(view,active,today){
   if (!active.length){
     view.appendChild(el('section',{class:'stats-welcome-card'},
@@ -469,6 +515,7 @@ function renderStatsOverview(view,active,today){
       el('span',{},'Active days'))
   );
   view.appendChild(metrics);
+  renderWeeklyProgressCockpit(view,buildHabits,review);
   renderSreReliabilityOverview(view,active,today);
   renderForgivingInsights(view,buildHabits,today);
 
