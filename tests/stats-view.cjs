@@ -169,6 +169,17 @@ test('Stats Overview presents a weekly progress cockpit with a useful next actio
   assert.equal(harness.render(),true);
   assert.match(harness.view.textContent,/Your week, in motion/); assert.match(harness.view.textContent,/60%/);
   assert.match(harness.view.textContent,/A win worth noticing/); assert.match(harness.view.textContent,/One small next step/);
+  assert.match(harness.view.textContent,/How this is counted/);
+  assert.match(harness.view.textContent,/Planned rest days are excluded/);
+  assert.match(harness.view.textContent,/weekly-frequency habits use their weekly target/);
+  assert.match(harness.view.textContent,/This is not a streak/);
+  const metricGuides=(node,found=[])=>{
+    if(!node || typeof node!=='object') return found;
+    if(node.tag==='details' && node.attributes.class==='stats-metric-help') found.push(node);
+    for(const child of node.children||[]) metricGuides(child,found);
+    return found;
+  };
+  assert.equal(metricGuides(harness.view).length,3);
   const walk=(node,predicate)=>{if(predicate(node))return node;for(const child of node.children||[]){if(child&&typeof child==='object'){const found=walk(child,predicate);if(found)return found;}}return null;};
   const action=walk(harness.view,node=>node.tag==='button'&&node.textContent==='Open habit');
   assert.ok(action,'weekly focus should offer a direct action'); action.click();
@@ -452,6 +463,10 @@ test('Stats SLO reliability overview is rendered by Stats View with injected met
   assert.equal(result,mount.children[0]);
   const rendered=textOf(mount);
   assert.match(rendered,/Personal reliability overview/);
+  assert.match(rendered,/Understand SLO, error budget and burn rate/);
+  assert.match(rendered,/share of eligible scheduled opportunities completed/);
+  assert.match(rendered,/Remaining budget is the allowance minus misses/);
+  assert.match(rendered,/above 1× means the allowance has been exceeded/);
   assert.match(rendered,/SLO attainment/);
   assert.match(rendered,/Error budget/);
   assert.match(rendered,/3 current · 5 best/);
@@ -641,6 +656,8 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
   intervalButtons[0].onclick();
   const readout=walk(mount,node=>node.attributes.class==='grafana-trend-readout')[0];
   assert.match(readout.textContent,/Jun/);
+  assert.match(readout.textContent,/(at or above|below) the 80% target/);
+  assert.match(textOf(mount),/Select an interval below to see its exact completion count/);
 
   const budgetKpi=walk(mount,node=>node.attributes.class==='sre-kpi is-interactive')[0];
   assert.ok(budgetKpi);
