@@ -237,6 +237,31 @@ test('Build SLO attainment and error budget use completed scheduled opportunitie
   });
 });
 
+test('Fortnightly SLO counts each cadence week intersecting the complete rolling window',()=>{
+  const expectedWeeks=[];
+  const selectors={
+    windowDays:14,
+    isScheduledOn:()=>true,
+    isRestDay:()=>false,
+    isCompletedOnDate:(_habit,date)=>date.getDate()===10,
+    getWeekStart:date=>new Date(
+      date.getFullYear(),date.getMonth(),date.getDate()-((date.getDay()+6)%7)
+    ),
+    expectedForWeek:(_habit,weekStart)=>{
+      const key=weekStart.getFullYear()+'-'+String(weekStart.getMonth()+1).padStart(2,'0')+'-'+String(weekStart.getDate()).padStart(2,'0');
+      expectedWeeks.push(key);
+      return key==='2026-12-07'?1:0;
+    }
+  };
+  const metrics=model.computeReliabilityMetrics({
+    goalDirection:'build',type:'fortnightly',startDate:'2026-01-01',sloTarget:80
+  },new Date(2026,11,17),selectors);
+  assert.deepEqual(expectedWeeks,['2026-11-30','2026-12-07','2026-12-14']);
+  assert.equal(metrics.eligible,1);
+  assert.equal(metrics.completed,1);
+  assert.equal(metrics.attainment,100);
+});
+
 test('Break reliability metrics compute current streak, best recovery and rolling occurrence counts',()=>{
   const events=[
     {id:'later',date:'2026-12-09',kind:'occurrence'},

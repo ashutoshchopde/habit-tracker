@@ -2174,6 +2174,25 @@ input.settings-switch{width:51px;height:31px;min-width:51px;min-height:31px;flex
   border-radius:var(--radius-control);
   background:var(--bg);
 }
+button.sre-kpi{
+  width:100%;
+  color:inherit;
+  font:inherit;
+  text-align:start;
+}
+.sre-kpi.is-interactive{
+  cursor:pointer;
+  transition:background-color .16s ease,border-color .16s ease,transform .16s ease;
+}
+.sre-kpi.is-interactive:hover{
+  background:var(--fill);
+  border-color:var(--muted);
+}
+.sre-kpi.is-interactive:active{transform:scale(.985)}
+.sre-kpi.is-interactive:focus-visible{
+  outline:2px solid var(--blue);
+  outline-offset:2px;
+}
 .sre-kpi-label{
   color:var(--muted);
   font-size:var(--type-caption-2);
@@ -2209,11 +2228,35 @@ input.settings-switch{width:51px;height:31px;min-width:51px;min-height:31px;flex
 .grafana-chart-target{stroke:var(--muted)}
 .grafana-trend-axis{
   display:flex;
-  justify-content:space-between;
+  gap:4px;
+  overflow-x:auto;
   margin-block-start:4px;
+  padding-block:4px;
+  scrollbar-width:thin;
+}
+.grafana-trend-point{
+  flex:0 0 auto;
+  min-width:34px;
+  min-height:30px;
+  padding:4px 6px;
+  border:1px solid transparent;
+  border-radius:8px;
+  background:transparent;
   color:var(--muted);
   font-size:var(--type-caption-2);
   font-variant-numeric:tabular-nums;
+  cursor:pointer;
+}
+.grafana-trend-point:hover{background:var(--fill);color:var(--text)}
+.grafana-trend-point.is-selected{
+  border-color:var(--sep);
+  background:var(--fill);
+  color:var(--text);
+  font-weight:650;
+}
+.grafana-trend-point:focus-visible{
+  outline:2px solid var(--blue);
+  outline-offset:2px;
 }
 .grafana-trend-readout{
   margin-block-start:4px;
