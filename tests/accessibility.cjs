@@ -437,8 +437,8 @@ async function main() {
         return {background, ratio:(values[0] + 0.05) / (values[1] + 0.05)};
       };
       return {
-        name:ratio(row.querySelector('.habit-name')),
-        meta:ratio(row.querySelector('.habit-meta'))
+        name:ratio(row.querySelector('.stats-category-name')),
+        meta:ratio(row.querySelector('.stats-category-meta'))
       };
     });
     assert.ok(categoryTextContrast.name.background !== 'rgba(0, 0, 0, 0)' &&
