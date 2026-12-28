@@ -665,8 +665,8 @@ function renderStatsCategoryBreakdown(view,active,today){
     const row = el('div',{class:'grouped-row no-press stats-category-row'},
       el('div',{class:'category-mark','data-category':name,'aria-hidden':'true'},name.slice(0,1)),
       el('div',{class:'habit-main'},
-        el('div',{class:'habit-name stats-category-name'},name),
-        el('div',{class:'habit-meta stats-category-meta'},value.done + '/' + (value.expected || '—') + ' scheduled completions')
+        el('div',{class:'stats-category-name'},name),
+        el('div',{class:'stats-category-meta'},value.done + '/' + (value.expected || '—') + ' scheduled completions')
       )
     );
     const pct = pctFor(value.done,value.expected);
