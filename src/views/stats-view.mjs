@@ -915,6 +915,9 @@ function renderStatsTasks(view,tasks,today=todayDate()){
       el('span',{},'Stopped'))
   );
   view.appendChild(metrics);
+  view.appendChild(el('p',{class:'stats-task-metric-note'},
+    'Counts are task records, not individual occurrences. Pending includes active tasks, even when overdue. Completed occurrences counts recorded completions across tasks, so a recurring task can contribute more than one. Stopped tasks are counted separately, not as pending.'
+  ));
   if(!records.length){
     view.appendChild(el('div',{class:'stats-empty'},
       'Add tasks in the To-Do tab to see your task counts here.'));

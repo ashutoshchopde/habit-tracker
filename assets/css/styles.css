@@ -3008,6 +3008,14 @@ button.sre-kpi{
 .week-review-suggestion-note{margin:0 0 10px;color:var(--muted);font-size:var(--type-caption-1);line-height:1.4}
 .week-review-suggestion .btn{margin:0}
 
+/* Task metric definitions */
+.stats-task-metric-note{
+  margin:8px 2px 16px;
+  color:var(--muted);
+  font-size:var(--type-caption-1);
+  line-height:1.45;
+}
+
 /* ---------- Stats metric explanations ---------- */
 .stats-metric-help{margin-top:5px;text-align:start;font-size:var(--type-caption-1);color:var(--muted);}
 .stats-metric-help summary,.grafana-metric-guide summary{min-height:32px;display:flex;align-items:center;cursor:pointer;color:var(--blue);font-weight:650;}
