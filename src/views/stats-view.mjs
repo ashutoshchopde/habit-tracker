@@ -594,7 +594,7 @@ function renderStatsHabits(view,active,today){
     const ranked = rankedStatsHabits(filtered,review,sortOrder);
     count.textContent = filtered.length + (filtered.length === 1 ? ' habit' : ' habits');
     renderStatsHabitRows(list,ranked.habits,ranked.statsById,
-      'No habits match your search.');
+      'No habits match your search.',today);
   };
   search.addEventListener('input',updateRows);
   updateRows();
