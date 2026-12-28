@@ -128,7 +128,15 @@ function createWidgetSnapshot(options) {
     status: 'pending',
     recurrence: task && typeof task.recurrence === 'string' ? task.recurrence : 'none'
   })).filter(task => task.id && task.name && isValidDateKey(task.dueDate));
-  const completedTasks = selectCompletedTasksForMonth(sourceTasks, dateKey.slice(0, 7))
+  // A task completed today may have been overdue from an earlier month.
+  // Discover those occurrence months, then use TodoModel's selector for each
+  // month so completion-state semantics remain centralized in the task model.
+  const completionMonths = [...new Set(sourceTasks
+    .filter(task => task && task.lastCompletedDate === dateKey &&
+      isValidDateKey(task.lastCompletedDueDate))
+    .map(task => task.lastCompletedDueDate.slice(0, 7)))].sort();
+  const completedTasks = completionMonths
+    .flatMap(month => selectCompletedTasksForMonth(sourceTasks, month))
     .filter(task => task && task.completedDate === dateKey)
     .map(task => ({
       id: cleanId(task.id),
@@ -137,7 +145,10 @@ function createWidgetSnapshot(options) {
       status: 'completed',
       completedDate: task.completedDate,
       recurrence: typeof task.recurrence === 'string' ? task.recurrence : 'none'
-    })).filter(task => task.id && task.name && isValidDateKey(task.dueDate));
+    }))
+    .filter(task => task.id && task.name && isValidDateKey(task.dueDate))
+    .sort((left, right) => left.dueDate.localeCompare(right.dueDate) ||
+      left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
   if (pendingTasks.length > MAX_WIDGET_TASKS || completedTasks.length > MAX_WIDGET_TASKS) {
     throw new RangeError('Widget snapshot exceeds the supported task count');
   }
