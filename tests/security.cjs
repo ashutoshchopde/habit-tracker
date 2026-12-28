@@ -536,8 +536,11 @@ test('Widget snapshot export is isolated from full backups and only receives the
   assert.ok(widgetModel.includes("type: 'habit-tracker.widget-snapshot'"));
   assert.ok(widgetModel.includes('dailyHabits'));
   assert.ok(widgetModel.includes('weeklyHabits'));
-  assert.doesNotMatch(widgetModel,/noteKey|notePrefix|todo|goalStore|backupStore|vault/i,
-    'the widget projection must not include notes, tasks, goal event stores or backups');
+  assert.ok(widgetModel.includes('tasks'));
+  assert.ok(widgetModel.includes('selectDueTasks'));
+  assert.ok(widgetModel.includes('selectCompletedTasksForMonth'));
+  assert.doesNotMatch(widgetModel,/noteKey|notePrefix|goalStore|backupStore|vault/i,
+    'the widget projection must not include notes, goal event stores, backups or vault data');
   assert.ok(backupController.includes('function exportWidgetSnapshot(){'));
   assert.ok(backupController.includes("navigator.share({files:[file],title:'Habit Tracker Widget Snapshot'})"));
   assert.ok(settingsView.includes('setting-export-widget-snapshot'));
