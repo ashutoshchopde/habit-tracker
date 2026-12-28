@@ -1629,10 +1629,10 @@ export function renderSreReliabilityOverview(view,habits,today,context){
         'Misses divided by the allowed misses. 1× uses the full allowance; above 1× means the allowance has been exceeded.'),
       el('p',{},'These reliability measures apply to Build habits. Break and Reduce habits use their own goal-specific measures.')
     ));
-  section.appendChild(metricGuide);
   const scopeMeta=el('span',{class:'grafana-scope-meta'});
   header.appendChild(scopeMeta);
   section.appendChild(header);
+  section.appendChild(metricGuide);
 
   // Multilayered Grafana template-variable bar
   const varBar=el('div',{
