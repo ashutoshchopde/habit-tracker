@@ -42,6 +42,8 @@ function createHarness(initialTab = 'habits') {
       children: [],
       listeners: Object.create(null),
       focused: false,
+      hidden: !!attributes.hidden,
+      disabled: !!attributes.disabled,
       appendChild(child) { this.children.push(child); return child; },
       replaceChildren(...items) { this.children = items.filter(item => item !== undefined && item !== null); },
       setAttribute(name, value) { this.attributes[name] = String(value); },
@@ -833,4 +835,53 @@ test('Stats reliability overview explains paused Build trends instead of showing
   const rendered=textOf(mount);
   assert.match(rendered,/Paused · resume this habit to collect new trend data/);
   assert.equal(rendered.includes('sre-consistency-bars'),false);
+});
+
+
+test('Stats Category Insights expands into per-habit progress and opens individual history',()=>{
+  const harness=createHarness('trends');
+  const habits=[
+    {id:'read',name:'Read',category:'Learning',goalDirection:'build',startDate:'2026-01-01',archived:false,order:0},
+    {id:'course',name:'Course',category:'Learning',goalDirection:'build',startDate:'2026-01-01',archived:false,order:1},
+    {id:'walk',name:'Walk',category:'Health',goalDirection:'build',startDate:'2026-01-01',archived:false,order:2}
+  ];
+  harness.context.state.habits=habits;
+  harness.context.computeWeekReview=()=>({
+    start:new Date(2026,5,8),end:new Date(2026,5,14),cutoff:new Date(2026,5,14),
+    isCurrentWeek:false,totalExpected:10,totalCompleted:7,activeDays:5,
+    habits:habits.map(h=>({id:h.id,name:h.name,category:h.category,completionRate:70,completed:7,expected:10,paused:false}))
+  });
+  harness.context.computeYearActivity=()=>({completionRate:70,totalDone:7,totalScheduled:10,activeDays:5,days:[]});
+  harness.context.completedInMonth=habit=>habit.id==='read'?3:habit.id==='course'?1:2;
+  harness.context.expectedForMonth=()=>4;
+  harness.context.pctFor=(done,expected)=>expected?Math.round(done/expected*100):null;
+  harness.context.statusFor=()=> 'good';
+  harness.context.getWeekStart=date=>new Date(date);
+  harness.context.isScheduledOn=()=>false;
+  harness.context.isCompletedOnDate=()=>false;
+  assert.equal(harness.render(),true);
+  const walk=(node,predicate,results=[])=>{
+    if(!node||typeof node!=='object') return results;
+    if(predicate(node)) results.push(node);
+    for(const child of node.children||[]) walk(child,predicate,results);
+    return results;
+  };
+  const explore=walk(harness.view,node=>node.tag==='button'&&node.textContent==='Explore habits');
+  assert.equal(explore.length,2,'each category should expose its own drill-down');
+  const learningRow=explore[1];
+  assert.equal(learningRow.getAttribute('aria-expanded'),'false');
+  learningRow.click();
+  assert.equal(learningRow.getAttribute('aria-expanded'),'true');
+  assert.equal(learningRow.textContent,'Hide habits');
+  const detailsId=learningRow.getAttribute('aria-controls');
+  const details=harness.nodes.get(detailsId);
+  assert.ok(details);
+  assert.equal(details.hidden,false);
+  assert.match(details.textContent,/Read/);
+  assert.match(details.textContent,/Course/);
+  assert.match(details.textContent,/3\/4 scheduled/);
+  const openHistory=walk(details,node=>node.tag==='button'&&node.getAttribute('aria-label')==='Open history for Read')[0];
+  assert.ok(openHistory);
+  openHistory.click();
+  assert.deepEqual(harness.calls.openCalendar,[['read']]);
 });

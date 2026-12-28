@@ -196,6 +196,26 @@ body{
 }
 .grouped-row:active{background:var(--fill)}
 .grouped-row.no-press:active{background:transparent}
+/* Give category insight text a deterministic opaque surface so contrast tools and browsers can resolve it in both appearances. */
+.stats-category-row{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  row-gap:8px;align-items:center;
+  background-color:var(--card);color:var(--text)
+}
+.stats-category-row .habit-main{min-width:0;background-color:var(--card)}
+.stats-category-row .stats-category-name{color:var(--text);background-color:var(--card)}
+.stats-category-row .stats-category-meta{color:var(--muted);background-color:var(--card)}
+.stats-category-row .stats-category-explore{
+  grid-column:2/4;grid-row:2;justify-self:end;
+  margin:0;white-space:nowrap
+}
+.stats-category-details{border-top:1px solid var(--sep);background:var(--fill)}
+.stats-category-habit{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px 10px 64px;min-width:0}
+.stats-category-habit-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
+.stats-category-habit-copy strong{font-size:14px;font-weight:600}
+.stats-category-habit-copy span{font-size:12px;color:var(--muted)}
+.stats-category-habit .btn{flex:0 0 auto;white-space:nowrap}
+@media(max-width:420px){.stats-category-explore{padding-inline:9px;font-size:12px}.stats-category-habit{padding-inline-start:16px}}
 .picker-choice-group{min-width:0}
 button.picker-choice-row{
   width:100%;min-width:0;

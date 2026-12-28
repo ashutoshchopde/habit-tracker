@@ -421,6 +421,40 @@ async function main() {
     if (await collapseStats.count()) await collapseStats.click();
     await audit(page, 'Stats Trends collapsed (dark theme)');
     await page.getByRole('button', { name:'Expand all' }).click();
+    const categoryTextContrast = await page.locator('.stats-category-row').first().evaluate(row => {
+      const ratio = element => {
+        const rgb = value => value.match(/[0-9]+(?:\.[0-9]+)?/g).slice(0,3).map(Number);
+        const luminance = value => {
+          const channels = rgb(value).map(channel => {
+            const normalized = channel / 255;
+            return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+        };
+        const foreground = getComputedStyle(element).color;
+        const background = getComputedStyle(element).backgroundColor;
+        const values = [luminance(foreground), luminance(background)].sort((a,b) => b-a);
+        return {
+          background,
+          width:element.getBoundingClientRect().width,
+          ratio:(values[0] + 0.05) / (values[1] + 0.05)
+        };
+      };
+      return {
+        name:ratio(row.querySelector('.stats-category-name')),
+        meta:ratio(row.querySelector('.stats-category-meta'))
+      };
+    });
+    assert.ok(categoryTextContrast.name.width > 0,
+      'dark-theme category names must retain a non-zero rendered text width');
+    assert.ok(categoryTextContrast.name.background !== 'rgba(0, 0, 0, 0)' &&
+      categoryTextContrast.name.ratio >= 4.5,
+      'dark-theme category names must have a resolvable opaque background and WCAG AA contrast');
+    assert.ok(categoryTextContrast.meta.width > 0,
+      'dark-theme category metadata must retain a non-zero rendered text width');
+    assert.ok(categoryTextContrast.meta.background !== 'rgba(0, 0, 0, 0)' &&
+      categoryTextContrast.meta.ratio >= 4.5,
+      'dark-theme category metadata must have a resolvable opaque background and WCAG AA contrast');
     await audit(page, 'Stats Trends expanded (dark theme)');
     await page.locator('#tabs [data-view="settings"]').click();
     await audit(page, 'Settings view (dark theme)');

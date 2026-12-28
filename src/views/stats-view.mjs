@@ -655,17 +655,60 @@ function renderStatsCategoryBreakdown(view,active,today){
     totals.set(name,current);
   }
   const group = el('div',{class:'grouped'});
+  let categoryIndex = 0;
   for (const [name,value] of [...totals.entries()].sort((a,b) => a[0].localeCompare(b[0]))){
-    const row = el('div',{class:'grouped-row no-press'},
+    const categoryHabits = active
+      .filter(h => sanitizeCategory(h.category) === name)
+      .slice()
+      .sort((a,b) => String(a.name || '').localeCompare(String(b.name || '')));
+    const detailsId = 'stats-category-details-' + categoryIndex++;
+    const row = el('div',{class:'grouped-row no-press stats-category-row'},
       el('div',{class:'category-mark','data-category':name,'aria-hidden':'true'},name.slice(0,1)),
       el('div',{class:'habit-main'},
-        el('div',{class:'habit-name'},name),
-        el('div',{class:'habit-meta'},value.done + '/' + (value.expected || '—') + ' scheduled completions')
+        el('div',{class:'stats-category-name'},name),
+        el('div',{class:'stats-category-meta'},value.done + '/' + (value.expected || '—') + ' scheduled completions')
       )
     );
     const pct = pctFor(value.done,value.expected);
     if (pct != null) row.appendChild(el('span',{class:'pill ' + statusFor(value.done,value.expected)},pct + '%'));
+    const explore = el('button',{
+      type:'button',
+      class:'btn secondary stats-category-explore',
+      'aria-expanded':'false',
+      'aria-controls':detailsId
+    },'Explore habits');
+    const details = el('div',{
+      id:detailsId,
+      class:'stats-category-details',
+      hidden:true
+    });
+    for (const habit of categoryHabits){
+      const done = completedInMonth(habit,y,m);
+      const expected = expectedForMonth(habit,y,m,today);
+      const habitRow = el('div',{class:'stats-category-habit'},
+        el('span',{class:'stats-category-habit-copy'},
+          el('strong',{},habit.name),
+          el('span',{},expected ? done + '/' + expected + ' scheduled' : 'No scheduled opportunities')
+        )
+      );
+      const historyButton = el('button',{
+        type:'button',
+        class:'btn secondary',
+        'aria-label':'Open history for ' + habit.name
+      },'Open history');
+      historyButton.onclick = () => openCalendar(habit.id);
+      habitRow.appendChild(historyButton);
+      details.appendChild(habitRow);
+    }
+    explore.onclick = () => {
+      const expanded = details.hidden;
+      details.hidden = !expanded;
+      explore.setAttribute('aria-expanded',String(expanded));
+      explore.textContent = expanded ? 'Hide habits' : 'Explore habits';
+    };
+    row.appendChild(explore);
     group.appendChild(row);
+    group.appendChild(details);
   }
   view.appendChild(group);
 }
