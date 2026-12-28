@@ -457,16 +457,24 @@ async function main() {
         const foreground = getComputedStyle(element).color;
         const background = getComputedStyle(element).backgroundColor;
         const values = [luminance(foreground), luminance(background)].sort((a,b) => b-a);
-        return {background, ratio:(values[0] + 0.05) / (values[1] + 0.05)};
+        return {
+          background,
+          width:element.getBoundingClientRect().width,
+          ratio:(values[0] + 0.05) / (values[1] + 0.05)
+        };
       };
       return {
         name:ratio(row.querySelector('.stats-category-name')),
         meta:ratio(row.querySelector('.stats-category-meta'))
       };
     });
+    assert.ok(categoryTextContrast.name.width > 0,
+      'dark-theme category names must retain a non-zero rendered text width');
     assert.ok(categoryTextContrast.name.background !== 'rgba(0, 0, 0, 0)' &&
       categoryTextContrast.name.ratio >= 4.5,
       'dark-theme category names must have a resolvable opaque background and WCAG AA contrast');
+    assert.ok(categoryTextContrast.meta.width > 0,
+      'dark-theme category metadata must retain a non-zero rendered text width');
     assert.ok(categoryTextContrast.meta.background !== 'rgba(0, 0, 0, 0)' &&
       categoryTextContrast.meta.ratio >= 4.5,
       'dark-theme category metadata must have a resolvable opaque background and WCAG AA contrast');
