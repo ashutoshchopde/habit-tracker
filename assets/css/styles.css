@@ -198,8 +198,9 @@ body{
 .grouped-row.no-press:active{background:transparent}
 /* Give category insight text a deterministic opaque surface so contrast tools and browsers can resolve it in both appearances. */
 .stats-category-row{background-color:var(--card);color:var(--text)}
-.stats-category-row .habit-name{color:var(--text);background-color:var(--card)}
-.stats-category-row .habit-meta{color:var(--muted);background-color:var(--card)}
+.stats-category-row .habit-main{background-color:var(--card);isolation:isolate}
+.stats-category-row .stats-category-name{color:var(--text);background-color:var(--card)}
+.stats-category-row .stats-category-meta{color:var(--muted);background-color:var(--card)}
 .stats-category-explore{margin-inline-start:auto;flex:0 0 auto;white-space:nowrap}
 .stats-category-details{border-top:1px solid var(--sep);background:var(--fill)}
 .stats-category-habit{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px 10px 64px;min-width:0}
