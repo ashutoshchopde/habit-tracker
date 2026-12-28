@@ -125,7 +125,8 @@ run('snapshot rejects invalid dates, missing selectors and excessive habit count
 run('widget snapshot includes due tasks and only tasks completed today, pending first', () => {
   const options = createOptions({
     tasks: [
-      { id: 'due', title: 'Pay bill', dueDate: '2026-12-26', status: 'active', recurrence: 'none' },
+      { id: 'due', title: 'Pay bill', dueDate: '2026-12-26', status: 'active', recurrence: 'none',
+        notes: 'private note', items: [{ id: 'secret', name: 'Private checklist', completed: false }] },
       { id: 'done', title: 'Read book', dueDate: '2026-12-27', status: 'completed', completedCount: 1, lastCompletedDate: '2026-12-27', lastCompletedDueDate: '2026-12-27', recurrence: 'none' },
       { id: 'late-done', title: 'Finish overdue task', dueDate: '2026-11-30', status: 'completed', completedCount: 1, lastCompletedDate: '2026-12-27', lastCompletedDueDate: '2026-11-30', recurrence: 'none' },
       { id: 'older', title: 'Old task', dueDate: '2026-12-20', status: 'completed', completedCount: 1, lastCompletedDate: '2026-12-20', lastCompletedDueDate: '2026-12-20', recurrence: 'none' }
@@ -135,6 +136,11 @@ run('widget snapshot includes due tasks and only tasks completed today, pending 
   assert.deepEqual(snapshot.tasks.map(task => [task.id, task.status]), [
     ['due', 'pending'], ['late-done', 'completed'], ['done', 'completed']
   ]);
+  assert.deepEqual(snapshot.tasks[0], {
+    id: 'due', name: 'Pay bill', dueDate: '2026-12-26', status: 'pending', recurrence: 'none'
+  });
+  assert.doesNotMatch(JSON.stringify(snapshot), /private note|Private checklist|secret/,
+    'task notes and checklist contents must not leave the PWA');
   assert.deepEqual(snapshot.summary, {
     dailyCompleted: 0, dailyTotal: 0, weeklyCompleted: 0, weeklyTarget: 0,
     tasksCompleted: 2, tasksTotal: 3
