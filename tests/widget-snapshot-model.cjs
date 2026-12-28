@@ -99,7 +99,7 @@ run('weekly targets are capped to the target and paused or vacation-suppressed w
     ]
   });
   const snapshot = model.createWidgetSnapshot(options);
-  assert.deepEqual(snapshot.weeklyHabits, [{ name: 'Overdone', color: '#ABCDEF', completed: 2, target: 2 }]);
+  assert.deepEqual(snapshot.weeklyHabits, [{ id: 'over', name: 'Overdone', color: '#ABCDEF', completed: 2, target: 2 }]);
 });
 
 run('snapshot strips controls and unknown fields and applies a safe fallback color', () => {
