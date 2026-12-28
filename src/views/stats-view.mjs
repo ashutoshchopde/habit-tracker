@@ -547,8 +547,14 @@ function renderStatsOverview(view,active,today){
     metricWithHelp(String(review.activeDays),'Active days',
       'Distinct days this week with at least one completed scheduled Build habit. This is not a streak.')
   );
-  view.appendChild(metrics);
   renderWeeklyProgressCockpit(view,buildHabits,review);
+  const supporting = el('section',{class:'stats-overview-supporting','aria-labelledby':'stats-overview-supporting-title'},
+    el('div',{class:'stats-overview-section-heading'},
+      el('h2',{id:'stats-overview-supporting-title'},'At a glance'),
+      el('p',{},'Today’s completions and activity so far this week.')),
+    metrics
+  );
+  view.appendChild(supporting);
   renderSreReliabilityOverview(view,active,today);
   renderForgivingInsights(view,buildHabits,today);
 
