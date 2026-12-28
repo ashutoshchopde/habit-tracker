@@ -1,8 +1,8 @@
 # Step 9 — Decompose `src/app.js` into feature composition modules
 
 **Status:** Step 9A–9F are complete and merged through PRs [#243](https://github.com/ashutoshchopde/habit-tracker/pull/243)–[#248](https://github.com/ashutoshchopde/habit-tracker/pull/248). PR [#261](https://github.com/ashutoshchopde/habit-tracker/pull/261) subsequently corrected Pages path filters for nested runtime files.  
-**Current main commit:** `f818df050f076b5cde258f6583ca56253b9bafbb`  
-**Current `src/app.js` blob:** `98c4f9c4c4baf36d01f70ff2cadd907f1d89e994` (`src/app.js`, 3,510 lines)  
+**Current main commit (28 December 2026):** `ffe71d7b956d327183ea8d50bed577fe44c5a91f`  
+**Current `src/app.js` blob:** `d8cbab3741622a77ca367c6aaee8c7aabd3a94fc` (`src/app.js`, 3,709 lines; 144 top-level function declarations; five module-scoped mutable bindings)  
 **Execution model:** future work should target a concrete coupling, lifecycle or testability problem; do not continue extraction to chase a line-count target.
 
 ## Objective
@@ -13,9 +13,9 @@ Step 8 established a readable directory layout. Step 9 addresses the separate re
 
 This is a behavior-preserving architecture programme. Do not combine it with new feature work, visual redesign, schema changes, backup-format changes, service-worker strategy changes, or a bundler introduction.
 
-## Verified baseline
+## Historical Step 9F pre-merge baseline
 
-Measured directly from `src/app.js` on main after PR #247 and before Step 9F:
+Measured directly from `src/app.js` on main after PR #247 and before Step 9F; these values are retained for historical comparison and are not the current main metrics:
 
 | Measure | Baseline |
 |---|---:|
@@ -25,7 +25,7 @@ Measured directly from `src/app.js` on main after PR #247 and before Step 9F:
 | Module imports | Native ESM |
 | Application bundler | None |
 
-The five module-scoped mutable bindings are `state`, `currentView`, `firstRunPending`, `_monthCache`, and `_lastDayKey`. Step 9E merged at PR #247, moving `statsPreferences` to `StatsController`. The Step 9F branch reduces `src/app.js` to 3,400 lines and 146 top-level function declarations; `_lastDayKey` and the app-level vault/startup orchestration are now owned by the startup controllers, leaving four module-scoped mutable `let` bindings in the composition root. Storage remains the sole owner of persistent records, encryption and vault metadata. Do not treat every local `let` or every function declaration as an extraction candidate: nested helpers, local algorithms, and stateful callbacks may be correctly scoped.
+The five pre-9F module-scoped mutable bindings were `state`, `currentView`, `firstRunPending`, `_monthCache`, and `_lastDayKey`. Step 9E merged at PR #247, moving `statsPreferences` to `StatsController`. Step 9F moved `_lastDayKey` and app-level vault/startup orchestration into startup controllers. The Step 9F branch snapshot measured 3,400 lines and 146 top-level function declarations with four module-scoped mutable bindings. Subsequent changes on `main` added the `customListData` binding and other code; the current snapshot is recorded in the header above. Storage remains the sole owner of persistent records, encryption and vault metadata. Do not treat every local `let` or every function declaration as an extraction candidate: nested helpers, local algorithms, and stateful callbacks may be correctly scoped.
 
 ### Existing boundaries to preserve
 
@@ -144,7 +144,7 @@ This map is an ownership guide, not a requirement to move each function mechanic
 - `src/controllers/application-startup-controller.mjs` sequences protected-storage listeners, vault initialization, app initialization and auto-lock startup. It owns day rollover and its interval/listener cleanup.
 - `src/stores/storage.mjs` is unchanged: encryption, IndexedDB transactions, vault metadata, and persisted record ownership remain in Storage.
 - The Settings screen's opt-in enable/change/disable commands remain in `openDeviceDataProtection()`; this extraction moves only startup, unlock/recovery presentation, lifecycle and day-rollover orchestration.
-- The app composition module now has four module-scoped mutable `let` bindings: canonical state, current view, first-run flag and month cache. The rollover key is private to ApplicationStartupController.
+- The Step 9F merge reduced the app composition module to four module-scoped mutable `let` bindings. The current `main` snapshot has five: canonical habit state, custom-list data, current view, first-run flag and month cache. The rollover key remains private to ApplicationStartupController.
 
 **Added tests:** `tests/startup-controller.cjs` covers view dependencies and one-pending-prompt behavior, two-action recovery, erase failure, disposal, cross-tab state changes, storage errors, unencrypted initialization, fail-closed unavailable storage, incorrect-passphrase retry, non-retryable vault errors, erase diagnostics, failed flush, background lock timing, startup ordering, startup failure and day-rollover disposal.
 
