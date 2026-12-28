@@ -1,8 +1,11 @@
 'use strict';
 
 const MAX_WIDGET_HABITS = 50;
+const MAX_WIDGET_TASKS = 50;
 const DAILY_SCHEDULES = new Set(['daily', 'weekdays', 'weekend', 'specific_days']);
 const WEEKLY_SCHEDULES = new Set(['weekly', 'biweekly', 'triweekly', 'fortnightly', 'custom_week']);
+const TIME_SLOTS = new Set(['morning', 'afternoon', 'evening', 'anytime']);
+const SLOT_ORDER = Object.freeze({ morning: 0, afternoon: 1, evening: 2, anytime: 3 });
 const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
 
 function cloneDate(value, label) {
@@ -19,6 +22,12 @@ function cleanName(value) {
   // eslint-disable-next-line no-control-regex -- User-defined names are stripped before leaving the app.
   return value.replace(/[\x00-\x1F\x7F-\x9F]/g, ' ')
     .replace(/\s+/g, ' ').trim().slice(0, 80);
+}
+
+function cleanId(value) {
+  if (typeof value !== 'string') return '';
+  // eslint-disable-next-line no-control-regex -- IDs are opaque link tokens, not executable content.
+  return value.replace(/[\x00-\x1F\x7F-\x9F]/g, '').trim().slice(0, 128);
 }
 
 function requireFunction(selectors, name) {
@@ -40,13 +49,18 @@ function createWidgetSnapshot(options) {
   const expectedForWeek = requireFunction(selectors, 'expectedForWeek');
   const countDoneInRange = requireFunction(selectors, 'countDoneInRange');
   const getWeekStart = requireFunction(selectors, 'getWeekStart');
+  const todoModel = options.todoModel || {};
+  const selectDueTasks = requireFunction(todoModel, 'selectDueTasks');
+  const selectCompletedTasksForMonth = requireFunction(todoModel, 'selectCompletedTasksForMonth');
+  const isValidDateKey = requireFunction(todoModel, 'isValidDateKey');
 
   const today = cloneDate(options.today, 'today date');
   const weekStart = cloneDate(getWeekStart(today), 'week start');
   const dateKey = formatLocalDate(today);
   const weekStartKey = formatLocalDate(weekStart);
   if (typeof dateKey !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey) ||
-      typeof weekStartKey !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(weekStartKey)) {
+      typeof weekStartKey !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(weekStartKey) ||
+      !isValidDateKey(dateKey) || !isValidDateKey(weekStartKey)) {
     throw new TypeError('Widget snapshot date keys are invalid');
   }
 
@@ -61,18 +75,23 @@ function createWidgetSnapshot(options) {
   const dailyHabits = [];
   const weeklyHabits = [];
   for (const habit of activeBuildHabits) {
+    const id = cleanId(habit.id);
     const name = cleanName(habit.name);
-    if (!name) continue;
+    if (!id || !name) continue;
     const color = typeof habit.color === 'string' && HEX_COLOR.test(habit.color)
       ? habit.color.toUpperCase()
       : '#8A8A8A';
 
     if (DAILY_SCHEDULES.has(habit.type) && isScheduledOn(habit, today) &&
         !isRestDay(habit, today)) {
+      const slot = TIME_SLOTS.has(habit.timeOfDay) ? habit.timeOfDay : 'anytime';
       dailyHabits.push({
+        id,
         name,
         color,
-        status: isCompletedOnDate(habit, today) ? 'completed' : 'pending'
+        slot,
+        status: isCompletedOnDate(habit, today) ? 'completed' : 'pending',
+        order: Number.isFinite(habit.order) ? habit.order : 0
       });
       continue;
     }
@@ -85,13 +104,44 @@ function createWidgetSnapshot(options) {
       const completed = Number.isFinite(doneValue)
         ? Math.max(0, Math.min(target, Math.floor(doneValue)))
         : 0;
-      weeklyHabits.push({ name, color, completed, target });
+      weeklyHabits.push({ id, name, color, completed, target });
     }
   }
+
+  dailyHabits.sort((left, right) =>
+    SLOT_ORDER[left.slot] - SLOT_ORDER[right.slot] ||
+    Number(left.status === 'completed') - Number(right.status === 'completed') ||
+    left.order - right.order || left.name.localeCompare(right.name) || left.id.localeCompare(right.id)
+  );
+  weeklyHabits.sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
+  for (const habit of dailyHabits) delete habit.order;
 
   if (dailyHabits.length > MAX_WIDGET_HABITS || weeklyHabits.length > MAX_WIDGET_HABITS) {
     throw new RangeError('Widget snapshot exceeds the supported habit count');
   }
+
+  const sourceTasks = Array.isArray(options.tasks) ? options.tasks : [];
+  const pendingTasks = selectDueTasks(sourceTasks, dateKey).map(task => ({
+    id: cleanId(task && task.id),
+    name: cleanName(task && task.title),
+    dueDate: task && task.dueDate,
+    status: 'pending',
+    recurrence: task && typeof task.recurrence === 'string' ? task.recurrence : 'none'
+  })).filter(task => task.id && task.name && isValidDateKey(task.dueDate));
+  const completedTasks = selectCompletedTasksForMonth(sourceTasks, dateKey.slice(0, 7))
+    .filter(task => task && task.completedDate === dateKey)
+    .map(task => ({
+      id: cleanId(task.id),
+      name: cleanName(task.title),
+      dueDate: task.completedDueDate,
+      status: 'completed',
+      completedDate: task.completedDate,
+      recurrence: typeof task.recurrence === 'string' ? task.recurrence : 'none'
+    })).filter(task => task.id && task.name && isValidDateKey(task.dueDate));
+  if (pendingTasks.length > MAX_WIDGET_TASKS || completedTasks.length > MAX_WIDGET_TASKS) {
+    throw new RangeError('Widget snapshot exceeds the supported task count');
+  }
+  const tasks = [...pendingTasks, ...completedTasks];
 
   const generatedAt = options.generatedAt || new Date().toISOString();
   if (typeof generatedAt !== 'string' || !Number.isFinite(Date.parse(generatedAt))) {
@@ -103,22 +153,29 @@ function createWidgetSnapshot(options) {
   const dailyCompleted = dailyHabits.filter(habit => habit.status === 'completed').length;
   const weeklyCompleted = weeklyHabits.reduce((sum, habit) => sum + habit.completed, 0);
   const weeklyTarget = weeklyHabits.reduce((sum, habit) => sum + habit.target, 0);
+  const tasksCompleted = tasks.filter(task => task.status === 'completed').length;
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     type: 'habit-tracker.widget-snapshot',
     generatedAt,
     timeZone,
     dateKey,
     weekStartKey,
-    summary: { dailyCompleted, dailyTotal: dailyHabits.length, weeklyCompleted, weeklyTarget },
+    summary: {
+      dailyCompleted, dailyTotal: dailyHabits.length, weeklyCompleted, weeklyTarget,
+      tasksCompleted, tasksTotal: tasks.length
+    },
     dailyHabits,
-    weeklyHabits
+    weeklyHabits,
+    tasks
   };
 }
 
 export const WidgetSnapshotModel = Object.freeze({
   MAX_WIDGET_HABITS,
+  MAX_WIDGET_TASKS,
   createWidgetSnapshot,
-  cleanName
+  cleanName,
+  cleanId
 });
