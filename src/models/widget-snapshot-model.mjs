@@ -109,8 +109,8 @@ function createWidgetSnapshot(options) {
   }
 
   dailyHabits.sort((left, right) =>
-    SLOT_ORDER[left.slot] - SLOT_ORDER[right.slot] ||
     Number(left.status === 'completed') - Number(right.status === 'completed') ||
+    SLOT_ORDER[left.slot] - SLOT_ORDER[right.slot] ||
     left.order - right.order || left.name.localeCompare(right.name) || left.id.localeCompare(right.id)
   );
   weeklyHabits.sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
