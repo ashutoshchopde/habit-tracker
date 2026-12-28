@@ -172,10 +172,42 @@ function createWidgetSnapshot(options) {
   };
 }
 
+
+function isValidCalendarDateKey(value) {
+  if (typeof value !== 'string') return false;
+  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1 || month < 1 || month > 12) return false;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day >= 1 && day <= days;
+}
+
+export function parseWidgetDeepLink(search) {
+  if (typeof search !== 'string' || search.length > 2048) return null;
+  let params;
+  try {
+    params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  } catch (_) {
+    return null;
+  }
+  const type = params.get('widgetItem');
+  const id = params.get('widgetId');
+  const date = params.get('widgetDate');
+  const clean = cleanId(id);
+  if (!['habit', 'task'].includes(type) || !clean || clean !== id ||
+      !isValidCalendarDateKey(date)) return null;
+  return Object.freeze({ type, id: clean, date });
+}
+
 export const WidgetSnapshotModel = Object.freeze({
   MAX_WIDGET_HABITS,
   MAX_WIDGET_TASKS,
   createWidgetSnapshot,
   cleanName,
-  cleanId
+  cleanId,
+  parseWidgetDeepLink
 });
