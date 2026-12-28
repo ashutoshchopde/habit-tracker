@@ -259,12 +259,15 @@ export function renderSettingsView(view, context) {
     ()=>openCustomListManager({createNew:true}),'setting-add-custom-list'));
   view.appendChild(customListsGroup);
 
-  view.appendChild(el('div', { class: 'section-header' }, 'Backup health'));
   const backupHealth = getBackupHealth();
   const latestBackupLabel = backupHealth.latestBackupAt
     ? formatDateTime(new Date(backupHealth.latestBackupAt))
     : 'No automatic snapshot recorded yet';
-  const healthCard = el('div', { class: 'backup-health-card' },
+  const healthCard = el('div', {
+    id: 'settings-backup-health',
+    class: 'backup-health-card settings-backup-health'
+  },
+    el('div', { class: 'backup-health-heading' }, 'Backup health'),
     el('div', { class: 'backup-health-top' },
       el('strong', {}, backupHealth.validSnapshots + ' of 2 restore points verified'),
       el('span', {
@@ -279,7 +282,6 @@ export function renderSettingsView(view, context) {
       el('strong', {}, latestBackupLabel)),
     el('div', { class: 'backup-health-storage' },
       'Approx. app data stored on this device: ' + formatBackupSize(backupHealth.appStorageBytes)));
-  view.appendChild(healthCard);
 
   view.appendChild(el('div', { class: 'section-header' }, 'Data & Backup'));
   view.appendChild(el('p',{
@@ -289,6 +291,7 @@ export function renderSettingsView(view, context) {
     ? 'Device encryption is on: app records are encrypted before storage and the vault auto-locks after five minutes. While unlocked, the running app can read your records; malicious same-origin code, extensions with suitable access, or malware on an unlocked device may also access them. Keep a separate encrypted JSON backup; the vault passphrase cannot be recovered.'
     : 'Browser records are not encrypted at rest by default. Anyone with access to this browser profile may read them; malicious same-origin code, extensions with suitable access, or malware may also access them. Enable Device data protection to encrypt local records with a passphrase. Create a separate encrypted JSON backup first; a forgotten vault passphrase cannot be recovered.'));
   const g1 = el('div', { class: 'grouped settings-grouped' });
+  g1.appendChild(healthCard);
   g1.appendChild(mkRow('Export JSON', 'Saves a file on this device', openExportSheet));
   g1.appendChild(mkRow('Import', 'Restore from file', importData));
   g1.appendChild(mkRow('Export CSV', 'For Excel / Sheets', exportCSV));
