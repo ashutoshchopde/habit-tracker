@@ -662,7 +662,7 @@ function renderStatsCategoryBreakdown(view,active,today){
       .slice()
       .sort((a,b) => String(a.name || '').localeCompare(String(b.name || '')));
     const detailsId = 'stats-category-details-' + categoryIndex++;
-    const row = el('div',{class:'grouped-row no-press'},
+    const row = el('div',{class:'grouped-row no-press stats-category-row'},
       el('div',{class:'category-mark','data-category':name,'aria-hidden':'true'},name.slice(0,1)),
       el('div',{class:'habit-main'},
         el('div',{class:'habit-name'},name),
