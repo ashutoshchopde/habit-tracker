@@ -42,8 +42,9 @@ function createOptions(overrides = {}) {
       isValidDateKey: value => /^\d{4}-\d{2}-\d{2}$/.test(value),
       selectDueTasks: (items, date) => items.filter(item => item.status === 'active' && item.dueDate <= date)
         .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.title.localeCompare(b.title)),
-      selectCompletedTasksForMonth: (items, month) => items.filter(item => item.completedDate && item.completedDate.slice(0, 7) === month)
-        .map(item => ({ ...item, completedDueDate: item.lastCompletedDueDate, completedDate: item.completedDate }))
+      selectCompletedTasksForMonth: (items, month) => items.filter(item => item.status !== 'stopped' &&
+        item.completedCount > 0 && item.lastCompletedDueDate && item.lastCompletedDueDate.slice(0, 7) === month)
+        .map(item => ({ ...item, completedDueDate: item.lastCompletedDueDate, completedDate: item.lastCompletedDate }))
     },
     ...overrides
   };
@@ -125,17 +126,18 @@ run('widget snapshot includes due tasks and only tasks completed today, pending 
   const options = createOptions({
     tasks: [
       { id: 'due', title: 'Pay bill', dueDate: '2026-12-26', status: 'active', recurrence: 'none' },
-      { id: 'done', title: 'Read book', dueDate: '2026-12-27', status: 'completed', completedDate: '2026-12-27', lastCompletedDueDate: '2026-12-27', recurrence: 'none' },
-      { id: 'older', title: 'Old task', dueDate: '2026-12-20', status: 'completed', completedDate: '2026-12-20', lastCompletedDueDate: '2026-12-20', recurrence: 'none' }
+      { id: 'done', title: 'Read book', dueDate: '2026-12-27', status: 'completed', completedCount: 1, lastCompletedDate: '2026-12-27', lastCompletedDueDate: '2026-12-27', recurrence: 'none' },
+      { id: 'late-done', title: 'Finish overdue task', dueDate: '2026-11-30', status: 'completed', completedCount: 1, lastCompletedDate: '2026-12-27', lastCompletedDueDate: '2026-11-30', recurrence: 'none' },
+      { id: 'older', title: 'Old task', dueDate: '2026-12-20', status: 'completed', completedCount: 1, lastCompletedDate: '2026-12-20', lastCompletedDueDate: '2026-12-20', recurrence: 'none' }
     ]
   });
   const snapshot = model.createWidgetSnapshot(options);
   assert.deepEqual(snapshot.tasks.map(task => [task.id, task.status]), [
-    ['due', 'pending'], ['done', 'completed']
+    ['due', 'pending'], ['late-done', 'completed'], ['done', 'completed']
   ]);
   assert.deepEqual(snapshot.summary, {
     dailyCompleted: 0, dailyTotal: 0, weeklyCompleted: 0, weeklyTarget: 0,
-    tasksCompleted: 1, tasksTotal: 2
+    tasksCompleted: 2, tasksTotal: 3
   });
 });
 
