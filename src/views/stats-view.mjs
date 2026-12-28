@@ -391,7 +391,7 @@ function statsHabitRow(h,stats,today){
     },{windowWeeks:12});
     let trendLabel='';
     if(trend.status==='paused'){
-      trendLabel='Paused · resume to collect trend data';
+      trendLabel='12-week consistency · Paused · resume to collect trend data';
     }else if(trend.status==='ready'){
       const directionLabel=trend.trend==='improving'?'Improving':
         trend.trend==='declining'?'Needs attention':
@@ -399,11 +399,11 @@ function statsHabitRow(h,stats,today){
       const change=Number.isFinite(trend.changePoints)
         ? ' · '+(trend.changePoints>0?'+':'')+trend.changePoints+' pp vs baseline'
         : '';
-      trendLabel=trend.overallAttainment+'% over 12 weeks · '+directionLabel+change;
+      trendLabel='12-week consistency · '+trend.overallAttainment+'% over 12 weeks · '+directionLabel+change;
     }else{
       trendLabel=trend.sampledWeeks>0
-        ? 'Building baseline · '+trend.sampledWeeks+'/'+trend.windowWeeks+' weeks'
-        : 'Not enough history yet';
+        ? '12-week consistency · Building baseline · '+trend.sampledWeeks+'/'+trend.windowWeeks+' weeks'
+        : '12-week consistency · Not enough history yet';
     }
     const scheduleNote='Past weeks use the current saved schedule; earlier schedule versions are not stored.';
     main.appendChild(el('span',{
