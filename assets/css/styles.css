@@ -2987,3 +2987,14 @@ button.sre-kpi{
 .week-review-suggestion-summary{margin:6px 0;color:var(--text);font-size:var(--type-footnote);line-height:1.45}
 .week-review-suggestion-note{margin:0 0 10px;color:var(--muted);font-size:var(--type-caption-1);line-height:1.4}
 .week-review-suggestion .btn{margin:0}
+
+/* ---------- Stats metric explanations ---------- */
+.stats-metric-help{margin-top:5px;text-align:start;font-size:var(--type-caption-1);color:var(--muted);}
+.stats-metric-help summary,.grafana-metric-guide summary{min-height:32px;display:flex;align-items:center;cursor:pointer;color:var(--blue);font-weight:650;}
+.stats-metric-help summary:focus-visible,.grafana-metric-guide summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:6px;}
+.stats-metric-help p{margin:4px 0 0;color:var(--muted);font-size:var(--type-caption-1);line-height:1.45;}
+.grafana-metric-guide{margin:12px 0;padding:10px 12px;border:1px solid var(--sep);border-radius:var(--radius-card);background:var(--card);}
+.grafana-metric-guide-content{display:grid;gap:6px;padding-top:8px;}
+.grafana-metric-guide-content p{margin:0;color:var(--muted);font-size:var(--type-footnote);line-height:1.45;}
+.grafana-metric-guide-content strong{color:var(--text);}
+.grafana-trend-help{margin:8px 0 4px;color:var(--muted);font-size:var(--type-footnote);line-height:1.4;}
