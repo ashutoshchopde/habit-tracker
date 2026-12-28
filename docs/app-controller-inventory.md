@@ -1,6 +1,6 @@
 # Application controller and mutable-state inventory
 
-> **Current status after PR #246:** the live application composition module is `src/app.js`; Today, Habit Form and Settings/theme orchestration are owned by their feature controllers. The detailed function/line lists below are historical baselines and must not be treated as current line references. Step 9E Stats orchestration is under review in [PR #247](https://github.com/ashutoshchopde/habit-tracker/pull/247); see [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for current metrics and ownership.
+> **Current status after PR #248:** Step 9A–9F are complete. The live application composition module is `src/app.js`; Today, Habit Form, Settings, Stats, startup and protected-storage orchestration are owned by their feature controllers. The detailed function/line lists below are historical baselines and must not be treated as current line references. See [Step 9 — Decompose src/app.js](planning/step-9-composition-root.md) for the current responsibility map and verified metrics.
 
 **Baseline commit:** `cb99145ffd676c6193cc4b36d4b5e9cc3c43502f`  
 **Baseline file:** `app.js` (5157 lines)  
@@ -451,14 +451,14 @@ The historical function and mutable-state line inventory above refers to its exp
 The root remains the browser/build boundary: `index.html`, the small `app-entry.js` module shim, `sw.js`, `manifest.json`, generated `release-version.mjs`, package/tooling configuration, and conventional repository guidance. Application composition is in `src/app.js`; pre-paint classic scripts are in `src/bootstrap/`; CSS is in `assets/css/`; icons are in `assets/icons/`; and the active plan is `docs/planning/plan.md`. The moves do not change runtime behavior, persisted records, backup formats, or pre-paint theme ordering. See the [README project structure](../README.md#project-structure) and the [engineering plan](planning/plan.md) for the directory contract and migration evidence.
 
 
-## Current Step 9 handoff — 20 December 2026
+## Current Step 9 handoff — 28 December 2026
 
-Step 8A–8F is complete through PR #242. Step 9A–9E are complete through PRs #243–#247. Step 9F startup and protected-storage lifecycle is being validated on `refactor/step-9f-bootstrap-storage-lifecycle`.
+Step 8A–8F is complete through PR #242. Step 9A–9F are complete through PRs #243–#248. Startup and protected-storage lifecycle orchestration is merged; there is no remaining Step 9 extraction branch.
 
-Main after PR #247 is `8959fc1d117aa0ddcda4e68fb3fa540f3cdb0a20`; its `src/app.js` measures 3,540 lines, 150 top-level function declarations and five module-scoped mutable bindings. The Step 9F branch reduces the composition module to 3,400 lines and 146 top-level function declarations; the day-rollover key and vault/startup workflow are no longer app-level state/logic, leaving four mutable bindings.
+The current `main` commit is `ffe71d7b956d327183ea8d50bed577fe44c5a91f`. Its `src/app.js` blob is `d8cbab3741622a77ca367c6aaee8c7aabd3a94fc`; the file measures 3,709 lines and has 144 top-level function declarations. Five module-scoped mutable bindings are present: `state`, `customListData`, `currentView`, `firstRunPending`, and `_monthCache`. These are current measurements, not a target for further extraction.
 
 `ApplicationStartupController` sequences vault setup and application init, and owns day rollover. `ProtectedStorageController` owns vault status, fail-closed initialization/retry, cross-tab vault listeners, erase recovery action and auto-lock lifecycle. `VaultUnlockView` owns unlock/recovery markup interaction, input clearing and focus/inert lifecycle. `Storage` remains unchanged and solely owns encryption, transactions, vault metadata and persisted records.
 
-The Step 9F branch also fixes the deployed-PWA acceptance race by waiting for the worker to reach `activated`. The post-#247 Pages run had failed because the test asserted while the worker was still `activating`; quality, browser matrix, CodeQL and deployed security had passed.
+The Step 9F deployment acceptance race fix is merged: deployed-PWA acceptance waits for the worker to reach `activated` before asserting. Future architecture work should address a concrete coupling, lifecycle or testability problem rather than pursue a line-count target.
 
-Use [step-9-composition-root.md](planning/step-9-composition-root.md) for the current responsibility map, test gates and remaining handoff.
+Use [step-9-composition-root.md](planning/step-9-composition-root.md) for the current responsibility map and test gates.
