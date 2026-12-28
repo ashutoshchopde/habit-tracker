@@ -139,7 +139,7 @@ test('Settings view renders the documented sections, backup health and single re
   assert.ok(text.includes('extensions with suitable access'));
   assert.equal(walk(view, node => node.id === 'setting-device-data-protection').length, 1);
 
-  const healthCard = walk(view, node => node.id === 'settings-backup-health')[0];
+  const healthCard = walk(view, node => node.getAttribute('id') === 'settings-backup-health')[0];
   const dataBackupGroup = walk(view, node =>
     node.getAttribute('class') === 'grouped settings-grouped' &&
     node.children.includes(healthCard)
