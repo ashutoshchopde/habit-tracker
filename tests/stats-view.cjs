@@ -15,6 +15,7 @@ let CalendarHistoryModel;
 let createStatsControllerState;
 let renderStatsView;
 let renderSreReliabilityOverview;
+let classifySreEntry;
 before(async()=>{
   const [statsModule,settingsModule,calendarModule,stateModule,viewModule]=await Promise.all([
     import(pathToFileURL(path.join(root,'src','models','stats-model.mjs')).href),
@@ -29,6 +30,7 @@ before(async()=>{
   createStatsControllerState=stateModule.createStatsControllerState;
   renderStatsView=viewModule.renderStatsView;
   renderSreReliabilityOverview=viewModule.renderSreReliabilityOverview;
+  classifySreEntry=viewModule.classifySreEntry;
 });
 
 function createHarness(initialTab = 'habits') {
@@ -525,10 +527,10 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
   assert.match(initialText,/SLO compliance\s+7d mean/);
   assert.match(initialText,/79%/);
   assert.match(initialText,/Active services\s+4/);
-  assert.match(initialText,/Meeting SLO\s+2 \/ 4/);
+  assert.match(initialText,/Objectives met\s+2 \/ 4/);
   assert.match(initialText,/Error budget left\s+1 \/ 2/);
   assert.match(initialText,/Burn rate\s+1\.5×/);
-  assert.match(initialText,/Daily attainment & SLO target/);
+  assert.match(initialText,/Daily-schedule attainment & SLO target/);
   assert.match(initialText,/On target 2/);
   assert.match(initialText,/Breached 2/);
 
@@ -615,6 +617,34 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
   const firstTitleBtn=walk(mount,node=>node.attributes.class==='sre-row-title-btn')[0];
   firstTitleBtn.onclick();
   assert.deepEqual(opened,['h-build-ok']);
+
+  const intervalButtons=walk(mount,node=>String(node.attributes.class||'').includes('grafana-trend-point'));
+  assert.equal(intervalButtons.length,7);
+  intervalButtons[0].onclick();
+  const readout=walk(mount,node=>node.attributes.class==='grafana-trend-readout')[0];
+  assert.match(readout.textContent,/Jun/);
+
+  const budgetKpi=walk(mount,node=>node.attributes.class==='sre-kpi is-interactive')[0];
+  assert.ok(budgetKpi);
+  budgetKpi.onclick();
+  assert.equal(viewState.sreFilters.direction,'build');
+  assert.equal(walk(mount,node=>node.attributes.class==='stats-sre-row').length,2);
+});
+
+test('SLO status uses whole-opportunity error budget rather than rounded attainment',()=>{
+  const status=classifySreEntry({
+    direction:'build',
+    attainment:67,
+    sloTarget:67,
+    eligible:3,
+    completed:2,
+    missed:1,
+    allowedFailures:0,
+    errorBudgetRemaining:0,
+    errorBudgetUsedPercent:100
+  });
+  assert.equal(status.statusKey,'breached');
+  assert.equal(status.statusLabel,'Breached');
 });
 
 test('Weekly review offers a deliberate habit-review action anchored to the selected week',()=>{

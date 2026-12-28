@@ -440,17 +440,30 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
         const configured=Number.parseInt(habit.customTarget,10);
         target=Number.isFinite(configured) ? Math.max(1,Math.min(7,configured)) : 1;
       } else if(habit.type==='fortnightly'){
-        const midpoint=new Date(start.getFullYear(),start.getMonth(),start.getDate()+Math.floor(windowDays/2));
-        const weekStart=typeof settings.getWeekStart==='function'
-          ? settings.getWeekStart(midpoint) : midpoint;
-        const rawExpected=typeof settings.expectedForWeek==='function'
-          ? settings.expectedForWeek(habit,weekStart) : 1;
-        target=Number.isFinite(rawExpected)
-          ? Math.min(7,Math.max(0,Math.floor(rawExpected))) : 0;
+        // Rolling windows can cross several calendar weeks. Sum the cadence
+        // for every distinct week intersecting the window, not its midpoint.
+        const getWeekStart=typeof settings.getWeekStart==='function'
+          ? settings.getWeekStart
+          : date=>new Date(date.getFullYear(),date.getMonth(),date.getDate()-((date.getDay()+6)%7));
+        const seenWeeks=new Set();
+        target=0;
+        for(let offset=0;offset<windowDays;offset++){
+          const date=new Date(start.getFullYear(),start.getMonth(),start.getDate()+offset);
+          const weekStart=getWeekStart(date);
+          if(!(weekStart instanceof Date) || !Number.isFinite(weekStart.getTime())) continue;
+          const weekKey=formatLocalDate(weekStart);
+          if(seenWeeks.has(weekKey)) continue;
+          seenWeeks.add(weekKey);
+          const rawExpected=typeof settings.expectedForWeek==='function'
+            ? settings.expectedForWeek(habit,weekStart) : 0;
+          if(Number.isFinite(rawExpected)){
+            target+=Math.min(7,Math.max(0,Math.floor(rawExpected)));
+          }
+        }
       }
       if(habit.paused) target=0;
       const periodTarget=habit.type==='fortnightly'
-        ? target * Math.max(1,Math.round(windowDays/14))
+        ? target
         : target * Math.max(1,Math.round(windowDays/7));
       let availableDays=0;
       let completedDays=0;

@@ -1014,7 +1014,7 @@ function setSelectOptions(el,select,options,selectedValue){
   select.value=String(selectedValue);
 }
 
-function classifySreEntry(metrics){
+export function classifySreEntry(metrics){
   if(metrics.direction==='break'){
     if(metrics.occurrences7d>0){
       return {
@@ -1041,7 +1041,10 @@ function classifySreEntry(metrics){
   if(metrics.attainment===null || !metrics.eligible){
     return {statusKey:'unrated',statusLabel:'Unrated',atRisk:false};
   }
-  if(metrics.attainment<metrics.sloTarget){
+  const budgetExceeded=Number.isFinite(metrics.missed) &&
+    Number.isFinite(metrics.allowedFailures) &&
+    metrics.missed>metrics.allowedFailures;
+  if(budgetExceeded || metrics.attainment<metrics.sloTarget){
     return {statusKey:'breached',statusLabel:'Breached',atRisk:true};
   }
   if(metrics.allowedFailures>0 && metrics.errorBudgetRemaining===0){
@@ -1102,6 +1105,13 @@ function evaluateDayStateForHabit(habit,date,dateKey,eventsByDate,context){
     }
     return {state:'muted',detail:'Not scheduled',scheduled:false,met:false};
   }
+  if(direction==='build' &&
+      ['weekly','biweekly','triweekly','custom_week','fortnightly'].includes(habit.type)){
+    const done=context.isCompletedOnDate(habit,date);
+    return done
+      ? {state:'up',detail:'Completion logged',scheduled:false,met:true}
+      : {state:'muted',detail:'No daily requirement',scheduled:false,met:false};
+  }
   if(scheduled){
     const done=context.isCompletedOnDate(habit,date);
     return {
@@ -1149,7 +1159,7 @@ function buildSreUptimeStrip(habit,today,windowDays,eventsByDate,context){
   const strip=el('div',{
     class:'sre-uptime-strip',
     role:'group',
-    'aria-label':habit.name+' last '+windowDays+' complete days availability'
+    'aria-label':habit.name+' last '+windowDays+' complete days activity'
   });
   setGridColumnCount(strip,barCount);
 
@@ -1320,10 +1330,10 @@ function buildGrafanaTrendPanel(el,context,series,targetPct,windowDays){
   const panel=el('article',{class:'grafana-panel grafana-trend-panel'});
   const evaluated=series.filter(p=>p.rate!==null);
   const headRight=evaluated.length
-    ? 'Target '+targetPct+'% · '+evaluated.length+(windowDays>30?' intervals':' days')
-    : 'No scheduled opportunities';
+    ? 'Target '+targetPct+'% · '+evaluated.length+(windowDays>30?' intervals':' days')+' · daily schedules'
+    : 'No daily-schedule opportunities';
   panel.appendChild(el('div',{class:'grafana-panel-head'},
-    el('span',{class:'grafana-panel-title'},'Daily attainment & SLO target'),
+    el('span',{class:'grafana-panel-title'},'Daily-schedule attainment & SLO target'),
     el('span',{class:'grafana-panel-meta'},headRight)
   ));
 
@@ -1349,7 +1359,7 @@ function buildGrafanaTrendPanel(el,context,series,targetPct,windowDays){
     class:'grafana-trend-svg',
     viewBox:'0 0 '+chartW+' '+chartH,
     role:'img',
-    'aria-label':'Attainment over '+windowDays+' days against '+targetPct+' percent target'
+    'aria-label':'Daily-schedule attainment over '+windowDays+' days against '+targetPct+' percent target'
   });
 
   // Reference horizontal grid lines (50% and 100%) + dashed target threshold.
@@ -1416,12 +1426,38 @@ function buildGrafanaTrendPanel(el,context,series,targetPct,windowDays){
 
   panel.appendChild(svg);
 
-  // Interactive day selector buttons below bars (only for concise readout on tap/focus).
-  const axis=el('div',{class:'grafana-trend-axis'},
-    el('span',{},series.length ? series[0].shortLabel : ''),
-    el('span',{},series.length>2 ? series[Math.floor(series.length/2)].shortLabel : ''),
-    el('span',{},series.length ? series[series.length-1].shortLabel : '')
-  );
+  // Selectable interval chips make the trend explorable on touch and keyboard.
+  const initialIndex=series.reduce((last,point,index)=>point.rate!==null?index:last,-1);
+  let selectedIndex=initialIndex>=0?initialIndex:Math.max(0,series.length-1);
+  const axis=el('div',{
+    class:'grafana-trend-axis',
+    role:'group',
+    'aria-label':'Select a trend interval'
+  });
+  const intervalButtons=[];
+  const updateReadout=point=>{
+    readout.textContent=point.rate===null
+      ? point.label+': no scheduled opportunities'
+      : point.label+': '+point.rate+'% ('+point.met+'/'+point.scheduled+' opportunities)';
+  };
+  series.forEach((point,index)=>{
+    const button=el('button',{
+      type:'button',
+      class:'grafana-trend-point'+(index===selectedIndex?' is-selected':''),
+      'aria-pressed':index===selectedIndex?'true':'false',
+      'aria-label':point.label+': '+(point.rate===null?'no scheduled opportunities':point.rate+' percent, '+point.met+' of '+point.scheduled+' opportunities')
+    },point.shortLabel);
+    button.onclick=()=>{
+      selectedIndex=index;
+      updateReadout(point);
+      intervalButtons.forEach((item,itemIndex)=>{
+        item.setAttribute('class','grafana-trend-point'+(itemIndex===selectedIndex?' is-selected':''));
+        item.setAttribute('aria-pressed',itemIndex===selectedIndex?'true':'false');
+      });
+    };
+    intervalButtons.push(button);
+    axis.appendChild(button);
+  });
   panel.appendChild(axis);
   panel.appendChild(readout);
   return panel;
@@ -1677,11 +1713,24 @@ export function renderSreReliabilityOverview(view,habits,today,context){
     const buildEvaluated=entries.filter(item=>
       item.direction==='build' && item.metrics.attainment!==null && item.metrics.eligible
     );
-    const avgAttainment=buildEvaluated.length
-      ? Math.round(buildEvaluated.reduce((sum,item)=>sum+item.metrics.attainment,0)/buildEvaluated.length)
+    const totalBuildEligible=buildEvaluated.reduce(
+      (sum,item)=>sum+(Number.isFinite(item.metrics.eligible)?item.metrics.eligible:0),0
+    );
+    const totalBuildCompleted=buildEvaluated.reduce((sum,item)=>{
+      const eligible=Number.isFinite(item.metrics.eligible)?item.metrics.eligible:0;
+      const completed=Number.isFinite(item.metrics.completed)
+        ? item.metrics.completed
+        : eligible*item.metrics.attainment/100;
+      return sum+Math.max(0,Math.min(eligible,completed));
+    },0);
+    const avgAttainment=totalBuildEligible>0
+      ? Math.round(totalBuildCompleted/totalBuildEligible*100)
       : null;
-    const avgTarget=buildEvaluated.length
-      ? Math.round(buildEvaluated.reduce((sum,item)=>sum+(Number.isFinite(item.metrics.sloTarget)?item.metrics.sloTarget:80),0)/buildEvaluated.length)
+    const avgTarget=totalBuildEligible>0
+      ? Math.round(buildEvaluated.reduce((sum,item)=>
+        sum+(Number.isFinite(item.metrics.sloTarget)?item.metrics.sloTarget:80)*
+          (Number.isFinite(item.metrics.eligible)?item.metrics.eligible:0),0
+      )/totalBuildEligible)
       : 80;
     const totalRemainingBudget=buildEvaluated.reduce(
       (sum,item)=>sum+(Number.isFinite(item.metrics.errorBudgetRemaining)?item.metrics.errorBudgetRemaining:0),0
@@ -1696,15 +1745,17 @@ export function renderSreReliabilityOverview(view,habits,today,context){
       item=>item.metrics.allowedFailures>0 && item.metrics.errorBudgetRemaining===0
     ).length;
 
-    const burnRate=buildEvaluated.length
-      ? (totalAllowedBudget>0 ? totalMissed/totalAllowedBudget : (totalMissed>0 ? totalMissed : 0))
+    const burnRate=buildEvaluated.length && totalAllowedBudget>0
+      ? totalMissed/totalAllowedBudget
       : null;
     const burnRateTone=burnRate===null
-      ? null
+      ? (totalMissed>0?'breached':null)
       : (burnRate>1 ? 'breached' : burnRate>=0.5 ? 'warning' : 'healthy');
-    const burnRateLabel=burnRate===null ? '—' : burnRate.toFixed(1)+'×';
+    const burnRateLabel=burnRate===null
+      ? (buildEvaluated.length && totalMissed>0?'Breach':'—')
+      : burnRate.toFixed(1)+'×';
     const burnRateDetail=burnRate===null
-      ? 'Not evaluated'
+      ? (!buildEvaluated.length?'Not evaluated':(totalMissed>0?totalMissed+' misses · zero allowance':'No positive error budget'))
       : (burnRate>1 ? 'Budget burning fast' : burnRate>=0.5 ? 'Watch burn' : 'Nominal');
 
     const overallState=breachedCount>0
@@ -1727,29 +1778,59 @@ export function renderSreReliabilityOverview(view,habits,today,context){
     if(reduceCount) directionParts.push(reduceCount+' reduce');
 
     const kpiGrid=el('div',{class:'sre-kpi-grid',role:'group','aria-label':'Reliability summary metrics'});
-    const addKpi=(label,value,detail,tone)=>kpiGrid.appendChild(el('div',{class:'sre-kpi'},
-      el('span',{class:'sre-kpi-label'},label),
-      el('strong',{class:'sre-kpi-value'+(tone?' is-'+tone:'')},value),
-      el('span',{class:'sre-kpi-detail'+(tone?' is-'+tone:'')},detail)
-    ));
+    const addKpi=(label,value,detail,tone,action,actionLabel)=>{
+      const interactive=typeof action==='function';
+      const card=el(interactive?'button':'div',{
+        class:'sre-kpi'+(interactive?' is-interactive':''),
+        ...(interactive?{
+          type:'button',
+          title:actionLabel || label,
+          'aria-label':actionLabel || label
+        }:{})
+      },
+        el('span',{class:'sre-kpi-label'},label),
+        el('strong',{class:'sre-kpi-value'+(tone?' is-'+tone:'')},value),
+        el('span',{class:'sre-kpi-detail'+(tone?' is-'+tone:'')},detail)
+      );
+      if(interactive) card.onclick=action;
+      kpiGrid.appendChild(card);
+    };
     addKpi('Active services',String(entries.length),directionParts.join(' · ') || 'None matching',null);
     addKpi(
-      'Meeting SLO',
+      'Objectives met',
       evaluatedCount ? meetingCount+' / '+evaluatedCount : '—',
       overallState.label,
       overallState.key
     );
+    const showBuildBudgets=()=>{
+      filters.direction='build';
+      filters.category='all';
+      filters.status='all';
+      filters.habitId='all';
+      renderDashboardBody();
+    };
+    const showBuildRisks=()=>{
+      filters.direction='build';
+      filters.category='all';
+      filters.status='at-risk';
+      filters.habitId='all';
+      renderDashboardBody();
+    };
     addKpi(
       'Error budget left',
       buildEvaluated.length ? totalRemainingBudget+' / '+totalAllowedBudget : '—',
       exhaustedBudgets>0 ? exhaustedBudgets+' exhausted' : (buildEvaluated.length?'Within budget':'Not evaluated'),
-      exhaustedBudgets>0 ? 'warning' : (buildEvaluated.length?'healthy':null)
+      exhaustedBudgets>0 ? 'warning' : (buildEvaluated.length?'healthy':null),
+      showBuildBudgets,
+      'Explore Build habit error budgets'
     );
     addKpi(
       'Burn rate',
       burnRateLabel,
       burnRateDetail,
-      burnRateTone
+      burnRateTone,
+      showBuildRisks,
+      'Show Build habits needing attention'
     );
     panelRow.appendChild(kpiGrid);
     dashboardBody.appendChild(panelRow);
