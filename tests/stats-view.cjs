@@ -243,6 +243,58 @@ test('Stats Habits tab renders a single search control with icon and omits Categ
   assert.match(harness.view.textContent, /No habits match your search/);
 });
 
+test('Stats Habits rows show a 12-week consistency trend separately from weekly progress',()=>{
+  const harness=createHarness('habits');
+  const habit={id:'h1',name:'Read',category:'Learning',goalDirection:'build',
+    type:'daily',startDate:'2026-01-01',archived:false,order:0};
+  harness.context.state.habits=[habit];
+  harness.context.computeWeekReview=()=>({
+    habits:[{id:'h1',completionRate:80,completed:4,expected:5,paused:false}]
+  });
+  harness.context.getWeekStart=date=>{
+    const start=new Date(date);
+    start.setDate(start.getDate()-((start.getDay()+6)%7));
+    return start;
+  };
+  harness.context.isScheduledOn=()=>true;
+  harness.context.isRestDay=()=>false;
+  harness.context.isCompletedOnDate=()=>true;
+  harness.context.filterTodayHabits=items=>items;
+  assert.equal(harness.render(),true);
+  assert.match(harness.view.textContent,/4\/5 this week/);
+  assert.match(harness.view.textContent,/12-week consistency/);
+  assert.match(harness.view.textContent,/100% over 12 weeks · Steady/);
+  const find=(node,predicate)=>{
+    if(predicate(node)) return node;
+    for(const child of node.children||[]){
+      if(child&&typeof child==='object'){
+        const result=find(child,predicate);
+        if(result) return result;
+      }
+    }
+    return null;
+  };
+  const trend=find(harness.view,node=>node.attributes.class==='stats-habit-consistency');
+  assert.ok(trend,'long-term consistency should have its own readable summary');
+  assert.match(trend.attributes['aria-label'],/current saved schedule/);
+});
+
+test('Stats Habits does not apply the Build completion trend to Break or Reduce habits',()=>{
+  const harness=createHarness('habits');
+  const habits=[
+    {id:'break',name:'Avoid soda',category:'Health',goalDirection:'break',archived:false,order:0},
+    {id:'reduce',name:'Reduce screen time',category:'Health',goalDirection:'reduce',archived:false,order:1}
+  ];
+  harness.context.state.habits=habits;
+  harness.context.computeWeekReview=()=>({habits:habits.map(h=>({
+    id:h.id,completionRate:80,completed:4,expected:5,paused:false
+  }))});
+  harness.context.getWeekStart=date=>new Date(date);
+  harness.context.filterTodayHabits=items=>items;
+  assert.equal(harness.render(),true);
+  assert.doesNotMatch(harness.view.textContent,/12-week consistency/);
+});
+
 test('Stats Tasks tab presents simple task counts without habit analytics',()=>{
   const harness=createHarness('tasks');
   harness.context.state.todos=[

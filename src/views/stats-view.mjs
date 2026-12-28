@@ -353,7 +353,7 @@ function statsWeekReview(active,today){
   return computeWeekReview(active,start,today);
 }
 
-function statsHabitRow(h,stats){
+function statsHabitRow(h,stats,today){
   const row = el('button', {
     class:'stats-habit-row',
     type:'button',
@@ -385,6 +385,33 @@ function statsHabitRow(h,stats){
     progress.appendChild(fill);
     main.appendChild(progress);
   }
+  if((h.goalDirection || 'build')==='build'){
+    const trend=StatsModel.computeHabitConsistencyTrend(h,today,{
+      getWeekStart,isScheduledOn,isRestDay,isCompletedOnDate
+    },{windowWeeks:12});
+    let trendLabel='';
+    if(trend.status==='paused'){
+      trendLabel='12-week consistency · Paused · resume to collect trend data';
+    }else if(trend.status==='ready'){
+      const directionLabel=trend.trend==='improving'?'Improving':
+        trend.trend==='declining'?'Needs attention':
+          trend.trend==='steady'?'Steady':'Building baseline';
+      const change=Number.isFinite(trend.changePoints)
+        ? ' · '+(trend.changePoints>0?'+':'')+trend.changePoints+' pp vs baseline'
+        : '';
+      trendLabel='12-week consistency · '+trend.overallAttainment+'% over 12 weeks · '+directionLabel+change;
+    }else{
+      trendLabel=trend.sampledWeeks>0
+        ? '12-week consistency · Building baseline · '+trend.sampledWeeks+'/'+trend.windowWeeks+' weeks'
+        : '12-week consistency · Not enough history yet';
+    }
+    const scheduleNote='Past weeks use the current saved schedule; earlier schedule versions are not stored.';
+    main.appendChild(el('span',{
+      class:'stats-habit-consistency',
+      title:scheduleNote,
+      'aria-label':trendLabel+'. '+scheduleNote
+    },trendLabel));
+  }
   row.appendChild(main);
   row.appendChild(el('span', { class:'stats-habit-arrow', 'aria-hidden':'true' }, icon('chevron-right')));
   row.onclick = () => openCalendar(h.id);
@@ -395,7 +422,7 @@ function rankedStatsHabits(active,review,sort){
   return StatsModel.rankHabits(active,review,sort);
 }
 
-function renderStatsHabitRows(container,habits,statsById,emptyMessage){
+function renderStatsHabitRows(container,habits,statsById,emptyMessage,today){
   container.replaceChildren();
   if (!habits.length){
     container.appendChild(el('div',{class:'stats-empty'},emptyMessage));
@@ -403,7 +430,7 @@ function renderStatsHabitRows(container,habits,statsById,emptyMessage){
   }
   for (const h of habits){
     const stats = statsById.get(h.id);
-    if (stats) container.appendChild(statsHabitRow(h,stats));
+    if (stats) container.appendChild(statsHabitRow(h,stats,today));
   }
 }
 
@@ -567,7 +594,7 @@ function renderStatsHabits(view,active,today){
     const ranked = rankedStatsHabits(filtered,review,sortOrder);
     count.textContent = filtered.length + (filtered.length === 1 ? ' habit' : ' habits');
     renderStatsHabitRows(list,ranked.habits,ranked.statsById,
-      'No habits match your search.');
+      'No habits match your search.',today);
   };
   search.addEventListener('input',updateRows);
   updateRows();
