@@ -423,7 +423,7 @@ async function main() {
     await page.getByRole('button', { name:'Expand all' }).click();
     const categoryTextContrast = await page.locator('.stats-category-row').first().evaluate(row => {
       const ratio = element => {
-        const rgb = value => value.match(/[\\d.]+/g).slice(0,3).map(Number);
+        const rgb = value => value.match(/[0-9]+(?:\.[0-9]+)?/g).slice(0,3).map(Number);
         const luminance = value => {
           const channels = rgb(value).map(channel => {
             const normalized = channel / 255;
