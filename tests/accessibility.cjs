@@ -137,7 +137,30 @@ async function audit(page, label) {
           ruleId:rule.id,
           target:node.target,
           message:check.message,
-          data:check.data
+          data:check.data,
+          renderedContext:node.target.flatMap(selector => [...document.querySelectorAll(selector)].map(element => {
+            const chain = [];
+            let current = element;
+            while (current && chain.length < 7) {
+              const style = getComputedStyle(current);
+              chain.push({
+                tag:current.tagName,
+                className:typeof current.className === 'string' ? current.className : '',
+                color:style.color,
+                backgroundColor:style.backgroundColor,
+                backgroundImage:style.backgroundImage,
+                opacity:style.opacity,
+                filter:style.filter,
+                mixBlendMode:style.mixBlendMode,
+                isolation:style.isolation,
+                position:style.position,
+                zIndex:style.zIndex,
+                rect:(() => { const r=current.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width,height:r.height}; })()
+              });
+              current = current.parentElement;
+            }
+            return {outerHTML:element.outerHTML,chain};
+          }))
         }));
       })),
 
