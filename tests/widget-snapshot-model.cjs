@@ -39,7 +39,7 @@ function createOptions(overrides = {}) {
     timeZone: 'Asia/Kolkata', selectors,
     tasks: [],
     todoModel: {
-      isValidDateKey: value => /^\\d{4}-\\d{2}-\\d{2}$/.test(value),
+      isValidDateKey: value => /^\d{4}-\d{2}-\d{2}$/.test(value),
       selectDueTasks: (items, date) => items.filter(item => item.status === 'active' && item.dueDate <= date)
         .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.title.localeCompare(b.title)),
       selectCompletedTasksForMonth: (items, month) => items.filter(item => item.completedDate && item.completedDate.slice(0, 7) === month)
@@ -151,4 +151,17 @@ run('widget snapshot orders daily habits by slot, then pending before completed'
   assert.deepEqual(snapshot.dailyHabits.map(item => item.id), [
     'pending-morning', 'done-morning', 'done-evening'
   ]);
+});
+
+run('widget item deep links accept only known item types, bounded IDs and real dates', () => {
+  assert.deepEqual(model.parseWidgetDeepLink(
+    '?widgetItem=habit&widgetId=habit-123&widgetDate=2026-12-28'
+  ), { type: 'habit', id: 'habit-123', date: '2026-12-28' });
+  assert.deepEqual(model.parseWidgetDeepLink(
+    '?widgetItem=task&widgetId=task_1&widgetDate=2024-02-29'
+  ), { type: 'task', id: 'task_1', date: '2024-02-29' });
+  assert.equal(model.parseWidgetDeepLink('?widgetItem=task&widgetId=x&widgetDate=2025-02-29'), null);
+  assert.equal(model.parseWidgetDeepLink('?widgetItem=other&widgetId=x&widgetDate=2026-12-28'), null);
+  assert.equal(model.parseWidgetDeepLink('?widgetItem=habit&widgetId=%00x&widgetDate=2026-12-28'), null);
+  assert.equal(model.parseWidgetDeepLink('?widgetItem=habit&widgetId=x'), null);
 });
