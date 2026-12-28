@@ -25,9 +25,9 @@ function cleanName(value) {
 }
 
 function cleanId(value) {
-  if (typeof value !== 'string') return '';
-  // eslint-disable-next-line no-control-regex -- IDs are opaque link tokens, not executable content.
-  return value.replace(/[\x00-\x1F\x7F-\x9F]/g, '').trim().slice(0, 128);
+  if (typeof value !== 'string' || value.length > 128 || value.trim() !== value) return '';
+  // eslint-disable-next-line no-control-regex -- IDs are opaque URL tokens.
+  return /[\x00-\x1F\x7F-\x9F]/.test(value) ? '' : value;
 }
 
 function requireFunction(selectors, name) {
