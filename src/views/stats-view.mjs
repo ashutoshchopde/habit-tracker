@@ -215,7 +215,7 @@ function renderWeeklyReview(view, active, today){
   card.appendChild(header);
 
   card.appendChild(el('div', { class:'week-review-note' },
-    'Daily habits count scheduled days elapsed; weekly-frequency habits use their full weekly target.'));
+    'Target completion compares completed opportunities with the target for the selected week. Daily habits count scheduled days elapsed; weekly-frequency habits use their full weekly target. Active days are distinct days with at least one completed scheduled habit, not a streak. Suggestions compare the four previous full weeks and open a proposed edit; nothing changes until you save it.'));
 
   const metrics = el('div', { class:'week-review-metrics' },
     el('div', { class:'week-review-metric' },
