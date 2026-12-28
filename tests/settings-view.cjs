@@ -138,6 +138,18 @@ test('Settings view renders the documented sections, backup health and single re
   assert.ok(text.includes('Anyone with access to this browser profile may read them'));
   assert.ok(text.includes('extensions with suitable access'));
   assert.equal(walk(view, node => node.id === 'setting-device-data-protection').length, 1);
+
+  const healthCard = walk(view, node => node.getAttribute('id') === 'settings-backup-health')[0];
+  const dataBackupGroup = walk(view, node =>
+    node.getAttribute('class') === 'grouped settings-grouped' &&
+    node.children.includes(healthCard)
+  )[0];
+  assert.ok(dataBackupGroup, 'Backup health should be inside the Data & Backup settings group');
+  assert.equal(dataBackupGroup.children[0], healthCard,
+    'Backup health should lead the Data & Backup group');
+  assert.equal(walk(view, node =>
+    node.getAttribute('class') === 'section-header' && node.textContent === 'Backup health'
+  ).length, 0, 'Backup health should no longer take a separate top-level section');
 });
 
 test('Settings exposes a separate read-only widget snapshot export action',()=>{
