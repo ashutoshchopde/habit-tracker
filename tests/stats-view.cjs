@@ -818,6 +818,10 @@ test('Monthly heatmap details offer direct backfill for scheduled binary habits'
     trackingType:'binary',type:'daily',startDate:'2026-01-01',archived:false,paused:false};
   harness.context.state.habits=[habit];
   harness.viewState.statsPreferences.monthlyCollapsed=false;
+  let monthlyOptions=null;
+  harness.context.CalendarHistoryModel={...CalendarHistoryModel,summarizeHistoryRange:(...args)=>{
+    monthlyOptions=args[5];return CalendarHistoryModel.summarizeHistoryRange(...args);
+  }};
   harness.context.isScheduledOn=()=>true;
   harness.context.isRestDay=()=>false;
   harness.context.isCompletedOnDate=()=>false;
@@ -830,6 +834,7 @@ test('Monthly heatmap details offer direct backfill for scheduled binary habits'
     isCurrentWeek:true,totalExpected:0,totalCompleted:0,completionRate:0,activeDays:0,habits:[]
   });
   assert.equal(harness.render(),true);
+  assert.deepEqual(monthlyOptions,{excludeFuture:true,levelThresholds:[1,0.66,0.33]});
   const walk=(node,predicate,results=[])=>{
     if(!node||typeof node!=='object') return results;
     if(predicate(node)) results.push(node);
@@ -840,6 +845,9 @@ test('Monthly heatmap details offer direct backfill for scheduled binary habits'
     node.attributes['data-date']==='2026-06-14'&&
     String(node.attributes.class||'').includes('heatmap-day'))[0];
   assert.ok(cell,'A past date should be selectable from the heatmap');
+  const nextMonth=walk(harness.view,node=>node.tag==='button'&&node.attributes['aria-label']==='Next month')[0];
+  assert.ok(nextMonth);
+  assert.equal(nextMonth.disabled,true,'the current month cannot advance into future browsing');
   cell.onclick();
   const action=walk(harness.view,node=>node.tag==='button'&&node.textContent==='Backfill')[0];
   assert.ok(action,'Selected missed habit should have a direct backfill action');
