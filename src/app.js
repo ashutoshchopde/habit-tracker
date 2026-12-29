@@ -1127,46 +1127,51 @@ function expectedForMonth(h, y, m, today){
     default: return count;
   }
 }
-function expectedForWeek(h, weekStart){
-  if (h.paused) return 0;
-  const hDate = new Date(h.startDate + 'T00:00:00');
-  const weekEnd = new Date(weekStart); weekEnd.setDate(weekEnd.getDate() + 6);
-  if (weekEnd < hDate) return 0;
-  let base = 0;
-  if (h.type === 'daily') base = 7;
-  else if (h.type === 'weekdays') base = 5;
-  else if (h.type === 'weekend') base = 2;
-  else if (h.type === 'specific_days') base = (h.specificDays || []).length;
-  else if (h.type === 'weekly') base = 1;
-  else if (h.type === 'biweekly') base = 2;
-  else if (h.type === 'triweekly') base = 3;
-  else if (h.type === 'custom_week') base = Math.max(1, h.customTarget || 1);
-  else if (h.type === 'fortnightly'){
-    const epoch = new Date(1970, 0, 5);
-    const weeks = Math.floor((toUtcDayNumber(weekStart)-toUtcDayNumber(epoch))/7);
-    base = (weeks % 2 === 0) ? 1 : 0;
+function baseExpectedForWeek(h,weekStart){
+  if(h.paused) return 0;
+  const hDate=new Date(h.startDate+'T00:00:00');
+  const weekEnd=new Date(weekStart);
+  weekEnd.setDate(weekEnd.getDate()+6);
+  if(weekEnd<hDate) return 0;
+  if(h.type==='daily') return 7;
+  if(h.type==='weekdays') return 5;
+  if(h.type==='weekend') return 2;
+  if(h.type==='specific_days') return (h.specificDays||[]).length;
+  if(h.type==='weekly') return 1;
+  if(h.type==='biweekly') return 2;
+  if(h.type==='triweekly') return 3;
+  if(h.type==='custom_week') return Math.max(1,h.customTarget||1);
+  if(h.type==='fortnightly'){
+    const epoch=new Date(1970,0,5);
+    const weeks=Math.floor((toUtcDayNumber(weekStart)-toUtcDayNumber(epoch))/7);
+    return weeks%2===0?1:0;
   }
-  if (base <= 0) return 0;
-  let vacationDays = 0;
-  let eligibleDays = 0;
-  for (let offset = 0; offset < 7; offset++){
-    const date = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + offset);
-    if (date < hDate) continue;
+  return 0;
+}
+function expectedForWeek(h,weekStart){
+  const base=baseExpectedForWeek(h,weekStart);
+  if(base<=0) return 0;
+  const hDate=new Date(h.startDate+'T00:00:00');
+  let excusedDays=0;
+  let eligibleDays=0;
+  for(let offset=0;offset<7;offset++){
+    const date=new Date(weekStart.getFullYear(),weekStart.getMonth(),weekStart.getDate()+offset);
+    if(date<hDate) continue;
     eligibleDays++;
-    if (isExcusedDay(h, date)) vacationDays++;
+    if(isExcusedDay(h,date)) excusedDays++;
   }
-  if (vacationDays === 0) return base;
-  const nonVacationDays = eligibleDays - vacationDays;
-  if (nonVacationDays <= 0) return 0;
-  if (['daily','weekdays','weekend','specific_days'].includes(h.type)){
-    let count = 0;
-    for (let offset = 0; offset < 7; offset++){
-      const date = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + offset);
-      if (isScheduledOn(h, date) && !isExcusedDay(h, date)) count++;
+  if(excusedDays===0) return base;
+  const availableDays=eligibleDays-excusedDays;
+  if(availableDays<=0) return 0;
+  if(['daily','weekdays','weekend','specific_days'].includes(h.type)){
+    let count=0;
+    for(let offset=0;offset<7;offset++){
+      const date=new Date(weekStart.getFullYear(),weekStart.getMonth(),weekStart.getDate()+offset);
+      if(isScheduledOn(h,date)&&!isExcusedDay(h,date)) count++;
     }
     return count;
   }
-  return Math.min(nonVacationDays, Math.round(base * nonVacationDays / 7));
+  return Math.min(availableDays,Math.round(base*availableDays/7));
 }
 function completedInMonth(h, y, m){
   const mask = loadMonth(h.id, y, m);
@@ -1417,7 +1422,7 @@ function computeForgivingWindow(active,start,end){
       weekEnd.setDate(weekEnd.getDate()+6);
       const overlapStart = week > start ? new Date(week) : new Date(start);
       const overlapEnd = weekEnd < end ? weekEnd : new Date(end);
-      const weeklyTarget = expectedForWeek(h,week);
+      const weeklyTarget = baseExpectedForWeek(h,week);
       if (weeklyTarget > 0){
         let scheduledDays = 0, skippedDays = 0, earnedRecords = 0;
         const cursor = new Date(overlapStart);
@@ -1471,7 +1476,7 @@ function computeForgivingRecovery(active,start,end){
         const weekEnd = new Date(week);
         weekEnd.setDate(weekEnd.getDate()+6);
         if (weekEnd > end) break;
-        const target = expectedForWeek(h,week);
+        const target = baseExpectedForWeek(h,week);
         let scheduledDays = 0, skippedDays = 0, earnedRecords = 0;
         const cursor = new Date(week);
         while (cursor <= weekEnd){
