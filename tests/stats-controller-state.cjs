@@ -21,6 +21,7 @@ test('StatsControllerState starts with normalized defaults', () => {
   const state = createStatsControllerState();
   assert.equal(state.statsTab, 'overview');
   assert.deepEqual(state.heatmapState, { y:0, m:0 });
+  assert.deepEqual(state.categoryInsightsState, { y:0, m:0, direction:'build' });
   assert.equal(state.weekReviewOffset, 0);
   assert.equal(state.yearHeatmapOffset, 0);
   assert.deepEqual(state.sreFilters, {
@@ -59,6 +60,17 @@ test('heatmap state normalizes year/month and returns a defensive copy', () => {
   assert.deepEqual(state.heatmapState, { y:0, m:0 });
 });
 
+test('Category Insights state is independent, normalized and defensively copied',()=>{
+  const state=createStatsControllerState();
+  state.heatmapState={y:2026,m:5};
+  state.categoryInsightsState={y:2025,m:10,direction:'reduce'};
+  const snapshot=state.categoryInsightsState;snapshot.y=2024;snapshot.m=0;snapshot.direction='break';
+  assert.deepEqual(state.categoryInsightsState,{y:2025,m:10,direction:'reduce'});
+  assert.deepEqual(state.heatmapState,{y:2026,m:5});
+  state.categoryInsightsState={y:'bad',m:14,direction:'unknown'};
+  assert.deepEqual(state.categoryInsightsState,{y:0,m:0,direction:'build'});
+});
+
 test('week and year offsets preserve negative integers and clamp other values to zero', () => {
   const state = createStatsControllerState();
   state.weekReviewOffset = -8;
@@ -79,11 +91,13 @@ test('StatsControllerState instances keep their state independent', () => {
   const second = createStatsControllerState();
   first.statsTab = 'trends';
   first.heatmapState = { y:2025, m:10 };
+  first.categoryInsightsState = { y:2024, m:2, direction:'reduce' };
   first.weekReviewOffset = -2;
   first.sreFilters = { windowDays:30, direction:'build', category:'Health', status:'breached', habitId:'h1' };
 
   assert.equal(second.statsTab, 'overview');
   assert.deepEqual(second.heatmapState, { y:0, m:0 });
+  assert.deepEqual(second.categoryInsightsState, { y:0, m:0, direction:'build' });
   assert.equal(second.weekReviewOffset, 0);
   assert.deepEqual(second.sreFilters, {
     windowDays:7, direction:'all', category:'all', status:'all', habitId:'all'

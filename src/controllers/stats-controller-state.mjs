@@ -43,6 +43,7 @@ function normalizeSreFilters(value) {
 export function createStatsControllerState() {
   let statsTab = 'overview';
   let heatmapState = { y:0, m:0 };
+  let categoryInsightsState = { y:0, m:0, direction:'build' };
   let weekReviewOffset = 0;
   let yearHeatmapOffset = 0;
   let sreFilters = { ...DEFAULT_SRE_FILTERS };
@@ -59,6 +60,14 @@ export function createStatsControllerState() {
       enumerable:true,
       get() { return { ...heatmapState }; },
       set(value) { heatmapState = normalizeHeatmapState(value); }
+    },
+    categoryInsightsState: {
+      enumerable:true,
+      get() { return { ...categoryInsightsState }; },
+      set(value) {
+        const source=value && typeof value==='object' && !Array.isArray(value) ? value : {};
+        categoryInsightsState={...normalizeHeatmapState(source),direction:VALID_DIRECTIONS.has(source.direction)?source.direction:'build'};
+      }
     },
     weekReviewOffset: {
       enumerable:true,
