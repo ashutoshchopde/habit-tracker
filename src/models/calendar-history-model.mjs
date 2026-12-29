@@ -73,6 +73,13 @@ function summarizeHistoryRange(habits,startDate,endDate,today,selectors,options)
     throw new RangeError('History level thresholds must be three descending values between zero and one');
   }
 
+  const isExcusedDay = typeof selectors.isExcusedDay==='function'
+    ? selectors.isExcusedDay
+    : typeof selectors.isRestDay==='function'
+      ? selectors.isRestDay
+      : typeof selectors.isVacationDay==='function'
+        ? selectors.isVacationDay
+        : () => false;
   const list = Array.isArray(habits) ? habits : [];
   const days = [];
   let totalScheduled = 0;
@@ -88,7 +95,7 @@ function summarizeHistoryRange(habits,startDate,endDate,today,selectors,options)
     if (!(future && settings.excludeFuture)){
       for (const habit of list){
         if (!selectors.isScheduledOn(habit,date)) continue;
-        if (typeof selectors.isExcusedDay==='function' && selectors.isExcusedDay(habit,date)) continue;
+        if (isExcusedDay(habit,date)) continue;
         scheduled++;
         if (selectors.isCompletedOnDate(habit,date)) done++;
       }
