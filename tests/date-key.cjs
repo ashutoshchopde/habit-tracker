@@ -107,3 +107,10 @@ test('app uses UTC calendar-day parity and includes the first partial week in we
   assert.match(app,/computeWeeklyStreaks\(h,today/);
   assert.match(app,/getFullYear\(\) === y && hDate\.getMonth\(\) === m/);
 });
+
+
+test('Insights discard malformed start dates while retaining valid history samples',()=>{
+  const view=read('src/views/stats-view.mjs');
+  assert.match(view,/formatLocalDate\(hd\)!==h\.startDate/);
+  assert.match(view,/\.filter\(Number\.isFinite\)/);
+});
