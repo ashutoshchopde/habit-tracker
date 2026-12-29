@@ -48,6 +48,19 @@ function createHarness(initialTab = 'habits') {
       replaceChildren(...items) { this.children = items.filter(item => item !== undefined && item !== null); },
       setAttribute(name, value) { this.attributes[name] = String(value); },
       getAttribute(name) { return this.attributes[name] ?? null; },
+      querySelector(selector) {
+        if (selector !== '.stats-collapsible-chevron') return null;
+        const visit = node => {
+          for (const child of node.children || []) {
+            if (!child || typeof child !== 'object') continue;
+            if (String(child.attributes.class || '').split(' ').includes('stats-collapsible-chevron')) return child;
+            const nested = visit(child);
+            if (nested) return nested;
+          }
+          return null;
+        };
+        return visit(this);
+      },
       querySelectorAll(selector) {
         const found = [];
         const matches = node => selector === '.heatmap-day[aria-pressed="true"]' &&
