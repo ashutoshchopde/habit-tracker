@@ -806,7 +806,7 @@ function renderStatsCategoryBreakdown(view,active,today){
       explore.setAttribute('aria-expanded',String(expanded));
       explore.textContent = expanded ? 'Hide habits' : 'Explore habits';
     };
-    const filterButton=el('button',{type:'button',class:'btn secondary stats-category-filter','aria-label':'Show '+name+' habits in Habits tab'},'View in Habits');
+    const filterButton=el('button',{type:'button',class:'btn secondary stats-category-filter','aria-label':'View in Habits: show '+name+' habits in Habits tab'},'View in Habits');
     filterButton.onclick=()=>{viewState.statsHabitFilter={direction:'all',category:name,weekday:null};viewState.statsTab='habits';rerender();};
     row.appendChild(explore);row.appendChild(filterButton);
     group.appendChild(row);
