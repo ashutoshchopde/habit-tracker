@@ -1410,7 +1410,8 @@ function buildSreUptimeStrip(habit,today,windowDays,eventsByDate,context){
       const evalDay=evaluateDayStateForHabit(habit,date,dateKey,eventsByDate,context);
       strip.appendChild(el('span',{
         class:'sre-uptime-bar is-'+evalDay.state,
-        role:'img',
+        role:typeof context.openCalendar==='function'?'button':'img',
+        tabindex:typeof context.openCalendar==='function'?'0':undefined,
         title:dateLabel+': '+evalDay.detail,
         'aria-label':dateLabel+': '+evalDay.detail,
         'data-state':evalDay.state
@@ -1451,6 +1452,12 @@ function buildSreUptimeStrip(habit,today,windowDays,eventsByDate,context){
       }));
     }
   }
+  if(typeof context.openCalendar==='function'){
+    strip.addEventListener('click',()=>context.openCalendar(habit.id));
+    strip.addEventListener('keydown',event=>{
+      if(event && (event.key==='Enter'||event.key===' ')){event.preventDefault();context.openCalendar(habit.id);}
+    });
+  }
   return strip;
 }
 
@@ -1472,11 +1479,13 @@ function buildDailyAttainmentSeries(entries,today,windowDays,goalLookup,context)
     const endOffset=Math.max(1,startOffset - bucketSize + 1);
     let scheduledTotal=0;
     let metTotal=0;
+    let restDaysExcluded=0;
     for(let off=startOffset;off>=endOffset;off--){
       const date=new Date(today.getFullYear(),today.getMonth(),today.getDate()-off);
       const dateKey=context.formatLocalDate(date);
       for(const entry of entries){
         const eventsByDate=entry.habit && entry.habit.id ? goalLookup.get(entry.habit.id) : null;
+        if(context.isRestDay(entry.habit,date)) restDaysExcluded++;
         const evalDay=evaluateDayStateForHabit(entry.habit,date,dateKey,eventsByDate,context);
         if(evalDay.scheduled){
           scheduledTotal++;
@@ -1492,8 +1501,11 @@ function buildDailyAttainmentSeries(entries,today,windowDays,goalLookup,context)
     points.push({
       label,
       shortLabel:formatDay(startDate),
+      date:context.formatLocalDate(startDate),
+      endDate:context.formatLocalDate(endDate),
       scheduled:scheduledTotal,
       met:metTotal,
+      restDaysExcluded,
       rate:scheduledTotal>0 ? Math.round(metTotal/scheduledTotal*100) : null
     });
   }
@@ -1522,7 +1534,7 @@ function buildGrafanaGaugePanel(el,context,avgAttainment,targetPct,overallState,
     : (avgAttainment>=targetPct ? 'is-healthy' : (avgAttainment>=targetPct-15 ? 'is-warning' : 'is-breached'));
 
   const svg=makeSvgNode(context,'svg',{
-    class:'grafana-gauge-svg',
+    class:'grafana-gauge-svg',tabindex:'0',focusable:'true',
     viewBox:'0 0 180 104',
     role:'img',
     'aria-label':avgAttainment===null
@@ -1632,6 +1644,8 @@ function buildGrafanaTrendPanel(el,context,series,targetPct,windowDays){
     const tone=point.rate>=targetPct ? 'is-healthy' : (point.rate>=targetPct-15 ? 'is-warning' : 'is-breached');
     svg.appendChild(makeSvgNode(context,'rect',{
       class:'grafana-chart-bar '+tone,
+      tabindex:'0',focusable:'true',
+      'aria-label':point.label+': '+point.met+' completed of '+point.scheduled+' eligible opportunities',
       x:x.toFixed(1),
       y:y.toFixed(1),
       width:barW.toFixed(1),
@@ -1639,7 +1653,7 @@ function buildGrafanaTrendPanel(el,context,series,targetPct,windowDays){
       rx:'2',
       'data-label':point.label,
       'data-rate':String(point.rate)
-    }));
+    },makeSvgNode(context,'title',{},point.date+(point.endDate!==point.date?' – '+point.endDate:'')+': '+point.met+' completed / '+point.scheduled+' eligible opportunities; '+point.restDaysExcluded+' rest-day exclusions in this interval. Forgiven opportunities are reported in the weekly consistency summary.')));
     polyPoints.push(cx.toFixed(1)+','+y.toFixed(1));
   });
 
