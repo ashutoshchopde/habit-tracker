@@ -1,10 +1,11 @@
+import { HISTORY_LEVEL_THRESHOLDS } from '../models/history-level-thresholds.mjs';
 import { setPercentageStyle,setGridColumnCount } from '../utils/view-style.mjs';
 export function renderStatsView(view, context) {
     if (!context || typeof context !== 'object') {
       throw new TypeError('Stats view requires an application context');
     }
     const {
-      state, document, el, icon, HABIT_CATEGORIES, todayDate, rerender,
+      state, document, el, icon, HABIT_CATEGORIES, todayDate, rerender, computeStreaks,
       CalendarHistoryModel, StatsModel, statsDisclosureKeys,
       viewState, computeBestDayOfWeek, computeForgivingSummary,
       computeMostConsistent, computeWeekReview, computeHabitAdjustmentSuggestions, computeYearActivity,
@@ -428,8 +429,8 @@ function statsHabitRow(h,stats,today){
   return row;
 }
 
-function rankedStatsHabits(active,review,sort){
-  return StatsModel.rankHabits(active,review,sort);
+function rankedStatsHabits(active,review,sort,today){
+  return StatsModel.rankHabits(active,review,sort,{computeStreaks,today});
 }
 
 function renderStatsHabitRows(container,habits,statsById,emptyMessage,today){
@@ -581,39 +582,72 @@ function renderStatsOverview(view,active,today){
 }
 
 function renderStatsHabits(view,active,today){
-  if (!active.length){
+  if(!active.length){
     view.appendChild(el('div',{class:'stats-empty'},'Add a habit to see its individual progress and history.'));
     return;
   }
-  const review = statsWeekReview(active,today);
-  const controls = el('div',{class:'stats-filters stats-filters-single'});
-  const searchWrap = el('div',{class:'stats-search-wrap'});
-  const searchIcon = el('span',{class:'stats-search-icon','aria-hidden':'true'},icon('search'));
-  const search = el('input',{
-    id:'stats-habit-search',
-    type:'search',
+  const review=statsWeekReview(active,today);
+  const filterState=viewState.statsHabitFilter || {direction:'all',category:'all',weekday:null};
+  const controls=el('div',{class:'stats-filters stats-habits-controls'});
+  const searchWrap=el('div',{class:'stats-search-wrap'});
+  const search=el('input',{id:'stats-habit-search',type:'search',
     placeholder:'Search by habit, category or tag',
-    'aria-label':'Search habits by name, category or tag'
-  });
-  searchWrap.appendChild(searchIcon);
-  searchWrap.appendChild(search);
-  controls.appendChild(searchWrap);
-  view.appendChild(controls);
-
-  const count = el('div',{class:'stats-results-count','aria-live':'polite'});
-  const list = el('div',{class:'stats-habit-list'});
-  view.appendChild(count);
-  view.appendChild(list);
-  const sortOrder = viewState.statsPreferences.sort || 'attention';
-  const updateRows = () => {
-    const filtered = filterTodayHabits(active,search.value,'all');
-    const ranked = rankedStatsHabits(filtered,review,sortOrder);
-    count.textContent = filtered.length + (filtered.length === 1 ? ' habit' : ' habits');
-    renderStatsHabitRows(list,ranked.habits,ranked.statsById,
-      'No habits match your search.',today);
+    'aria-label':'Search habits by name, category or tag'});
+  searchWrap.appendChild(el('span',{class:'stats-search-icon','aria-hidden':'true'},icon('search')));
+  searchWrap.appendChild(search); controls.appendChild(searchWrap);
+  const sort=el('select',{id:'stats-habit-sort',class:'stats-habit-sort','aria-label':'Sort habits'});
+  for(const [value,label] of [['attention','Needs attention'],['highest','Completion rate'],['streak','Current streak'],['name','Name']]){
+    sort.appendChild(el('option',{value},label));
+  }
+  sort.value=viewState.statsPreferences.sort || 'attention';
+  controls.appendChild(sort); view.appendChild(controls);
+  const count=el('div',{class:'stats-results-count','aria-live':'polite'});
+  const list=el('div',{class:'stats-habit-list'});
+  const makeChips=(className,label,items,selected,callback)=>{
+    const group=el('div',{class:className,role:'group','aria-label':label});
+    for(const item of items){
+      const button=el('button',{type:'button',class:'stats-filter-chip'+(item.value===selected?' is-selected':''),
+        'aria-pressed':String(item.value===selected)},item.label);
+      button.onclick=()=>callback(item.value);group.appendChild(button);
+    }
+    return group;
   };
-  search.addEventListener('input',updateRows);
-  updateRows();
+  const directions=[{value:'all',label:'All'},{value:'build',label:'Build'},{value:'break',label:'Break'},{value:'reduce',label:'Reduce'}];
+  const categories=[{value:'all',label:'All categories'},...Array.from(new Set(active.map(h=>sanitizeCategory(h.category))))
+    .sort((a,b)=>a.localeCompare(b)).map(value=>({value,label:value}))];
+  let directionGroup,categoryGroup;
+  const sync=()=>{
+    for(const [group,items,selected] of [[directionGroup,directions,filterState.direction],[categoryGroup,categories,filterState.category]]){
+      items.forEach((item,index)=>{
+        const button=group.children[index],selectedNow=item.value===selected;
+        button.setAttribute('aria-pressed',String(selectedNow));
+        button.setAttribute('class','stats-filter-chip'+(selectedNow?' is-selected':''));
+      });
+    }
+  };
+  const update=()=>{
+    const queryMatches=filterTodayHabits(active,search.value,'all');
+    const weekdayDate=filterState.weekday===null?null:(()=>{
+      const date=new Date(today);date.setDate(date.getDate()-((date.getDay()-filterState.weekday+7)%7));return date;
+    })();
+    const filtered=queryMatches.filter(h=>
+      (filterState.direction==='all'||(h.goalDirection||'build')===filterState.direction) &&
+      (filterState.category==='all'||sanitizeCategory(h.category)===filterState.category) &&
+      (!weekdayDate||(isScheduledOn(h,weekdayDate)&&!isRestDay(h,weekdayDate))));
+    const ranked=rankedStatsHabits(filtered,review,sort.value||'attention',today);
+    count.textContent=filtered.length+(filtered.length===1?' habit':' habits');
+    renderStatsHabitRows(list,ranked.habits,ranked.statsById,'No habits match your filters.',today);
+  };
+  directionGroup=makeChips('stats-direction-filters','Filter by goal direction',directions,filterState.direction,value=>{
+    filterState.direction=value;viewState.statsHabitFilter={...filterState};update();sync();
+  });
+  categoryGroup=makeChips('stats-category-filters','Filter by category',categories,filterState.category,value=>{
+    filterState.category=value;viewState.statsHabitFilter={...filterState};update();sync();
+  });
+  view.appendChild(directionGroup);view.appendChild(categoryGroup);view.appendChild(count);view.appendChild(list);
+  search.addEventListener('input',update);
+  sort.addEventListener('change',()=>{viewState.statsPreferences.sort=sort.value;saveStatsPreferences();update();});
+  update();sync();
 }
 
 function renderMonthlyActivity(view,active,today){
@@ -630,7 +664,7 @@ function renderMonthlyActivity(view,active,today){
     new Date(y,m,monthGrid.daysInMonth),
     today,
     {isScheduledOn,isCompletedOnDate,isExcusedDay:isRestDay},
-    {levelThresholds:[1,0.66,0.33]}
+    {excludeFuture:true,levelThresholds:HISTORY_LEVEL_THRESHOLDS}
   );
   view.appendChild(el('div',{class:'section-header'},
     formatDate(new Date(y,m,1),{month:'long',year:'numeric'})));
@@ -643,7 +677,10 @@ function renderMonthlyActivity(view,active,today){
     rerender();
   };
   const next = el('button',{class:'heatmap-nav',type:'button','aria-label':'Next month'},icon('chevron-right'));
+  const isCurrentMonth=y===today.getFullYear() && m===today.getMonth();
+  next.disabled=isCurrentMonth || new Date(y,m,1)>new Date(today.getFullYear(),today.getMonth(),1);
   next.onclick = () => {
+    if(next.disabled) return;
     const following = CalendarHistoryModel.normalizeMonth(y,m,1);
     viewState.heatmapState = { y:following.year, m:following.month };
     rerender();
