@@ -355,6 +355,7 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
       if(!best || rate>best.rate) best={habit,rate,completed,scheduled};
     }
     return best ? {
+      habitId:best.habit.id,
       name:best.habit.name,
       pct:Math.round(best.rate*100),
       c:best.completed,
