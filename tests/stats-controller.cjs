@@ -186,6 +186,7 @@ test('Stats aggregation and reduce/reliability helpers use injected models and s
   const year=h.controller.computeYearActivity(h.state.habits,2026,new Date(2026,11,20));
   assert.equal(year.year,2026);
   assert.equal(year.completedDays,4);
+  assert.deepEqual(year.options,{excludeFuture:true,levelThresholds:[1,0.66,0.33]});
   const period=h.controller.getReducePeriodStart(new Date(2026,11,20),'weekly');
   assert.equal(period.weekStart,1);
   const usage=h.controller.getReduceUsage({id:'h1'},new Date(2026,11,20));
@@ -225,6 +226,7 @@ test('SLO reliability markup is delegated to Stats View with injected metrics an
   assert.equal(typeof result.context.getSreReliabilityMetrics,'function');
   assert.equal(typeof result.context.getHabitConsistencyTrend,'function');
   assert.equal(typeof result.context.computeStreaks,'function');
+  assert.equal(typeof result.context.computeForgivingSummary,'function');
 });
 
 test('Stats view state is isolated, resettable and invalidated after disposal',async()=>{
