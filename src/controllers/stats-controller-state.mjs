@@ -66,7 +66,7 @@ export function createStatsControllerState() {
       get() { return { ...categoryInsightsState }; },
       set(value) {
         const source=value && typeof value==='object' && !Array.isArray(value) ? value : {};
-        categoryInsightsState={...normalizeHeatmapState(source),direction:VALID_DIRECTIONS.has(source.direction)&&source.direction!=='all'?source.direction:'build'};
+        categoryInsightsState={...normalizeHeatmapState(source),direction:VALID_DIRECTIONS.has(source.direction)?source.direction:'build'};
       }
     },
     weekReviewOffset: {

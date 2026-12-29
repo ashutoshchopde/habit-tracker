@@ -562,7 +562,7 @@ test('Stats SLO reliability overview is rendered by Stats View with injected met
   });
   assert.equal(result,mount.children[0]);
   const rendered=textOf(mount);
-  assert.match(rendered,/Personal reliability overview/);
+  assert.match(rendered,/Habit progress overview/);
   assert.match(rendered,/Technical definitions/);
   assert.match(rendered,/share of eligible scheduled opportunities completed/);
   assert.match(rendered,/Remaining budget is the allowance minus misses/);
@@ -660,7 +660,7 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
   assert.match(initialText,/Goal progress\s+7d mean/);
   assert.match(initialText,/79%/);
   assert.match(initialText,/Active habits\s+4/);
-  assert.match(initialText,/Objectives met\s+2 \/ 4/);
+  assert.match(initialText,/Habits on track\s+2 \/ 4/);
   assert.match(initialText,/Missed leeway left\s+1 \/ 2/);
   assert.match(initialText,/Pace\s+1\.5×/);
   assert.match(initialText,/Daily-schedule attainment & SLO target/);
@@ -955,7 +955,9 @@ test('Stats Category Insights expands into per-habit progress and opens individu
   const habits=[
     {id:'read',name:'Read',category:'Learning',goalDirection:'build',startDate:'2026-01-01',archived:false,order:0},
     {id:'course',name:'Course',category:'Learning',goalDirection:'build',startDate:'2026-01-01',archived:false,order:1},
-    {id:'walk',name:'Walk',category:'Health',goalDirection:'build',startDate:'2026-01-01',archived:false,order:2}
+    {id:'walk',name:'Walk',category:'Health',goalDirection:'build',startDate:'2026-01-01',archived:false,order:2},
+    {id:'no-scroll',name:'No doomscroll',category:'Social',goalDirection:'break',startDate:'2026-01-01',archived:false,order:3},
+    {id:'coffee',name:'Coffee',category:'Health',goalDirection:'reduce',startDate:'2026-01-01',archived:false,order:4}
   ];
   harness.context.state.habits=habits;
   harness.context.computeWeekReview=()=>({
@@ -1007,7 +1009,9 @@ test('Stats Category Insights expands into per-habit progress and opens individu
   assert.match(categoryFilter.getAttribute('aria-label'),/^View in Habits:/,
     'accessible name must include the visible button text');
   const explore=walk(harness.view,node=>node.tag==='button'&&node.textContent==='Explore habits');
-  assert.equal(explore.length,2,'each category should expose its own drill-down');
+  assert.equal(explore.length,2,'Build-only Category Insights should exclude Break and Reduce habits by default');
+  assert.equal(harness.view.textContent.includes('No doomscroll'),false);
+  assert.equal(harness.view.textContent.includes('Coffee'),false);
   const learningRow=explore[1];
   assert.equal(learningRow.getAttribute('aria-expanded'),'false');
   learningRow.click();
@@ -1024,9 +1028,12 @@ test('Stats Category Insights expands into per-habit progress and opens individu
   assert.ok(openHistory);
   openHistory.click();
   assert.deepEqual(harness.calls.openCalendar,[['read']]);
-  const categoryNext=walk(harness.view,node=>node.tag==='button'&&node.getAttribute('aria-label')==='Next Category Insights month')[0];
-  assert.ok(categoryNext,'Category Insights should expose its own month navigation');
-  categoryNext.click();
+  const categoryPrevious=walk(harness.view,node=>node.tag==='button'&&node.getAttribute('aria-label')==='Previous Category Insights month')[0];
+  assert.ok(categoryPrevious,'Category Insights should expose its own month navigation');
+  categoryPrevious.click();
   assert.equal(harness.viewState.heatmapState.y,0,'Category month navigation must not mutate Monthly Activity state');
-  assert.equal(harness.viewState.categoryInsightsState.m,1,'Category month navigation updates only Category Insights');
+  assert.equal(harness.viewState.categoryInsightsState.m,4,'Category month navigation updates only Category Insights');
+  const directionSelect=walk(harness.view,node=>node.attributes&&node.attributes.id==='stats-category-direction')[0];
+  directionSelect.value='all';directionSelect.onchange({target:directionSelect});
+  assert.equal(harness.viewState.categoryInsightsState.direction,'all','The direction toggle should explicitly include all goal types when requested');
 });

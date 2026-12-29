@@ -1314,10 +1314,10 @@ export function classifySreEntry(metrics){
     return {statusKey:'breached',statusLabel:'Off track',atRisk:true};
   }
   if(metrics.allowedFailures>0 && metrics.errorBudgetRemaining===0){
-    return {statusKey:'warning',statusLabel:'Budget used',atRisk:true};
+    return {statusKey:'warning',statusLabel:'Leeway used',atRisk:true};
   }
   if(metrics.allowedFailures>0 && metrics.errorBudgetUsedPercent>=50){
-    return {statusKey:'warning',statusLabel:'Tight budget',atRisk:true};
+    return {statusKey:'warning',statusLabel:'Low leeway',atRisk:true};
   }
   return {statusKey:'healthy',statusLabel:'On target',atRisk:false};
 }
@@ -1569,9 +1569,9 @@ function buildGrafanaGaugePanel(el,context,avgAttainment,targetPct,overallState,
     viewBox:'0 0 180 104',
     role:'img',
     'aria-label':avgAttainment===null
-      ? 'No rated SLO attainment in window'
-      : 'Mean SLO attainment '+avgAttainment+' percent against '+targetPct+' percent target',
-    title:'Mean SLO attainment '+(avgAttainment===null?'not rated':avgAttainment+'%')+' against '+targetPct+'% target. Forgiven opportunities in the last 30 days: '+(context.forgivenessSummary?.last30Days?.tolerated ?? 'not available')+'. Rest days excluded in the last 30 days: '+(context.forgivenessSummary?.last30Days?.restDays ?? 'not available')+'.'
+      ? 'No rated habit progress in this period'
+      : 'Average habit completion '+avgAttainment+' percent against '+targetPct+' percent target',
+    title:'Average habit completion '+(avgAttainment===null?'not rated':avgAttainment+'%')+' against '+targetPct+'% target. Forgiven opportunities in the last 30 days: '+(context.forgivenessSummary?.last30Days?.tolerated ?? 'not available')+'. Rest days excluded in the last 30 days: '+(context.forgivenessSummary?.last30Days?.restDays ?? 'not available')+'.'
   },
     makeSvgNode(context,'path',{
       class:'grafana-gauge-track',
@@ -1614,7 +1614,7 @@ function buildGrafanaTrendPanel(el,context,series,targetPct,windowDays){
     ? 'Target '+targetPct+'% · '+evaluated.length+(windowDays>30?' intervals':' days')+' · daily schedules'
     : 'No daily-schedule opportunities';
   panel.appendChild(el('div',{class:'grafana-panel-head'},
-    el('span',{class:'grafana-panel-title'},'Daily-schedule attainment & SLO target'),
+    el('span',{class:'grafana-panel-title'},'Daily habit completion vs target'),
     el('span',{class:'grafana-panel-meta'},headRight)
   ));
 
@@ -1895,7 +1895,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
 
   const directionSelect=makeVarChip('sre-var-direction','Type',{'aria-label':'Habit type'});
   const categorySelect=makeVarChip('sre-var-category','Category',{'aria-label':'Habit category'});
-  const statusSelect=makeVarChip('sre-var-status','Goal status',{'aria-label':'SLO status'});
+  const statusSelect=makeVarChip('sre-var-status','Goal status',{'aria-label':'Goal status'});
   const serviceSelect=makeVarChip('sre-var-service','Habit',{'aria-label':'Specific habit'});
 
   const resetBtn=el('button',{
