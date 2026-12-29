@@ -796,7 +796,13 @@ function renderStatsTrends(view,active,today){
       if(target.content.hidden) target.toggle.click();
       target.toggle.focus();
       if(typeof target.section.scrollIntoView === 'function'){
-        target.section.scrollIntoView({behavior:'smooth',block:'start'});
+        const reduceMotion = typeof window !== 'undefined' &&
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        target.section.scrollIntoView({
+          behavior:reduceMotion ? 'auto' : 'smooth',
+          block:'start'
+        });
       }
     };
     jumpNav.appendChild(jump);
