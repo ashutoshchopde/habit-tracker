@@ -205,10 +205,11 @@ body{
 .stats-category-row .habit-main{min-width:0;background-color:var(--card)}
 .stats-category-row .stats-category-name{color:var(--text);background-color:var(--card)}
 .stats-category-row .stats-category-meta{color:var(--muted);background-color:var(--card)}
-.stats-category-row .stats-category-explore{
+.stats-category-row .stats-category-actions{
   grid-column:2/4;grid-row:2;justify-self:end;
-  margin:0;white-space:nowrap
+  display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;min-width:0
 }
+.stats-category-row .stats-category-explore{margin:0;white-space:nowrap}
 .stats-category-details{border-top:1px solid var(--sep);background:var(--fill)}
 .stats-category-habit{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px 10px 64px;min-width:0}
 .stats-category-habit-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
