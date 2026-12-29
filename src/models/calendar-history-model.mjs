@@ -88,6 +88,7 @@ function summarizeHistoryRange(habits,startDate,endDate,today,selectors,options)
     if (!(future && settings.excludeFuture)){
       for (const habit of list){
         if (!selectors.isScheduledOn(habit,date)) continue;
+        if (typeof selectors.isExcusedDay==='function' && selectors.isExcusedDay(habit,date)) continue;
         scheduled++;
         if (selectors.isCompletedOnDate(habit,date)) done++;
       }

@@ -242,6 +242,7 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
       const weekday = cursor.getDay();
       for(const habit of list){
         if(!selectors.isScheduledOn(habit,cursor)) continue;
+        if(typeof selectors.isExcusedDay==='function' && selectors.isExcusedDay(habit,cursor)) continue;
         dayStats[weekday].scheduled++;
         if(selectors.isCompletedOnDate(habit,cursor)) dayStats[weekday].done++;
       }
@@ -282,7 +283,8 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
       let scheduled = 0;
       const cursor = new Date(start);
       while(cursor<=currentDate){
-        if(selectors.isScheduledOn(habit,cursor)) scheduled++;
+        if(selectors.isScheduledOn(habit,cursor) &&
+            !(typeof selectors.isExcusedDay==='function' && selectors.isExcusedDay(habit,cursor))) scheduled++;
         cursor.setDate(cursor.getDate()+1);
       }
       if(scheduled<minimumSamples) continue;

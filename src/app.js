@@ -1100,20 +1100,30 @@ function expectedForMonth(h, y, m, today){
   const todayKey = formatLocalDate(today || todayDate());
   if (h.paused || new Date(y, m, dim) < hDate) return 0;
   let count = 0;
+  let eligibleDays = 0;
+  let excusedDays = 0;
   for (let d = 1; d <= elapsed; d++){
     const date = new Date(y, m, d);
     if (date < hDate) continue;
-    if (isScheduledOn(h, date) && !isHabitOnVacation(h, date, todayKey)) count++;
+    eligibleDays++;
+    if (isExcusedDay(h, date, todayKey)){
+      excusedDays++;
+      continue;
+    }
+    if (isScheduledOn(h, date)) count++;
   }
   if (['daily','weekdays','weekend','specific_days'].includes(h.type)) return count;
   let weeks = Math.floor(elapsed / 7);
   if (weeks === 0 && hDate.getMonth() === m) weeks = 1;
+  const availability = eligibleDays > 0
+    ? Math.max(0,(eligibleDays-excusedDays)/eligibleDays) : 0;
+  const scaleTarget = target => Math.max(0,Math.round(target*availability));
   switch (h.type){
-    case 'weekly': return Math.max(1, weeks);
-    case 'biweekly': return Math.max(1, weeks) * 2;
-    case 'triweekly': return Math.max(1, weeks) * 3;
-    case 'custom_week': return Math.max(1, weeks) * Math.max(1, h.customTarget || 1);
-    case 'fortnightly': return Math.max(1, Math.floor(elapsed / 14));
+    case 'weekly': return scaleTarget(Math.max(1, weeks));
+    case 'biweekly': return scaleTarget(Math.max(1, weeks) * 2);
+    case 'triweekly': return scaleTarget(Math.max(1, weeks) * 3);
+    case 'custom_week': return scaleTarget(Math.max(1, weeks) * Math.max(1, h.customTarget || 1));
+    case 'fortnightly': return scaleTarget(Math.max(1, Math.floor(elapsed / 14)));
     default: return count;
   }
 }
@@ -1143,7 +1153,7 @@ function expectedForWeek(h, weekStart){
     const date = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + offset);
     if (date < hDate) continue;
     eligibleDays++;
-    if (isHabitOnVacation(h, date)) vacationDays++;
+    if (isExcusedDay(h, date)) vacationDays++;
   }
   if (vacationDays === 0) return base;
   const nonVacationDays = eligibleDays - vacationDays;
@@ -1152,7 +1162,7 @@ function expectedForWeek(h, weekStart){
     let count = 0;
     for (let offset = 0; offset < 7; offset++){
       const date = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + offset);
-      if (isScheduledOn(h, date) && !isHabitOnVacation(h, date)) count++;
+      if (isScheduledOn(h, date) && !isExcusedDay(h, date)) count++;
     }
     return count;
   }
@@ -1166,7 +1176,7 @@ function completedInMonth(h, y, m){
   let c = 0;
   for (let d = 1; d <= dim; d++){
     const date = new Date(y,m,d);
-    if (!isScheduledOn(h,date)) continue;
+    if (!isScheduledOn(h,date) || isExcusedDay(h,date)) continue;
     const legacyDone = getBit(mask,d-1) === 1;
     const done = tracked
       ? isTrackedActivityComplete(h,records.get(formatLocalDate(date)),legacyDone)
@@ -1186,7 +1196,7 @@ function countDoneInRange(h, start, end){
     const done = tracked
       ? isTrackedActivityComplete(h,records.get(formatLocalDate(d)),legacyDone)
       : legacyDone;
-    if (done && isScheduledOn(h,d)) c++;
+    if (done && isScheduledOn(h,d) && !isExcusedDay(h,d)) c++;
     d.setDate(d.getDate() + 1);
   }
   return c;
@@ -1216,10 +1226,13 @@ function getActivityRecordForDate(h,date){
     return null;
   }
 }
-function isRestDay(h,date){
-  if (isHabitOnVacation(h,date)) return true;
+function isExcusedDay(h,date,todayKey){
+  if (isHabitOnVacation(h,date,todayKey)) return true;
   const record = getActivityRecordForDate(h,date);
   return isRestActivityRecord(record);
+}
+function isRestDay(h,date){
+  return isExcusedDay(h,date);
 }
 function activityCreditForRecord(h,record){
   if (!record || record.status === 'skipped') return 0;

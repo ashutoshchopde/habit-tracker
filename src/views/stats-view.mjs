@@ -624,7 +624,7 @@ function renderMonthlyActivity(view,active,today){
     new Date(y,m,1),
     new Date(y,m,monthGrid.daysInMonth),
     today,
-    {isScheduledOn,isCompletedOnDate},
+    {isScheduledOn,isCompletedOnDate,isExcusedDay:isRestDay},
     {levelThresholds:[1,0.66,0.33]}
   );
   view.appendChild(el('div',{class:'section-header'},
