@@ -11,6 +11,13 @@ before(async()=>{
 });
 const plain=value=>JSON.parse(JSON.stringify(value));
 
+test('Stats preferences accept current-streak sorting and safely normalize unknown sort values',()=>{
+  const defaults=model.defaultStatsPreferences();
+  assert.equal(defaults.sort,'attention');
+  assert.equal(model.sanitizeStatsPreferences({...defaults,sort:'streak'}).sort,'streak');
+  assert.equal(model.sanitizeStatsPreferences({...defaults,sort:'unsupported'}).sort,'attention');
+});
+
 test('accent migration rejects invalid values and the retired system-blue default',()=>{
   assert.equal(model.migrateAccent('#AABBCC'),'#AABBCC');
   assert.equal(model.migrateAccent('#aabbcc'),'#aabbcc');
