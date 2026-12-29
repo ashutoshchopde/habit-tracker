@@ -7,6 +7,10 @@ function finiteNonNegative(value) {
     ? value : 0;
 }
 
+function capEarnedCredit(earned,target){
+  return Math.min(finiteNonNegative(target),finiteNonNegative(earned));
+}
+
 function summarizeWindow(values) {
   const source = values && typeof values === 'object' ? values : {};
   const scheduled = finiteNonNegative(source.scheduled);
@@ -79,6 +83,7 @@ function computeRecovery(opportunities) {
 }
 
 export const HabitForgivingAnalytics = Object.freeze({
+  capEarnedCredit: capEarnedCredit,
   summarizeWindow: summarizeWindow,
   computeRecovery: computeRecovery
 });

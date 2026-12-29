@@ -10,8 +10,9 @@ const {pathToFileURL}=require('node:url');
 const root=path.resolve(__dirname,'..');
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');
 let toLocalDateKey;
+let toUtcDayNumber;
 before(async()=>{
-  ({toLocalDateKey}=await import(pathToFileURL(path.join(root,'src/utils/date-key.mjs')).href));
+  ({toLocalDateKey,toUtcDayNumber}=await import(pathToFileURL(path.join(root,'src/utils/date-key.mjs')).href));
 });
 
 function expectedLocalKey(date){
@@ -84,4 +85,25 @@ test('date keys pad years below 1000 and reject calendar years outside the sorta
   futureYear.setFullYear(10000,0,2);
   futureYear.setHours(12,0,0,0);
   assert.throws(()=>toLocalDateKey(futureYear),/year must be between 0001 and 9999/);
+});
+
+
+test('UTC calendar-day arithmetic preserves fortnightly parity across DST transition weeks',()=>{
+  const epoch=new Date(1970,0,5);
+  const parity=date=>Math.floor((toUtcDayNumber(date)-toUtcDayNumber(epoch))/7)%2;
+  for(const [before,after] of [
+    [new Date(2026,2,2),new Date(2026,2,9)],
+    [new Date(2026,9,26),new Date(2026,10,2)]
+  ]){
+    assert.equal(toUtcDayNumber(after)-toUtcDayNumber(before),7);
+    assert.notEqual(parity(before),parity(after));
+  }
+});
+
+
+test('app uses UTC calendar-day parity and includes the first partial week in weekly streaks',()=>{
+  const app=read('src/app.js');
+  assert.match(app,/toUtcDayNumber\(weekStart\).*toUtcDayNumber\(epoch\)/);
+  assert.match(app,/computeWeeklyStreaks\(h,today/);
+  assert.match(app,/getFullYear\(\) === y && hDate\.getMonth\(\) === m/);
 });

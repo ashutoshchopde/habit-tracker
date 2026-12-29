@@ -614,3 +614,58 @@ test('best-day and most-consistent insights omit excused scheduled days from the
   assert.ok(consistent);
   assert.equal(consistent.s,6);
 });
+
+
+test('break recovery includes the clean span before the first occurrence',()=>{
+  const metrics=model.computeReliabilityMetrics({
+    goalDirection:'break',startDate:'2026-12-01'
+  },new Date(2026,11,17),{
+    events:[{id:'first',date:'2026-12-10',kind:'occurrence'}]
+  });
+  assert.equal(metrics.bestRecoveryStreak,8);
+});
+
+test('most-consistent ranking clamps completion counts to scheduled opportunities',()=>{
+  const today=new Date(2026,11,17);
+  const result=model.computeMostConsistent([{id:'a',name:'A'},{id:'b',name:'B'}],today,{
+    isScheduledOn:()=>true,
+    countDoneInRange:habit=>habit.id==='a'?200:80
+  },{lookbackDays:6,minimumSamples:1});
+  assert.deepEqual(plain(result),{name:'A',pct:100,c:7,s:7});
+});
+
+test('best weekday can report a sampled zero-completion weekday',()=>{
+  const today=new Date(2026,11,17);
+  const result=model.computeBestDayOfWeek([{id:'a'}],today,{
+    isScheduledOn:()=>true,
+    isCompletedOnDate:()=>false
+  },{lookbackDays:6,minimumSamples:1});
+  assert.deepEqual(plain(result),{dayIndex:0,rate:0});
+});
+
+
+test('weekly streaks include the first week when a habit starts mid-week',()=>{
+  const habit={id:'weekly',startDate:'2026-01-07',type:'weekly'};
+  const today=new Date(2026,0,18);
+  const getWeekStart=date=>{
+    const start=new Date(date.getFullYear(),date.getMonth(),date.getDate());
+    start.setDate(start.getDate()-((start.getDay()+6)%7));
+    return start;
+  };
+  const result=model.computeWeeklyStreaks(habit,today,{
+    getWeekStart,
+    expectedForWeek:()=>1,
+    countDoneInRange:()=>1
+  });
+  assert.deepEqual(plain(result),{current:2,best:2});
+});
+
+test('weekly streaks safely return zero for an invalid habit start date',()=>{
+  assert.deepEqual(plain(model.computeWeeklyStreaks({
+    id:'invalid',startDate:'2026-02-30',type:'weekly'
+  },new Date(2026,0,18),{
+    getWeekStart:date=>date,
+    expectedForWeek:()=>1,
+    countDoneInRange:()=>1
+  })),{current:0,best:0});
+});

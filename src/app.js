@@ -1,4 +1,4 @@
-import { toLocalDateKey } from './utils/date-key.mjs';
+import { toLocalDateKey,toUtcDayNumber } from './utils/date-key.mjs';
 import { HabitStorage, setStorageAdapterForTests, createIndexedDBStorage } from './stores/storage.mjs';
 import { BackupCrypto } from './utils/backup-crypto.mjs';
 import { createBackupStore } from './stores/backup-store.mjs';
@@ -1114,7 +1114,7 @@ function expectedForMonth(h, y, m, today){
   }
   if (['daily','weekdays','weekend','specific_days'].includes(h.type)) return count;
   let weeks = Math.floor(elapsed / 7);
-  if (weeks === 0 && hDate.getMonth() === m) weeks = 1;
+  if (weeks === 0 && hDate.getFullYear() === y && hDate.getMonth() === m) weeks = 1;
   const availability = eligibleDays > 0
     ? Math.max(0,(eligibleDays-excusedDays)/eligibleDays) : 0;
   const scaleTarget = target => Math.max(0,Math.round(target*availability));
@@ -1143,7 +1143,7 @@ function expectedForWeek(h, weekStart){
   else if (h.type === 'custom_week') base = Math.max(1, h.customTarget || 1);
   else if (h.type === 'fortnightly'){
     const epoch = new Date(1970, 0, 5);
-    const weeks = Math.floor((weekStart - epoch) / (7 * 24 * 3600 * 1000));
+    const weeks = Math.floor((toUtcDayNumber(weekStart)-toUtcDayNumber(epoch))/7);
     base = (weeks % 2 === 0) ? 1 : 0;
   }
   if (base <= 0) return 0;
@@ -1436,7 +1436,7 @@ function computeForgivingWindow(active,start,end){
         const excluded = Math.min(target,weeklyTarget * skippedDays / 7);
         totals.scheduled += target;
         totals.excused += excluded;
-        totals.earned += Math.min(weeklyTarget,earnedRecords);
+        totals.earned += HabitForgivingAnalytics.capEarnedCredit(earnedRecords,target);
       }
       week.setDate(week.getDate()+7);
     }
@@ -1579,33 +1579,11 @@ function computeStreaks(h, today){
     return { current, best };
   }
 
-  const weekStart = getWeekStart(today);
-  let current = 0;
-  if (expectedForWeek(h, weekStart) > 0 && countDoneInRange(h, weekStart, today) >= expectedForWeek(h, weekStart)) current++;
-  const d = new Date(weekStart);
-  d.setDate(d.getDate() - 7);
-  while (d >= hDate){
-    const t = expectedForWeek(h, d);
-    if (t === 0){ d.setDate(d.getDate() - 7); continue; }
-    const weekEnd = new Date(d); weekEnd.setDate(weekEnd.getDate() + 6);
-    if (countDoneInRange(h, d, weekEnd) >= t) current++;
-    else break;
-    d.setDate(d.getDate() - 7);
-  }
-  let best = current, run = 0;
-  const w = getWeekStart(hDate);
-  while (w <= weekStart){
-    const t = expectedForWeek(h, w);
-    if (t > 0){
-      const weekEnd = new Date(w); weekEnd.setDate(weekEnd.getDate() + 6);
-      const isCur = w.getTime() === weekStart.getTime();
-      if (countDoneInRange(h, w, isCur ? today : weekEnd) >= t){
-        run++; if (run > best) best = run;
-      } else if (!isCur) run = 0;
-    }
-    w.setDate(w.getDate() + 7);
-  }
-  return { current, best };
+  // Weekly-frequency streaks use completed weekly targets. The optional
+  // per-day grace allowance applies only to daily-style schedules.
+  return StatsModel.computeWeeklyStreaks(h,today,{
+    getWeekStart,expectedForWeek,countDoneInRange
+  });
 }
 
 /* ---------- dom ---------- */

@@ -46,10 +46,14 @@ export function renderStatsView(view, context) {
     }
 
 function renderInsights(view, active, today){
-  const daysOfHistory = active.length ? Math.max(...active.map(h => {
+  const historyDays = active.map(h => {
+    if(typeof h.startDate!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(h.startDate)) return NaN;
     const hd = new Date(h.startDate + 'T00:00:00');
-    return Math.floor((today - hd) / 86400000);
-  })) : 0;
+    if(!Number.isFinite(hd.getTime()) || formatLocalDate(hd)!==h.startDate) return NaN;
+    const value = Math.floor((today - hd) / 86400000);
+    return Number.isFinite(value) ? Math.max(0,value) : NaN;
+  }).filter(Number.isFinite);
+  const daysOfHistory = historyDays.length ? Math.max(...historyDays) : 0;
   if (daysOfHistory < 14) return;
   const bestDay = computeBestDayOfWeek(active, today);
   const mostCons = computeMostConsistent(active, today);
