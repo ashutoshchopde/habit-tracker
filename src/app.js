@@ -1100,23 +1100,23 @@ function expectedForMonth(h, y, m, today){
   const todayKey = formatLocalDate(today || todayDate());
   if (h.paused || new Date(y, m, dim) < hDate) return 0;
   let count = 0;
-  let eligibleDays = 0;
-  let excusedDays = 0;
+  let scheduledDays = 0;
+  let excusedScheduledDays = 0;
   for (let d = 1; d <= elapsed; d++){
     const date = new Date(y, m, d);
-    if (date < hDate) continue;
-    eligibleDays++;
+    if (date < hDate || !isScheduledOn(h,date)) continue;
+    scheduledDays++;
     if (isExcusedDay(h, date, todayKey)){
-      excusedDays++;
+      excusedScheduledDays++;
       continue;
     }
-    if (isScheduledOn(h, date)) count++;
+    count++;
   }
   if (['daily','weekdays','weekend','specific_days'].includes(h.type)) return count;
   let weeks = Math.floor(elapsed / 7);
   if (weeks === 0 && hDate.getFullYear() === y && hDate.getMonth() === m) weeks = 1;
-  const availability = eligibleDays > 0
-    ? Math.max(0,(eligibleDays-excusedDays)/eligibleDays) : 0;
+  const availability = scheduledDays > 0
+    ? Math.max(0,(scheduledDays-excusedScheduledDays)/scheduledDays) : 0;
   const scaleTarget = target => Math.max(0,Math.round(target*availability));
   switch (h.type){
     case 'weekly': return scaleTarget(Math.max(1, weeks));
@@ -1152,26 +1152,22 @@ function expectedForWeek(h,weekStart){
   const base=baseExpectedForWeek(h,weekStart);
   if(base<=0) return 0;
   const hDate=new Date(h.startDate+'T00:00:00');
-  let excusedDays=0;
-  let eligibleDays=0;
+  let scheduledDays=0;
+  let excusedScheduledDays=0;
+  let availableDays=0;
   for(let offset=0;offset<7;offset++){
     const date=new Date(weekStart.getFullYear(),weekStart.getMonth(),weekStart.getDate()+offset);
-    if(date<hDate) continue;
-    eligibleDays++;
-    if(isExcusedDay(h,date)) excusedDays++;
+    if(date<hDate || !isScheduledOn(h,date)) continue;
+    scheduledDays++;
+    if(isExcusedDay(h,date)) excusedScheduledDays++;
+    else availableDays++;
   }
-  if(excusedDays===0) return base;
-  const availableDays=eligibleDays-excusedDays;
-  if(availableDays<=0) return 0;
   if(['daily','weekdays','weekend','specific_days'].includes(h.type)){
-    let count=0;
-    for(let offset=0;offset<7;offset++){
-      const date=new Date(weekStart.getFullYear(),weekStart.getMonth(),weekStart.getDate()+offset);
-      if(isScheduledOn(h,date)&&!isExcusedDay(h,date)) count++;
-    }
-    return count;
+    return availableDays;
   }
-  return Math.min(availableDays,Math.round(base*availableDays/7));
+  if(scheduledDays===0 || availableDays===0) return 0;
+  if(excusedScheduledDays===0) return base;
+  return Math.min(availableDays,Math.round(base*availableDays/scheduledDays));
 }
 function completedInMonth(h, y, m){
   const mask = loadMonth(h.id, y, m);
