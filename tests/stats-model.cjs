@@ -342,7 +342,8 @@ test('Break reliability ignores future events in rolling counts and clamps curre
   },new Date(2026,11,17),{
     events:[{date:'2026-12-20',kind:'occurrence'}]
   });
-  assert.equal(metrics.currentStreak,0);
+  assert.equal(metrics.currentStreak,16,
+    'A future occurrence must not erase the pre-first-occurrence recovery streak');
   assert.equal(metrics.occurrences7d,0);
   assert.equal(metrics.occurrences30d,0);
 });
