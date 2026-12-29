@@ -17,9 +17,7 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
   }
 
   function daysBetweenDateKeys(start,end){
-    if (typeof start !== 'string' || typeof end !== 'string' ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(start) ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(end)) return 0;
+    if (!isValidCalendarDateKey(start) || !isValidCalendarDateKey(end)) return 0;
     const from = Date.parse(start + 'T00:00:00Z');
     const to = Date.parse(end + 'T00:00:00Z');
     if (!Number.isFinite(from) || !Number.isFinite(to)) return 0;
@@ -63,7 +61,11 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
       return Number.isFinite(value)?Math.max(0,value):0;
     };
     const completedFor=(start,end)=>{
-      const value=selectors.countDoneInRange(habit,start,end);
+      // A weekly target in the habit's first calendar week must not be
+      // satisfied by activity recorded before the habit actually began.
+      const eligibleStart=start < habitStart ? new Date(habitStart) : new Date(start);
+      if(end < eligibleStart) return 0;
+      const value=selectors.countDoneInRange(habit,eligibleStart,end);
       return Number.isFinite(value)?Math.max(0,value):0;
     };
     let current=0;
@@ -372,8 +374,10 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     habits.sort((a,b)=>{
       const statsA=statsById.get(a.id);
       const statsB=statsById.get(b.id);
-      const rateA=statsA ? statsA.completionRate : null;
-      const rateB=statsB ? statsB.completionRate : null;
+      const rawRateA=statsA ? statsA.completionRate : null;
+      const rawRateB=statsB ? statsB.completionRate : null;
+      const rateA=Number.isFinite(rawRateA) ? Math.max(0,Math.min(100,rawRateA)) : null;
+      const rateB=Number.isFinite(rawRateB) ? Math.max(0,Math.min(100,rawRateB)) : null;
       if(sort==='name') return a.name.localeCompare(b.name);
       if(sort==='streak' && selectors && typeof selectors.computeStreaks==='function'){
         const streakA=selectors.computeStreaks(a,selectors.today);
@@ -455,8 +459,11 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     const todayKey=formatLocalDate(currentDate);
 
     if(direction==='break'){
-      const events=(Array.isArray(settings.events) ? settings.events : [])
-        .filter(event=>event && event.kind==='occurrence' && typeof event.date==='string')
+      const hasValidStart=isValidCalendarDateKey(habit.startDate);
+      const events=(hasValidStart && Array.isArray(settings.events) ? settings.events : [])
+        .filter(event=>event && event.kind==='occurrence' &&
+          isValidCalendarDateKey(event.date) &&
+          event.date>=habit.startDate && event.date<=todayKey)
         .slice()
         .sort((a,b)=>a.date.localeCompare(b.date) ||
           String(a.createdAt||'').localeCompare(String(b.createdAt||'')) ||
@@ -464,7 +471,7 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
       const last=events.length ? events[events.length-1] : null;
       const currentStreak=last
         ? daysBetweenDateKeys(last.date,todayKey)
-        : daysBetweenDateKeys(habit.startDate,todayKey);
+        : hasValidStart ? daysBetweenDateKeys(habit.startDate,todayKey) : 0;
       let bestRecoveryStreak=currentStreak;
       if(events.length){
         bestRecoveryStreak=Math.max(bestRecoveryStreak,
