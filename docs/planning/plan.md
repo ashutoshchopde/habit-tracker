@@ -1,24 +1,25 @@
 # Runtime Reliability and Architecture Remediation Plan
 
-## Current execution checkpoint — 25 December 2026
+## Current execution checkpoint — 29 December 2026
 
-**Verified main:** `ec99434adec74705cbf00fc02081ff1025b016d9` (PR #262 merge; documentation-only).  
-**Last deployed runtime commit:** `f818df050f076b5cde258f6583ca56253b9bafbb` (PR #261; no runtime changes in PR #262).  
+**Verified main:** `de85c8b90a6f61d2ee698b4f8c59ea6cd3798c9c` (PR #338; latest main checkpoint).  
+**Latest deployed runtime commit:** `50ec60a1796ea64ce79d19816454b18eef06b52f` (PR #336; Pages run 169 passed build, deployment and post-deploy acceptance). PRs #337–#338 changed smoke/test assertions only; no runtime deployment was needed.  
 **Application/package version:** `7.0.0`.  
-**Open pull requests:** 0 at checkpoint verification. **Open issues:** [#170 physical-device PWA acceptance](https://github.com/ashutoshchopde/habit-tracker/issues/170) and [#58 VoiceOver/TalkBack validation](https://github.com/ashutoshchopde/habit-tracker/issues/58).  
-**Latest post-merge main CI:** [CI 51823280626](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51823280626) passed quality, Chromium, Firefox, WebKit, demo-assets and aggregate lint. PR #262 validation [51822914430](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51822914430) and [CodeQL 51822909608](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51822909608) also passed.  
-**Latest deployment:** [GitHub Pages 51821956591](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51821956591) passed for deployed runtime commit `f818df0`, including clean-install, module-precache, update, persistence and offline-reload acceptance. PR #262 changed documentation only, so a new Pages deployment was not required. [Deployed security posture 51822098641](https://github.com/ashutoshchopde/habit-tracker/actions/runs/51822098641) passed.
+**Open pull requests:** 0. **Open issues:** [#288 Pillow advisory follow-up](https://github.com/ashutoshchopde/habit-tracker/issues/288), [#170 physical-device PWA acceptance](https://github.com/ashutoshchopde/habit-tracker/issues/170), and [#58 VoiceOver/TalkBack validation](https://github.com/ashutoshchopde/habit-tracker/issues/58).  
+**Latest post-merge main CI:** [CI run 1760](https://github.com/ashutoshchopde/habit-tracker/actions/runs/52511551960) for `de85c8b` completed successfully; all six jobs passed.  
+**Latest Pages deployment:** [run 169](https://github.com/ashutoshchopde/habit-tracker/actions/runs/52509930597) passed for PR #336 runtime commit `50ec60a`, including build, deployment and post-deploy acceptance. No Pages run was required for the test-only follow-up PRs #337–#338.
 
-**Step 8:** Complete through PR #242. Models, stores, views, controllers, shared utilities, data, bootstrap scripts, styles and icons are organized under their dedicated directories.
+**Recent merged product/quality work:** PR #332 Stats interactivity; #333 excused-day consistency; #334 streak recovery/calendar boundaries; #335 dependency update; #336 Stats usability and reduced cognitive load; #337 Stats Overview disclosure smoke coverage and #338 Category Insights smoke assertion corrections. All are merged. Main CI is green.
 
-**Step 9:** Complete through PR [#248](https://github.com/ashutoshchopde/habit-tracker/pull/248), with PRs #243–#247 delivering the preceding substeps. Step 9F moved startup, protected-storage and day-rollover orchestration into explicit controllers/views while retaining `Storage` as the single owner of encrypted persistence and vault metadata.
+**Step 8:** Complete through PR #242 (8A–8F). Models, stores, views, controllers, shared utilities, data, bootstrap scripts, styles and icons are organized under their dedicated directories.
 
-**Pages trigger correction:** PR [#261](https://github.com/ashutoshchopde/habit-tracker/pull/261) added `src/**`, `assets/**` and `scripts/**` to the Pages workflow path filters and a regression test. This ensures nested runtime, asset and build-tool changes trigger deployment; the merged commit has been deployed and passed live acceptance.
+**Step 9:** Complete through PR #248 (9A–9F). The current `src/app.js` is 3,702 lines; five module-scoped mutable bindings remain in the composition root. Do not reopen broad extraction solely to reduce line count; make another change only for a concrete coupling, testability or lifecycle defect.
 
-**Release acceptance still pending:** physical iPhone/Android Safari/Chrome and installed-PWA validation, plus VoiceOver/TalkBack evidence, remain open under [#170](https://github.com/ashutoshchopde/habit-tracker/issues/170) and [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58). Automated browser/axe checks do not substitute for hands-on device and screen-reader testing.
+**Release acceptance still pending:** physical iOS Safari/installed-PWA and Android Chrome/installed-PWA validation under [#170](https://github.com/ashutoshchopde/habit-tracker/issues/170), and hands-on VoiceOver/TalkBack evidence under [#58](https://github.com/ashutoshchopde/habit-tracker/issues/58). Automated browser/axe checks do not substitute for these manual gates.
 
-**Repository hygiene:** a previous inventory recorded 255 remote branches; that count predates the current documentation branch. Classify branch ancestry and unique commits before any deletion. Do not delete a branch solely because it looks historical or its associated PR is closed.
+**Security advisory follow-up:** [#288](https://github.com/ashutoshchopde/habit-tracker/issues/288) tracks CVE-2026-137940 in the CI-only, hash-pinned Pillow 13.0.0 dependency used for demo GIF generation. PNG-signature validation is an interim mitigation, not a patched dependency. Upgrade only after verifying the upstream fixed release and refreshing the exact wheel hash.
 
+**Repository hygiene:** branch inventory counts in older notes are historical. Classify branch ancestry and unique commits before any deletion; do not delete a branch solely because it looks historical or its associated PR is closed.
 
 **Original planning date:** 20 December 2026 (historical plan baseline).  
 **Baseline branch:** \`main\`  
@@ -502,7 +503,7 @@ Steps 8A–8F are complete. The full module graph, generated precache, clean-ins
 
 ### Step 9 — Decompose src/app.js into feature composition modules
 
-**Status:** Complete. Steps 9A–9F are merged through PRs [#243–#248](https://github.com/ashutoshchopde/habit-tracker/pulls?q=is%3Apr+is%3Amerged+243..248). The current `src/app.js` is 3,510 lines (verified on main at `f818df0`); the Step 9F extraction leaves four module-scoped mutable bindings in the composition root. The work now has explicit Today, Habit Form, Settings, Stats, startup and protected-storage responsibility boundaries. Do not reopen extraction solely to reduce line count; make another change only when a concrete coupling, testability or lifecycle defect justifies it.
+**Status:** Complete. Steps 9A–9F are merged through PRs [#243–#248](https://github.com/ashutoshchopde/habit-tracker/pulls?q=is%3Apr+is%3Amerged+243..248). The current `src/app.js` is 3,702 lines at the 29 December 2026 checkpoint; the Step 9F extraction leaves five module-scoped mutable bindings in the composition root. The work now has explicit Today, Habit Form, Settings, Stats, startup and protected-storage responsibility boundaries. Do not reopen extraction solely to reduce line count; make another change only when a concrete coupling, testability or lifecycle defect justifies it.
 
 ## 5. Pull-request sequence and ownership
 
