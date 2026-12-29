@@ -182,6 +182,17 @@ test('Stats Overview presents a weekly progress cockpit with a useful next actio
     return found;
   };
   assert.equal(metricGuides(harness.view).length,3);
+  const orderedClasses=[];
+  const collectClasses=node=>{
+    if(!node||typeof node!=='object') return;
+    orderedClasses.push(String(node.attributes.class||''));
+    for(const child of node.children||[]) collectClasses(child);
+  };
+  collectClasses(harness.view);
+  const cockpitIndex=orderedClasses.indexOf('stats-progress-cockpit');
+  const glanceIndex=orderedClasses.indexOf('stats-overview-supporting');
+  assert.ok(cockpitIndex>=0 && glanceIndex>cockpitIndex,
+    'the primary weekly cockpit should precede supporting overview metrics');
   const walk=(node,predicate)=>{if(predicate(node))return node;for(const child of node.children||[]){if(child&&typeof child==='object'){const found=walk(child,predicate);if(found)return found;}}return null;};
   const action=walk(harness.view,node=>node.tag==='button'&&node.textContent==='Open habit');
   assert.ok(action,'weekly focus should offer a direct action'); action.click();
