@@ -1862,6 +1862,34 @@ async function main() {
     assert.equal(await page.locator('[data-stats-habit]').count(), 1);
     await statsHabitSearch.fill('no-match');
     await page.getByText('No habits match your filters.', { exact:true }).waitFor();
+
+    const excusedScheduleCounts=await page.evaluate(()=>{
+      const api=window.__HT_TEST_API__;
+      const record=(habitId,date)=>api.activityStore.set({
+        schemaVersion:1,habitId,date,status:'skipped',source:'app',
+        value:null,durationSeconds:null,completedAt:null,createdAt:null,
+        updatedAt:'2026-01-31T12:00:00.000Z',reason:'Rest day'
+      });
+      const weekdays={id:'excused-weekdays',type:'weekdays',startDate:'2026-01-01'};
+      record(weekdays.id,'2026-01-07');
+      record(weekdays.id,'2026-01-10');
+      const midweek={id:'midweek-weekdays',type:'weekdays',startDate:'2026-01-07'};
+      return {
+        weekly:api.expectedForWeek(weekdays,new Date(2026,0,5)),
+        monthly:api.expectedForMonth(weekdays,2026,0,new Date(2026,0,31)),
+        midweekWeekly:api.expectedForWeek(midweek,new Date(2026,0,5)),
+        midweekMonthly:api.expectedForMonth(midweek,2026,0,new Date(2026,0,31))
+      };
+    });
+    assert.equal(excusedScheduleCounts.weekly,4,
+      'A rest day removes a scheduled weekday opportunity but not an unscheduled Saturday');
+    assert.equal(excusedScheduleCounts.monthly,21,
+      'Monthly expected counts exclude only scheduled excused dates');
+    assert.equal(excusedScheduleCounts.midweekWeekly,3,
+      'A weekday habit starting mid-week has only the remaining scheduled opportunities');
+    assert.equal(excusedScheduleCounts.midweekMonthly,18,
+      'Monthly expected counts respect the habit start date');
+
     await statsHabitSearch.fill('');
     await page.locator('[data-stats-habit]').filter({hasText:'Evening journaling'}).click();
     await page.getByText(/Current streak/).waitFor();
