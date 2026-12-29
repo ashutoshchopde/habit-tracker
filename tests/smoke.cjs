@@ -1892,7 +1892,7 @@ async function main() {
 
     await statsHabitSearch.fill('');
     await page.locator('[data-stats-habit]').filter({hasText:'Evening journaling'}).click();
-    await page.getByText(/Current streak/).waitFor();
+    await page.getByText('Current streak:',{exact:true}).waitFor();
     await page.keyboard.press('Escape');
 
     // The Trends view starts compact; Expand/Collapse All and individual sections work.

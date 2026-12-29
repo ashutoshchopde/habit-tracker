@@ -1437,7 +1437,7 @@ function computeForgivingWindow(active,start,end){
         const excluded = Math.min(target,weeklyTarget * skippedDays / 7);
         totals.scheduled += target;
         totals.excused += excluded;
-        totals.earned += HabitForgivingAnalytics.capEarnedCredit(earnedRecords,target);
+        totals.earned += HabitForgivingAnalytics.capEarnedCredit(earnedRecords,Math.max(0,target-excluded));
       }
       week.setDate(week.getDate()+7);
     }
