@@ -635,9 +635,9 @@ function renderStatsHabits(view,active,today){
   const directions=[{value:'all',label:'All'},{value:'build',label:'Build'},{value:'break',label:'Break'},{value:'reduce',label:'Reduce'}];
   const categories=[{value:'all',label:'All categories'},...Array.from(new Set(active.map(h=>sanitizeCategory(h.category))))
     .sort((a,b)=>a.localeCompare(b)).map(value=>({value,label:value}))];
-  let directionGroup,categoryGroup;
+  const groups={direction:null,category:null};
   const sync=()=>{
-    for(const [group,items,selected] of [[directionGroup,directions,filterState.direction],[categoryGroup,categories,filterState.category]]){
+    for(const [group,items,selected] of [[groups.direction,directions,filterState.direction],[groups.category,categories,filterState.category]]){
       items.forEach((item,index)=>{
         const button=group.children[index],selectedNow=item.value===selected;
         button.setAttribute('aria-pressed',String(selectedNow));
@@ -658,13 +658,13 @@ function renderStatsHabits(view,active,today){
     count.textContent=filtered.length+(filtered.length===1?' habit':' habits');
     renderStatsHabitRows(list,ranked.habits,ranked.statsById,'No habits match your filters.',today);
   };
-  directionGroup=makeChips('stats-direction-filters','Filter by goal direction',directions,filterState.direction,value=>{
+  groups.direction=makeChips('stats-direction-filters','Filter by goal direction',directions,filterState.direction,value=>{
     filterState.direction=value;viewState.statsHabitFilter={...filterState};update();sync();
   });
-  categoryGroup=makeChips('stats-category-filters','Filter by category',categories,filterState.category,value=>{
+  groups.category=makeChips('stats-category-filters','Filter by category',categories,filterState.category,value=>{
     filterState.category=value;viewState.statsHabitFilter={...filterState};update();sync();
   });
-  view.appendChild(directionGroup);view.appendChild(categoryGroup);view.appendChild(count);view.appendChild(list);
+  view.appendChild(groups.direction);view.appendChild(groups.category);view.appendChild(count);view.appendChild(list);
   search.addEventListener('input',update);
   sort.addEventListener('change',()=>{viewState.statsPreferences.sort=sort.value;saveStatsPreferences();update();});
   update();sync();
