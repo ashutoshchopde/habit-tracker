@@ -1485,7 +1485,7 @@ function buildDailyAttainmentSeries(entries,today,windowDays,goalLookup,context)
       const dateKey=context.formatLocalDate(date);
       for(const entry of entries){
         const eventsByDate=entry.habit && entry.habit.id ? goalLookup.get(entry.habit.id) : null;
-        if(context.isRestDay(entry.habit,date)) restDaysExcluded++;
+        if(context.isScheduledOn(entry.habit,date) && context.isRestDay(entry.habit,date)) restDaysExcluded++;
         const evalDay=evaluateDayStateForHabit(entry.habit,date,dateKey,eventsByDate,context);
         if(evalDay.scheduled){
           scheduledTotal++;
