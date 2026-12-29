@@ -1564,7 +1564,7 @@ function computeStreaks(h, today){
       if (isScheduledOn(h, s)){
         if (isCompletedOnDate(h,s)){
           run++; if (run > best) best = run;
-        } else if (isHabitOnVacation(h,s,todayKey)){
+        } else if (isExcusedDay(h,s,todayKey)){
           // Preserve run across vacation dates.
         } else if (state.graceEnabled){
           const wk = getWeekKey(s);
