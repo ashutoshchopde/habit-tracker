@@ -2882,6 +2882,7 @@ function computeBestDayOfWeek(active,today){
   );
   return result ? {
     day:getWeekdayLabels(0,'long')[result.dayIndex],
+    dayIndex:result.dayIndex,
     rate:result.rate
   } : null;
 }
