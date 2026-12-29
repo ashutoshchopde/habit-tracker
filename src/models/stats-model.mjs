@@ -40,6 +40,63 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     }
   }
 
+
+  function computeWeeklyStreaks(habit,today,selectors){
+    requireSelectors(selectors,['getWeekStart','expectedForWeek','countDoneInRange'],
+      'Weekly streaks require week, expected-count and completion-count selectors');
+    if(!habit || typeof habit!=='object' || !isValidCalendarDateKey(habit.startDate) || habit.paused){
+      return {current:0,best:0};
+    }
+    const currentDate=cloneLocalDate(today,'Today');
+    const habitStart=new Date(habit.startDate+'T00:00:00');
+    const weekStart=cloneLocalDate(selectors.getWeekStart(currentDate),'Current week start');
+    const firstWeekStart=cloneLocalDate(selectors.getWeekStart(habitStart),'First habit week start');
+    const expectedFor=(start)=>{
+      const value=selectors.expectedForWeek(habit,start);
+      return Number.isFinite(value)?Math.max(0,value):0;
+    };
+    const completedFor=(start,end)=>{
+      const value=selectors.countDoneInRange(habit,start,end);
+      return Number.isFinite(value)?Math.max(0,value):0;
+    };
+    let current=0;
+    const currentTarget=expectedFor(weekStart);
+    if(currentTarget>0 && completedFor(weekStart,currentDate)>=currentTarget) current++;
+
+    const previous=new Date(weekStart);
+    previous.setDate(previous.getDate()-7);
+    while(previous>=firstWeekStart){
+      const target=expectedFor(previous);
+      if(target>0){
+        const end=new Date(previous);
+        end.setDate(end.getDate()+6);
+        if(completedFor(previous,end)>=target) current++;
+        else break;
+      }
+      previous.setDate(previous.getDate()-7);
+    }
+
+    let best=current;
+    let run=0;
+    const cursor=new Date(firstWeekStart);
+    while(cursor<=weekStart){
+      const target=expectedFor(cursor);
+      if(target>0){
+        const isCurrent=cursor.getTime()===weekStart.getTime();
+        const end=isCurrent?currentDate:new Date(cursor);
+        if(!isCurrent) end.setDate(end.getDate()+6);
+        if(completedFor(cursor,end)>=target){
+          run++;
+          best=Math.max(best,run);
+        }else if(!isCurrent){
+          run=0;
+        }
+      }
+      cursor.setDate(cursor.getDate()+7);
+    }
+    return {current,best};
+  }
+
   function computeWeekReview(active,weekStart,today,selectors){
     requireSelectors(selectors,[
       'isScheduledOn','expectedForWeek','countDoneInRange',
@@ -253,7 +310,7 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
       cursor.setDate(cursor.getDate()+1);
     }
     let bestDayIndex = -1;
-    let bestRate = 0;
+    let bestRate = -1;
     for(let weekday=0;weekday<7;weekday++){
       if(dayStats[weekday].scheduled<minimumSamples) continue;
       const rate=dayStats[weekday].done/dayStats[weekday].scheduled;
@@ -283,7 +340,7 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     start.setDate(start.getDate()-lookbackDays);
     let best = null;
     for(const habit of list){
-      const completed = selectors.countDoneInRange(habit,start,currentDate);
+      const rawCompleted = selectors.countDoneInRange(habit,start,currentDate);
       let scheduled = 0;
       const cursor = new Date(start);
       while(cursor<=currentDate){
@@ -292,6 +349,8 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
         cursor.setDate(cursor.getDate()+1);
       }
       if(scheduled<minimumSamples) continue;
+      const completed=Number.isFinite(rawCompleted)
+        ? Math.min(scheduled,Math.max(0,rawCompleted)) : 0;
       const rate=completed/scheduled;
       if(!best || rate>best.rate) best={habit,rate,completed,scheduled};
     }
@@ -397,6 +456,10 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
         ? daysBetweenDateKeys(last.date,todayKey)
         : daysBetweenDateKeys(habit.startDate,todayKey);
       let bestRecoveryStreak=currentStreak;
+      if(events.length){
+        bestRecoveryStreak=Math.max(bestRecoveryStreak,
+          Math.max(0,daysBetweenDateKeys(habit.startDate,events[0].date)-1));
+      }
       for(let index=1;index<events.length;index++){
         bestRecoveryStreak=Math.max(bestRecoveryStreak,
           daysBetweenDateKeys(events[index-1].date,events[index].date)-1);
@@ -617,6 +680,7 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
   }
 
 export const StatsModel = Object.freeze({
+  computeWeeklyStreaks,
   computeWeekReview,
   computeHabitAdjustmentSuggestions,
   computeBestDayOfWeek,

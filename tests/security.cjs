@@ -1456,7 +1456,7 @@ test('daily notes remain bounded across the extracted Calendar view and backup i
 });
 
 test('date-key and StatsModel are consumed through named ESM exports',()=>{
-  assert.ok(app.includes("import { toLocalDateKey } from './utils/date-key.mjs';"));
+  assert.ok(app.includes("import { toLocalDateKey,toUtcDayNumber } from './utils/date-key.mjs';"));
   assert.ok(app.includes("import { StatsModel } from './models/stats-model.mjs';"));
   assert.ok(app.includes('return toLocalDateKey(d);'));
   assert.doesNotMatch(app,/window\.StatsModel|window\.HabitDateKey/);

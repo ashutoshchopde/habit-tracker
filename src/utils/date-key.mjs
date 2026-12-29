@@ -1,3 +1,13 @@
+export function toUtcDayNumber(value){
+  const timestamp=value && typeof value.getTime==='function' ? value.getTime() : NaN;
+  if(!Number.isFinite(timestamp)) throw new TypeError('A valid Date is required to calculate a UTC calendar day');
+  const date=new Date(timestamp);
+  const utcDate=new Date(0);
+  utcDate.setUTCHours(0,0,0,0);
+  utcDate.setUTCFullYear(date.getFullYear(),date.getMonth(),date.getDate());
+  return Math.floor(utcDate.getTime()/86400000);
+}
+
 export function toLocalDateKey(value){
   const timestamp = value && typeof value.getTime === 'function'
     ? value.getTime()
