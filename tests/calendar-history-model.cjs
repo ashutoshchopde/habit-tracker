@@ -263,3 +263,21 @@ test('future and unscheduled calendar dates are disabled and cannot alter comple
   assert.equal(offSchedule.canToggleCompletion,false);
   assert.deepEqual(plain(offSchedule.stateLabels),['not completed','not scheduled for this habit']);
 });
+
+
+test('history summaries exclude manually excused dates from scheduled and completion totals',()=>{
+  const start=new Date(2026,0,5);
+  const end=new Date(2026,0,7);
+  const today=new Date(2026,0,7);
+  const result=model.summarizeHistoryRange([{id:'daily'}],start,end,today,{
+    isScheduledOn:()=>true,
+    isExcusedDay:(_habit,date)=>date.getDate()===6,
+    isCompletedOnDate:()=>true
+  });
+  assert.deepEqual(plain(result.days.map(day=>[day.date.getDate(),day.scheduled,day.done])),[
+    [5,1,1],[6,0,0],[7,1,1]
+  ]);
+  assert.equal(result.totalScheduled,2);
+  assert.equal(result.totalDone,2);
+  assert.equal(result.completionRate,100);
+});

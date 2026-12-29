@@ -275,3 +275,11 @@ test('Stats controller derives suggestions from the model and passes edit workfl
   assert.equal(h.calls.openHabitForm,h.state.habits[0]);
 });
 
+
+
+test('weekly review passes the canonical rest-day selector as its excused-day selector',async()=>{
+  await modulesReady;
+  const h=createHarness();
+  const result=h.controller.computeWeekReview(h.state.habits,new Date(2026,11,14),new Date(2026,11,20));
+  assert.equal(result.selectors.isExcusedDay,h.dependencies.isRestDay);
+});

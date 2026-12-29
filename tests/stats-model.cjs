@@ -572,3 +572,45 @@ test('per-habit consistency trends clamp long windows and reject missing selecto
   assert.equal(bounded.weeks.length,52);
   assert.throws(()=>model.computeHabitConsistencyTrend(habit,today,{}),/Consistency trends require/);
 });
+
+
+test('weekly review excludes manually excused days from daily opportunities and active-day counts',()=>{
+  const start=new Date(2026,0,5);
+  const today=new Date(2026,0,11);
+  const habit={id:'daily',name:'Daily',type:'daily',startDate:'2026-01-01'};
+  const restKey='2026-01-07';
+  const selectors={
+    isScheduledOn:()=>true,
+    isExcusedDay:(_habit,date)=>date.getFullYear()===2026&&date.getMonth()===0&&date.getDate()===7,
+    expectedForWeek:()=>7,
+    countDoneInRange:()=>7,
+    isCompletedOnDate:()=>true,
+    sanitizeCategory:value=>value||'Personal',
+    getWeekStart:date=>new Date(date.getFullYear(),date.getMonth(),date.getDate()-((date.getDay()+6)%7))
+  };
+  const review=model.computeWeekReview([habit],start,today,selectors);
+  assert.equal(review.totalExpected,6);
+  assert.equal(review.totalCompleted,6);
+  assert.equal(review.activeDays,6);
+  assert.equal(review.habits[0].completionRate,100);
+  assert.notEqual(restKey,'');
+});
+
+test('best-day and most-consistent insights omit excused scheduled days from their denominators',()=>{
+  const today=new Date(2026,11,17);
+  const habit={id:'one',name:'One'};
+  const selectors={
+    isScheduledOn:()=>true,
+    isExcusedDay:(_habit,date)=>date.getDay()===1,
+    isCompletedOnDate:()=>true,
+    countDoneInRange:()=>7
+  };
+  const best=model.computeBestDayOfWeek([habit],today,selectors,{lookbackDays:6,minimumSamples:1});
+  assert.ok(best);
+  const consistent=model.computeMostConsistent([habit,{id:'two',name:'Two'}],today,{
+    ...selectors,
+    countDoneInRange:()=>7
+  },{lookbackDays:6,minimumSamples:1});
+  assert.ok(consistent);
+  assert.equal(consistent.s,6);
+});
