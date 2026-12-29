@@ -91,33 +91,50 @@ function renderHeatmapDayDetails(container,active,date){
     container.appendChild(el('p',{class:'habit-meta'},'No habits were scheduled for this date.'));
     return;
   }
-  const list = el('div',{class:'heatmap-day-detail-list'});
-  for (const habit of scheduled){
-    const rest = isRestDay(habit,date);
-    const done = isCompletedOnDate(habit,date);
-    const tracked = ['quantitative','timer'].includes(habit.trackingType) ? getTrackingProgress(habit,date) : null;
-    const status = rest ? 'Rest day' : done ? 'Completed' :
-      tracked && tracked.current>0 ? 'In progress' : 'Not completed';
-    const row = el('div',{class:'heatmap-day-detail-row'},
-      el('span',{},habit.name),
-      el('span',{class:'heatmap-day-detail-status'+(done?' is-complete':'')},status)
-    );
-    if (!rest && !habit.paused && !habit.archived && date <= todayDate()){
-      if (['quantitative','timer'].includes(habit.trackingType) &&
-          (!habit.goalDirection || habit.goalDirection === 'build')){
-        const action = el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},'Log progress');
-        action.onclick = () => openTrackingEntry(habit.id,date);
-        row.appendChild(action);
-      } else if (!habit.goalDirection || habit.goalDirection === 'build'){
-        const action = el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},
-          done ? 'Undo completion' : 'Backfill');
-        action.onclick = () => toggleHabitDay(habit.id,date);
-        row.appendChild(action);
+  const filterBar=el('div',{class:'heatmap-detail-filters',role:'group','aria-label':'Filter scheduled habits'});
+  const list=el('div',{class:'heatmap-day-detail-list'});
+  let missedOnly=true;
+  const renderRows=()=>{
+    list.replaceChildren();
+    const visible=scheduled.filter(h=>{
+      if(!missedOnly) return true;
+      if(isRestDay(h,date) || isCompletedOnDate(h,date)) return false;
+      const progress=['quantitative','timer'].includes(h.trackingType)?getTrackingProgress(h,date):null;
+      return !(progress && progress.current>0);
+    });
+    for(const habit of visible){
+      const rest=isRestDay(habit,date),done=isCompletedOnDate(habit,date);
+      const tracked=['quantitative','timer'].includes(habit.trackingType)?getTrackingProgress(habit,date):null;
+      const status=rest?'Rest day':done?'Completed':tracked&&tracked.current>0?'In progress':'Not completed';
+      const row=el('div',{class:'heatmap-day-detail-row'},
+        el('span',{},habit.name),
+        el('span',{class:'heatmap-day-detail-status'+(done?' is-complete':'')},status));
+      if(!rest&&!habit.paused&&!habit.archived&&date<=todayDate()){
+        if(['quantitative','timer'].includes(habit.trackingType)&&(!habit.goalDirection||habit.goalDirection==='build')){
+          const action=el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},'Log progress');
+          action.onclick=()=>openTrackingEntry(habit.id,date);row.appendChild(action);
+        }else if(!habit.goalDirection||habit.goalDirection==='build'){
+          const action=el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},done?'Undo completion':'Backfill');
+          action.onclick=()=>toggleHabitDay(habit.id,date);row.appendChild(action);
+        }
       }
+      list.appendChild(row);
     }
-    list.appendChild(row);
+    if(!visible.length) list.appendChild(el('p',{class:'habit-meta'},'No missed scheduled habits for this date.'));
+  };
+  for(const [value,label] of [['missed','Missed only'],['all','All scheduled']]){
+    const button=el('button',{type:'button',class:'stats-filter-chip'+(value==='missed'?' is-selected':''),
+      'aria-pressed':String(value==='missed')},label);
+    button.onclick=()=>{
+      missedOnly=value==='missed';
+      for(const item of filterBar.children){const selected=item===button;
+        item.setAttribute('aria-pressed',String(selected));
+        item.setAttribute('class','stats-filter-chip'+(selected?' is-selected':''));}
+      renderRows();
+    };
+    filterBar.appendChild(button);
   }
-  container.appendChild(list);
+  container.appendChild(filterBar);renderRows();container.appendChild(list);
 }
 
 function renderYearHeatmap(view, active, today){
