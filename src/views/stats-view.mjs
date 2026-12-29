@@ -61,16 +61,19 @@ function renderInsights(view, active, today){
   if (!bestDay && !mostCons) return;
   const wrap = el('div', { class: 'insights' });
   if (bestDay){
-    wrap.appendChild(el('div', { class: 'insight-card' },
-      el('div', { class: 'insight-label' }, 'Best day'),
-      el('div', { class: 'insight-value' }, bestDay.day),
-      el('div', { class: 'insight-detail' }, `${bestDay.rate}% completion`)));
+    const bestCard=el('button',{type:'button',class:'insight-card is-interactive','aria-label':'Explore Build habits associated with the best day'},
+      el('div',{class:'insight-label'},'Best day'),el('div',{class:'insight-value'},bestDay.day),
+      el('div',{class:'insight-detail'},`${bestDay.rate}% completion`));
+    bestCard.onclick=()=>{viewState.statsHabitFilter={direction:'build',category:'all',weekday:null};viewState.statsTab='habits';rerender();};
+    wrap.appendChild(bestCard);
   }
   if (mostCons){
-    wrap.appendChild(el('div', { class: 'insight-card' },
-      el('div', { class: 'insight-label' }, 'Most consistent'),
-      el('div', { class: 'insight-value' }, mostCons.name),
-      el('div', { class: 'insight-detail' }, `${mostCons.pct}% · ${mostCons.c}/${mostCons.s}`)));
+    const consistentCard=el('button',{type:'button',class:'insight-card is-interactive','aria-label':'Open history for '+mostCons.name},
+      el('div',{class:'insight-label'},'Most consistent'),el('div',{class:'insight-value'},mostCons.name),
+      el('div',{class:'insight-detail'},`${mostCons.pct}% · ${mostCons.c}/${mostCons.s}`));
+    consistentCard.onclick=()=>mostCons.habitId?openCalendar(mostCons.habitId):(
+      viewState.statsHabitFilter={direction:'build',category:'all',weekday:null},viewState.statsTab='habits',rerender());
+    wrap.appendChild(consistentCard);
   }
   view.appendChild(wrap);
 }
@@ -803,7 +806,9 @@ function renderStatsCategoryBreakdown(view,active,today){
       explore.setAttribute('aria-expanded',String(expanded));
       explore.textContent = expanded ? 'Hide habits' : 'Explore habits';
     };
-    row.appendChild(explore);
+    const filterButton=el('button',{type:'button',class:'btn secondary stats-category-filter','aria-label':'Show '+name+' habits in Habits tab'},'View in Habits');
+    filterButton.onclick=()=>{viewState.statsHabitFilter={direction:'all',category:name,weekday:null};viewState.statsTab='habits';rerender();};
+    row.appendChild(explore);row.appendChild(filterButton);
     group.appendChild(row);
     group.appendChild(details);
   }
