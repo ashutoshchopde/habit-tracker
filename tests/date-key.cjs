@@ -114,3 +114,10 @@ test('Insights discard malformed start dates while retaining valid history sampl
   assert.match(view,/formatLocalDate\(hd\)!==h\.startDate/);
   assert.match(view,/\.filter\(Number\.isFinite\)/);
 });
+
+
+test('forgiving weekly windows prorate from the unadjusted weekly target before excluding rest days',()=>{
+  const app=read('src/app.js');
+  assert.match(app,/const weeklyTarget = baseExpectedForWeek\(h,week\)/);
+  assert.match(app,/const target = baseExpectedForWeek\(h,week\)/);
+});
