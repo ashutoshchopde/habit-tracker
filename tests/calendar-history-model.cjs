@@ -281,3 +281,15 @@ test('history summaries exclude manually excused dates from scheduled and comple
   assert.equal(result.totalDone,2);
   assert.equal(result.completionRate,100);
 });
+
+test('history summaries accept the shared rest-day selector alias',()=>{
+  const result=model.summarizeHistoryRange([{id:'daily'}],
+    new Date(2026,0,5),new Date(2026,0,7),new Date(2026,0,7),{
+      isScheduledOn:()=>true,
+      isRestDay:(_habit,date)=>date.getDate()===6,
+      isCompletedOnDate:()=>true
+    });
+  assert.equal(result.totalScheduled,2);
+  assert.equal(result.totalDone,2);
+  assert.equal(result.completionRate,100);
+});
