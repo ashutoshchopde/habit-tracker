@@ -309,6 +309,10 @@ test('Stats Tasks tab presents simple task counts without habit analytics',()=>{
   assert.match(harness.view.textContent,/Pending/);
   assert.match(harness.view.textContent,/Completed occurrences/);
   assert.match(harness.view.textContent,/Stopped/);
+  assert.match(harness.view.textContent,/Counts are task records, not individual occurrences/);
+  assert.match(harness.view.textContent,/Pending includes active tasks, even when overdue/);
+  assert.match(harness.view.textContent,/recurring task can contribute more than one/);
+  assert.match(harness.view.textContent,/Stopped tasks are counted separately, not as pending/);
   assert.match(harness.view.textContent,/4/);
   assert.match(harness.view.textContent,/2/);
   assert.match(harness.view.textContent,/3/);
