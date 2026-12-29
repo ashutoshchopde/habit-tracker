@@ -3086,7 +3086,7 @@ button.sre-kpi{
 .stats-filter-chip{flex:0 0 auto;min-height:36px;padding:7px 12px;border:1px solid var(--sep);border-radius:var(--radius-pill);background:var(--card);color:var(--text);font:inherit;font-size:var(--type-caption-1);white-space:nowrap}
 .stats-filter-chip.is-selected{border-color:var(--blue);background:color-mix(in srgb,var(--blue) 12%,var(--card));color:var(--blue);font-weight:650}
 .stats-filter-chip:focus-visible,.stats-habit-sort:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-.insight-card.is-interactive{width:100%;text-align:left;font:inherit;cursor:pointer}
+.insight-card.is-interactive{width:100%;text-align:start;font:inherit;cursor:pointer}
 .insight-card.is-interactive:focus-visible,.stats-category-filter:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .grafana-trend-svg [tabindex="0"]:focus-visible,.grafana-gauge-svg:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 .sre-uptime-bar[role="button"]{cursor:pointer}
