@@ -1970,7 +1970,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
     if(stCounts['at-risk']) stOptions.push({value:'at-risk',label:'At risk ('+stCounts['at-risk']+')'});
     if(stCounts.healthy) stOptions.push({value:'healthy',label:'On target ('+stCounts.healthy+')'});
     if(stCounts.warning) stOptions.push({value:'warning',label:'Watch ('+stCounts.warning+')'});
-    if(stCounts.breached) stOptions.push({value:'breached',label:'Breached ('+stCounts.breached+')'});
+    if(stCounts.breached) stOptions.push({value:'breached',label:'Off track ('+stCounts.breached+')'});
     if(stCounts.unrated) stOptions.push({value:'unrated',label:'Unrated ('+stCounts.unrated+')'});
     if(!stOptions.some(opt=>opt.value===filters.status)) filters.status='all';
     setSelectOptions(el,statusSelect,stOptions,filters.status);
@@ -2060,7 +2060,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
       ? (buildEvaluated.length && totalMissed>0?'Off track':'—')
       : burnRate.toFixed(1)+'×';
     const burnRateDetail=burnRate===null
-      ? (!buildEvaluated.length?'Not evaluated':(totalMissed>0?totalMissed+' misses · zero allowance':'No positive error budget'))
+      ? (!buildEvaluated.length?'Not evaluated':(totalMissed>0?totalMissed+' misses · no allowance':'No missed leeway allowance'))
       : (burnRate>1 ? 'Above missed leeway' : burnRate>=0.5 ? 'Leeway getting low' : 'Comfortable pace');
 
     const overallState=breachedCount>0
@@ -2124,7 +2124,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
     addKpi(
       'Missed leeway left',
       buildEvaluated.length ? totalRemainingBudget+' / '+totalAllowedBudget : '—',
-      exhaustedBudgets>0 ? exhaustedBudgets+' exhausted' : (buildEvaluated.length?'Within budget':'Not evaluated'),
+      exhaustedBudgets>0 ? exhaustedBudgets+' fully used' : (buildEvaluated.length?'Leeway available':'Not evaluated'),
       exhaustedBudgets>0 ? 'warning' : (buildEvaluated.length?'healthy':null),
       showBuildBudgets,
       'Explore Build habit missed leeway'
