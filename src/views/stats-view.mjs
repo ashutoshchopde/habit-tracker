@@ -1452,11 +1452,13 @@ function buildSreUptimeStrip(habit,today,windowDays,eventsByDate,context){
       }));
     }
   }
-  if(typeof context.openCalendar==='function'){
-    strip.addEventListener('click',()=>context.openCalendar(habit.id));
-    strip.addEventListener('keydown',event=>{
-      if(event && (event.key==='Enter'||event.key===' ')){event.preventDefault();context.openCalendar(habit.id);}
-    });
+  if(typeof context.openCalendar==='function' && habit.id){
+    strip.onclick=()=>context.openCalendar(habit.id);
+    strip.onkeydown=event=>{
+      if(event && (event.key==='Enter'||event.key===' ')){
+        event.preventDefault();context.openCalendar(habit.id);
+      }
+    };
   }
   return strip;
 }
