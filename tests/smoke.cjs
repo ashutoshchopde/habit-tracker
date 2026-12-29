@@ -1861,7 +1861,7 @@ async function main() {
     await statsHabitSearch.fill('journaling');
     assert.equal(await page.locator('[data-stats-habit]').count(), 1);
     await statsHabitSearch.fill('no-match');
-    await page.getByText('No habits match your search.', { exact:true }).waitFor();
+    await page.getByText('No habits match your filters.', { exact:true }).waitFor();
     await statsHabitSearch.fill('');
     await page.locator('[data-stats-habit]').filter({hasText:'Evening journaling'}).click();
     await page.getByText(/Current streak/).waitFor();
