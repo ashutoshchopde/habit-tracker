@@ -859,6 +859,9 @@ test('Weekly review exposes direct editing and data-backed changes that require 
   assert.ok(edit);
   assert.ok(review);
   assert.ok(apply);
+  assert.match(harness.view.textContent,/Target completion compares completed opportunities with the target for the selected week/);
+  assert.match(harness.view.textContent,/Active days are distinct days with at least one completed scheduled habit, not a streak/);
+  assert.match(harness.view.textContent,/Suggestions compare the four previous full weeks and open a proposed edit; nothing changes until you save it/);
   edit.onclick();
   assert.equal(harness.calls.openHabitForm[0],habit);
   review.onclick();
