@@ -149,6 +149,7 @@ export function createStatsController(dependencies){
     controllerState.weekReviewOffset=0;
     controllerState.yearHeatmapOffset=0;
     controllerState.sreFilters=null;
+    controllerState.statsHabitFilter={direction:'all',category:'all',weekday:null};
     return true;
   }
 
