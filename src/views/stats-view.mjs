@@ -64,7 +64,7 @@ function renderInsights(view, active, today){
     const bestCard=el('button',{type:'button',class:'insight-card is-interactive','aria-label':'Explore Build habits associated with the best day'},
       el('div',{class:'insight-label'},'Best day'),el('div',{class:'insight-value'},bestDay.day),
       el('div',{class:'insight-detail'},`${bestDay.rate}% completion`));
-    bestCard.onclick=()=>{viewState.statsHabitFilter={direction:'build',category:'all',weekday:null};viewState.statsTab='habits';rerender();};
+    bestCard.onclick=()=>{viewState.statsHabitFilter={direction:'build',category:'all',weekday:Number.isInteger(bestDay.dayIndex)?bestDay.dayIndex:null};viewState.statsTab='habits';rerender();};
     wrap.appendChild(bestCard);
   }
   if (mostCons){
