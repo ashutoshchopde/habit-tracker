@@ -576,6 +576,41 @@ test('per-habit consistency trends clamp long windows and reject missing selecto
 });
 
 
+test('weekly review and insights consistently accept rest-day and vacation exclusion selectors',()=>{
+  const start=new Date(2026,0,5);
+  const today=new Date(2026,0,11);
+  const habit={id:'daily',name:'Daily',type:'daily',startDate:'2026-01-01'};
+  const restMonday=(_habit,date)=>date.getDay()===1;
+  const review=model.computeWeekReview([habit],start,today,{
+    isScheduledOn:()=>true,
+    isRestDay:restMonday,
+    expectedForWeek:()=>7,
+    countDoneInRange:()=>7,
+    isCompletedOnDate:()=>true,
+    sanitizeCategory:value=>value||'Personal',
+    getWeekStart:date=>new Date(date.getFullYear(),date.getMonth(),date.getDate()-((date.getDay()+6)%7))
+  });
+  assert.equal(review.totalExpected,6);
+  assert.equal(review.totalCompleted,6);
+  assert.equal(review.activeDays,6);
+
+  const best=model.computeBestDayOfWeek([habit],today,{
+    isScheduledOn:()=>true,
+    isRestDay:restMonday,
+    isCompletedOnDate:()=>true
+  },{lookbackDays:6,minimumSamples:1});
+  assert.deepEqual(plain(best),{dayIndex:2,rate:100});
+
+  const consistent=model.computeMostConsistent([habit,{id:'second',name:'Second'}],today,{
+    isScheduledOn:()=>true,
+    isVacationDay:restMonday,
+    countDoneInRange:()=>7
+  },{lookbackDays:6,minimumSamples:1});
+  assert.equal(consistent.s,6);
+  assert.equal(consistent.c,6);
+  assert.equal(consistent.pct,100);
+});
+
 test('weekly review excludes manually excused days from daily opportunities and active-day counts',()=>{
   const start=new Date(2026,0,5);
   const today=new Date(2026,0,11);
