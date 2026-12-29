@@ -1925,7 +1925,10 @@ async function main() {
     await page.locator('.year-grid-scroll').waitFor();
     await page.locator('.week-review-heading strong').waitFor();
     await page.getByText('Week to date', { exact:true }).waitFor();
-    await page.getByText('By category', { exact:true }).waitFor();
+    const categoryDirectionGroup=page.locator('#stats-category-direction');
+    await categoryDirectionGroup.waitFor();
+    await categoryDirectionGroup.getByRole('button',{name:'Build',exact:true}).waitFor();
+    await page.locator('.stats-category-month-label').waitFor();
     await page.locator('.category-mark').filter({ hasText:'L' }).waitFor();
     const weeklyNext = page.getByRole('button', { name:'Next week' });
     assert.equal(await weeklyNext.isDisabled(), true);
