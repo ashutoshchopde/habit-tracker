@@ -235,11 +235,13 @@ test('Stats view state is isolated, resettable and invalidated after disposal',a
   viewState.statsTab='trends';
   viewState.heatmapState={y:2025,m:8};
   viewState.weekReviewOffset=-2;
+  viewState.statsHabitFilter={direction:'break',category:'Health',weekday:2};
   assert.equal(second.controller.viewState.statsTab,'overview');
   assert.deepEqual(second.controller.viewState.heatmapState,{y:0,m:0});
   assert.equal(first.controller.resetViewState(),true);
   assert.equal(viewState.statsTab,'overview');
   assert.deepEqual(viewState.heatmapState,{y:0,m:0});
+  assert.deepEqual(viewState.statsHabitFilter,{direction:'all',category:'all',weekday:null});
   assert.equal(first.controller.dispose(),true);
   assert.equal(first.controller.render(fakeNode()),false);
   assert.equal(first.controller.savePreferences(),false);
