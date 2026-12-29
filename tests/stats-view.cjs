@@ -243,9 +243,13 @@ test('Stats Overview tab omits the Habit snapshot section', () => {
 test('Stats Habits tab exposes search, sort, direction and category filters', () => {
   const harness = createHarness('habits');
   const habit = { id: 'h1', name: 'Read', category: 'Learning', archived: false, order: 0 };
-  harness.context.state.habits = [habit];
+  const breakHabit = { id: 'h2', name: 'Avoid soda', category: 'Health', goalDirection: 'break', archived: false, order: 1 };
+  harness.context.state.habits = [habit,breakHabit];
   harness.context.computeWeekReview = () => ({
-    habits: [{ id: 'h1', completionRate: 80, completed: 4, expected: 5, paused: false }]
+    habits: [
+      { id: 'h1', completionRate: 80, completed: 4, expected: 5, paused: false },
+      { id: 'h2', completionRate: 50, completed: 2, expected: 4, paused: false }
+    ]
   });
   harness.context.getWeekStart = date => new Date(date);
   harness.context.filterTodayHabits = (items, query, category) => {
@@ -267,6 +271,17 @@ test('Stats Habits tab exposes search, sort, direction and category filters', ()
   search.value = 'missing';
   search.listeners.input();
   assert.match(harness.view.textContent, /No habits match your filters/);
+  search.value=''; search.listeners.input();
+  const sort=harness.nodes.get('stats-habit-sort');
+  sort.value='name'; sort.listeners.change();
+  assert.equal(harness.viewState.statsPreferences.sort,'name');
+  const buttons=[];
+  const walk=node=>{if(node&&typeof node==='object'){if(node.tag==='button')buttons.push(node);for(const child of node.children||[])walk(child);}};
+  walk(harness.view);
+  const breakFilter=buttons.find(node=>node.textContent==='Break');
+  assert.ok(breakFilter); breakFilter.click();
+  assert.equal(harness.viewState.statsHabitFilter.direction,'break');
+  assert.match(harness.view.textContent,/1 habit/);
 });
 
 test('Stats Habits rows show a 12-week consistency trend separately from weekly progress',()=>{
