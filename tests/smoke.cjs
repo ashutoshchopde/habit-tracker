@@ -1106,7 +1106,7 @@ async function main() {
     assert.deepEqual(trendsOrder,['categories','weekly','monthly','yearly'],
       'Trends disclosures must appear in the requested Category, Weekly, Monthly, Yearly order');
 
-    // Personal Reliability Overview keeps SLO, error budget and streak as separate signals.
+    // Habit progress overview keeps goal pace, missed leeway and streak as separate signals.
     await uiRegressionPage.evaluate(()=>{
       const api=window.__HT_TEST_API__;
       const today=new Date();
@@ -1133,15 +1133,16 @@ async function main() {
       }
     });
     await uiRegressionPage.locator('#stats-tab-overview').click();
+    await uiRegressionPage.locator('.stats-overview-details > summary').click();
     const reliabilityRow=uiRegressionPage.locator('.stats-sre-row')
       .filter({hasText:'Overview reliability example'});
     await reliabilityRow.waitFor();
     assert.equal(await reliabilityRow.locator('.stats-sre-metric').count(),3,
       'Build reliability overview must render SLO, error budget and streak as three distinct metrics');
     const reliabilityMetrics=await reliabilityRow.locator('.stats-sre-metric').allInnerTexts();
-    assert.match(reliabilityMetrics[0],/SLO attainment/i);
+    assert.match(reliabilityMetrics[0],/Goal pace/i);
     assert.match(reliabilityMetrics[0],/86%/);
-    assert.match(reliabilityMetrics[1],/Error budget/i);
+    assert.match(reliabilityMetrics[1],/Missed leeway/i);
     assert.match(reliabilityMetrics[1],/0 of 1/);
     assert.match(reliabilityMetrics[2],/Streak/i);
     assert.match(reliabilityMetrics[2],/2 current/);
@@ -1844,7 +1845,10 @@ async function main() {
     assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), null);
     await page.getByRole('tab', { name:'Overview' }).waitFor();
     assert.equal(await page.getByRole('tab', { name:'Overview' }).getAttribute('aria-selected'), 'true');
-    await page.getByText('Personal reliability overview', { exact:true }).waitFor();
+    await page.getByText('Explore habit progress and trends', { exact:true }).waitFor();
+    const overviewInsights=page.locator('.stats-overview-details');
+    assert.equal(await overviewInsights.evaluate(node=>node.open),false,
+      'Detailed habit trends should stay collapsed until requested on Overview');
     assert.equal(await page.getByText('Habit snapshot', { exact:true }).count(), 0);
     await page.getByText('Consistency, not perfection', { exact:true }).waitFor();
     await page.getByText('Last 7 days', { exact:true }).waitFor();
