@@ -1541,6 +1541,7 @@ function buildGrafanaGaugePanel(el,context,avgAttainment,targetPct,overallState,
       ? 'No rated SLO attainment in window'
       : 'Mean SLO attainment '+avgAttainment+' percent against '+targetPct+' percent target'
   },
+    makeSvgNode(context,'title',{},'Mean SLO attainment '+(avgAttainment===null?'not rated':avgAttainment+'%')+' against '+targetPct+'% target. Forgiven opportunities in the last 30 days: '+(context.forgivenessSummary?.last30Days?.tolerated ?? 'not available')+'. Rest days excluded in the last 30 days: '+(context.forgivenessSummary?.last30Days?.restDays ?? 'not available')+'.'),
     makeSvgNode(context,'path',{
       class:'grafana-gauge-track',
       d:'M 24 86 A 66 66 0 0 1 156 86',
@@ -1653,7 +1654,7 @@ function buildGrafanaTrendPanel(el,context,series,targetPct,windowDays){
       rx:'2',
       'data-label':point.label,
       'data-rate':String(point.rate)
-    },makeSvgNode(context,'title',{},point.date+(point.endDate!==point.date?' – '+point.endDate:'')+': '+point.met+' completed / '+point.scheduled+' eligible opportunities; '+point.restDaysExcluded+' rest-day exclusions in this interval. Forgiven opportunities are reported in the weekly consistency summary.')));
+    },makeSvgNode(context,'title',{},point.date+(point.endDate!==point.date?' – '+point.endDate:'')+': '+point.met+' completed / '+point.scheduled+' eligible opportunities; '+point.restDaysExcluded+' rest-day exclusions in this interval; '+(context.forgivenessSummary?.last30Days?.tolerated ?? 'not available')+' forgiven opportunities in the last 30 days.')));
     polyPoints.push(cx.toFixed(1)+','+y.toFixed(1));
   });
 
@@ -1793,6 +1794,10 @@ export function renderSreReliabilityOverview(view,habits,today,context){
     throw new TypeError('Stats reliability overview requires a complete view context');
   }
   const {el,getSreReliabilityMetrics,computeStreaks,openCalendar,getHabitConsistencyTrend}=context;
+  const buildHabitsForForgiveness=habits.filter(h=>(h.goalDirection||'build')==='build');
+  const forgivenessSummary=typeof context.computeForgivingSummary==='function'
+    ? context.computeForgivingSummary(buildHabitsForForgiveness,today) : null;
+  const chartContext={...context,forgivenessSummary};
   const categoryOf=typeof context.sanitizeCategory==='function'
     ? habit=>context.sanitizeCategory(habit.category)
     : habit=>(habit && habit.category ? String(habit.category) : 'Personal');
@@ -2036,7 +2041,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
 
     // Row 1: Gauge + 4 KPI stat panels
     const panelRow=el('div',{class:'grafana-panel-row'});
-    panelRow.appendChild(buildGrafanaGaugePanel(el,context,avgAttainment,avgTarget,overallState,windowDays));
+    panelRow.appendChild(buildGrafanaGaugePanel(el,chartContext,avgAttainment,avgTarget,overallState,windowDays));
 
     const directionParts=[];
     if(buildCount) directionParts.push(buildCount+' build');
@@ -2104,7 +2109,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
     // Row 2: Daily attainment SVG chart (when schedule selectors are wired)
     const series=buildDailyAttainmentSeries(entries,today,windowDays,goalLookup,context);
     if(series && entries.length>0){
-      dashboardBody.appendChild(buildGrafanaTrendPanel(el,context,series,avgTarget,windowDays));
+      dashboardBody.appendChild(buildGrafanaTrendPanel(el,chartContext,series,avgTarget,windowDays));
     }
 
     // Row 3: Health distribution bar
