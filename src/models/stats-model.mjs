@@ -355,6 +355,7 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
       if(!best || rate>best.rate) best={habit,rate,completed,scheduled};
     }
     return best ? {
+      habitId:best.habit.id,
       name:best.habit.name,
       pct:Math.round(best.rate*100),
       c:best.completed,
@@ -362,7 +363,7 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     } : null;
   }
 
-  function rankHabits(active,review,sort){
+  function rankHabits(active,review,sort,selectors){
     const statsById = new Map((review && Array.isArray(review.habits) ? review.habits : [])
       .map(item=>[item.id,item]));
     const habits = (Array.isArray(active) ? active : []).slice();
@@ -372,6 +373,13 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
       const rateA=statsA ? statsA.completionRate : null;
       const rateB=statsB ? statsB.completionRate : null;
       if(sort==='name') return a.name.localeCompare(b.name);
+      if(sort==='streak' && selectors && typeof selectors.computeStreaks==='function'){
+        const streakA=selectors.computeStreaks(a,selectors.today);
+        const streakB=selectors.computeStreaks(b,selectors.today);
+        const currentA=streakA && Number.isFinite(streakA.current) ? streakA.current : 0;
+        const currentB=streakB && Number.isFinite(streakB.current) ? streakB.current : 0;
+        return currentB-currentA || a.name.localeCompare(b.name);
+      }
       if(rateA==null && rateB!=null) return 1;
       if(rateB==null && rateA!=null) return -1;
       if(rateA==null && rateB==null){

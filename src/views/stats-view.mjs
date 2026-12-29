@@ -1,10 +1,11 @@
+import { HISTORY_LEVEL_THRESHOLDS } from '../models/history-level-thresholds.mjs';
 import { setPercentageStyle,setGridColumnCount } from '../utils/view-style.mjs';
 export function renderStatsView(view, context) {
     if (!context || typeof context !== 'object') {
       throw new TypeError('Stats view requires an application context');
     }
     const {
-      state, document, el, icon, HABIT_CATEGORIES, todayDate, rerender,
+      state, document, el, icon, HABIT_CATEGORIES, todayDate, rerender, computeStreaks,
       CalendarHistoryModel, StatsModel, statsDisclosureKeys,
       viewState, computeBestDayOfWeek, computeForgivingSummary,
       computeMostConsistent, computeWeekReview, computeHabitAdjustmentSuggestions, computeYearActivity,
@@ -60,16 +61,19 @@ function renderInsights(view, active, today){
   if (!bestDay && !mostCons) return;
   const wrap = el('div', { class: 'insights' });
   if (bestDay){
-    wrap.appendChild(el('div', { class: 'insight-card' },
-      el('div', { class: 'insight-label' }, 'Best day'),
-      el('div', { class: 'insight-value' }, bestDay.day),
-      el('div', { class: 'insight-detail' }, `${bestDay.rate}% completion`)));
+    const bestCard=el('button',{type:'button',class:'insight-card is-interactive','aria-label':'Explore Build habits associated with the best day'},
+      el('div',{class:'insight-label'},'Best day'),el('div',{class:'insight-value'},bestDay.day),
+      el('div',{class:'insight-detail'},`${bestDay.rate}% completion`));
+    bestCard.onclick=()=>{viewState.statsHabitFilter={direction:'build',category:'all',weekday:Number.isInteger(bestDay.dayIndex)?bestDay.dayIndex:null};viewState.statsTab='habits';rerender();};
+    wrap.appendChild(bestCard);
   }
   if (mostCons){
-    wrap.appendChild(el('div', { class: 'insight-card' },
-      el('div', { class: 'insight-label' }, 'Most consistent'),
-      el('div', { class: 'insight-value' }, mostCons.name),
-      el('div', { class: 'insight-detail' }, `${mostCons.pct}% · ${mostCons.c}/${mostCons.s}`)));
+    const consistentCard=el('button',{type:'button',class:'insight-card is-interactive','aria-label':'Open history for '+mostCons.name},
+      el('div',{class:'insight-label'},'Most consistent'),el('div',{class:'insight-value'},mostCons.name),
+      el('div',{class:'insight-detail'},`${mostCons.pct}% · ${mostCons.c}/${mostCons.s}`));
+    consistentCard.onclick=()=>mostCons.habitId?openCalendar(mostCons.habitId):(
+      viewState.statsHabitFilter={direction:'build',category:'all',weekday:null},viewState.statsTab='habits',rerender());
+    wrap.appendChild(consistentCard);
   }
   view.appendChild(wrap);
 }
@@ -90,33 +94,50 @@ function renderHeatmapDayDetails(container,active,date){
     container.appendChild(el('p',{class:'habit-meta'},'No habits were scheduled for this date.'));
     return;
   }
-  const list = el('div',{class:'heatmap-day-detail-list'});
-  for (const habit of scheduled){
-    const rest = isRestDay(habit,date);
-    const done = isCompletedOnDate(habit,date);
-    const tracked = ['quantitative','timer'].includes(habit.trackingType) ? getTrackingProgress(habit,date) : null;
-    const status = rest ? 'Rest day' : done ? 'Completed' :
-      tracked && tracked.current>0 ? 'In progress' : 'Not completed';
-    const row = el('div',{class:'heatmap-day-detail-row'},
-      el('span',{},habit.name),
-      el('span',{class:'heatmap-day-detail-status'+(done?' is-complete':'')},status)
-    );
-    if (!rest && !habit.paused && !habit.archived && date <= todayDate()){
-      if (['quantitative','timer'].includes(habit.trackingType) &&
-          (!habit.goalDirection || habit.goalDirection === 'build')){
-        const action = el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},'Log progress');
-        action.onclick = () => openTrackingEntry(habit.id,date);
-        row.appendChild(action);
-      } else if (!habit.goalDirection || habit.goalDirection === 'build'){
-        const action = el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},
-          done ? 'Undo completion' : 'Backfill');
-        action.onclick = () => toggleHabitDay(habit.id,date);
-        row.appendChild(action);
+  const filterBar=el('div',{class:'heatmap-detail-filters',role:'group','aria-label':'Filter scheduled habits'});
+  const list=el('div',{class:'heatmap-day-detail-list'});
+  let missedOnly=true;
+  const renderRows=()=>{
+    list.replaceChildren();
+    const visible=scheduled.filter(h=>{
+      if(!missedOnly) return true;
+      if(isRestDay(h,date) || isCompletedOnDate(h,date)) return false;
+      const progress=['quantitative','timer'].includes(h.trackingType)?getTrackingProgress(h,date):null;
+      return !(progress && progress.current>0);
+    });
+    for(const habit of visible){
+      const rest=isRestDay(habit,date),done=isCompletedOnDate(habit,date);
+      const tracked=['quantitative','timer'].includes(habit.trackingType)?getTrackingProgress(habit,date):null;
+      const status=rest?'Rest day':done?'Completed':tracked&&tracked.current>0?'In progress':'Not completed';
+      const row=el('div',{class:'heatmap-day-detail-row'},
+        el('span',{},habit.name),
+        el('span',{class:'heatmap-day-detail-status'+(done?' is-complete':'')},status));
+      if(!rest&&!habit.paused&&!habit.archived&&date<=todayDate()){
+        if(['quantitative','timer'].includes(habit.trackingType)&&(!habit.goalDirection||habit.goalDirection==='build')){
+          const action=el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},'Log progress');
+          action.onclick=()=>openTrackingEntry(habit.id,date);row.appendChild(action);
+        }else if(!habit.goalDirection||habit.goalDirection==='build'){
+          const action=el('button',{class:'btn secondary',type:'button',style:'margin-top:0'},done?'Undo completion':'Backfill');
+          action.onclick=()=>toggleHabitDay(habit.id,date);row.appendChild(action);
+        }
       }
+      list.appendChild(row);
     }
-    list.appendChild(row);
+    if(!visible.length) list.appendChild(el('p',{class:'habit-meta'},'No missed scheduled habits for this date.'));
+  };
+  for(const [value,label] of [['missed','Missed only'],['all','All scheduled']]){
+    const button=el('button',{type:'button',class:'stats-filter-chip'+(value==='missed'?' is-selected':''),
+      'aria-pressed':String(value==='missed')},label);
+    button.onclick=()=>{
+      missedOnly=value==='missed';
+      for(const item of filterBar.children){const selected=item===button;
+        item.setAttribute('aria-pressed',String(selected));
+        item.setAttribute('class','stats-filter-chip'+(selected?' is-selected':''));}
+      renderRows();
+    };
+    filterBar.appendChild(button);
   }
-  container.appendChild(list);
+  container.appendChild(filterBar);renderRows();container.appendChild(list);
 }
 
 function renderYearHeatmap(view, active, today){
@@ -428,8 +449,8 @@ function statsHabitRow(h,stats,today){
   return row;
 }
 
-function rankedStatsHabits(active,review,sort){
-  return StatsModel.rankHabits(active,review,sort);
+function rankedStatsHabits(active,review,sort,today){
+  return StatsModel.rankHabits(active,review,sort,{computeStreaks,today});
 }
 
 function renderStatsHabitRows(container,habits,statsById,emptyMessage,today){
@@ -581,39 +602,72 @@ function renderStatsOverview(view,active,today){
 }
 
 function renderStatsHabits(view,active,today){
-  if (!active.length){
+  if(!active.length){
     view.appendChild(el('div',{class:'stats-empty'},'Add a habit to see its individual progress and history.'));
     return;
   }
-  const review = statsWeekReview(active,today);
-  const controls = el('div',{class:'stats-filters stats-filters-single'});
-  const searchWrap = el('div',{class:'stats-search-wrap'});
-  const searchIcon = el('span',{class:'stats-search-icon','aria-hidden':'true'},icon('search'));
-  const search = el('input',{
-    id:'stats-habit-search',
-    type:'search',
+  const review=statsWeekReview(active,today);
+  const filterState=viewState.statsHabitFilter || {direction:'all',category:'all',weekday:null};
+  const controls=el('div',{class:'stats-filters stats-habits-controls'});
+  const searchWrap=el('div',{class:'stats-search-wrap'});
+  const search=el('input',{id:'stats-habit-search',type:'search',
     placeholder:'Search by habit, category or tag',
-    'aria-label':'Search habits by name, category or tag'
-  });
-  searchWrap.appendChild(searchIcon);
-  searchWrap.appendChild(search);
-  controls.appendChild(searchWrap);
-  view.appendChild(controls);
-
-  const count = el('div',{class:'stats-results-count','aria-live':'polite'});
-  const list = el('div',{class:'stats-habit-list'});
-  view.appendChild(count);
-  view.appendChild(list);
-  const sortOrder = viewState.statsPreferences.sort || 'attention';
-  const updateRows = () => {
-    const filtered = filterTodayHabits(active,search.value,'all');
-    const ranked = rankedStatsHabits(filtered,review,sortOrder);
-    count.textContent = filtered.length + (filtered.length === 1 ? ' habit' : ' habits');
-    renderStatsHabitRows(list,ranked.habits,ranked.statsById,
-      'No habits match your search.',today);
+    'aria-label':'Search habits by name, category or tag'});
+  searchWrap.appendChild(el('span',{class:'stats-search-icon','aria-hidden':'true'},icon('search')));
+  searchWrap.appendChild(search); controls.appendChild(searchWrap);
+  const sort=el('select',{id:'stats-habit-sort',class:'stats-habit-sort','aria-label':'Sort habits'});
+  for(const [value,label] of [['attention','Needs attention'],['highest','Completion rate'],['streak','Current streak'],['name','Name']]){
+    sort.appendChild(el('option',{value},label));
+  }
+  sort.value=viewState.statsPreferences.sort || 'attention';
+  controls.appendChild(sort); view.appendChild(controls);
+  const count=el('div',{class:'stats-results-count','aria-live':'polite'});
+  const list=el('div',{class:'stats-habit-list'});
+  const makeChips=(className,label,items,selected,callback)=>{
+    const group=el('div',{class:className,role:'group','aria-label':label});
+    for(const item of items){
+      const button=el('button',{type:'button',class:'stats-filter-chip'+(item.value===selected?' is-selected':''),
+        'aria-pressed':String(item.value===selected)},item.label);
+      button.onclick=()=>callback(item.value);group.appendChild(button);
+    }
+    return group;
   };
-  search.addEventListener('input',updateRows);
-  updateRows();
+  const directions=[{value:'all',label:'All'},{value:'build',label:'Build'},{value:'break',label:'Break'},{value:'reduce',label:'Reduce'}];
+  const categories=[{value:'all',label:'All categories'},...Array.from(new Set(active.map(h=>sanitizeCategory(h.category))))
+    .sort((a,b)=>a.localeCompare(b)).map(value=>({value,label:value}))];
+  const groups={direction:null,category:null};
+  const sync=()=>{
+    for(const [group,items,selected] of [[groups.direction,directions,filterState.direction],[groups.category,categories,filterState.category]]){
+      items.forEach((item,index)=>{
+        const button=group.children[index],selectedNow=item.value===selected;
+        button.setAttribute('aria-pressed',String(selectedNow));
+        button.setAttribute('class','stats-filter-chip'+(selectedNow?' is-selected':''));
+      });
+    }
+  };
+  const update=()=>{
+    const queryMatches=filterTodayHabits(active,search.value,'all');
+    const weekdayDate=filterState.weekday===null?null:(()=>{
+      const date=new Date(today);date.setDate(date.getDate()-((date.getDay()-filterState.weekday+7)%7));return date;
+    })();
+    const filtered=queryMatches.filter(h=>
+      (filterState.direction==='all'||(h.goalDirection||'build')===filterState.direction) &&
+      (filterState.category==='all'||sanitizeCategory(h.category)===filterState.category) &&
+      (!weekdayDate||(isScheduledOn(h,weekdayDate)&&!isRestDay(h,weekdayDate))));
+    const ranked=rankedStatsHabits(filtered,review,sort.value||'attention',today);
+    count.textContent=filtered.length+(filtered.length===1?' habit':' habits');
+    renderStatsHabitRows(list,ranked.habits,ranked.statsById,'No habits match your filters.',today);
+  };
+  groups.direction=makeChips('stats-direction-filters','Filter by goal direction',directions,filterState.direction,value=>{
+    filterState.direction=value;viewState.statsHabitFilter={...filterState};update();sync();
+  });
+  groups.category=makeChips('stats-category-filters','Filter by category',categories,filterState.category,value=>{
+    filterState.category=value;viewState.statsHabitFilter={...filterState};update();sync();
+  });
+  view.appendChild(groups.direction);view.appendChild(groups.category);view.appendChild(count);view.appendChild(list);
+  search.addEventListener('input',update);
+  sort.addEventListener('change',()=>{viewState.statsPreferences.sort=sort.value;saveStatsPreferences();update();});
+  update();sync();
 }
 
 function renderMonthlyActivity(view,active,today){
@@ -630,7 +684,7 @@ function renderMonthlyActivity(view,active,today){
     new Date(y,m,monthGrid.daysInMonth),
     today,
     {isScheduledOn,isCompletedOnDate,isExcusedDay:isRestDay},
-    {levelThresholds:[1,0.66,0.33]}
+    {excludeFuture:true,levelThresholds:HISTORY_LEVEL_THRESHOLDS}
   );
   view.appendChild(el('div',{class:'section-header'},
     formatDate(new Date(y,m,1),{month:'long',year:'numeric'})));
@@ -643,7 +697,10 @@ function renderMonthlyActivity(view,active,today){
     rerender();
   };
   const next = el('button',{class:'heatmap-nav',type:'button','aria-label':'Next month'},icon('chevron-right'));
+  const isCurrentMonth=y===today.getFullYear() && m===today.getMonth();
+  next.disabled=isCurrentMonth || new Date(y,m,1)>new Date(today.getFullYear(),today.getMonth(),1);
   next.onclick = () => {
+    if(next.disabled) return;
     const following = CalendarHistoryModel.normalizeMonth(y,m,1);
     viewState.heatmapState = { y:following.year, m:following.month };
     rerender();
@@ -749,7 +806,10 @@ function renderStatsCategoryBreakdown(view,active,today){
       explore.setAttribute('aria-expanded',String(expanded));
       explore.textContent = expanded ? 'Hide habits' : 'Explore habits';
     };
-    row.appendChild(explore);
+    const filterButton=el('button',{type:'button',class:'btn secondary stats-category-filter','aria-label':'View in Habits: show '+name+' habits in Habits tab'},'View in Habits');
+    filterButton.onclick=()=>{viewState.statsHabitFilter={direction:'all',category:name,weekday:null};viewState.statsTab='habits';rerender();};
+    const actions=el('div',{class:'stats-category-actions'},explore,filterButton);
+    row.appendChild(actions);
     group.appendChild(row);
     group.appendChild(details);
   }
@@ -1144,10 +1204,10 @@ function clearNode(node){
 }
 
 const SVG_ALLOWED_ATTRIBUTES=Object.freeze({
-  svg:Object.freeze(['class','viewBox','role','aria-label']),
+  svg:Object.freeze(['class','viewBox','role','aria-label','tabindex','focusable','title']),
   path:Object.freeze(['class','d','fill','stroke-width','stroke-linecap','stroke-dasharray']),
   line:Object.freeze(['class','x1','y1','x2','y2','stroke-width','stroke-dasharray']),
-  rect:Object.freeze(['class','x','y','width','height','rx','data-label','data-rate']),
+  rect:Object.freeze(['class','x','y','width','height','rx','data-label','data-rate','tabindex','focusable','aria-label','title']),
   polyline:Object.freeze(['class','fill','stroke-width','stroke-linejoin','stroke-linecap','points'])
 });
 
@@ -1351,7 +1411,8 @@ function buildSreUptimeStrip(habit,today,windowDays,eventsByDate,context){
       const evalDay=evaluateDayStateForHabit(habit,date,dateKey,eventsByDate,context);
       strip.appendChild(el('span',{
         class:'sre-uptime-bar is-'+evalDay.state,
-        role:'img',
+        role:typeof context.openCalendar==='function'?'button':'img',
+        tabindex:typeof context.openCalendar==='function'?'0':undefined,
         title:dateLabel+': '+evalDay.detail,
         'aria-label':dateLabel+': '+evalDay.detail,
         'data-state':evalDay.state
@@ -1392,6 +1453,14 @@ function buildSreUptimeStrip(habit,today,windowDays,eventsByDate,context){
       }));
     }
   }
+  if(typeof context.openCalendar==='function' && habit.id){
+    strip.onclick=()=>context.openCalendar(habit.id);
+    strip.onkeydown=event=>{
+      if(event && (event.key==='Enter'||event.key===' ')){
+        event.preventDefault();context.openCalendar(habit.id);
+      }
+    };
+  }
   return strip;
 }
 
@@ -1413,11 +1482,13 @@ function buildDailyAttainmentSeries(entries,today,windowDays,goalLookup,context)
     const endOffset=Math.max(1,startOffset - bucketSize + 1);
     let scheduledTotal=0;
     let metTotal=0;
+    let restDaysExcluded=0;
     for(let off=startOffset;off>=endOffset;off--){
       const date=new Date(today.getFullYear(),today.getMonth(),today.getDate()-off);
       const dateKey=context.formatLocalDate(date);
       for(const entry of entries){
         const eventsByDate=entry.habit && entry.habit.id ? goalLookup.get(entry.habit.id) : null;
+        if(context.isScheduledOn(entry.habit,date) && context.isRestDay(entry.habit,date)) restDaysExcluded++;
         const evalDay=evaluateDayStateForHabit(entry.habit,date,dateKey,eventsByDate,context);
         if(evalDay.scheduled){
           scheduledTotal++;
@@ -1433,8 +1504,11 @@ function buildDailyAttainmentSeries(entries,today,windowDays,goalLookup,context)
     points.push({
       label,
       shortLabel:formatDay(startDate),
+      date:context.formatLocalDate(startDate),
+      endDate:context.formatLocalDate(endDate),
       scheduled:scheduledTotal,
       met:metTotal,
+      restDaysExcluded,
       rate:scheduledTotal>0 ? Math.round(metTotal/scheduledTotal*100) : null
     });
   }
@@ -1463,12 +1537,13 @@ function buildGrafanaGaugePanel(el,context,avgAttainment,targetPct,overallState,
     : (avgAttainment>=targetPct ? 'is-healthy' : (avgAttainment>=targetPct-15 ? 'is-warning' : 'is-breached'));
 
   const svg=makeSvgNode(context,'svg',{
-    class:'grafana-gauge-svg',
+    class:'grafana-gauge-svg',tabindex:'0',focusable:'true',
     viewBox:'0 0 180 104',
     role:'img',
     'aria-label':avgAttainment===null
       ? 'No rated SLO attainment in window'
-      : 'Mean SLO attainment '+avgAttainment+' percent against '+targetPct+' percent target'
+      : 'Mean SLO attainment '+avgAttainment+' percent against '+targetPct+' percent target',
+    title:'Mean SLO attainment '+(avgAttainment===null?'not rated':avgAttainment+'%')+' against '+targetPct+'% target. Forgiven opportunities in the last 30 days: '+(context.forgivenessSummary?.last30Days?.tolerated ?? 'not available')+'. Rest days excluded in the last 30 days: '+(context.forgivenessSummary?.last30Days?.restDays ?? 'not available')+'.'
   },
     makeSvgNode(context,'path',{
       class:'grafana-gauge-track',
@@ -1573,13 +1648,16 @@ function buildGrafanaTrendPanel(el,context,series,targetPct,windowDays){
     const tone=point.rate>=targetPct ? 'is-healthy' : (point.rate>=targetPct-15 ? 'is-warning' : 'is-breached');
     svg.appendChild(makeSvgNode(context,'rect',{
       class:'grafana-chart-bar '+tone,
+      tabindex:'0',focusable:'true',
+      'aria-label':point.label+': '+point.met+' completed of '+point.scheduled+' eligible opportunities',
       x:x.toFixed(1),
       y:y.toFixed(1),
       width:barW.toFixed(1),
       height:h.toFixed(1),
       rx:'2',
       'data-label':point.label,
-      'data-rate':String(point.rate)
+      'data-rate':String(point.rate),
+      title:point.date+(point.endDate!==point.date?' – '+point.endDate:'')+': '+point.met+' completed / '+point.scheduled+' eligible opportunities; '+point.restDaysExcluded+' rest-day exclusions in this interval; '+(context.forgivenessSummary?.last30Days?.tolerated ?? 'not available')+' forgiven opportunities in the last 30 days.'
     }));
     polyPoints.push(cx.toFixed(1)+','+y.toFixed(1));
   });
@@ -1720,6 +1798,10 @@ export function renderSreReliabilityOverview(view,habits,today,context){
     throw new TypeError('Stats reliability overview requires a complete view context');
   }
   const {el,getSreReliabilityMetrics,computeStreaks,openCalendar,getHabitConsistencyTrend}=context;
+  const buildHabitsForForgiveness=habits.filter(h=>(h.goalDirection||'build')==='build');
+  const forgivenessSummary=typeof context.computeForgivingSummary==='function'
+    ? context.computeForgivingSummary(buildHabitsForForgiveness,today) : null;
+  const chartContext={...context,forgivenessSummary};
   const categoryOf=typeof context.sanitizeCategory==='function'
     ? habit=>context.sanitizeCategory(habit.category)
     : habit=>(habit && habit.category ? String(habit.category) : 'Personal');
@@ -1963,7 +2045,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
 
     // Row 1: Gauge + 4 KPI stat panels
     const panelRow=el('div',{class:'grafana-panel-row'});
-    panelRow.appendChild(buildGrafanaGaugePanel(el,context,avgAttainment,avgTarget,overallState,windowDays));
+    panelRow.appendChild(buildGrafanaGaugePanel(el,chartContext,avgAttainment,avgTarget,overallState,windowDays));
 
     const directionParts=[];
     if(buildCount) directionParts.push(buildCount+' build');
@@ -2031,7 +2113,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
     // Row 2: Daily attainment SVG chart (when schedule selectors are wired)
     const series=buildDailyAttainmentSeries(entries,today,windowDays,goalLookup,context);
     if(series && entries.length>0){
-      dashboardBody.appendChild(buildGrafanaTrendPanel(el,context,series,avgTarget,windowDays));
+      dashboardBody.appendChild(buildGrafanaTrendPanel(el,chartContext,series,avgTarget,windowDays));
     }
 
     // Row 3: Health distribution bar

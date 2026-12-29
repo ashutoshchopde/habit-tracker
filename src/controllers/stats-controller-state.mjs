@@ -46,6 +46,7 @@ export function createStatsControllerState() {
   let weekReviewOffset = 0;
   let yearHeatmapOffset = 0;
   let sreFilters = { ...DEFAULT_SRE_FILTERS };
+  let statsHabitFilter = { direction:'all', category:'all', weekday:null };
 
   const controller = {};
   Object.defineProperties(controller, {
@@ -73,6 +74,19 @@ export function createStatsControllerState() {
       enumerable:true,
       get() { return { ...sreFilters }; },
       set(value) { sreFilters = normalizeSreFilters(value); }
+    },
+    statsHabitFilter: {
+      enumerable:true,
+      get() { return { ...statsHabitFilter }; },
+      set(value) {
+        const source=value && typeof value==='object' && !Array.isArray(value) ? value : {};
+        const direction=VALID_DIRECTIONS.has(source.direction) ? source.direction : 'all';
+        const category=typeof source.category==='string' && source.category.trim()
+          ? source.category.trim().slice(0,80) : 'all';
+        const weekday=Number.isInteger(source.weekday) && source.weekday>=0 && source.weekday<=6
+          ? source.weekday : null;
+        statsHabitFilter={direction,category,weekday};
+      }
     }
   });
   return controller;

@@ -152,7 +152,7 @@ test('most-consistent insight ranks habits by actual scheduled completion rate',
     countDoneInRange:habit=>({low:40,high:80,middle:60}[habit.id])
   };
   assert.deepEqual(plain(model.computeMostConsistent(active,today,selectors)),{
-    name:'High',pct:88,c:80,s:91
+    habitId:'high',name:'High',pct:88,c:80,s:91
   });
 });
 
@@ -170,9 +170,11 @@ test('stats ranking keeps original habits untouched and handles missing weekly m
   const name=model.rankHabits(active,review,'name');
   const attention=model.rankHabits(active,review,'attention');
   const highest=model.rankHabits(active,review,'highest');
+  const streak=model.rankHabits(active,review,'streak',{computeStreaks:habit=>({current:habit.id==='b'?5:1})});
   assert.deepEqual(plain(name.habits.map(h=>h.id)),['a','b','c']);
   assert.deepEqual(plain(attention.habits.map(h=>h.id)),['b','a','c']);
   assert.deepEqual(plain(highest.habits.map(h=>h.id)),['a','b','c']);
+  assert.deepEqual(plain(streak.habits.map(h=>h.id)),['b','a','c']);
   assert.equal(attention.statsById.get('a').completionRate,90);
   assert.deepEqual(plain(active.map(h=>h.id)),['b','a','c']);
 });
@@ -631,7 +633,7 @@ test('most-consistent ranking clamps completion counts to scheduled opportunitie
     isScheduledOn:()=>true,
     countDoneInRange:habit=>habit.id==='a'?200:80
   },{lookbackDays:6,minimumSamples:1});
-  assert.deepEqual(plain(result),{name:'A',pct:100,c:7,s:7});
+  assert.deepEqual(plain(result),{habitId:'a',name:'A',pct:100,c:7,s:7});
 });
 
 test('best weekday can report a sampled zero-completion weekday',()=>{

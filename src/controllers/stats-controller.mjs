@@ -1,5 +1,7 @@
 'use strict';
 
+import { HISTORY_LEVEL_THRESHOLDS } from '../models/history-level-thresholds.mjs';
+
 import { createStatsControllerState } from './stats-controller-state.mjs';
 
 function validate(dependencies){
@@ -81,7 +83,9 @@ export function createStatsController(dependencies){
     get yearHeatmapOffset(){return controllerState.yearHeatmapOffset;},
     set yearHeatmapOffset(value){controllerState.yearHeatmapOffset=value;},
     get sreFilters(){return controllerState.sreFilters;},
-    set sreFilters(value){controllerState.sreFilters=value;}
+    set sreFilters(value){controllerState.sreFilters=value;},
+    get statsHabitFilter(){return controllerState.statsHabitFilter;},
+    set statsHabitFilter(value){controllerState.statsHabitFilter=value;}
   };
 
   let disposed=false;
@@ -145,6 +149,7 @@ export function createStatsController(dependencies){
     controllerState.weekReviewOffset=0;
     controllerState.yearHeatmapOffset=0;
     controllerState.sreFilters=null;
+    controllerState.statsHabitFilter={direction:'all',category:'all',weekday:null};
     return true;
   }
 
@@ -163,7 +168,7 @@ export function createStatsController(dependencies){
       new Date(year,11,31),
       today,
       {isScheduledOn,isCompletedOnDate,isExcusedDay:isRestDay},
-      {excludeFuture:true,levelThresholds:[1,0.75,0.5]}
+      {excludeFuture:true,levelThresholds:HISTORY_LEVEL_THRESHOLDS}
     );
     return {year,...summary};
   }
@@ -262,6 +267,7 @@ export function createStatsController(dependencies){
       getGoalEventsForHabit,
       formatLocalDate,
       formatDate,
+      computeForgivingSummary,
       openCalendar
     });
   }
@@ -278,6 +284,7 @@ export function createStatsController(dependencies){
     return view.renderStatsView(mount,{
       CalendarHistoryModel:calendarHistoryModel,
       StatsModel:model,
+      computeStreaks:dependencies.computeStreaks,
       statsDisclosureKeys:settingsModel.STATS_DISCLOSURE_KEYS,
       state,
       document:documentRef,

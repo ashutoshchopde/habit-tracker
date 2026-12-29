@@ -123,6 +123,7 @@ function createHarness(initialTab = 'habits') {
     computeBestDayOfWeek: fn,
     computeForgivingSummary: fn,
     computeMostConsistent: fn,
+    computeStreaks: () => ({current:2,best:4}),
     computeWeekReview: fn,
     computeYearActivity: fn,
     completedInMonth: fn,
@@ -239,12 +240,16 @@ test('Stats Overview tab omits the Habit snapshot section', () => {
   assert.doesNotMatch(harness.view.textContent, /Habit snapshot|View Build habits|A quick look at this week/);
 });
 
-test('Stats Habits tab renders a single search control with icon and omits Category and Sort by fields', () => {
+test('Stats Habits tab exposes search, sort, direction and category filters', () => {
   const harness = createHarness('habits');
   const habit = { id: 'h1', name: 'Read', category: 'Learning', archived: false, order: 0 };
-  harness.context.state.habits = [habit];
+  const breakHabit = { id: 'h2', name: 'Avoid soda', category: 'Health', goalDirection: 'break', archived: false, order: 1 };
+  harness.context.state.habits = [habit,breakHabit];
   harness.context.computeWeekReview = () => ({
-    habits: [{ id: 'h1', completionRate: 80, completed: 4, expected: 5, paused: false }]
+    habits: [
+      { id: 'h1', completionRate: 80, completed: 4, expected: 5, paused: false },
+      { id: 'h2', completionRate: 50, completed: 2, expected: 4, paused: false }
+    ]
   });
   harness.context.getWeekStart = date => new Date(date);
   harness.context.filterTodayHabits = (items, query, category) => {
@@ -256,16 +261,27 @@ test('Stats Habits tab renders a single search control with icon and omits Categ
   };
   assert.equal(harness.render(), true);
   assert.ok(harness.nodes.get('stats-habit-search'));
-  assert.equal(harness.nodes.get('stats-habit-category'), undefined);
-  assert.equal(harness.nodes.get('stats-habit-sort'), undefined);
-  assert.doesNotMatch(harness.view.textContent, /Sort by|All categories/);
+  assert.ok(harness.nodes.get('stats-habit-sort'));
+  assert.match(harness.view.textContent,/AllBuildBreakReduce/);
+  assert.match(harness.view.textContent,/All categories/);
   const search = harness.nodes.get('stats-habit-search');
   search.value = 'learn';
   search.listeners.input();
   assert.match(harness.view.textContent, /1 habit/);
   search.value = 'missing';
   search.listeners.input();
-  assert.match(harness.view.textContent, /No habits match your search/);
+  assert.match(harness.view.textContent, /No habits match your filters/);
+  search.value=''; search.listeners.input();
+  const sort=harness.nodes.get('stats-habit-sort');
+  sort.value='name'; sort.listeners.change();
+  assert.equal(harness.viewState.statsPreferences.sort,'name');
+  const buttons=[];
+  const walk=node=>{if(node&&typeof node==='object'){if(node.tag==='button')buttons.push(node);for(const child of node.children||[])walk(child);}};
+  walk(harness.view);
+  const breakFilter=buttons.find(node=>node.textContent==='Break');
+  assert.ok(breakFilter); breakFilter.onclick();
+  assert.equal(harness.viewState.statsHabitFilter.direction,'break');
+  assert.match(harness.view.textContent,/1 habit/);
 });
 
 test('Stats Habits rows show a 12-week consistency trend separately from weekly progress',()=>{
@@ -802,6 +818,10 @@ test('Monthly heatmap details offer direct backfill for scheduled binary habits'
     trackingType:'binary',type:'daily',startDate:'2026-01-01',archived:false,paused:false};
   harness.context.state.habits=[habit];
   harness.viewState.statsPreferences.monthlyCollapsed=false;
+  let monthlyOptions=null;
+  harness.context.CalendarHistoryModel={...CalendarHistoryModel,summarizeHistoryRange:(...args)=>{
+    monthlyOptions=args[5];return CalendarHistoryModel.summarizeHistoryRange(...args);
+  }};
   harness.context.isScheduledOn=()=>true;
   harness.context.isRestDay=()=>false;
   harness.context.isCompletedOnDate=()=>false;
@@ -814,6 +834,7 @@ test('Monthly heatmap details offer direct backfill for scheduled binary habits'
     isCurrentWeek:true,totalExpected:0,totalCompleted:0,completionRate:0,activeDays:0,habits:[]
   });
   assert.equal(harness.render(),true);
+  assert.deepEqual(monthlyOptions,{excludeFuture:true,levelThresholds:[1,0.66,0.33]});
   const walk=(node,predicate,results=[])=>{
     if(!node||typeof node!=='object') return results;
     if(predicate(node)) results.push(node);
@@ -824,6 +845,9 @@ test('Monthly heatmap details offer direct backfill for scheduled binary habits'
     node.attributes['data-date']==='2026-06-14'&&
     String(node.attributes.class||'').includes('heatmap-day'))[0];
   assert.ok(cell,'A past date should be selectable from the heatmap');
+  const nextMonth=walk(harness.view,node=>node.tag==='button'&&node.attributes['aria-label']==='Next month')[0];
+  assert.ok(nextMonth);
+  assert.equal(nextMonth.disabled,true,'the current month cannot advance into future browsing');
   cell.onclick();
   const action=walk(harness.view,node=>node.tag==='button'&&node.textContent==='Backfill')[0];
   assert.ok(action,'Selected missed habit should have a direct backfill action');
@@ -972,6 +996,10 @@ test('Stats Category Insights expands into per-habit progress and opens individu
   assert.equal(harness.viewState.statsPreferences.monthlyCollapsed,true,
     'navigation should leave other section preferences unchanged');
 
+  const categoryFilter=walk(harness.view,node=>node.tag==='button'&&node.attributes&&String(node.attributes.class||'').includes('stats-category-filter'))[0];
+  assert.ok(categoryFilter,'category drill-down control should be rendered');
+  assert.match(categoryFilter.getAttribute('aria-label'),/^View in Habits:/,
+    'accessible name must include the visible button text');
   const explore=walk(harness.view,node=>node.tag==='button'&&node.textContent==='Explore habits');
   assert.equal(explore.length,2,'each category should expose its own drill-down');
   const learningRow=explore[1];
