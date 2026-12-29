@@ -695,7 +695,7 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
   const resetBtn=getSelect('sre-var-reset');
   const filterDisclosure=walk(mount,n=>n.attributes.class==='stats-metric-help grafana-filter-disclosure')[0];
   assert.ok(filterDisclosure,'The cascading filter controls should be tucked behind one Filters disclosure');
-  assert.equal(filterDisclosure.children[0].textContent,'Filters');
+  assert.equal(textOf(filterDisclosure.children[0]),'Filters');
   assert.ok(windowSel && dirSel && catSel && statusSel && svcSel && resetBtn);
   assert.equal(resetBtn.hidden,true);
 
@@ -782,7 +782,7 @@ test('SLO status uses whole-opportunity error budget rather than rounded attainm
     errorBudgetUsedPercent:100
   });
   assert.equal(status.statusKey,'breached');
-  assert.equal(status.statusLabel,'Breached');
+  assert.equal(status.statusLabel,'Off track');
 });
 
 test('Weekly review offers a deliberate habit-review action anchored to the selected week',()=>{
@@ -1033,7 +1033,7 @@ test('Stats Category Insights expands into per-habit progress and opens individu
   const categoryPrevious=walk(harness.view,node=>node.tag==='button'&&node.getAttribute('aria-label')==='Previous Category Insights month')[0];
   assert.ok(categoryPrevious,'Category Insights should expose its own month navigation');
   categoryPrevious.click();
-  assert.equal(harness.viewState.heatmapState.y,0,'Category month navigation must not mutate Monthly Activity state');
+  assert.deepEqual(harness.viewState.heatmapState,{y:2026,m:5},'Category month navigation must not mutate Monthly Activity state');
   assert.equal(harness.viewState.categoryInsightsState.m,4,'Category month navigation updates only Category Insights');
   const directionSelect=walk(harness.view,node=>node.attributes&&node.attributes.id==='stats-category-direction')[0];
   directionSelect.value='all';directionSelect.onchange({target:directionSelect});
