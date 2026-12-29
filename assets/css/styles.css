@@ -1464,7 +1464,22 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 }
 .stats-bulk-action:active{transform:scale(.97)}
 .stats-bulk-action:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-.stats-collapsible{
+.stats-trends-nav{
+  display:flex;align-items:center;gap:7px;min-width:0;
+  margin:0 0 10px;padding:1px 1px 5px;
+  overflow-x:auto;overscroll-behavior-inline:contain;
+  scrollbar-width:none;
+}
+.stats-trends-nav::-webkit-scrollbar{display:none}
+.btn.secondary.stats-trends-jump{
+  display:inline-flex;align-items:center;justify-content:center;
+  flex:0 0 auto;width:auto;min-height:40px;margin:0;padding:7px 12px;
+  border:1px solid var(--sep);border-radius:var(--radius-pill);
+  background:var(--fill);color:var(--text);
+  font-size:var(--type-caption-1);white-space:nowrap;
+}
+.stats-trends-jump:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.stats-collapsible{scroll-margin-top:16px;
   margin-top:10px;overflow:hidden;border:1px solid var(--sep);
   border-radius:var(--radius-card);background:var(--card);
 }
