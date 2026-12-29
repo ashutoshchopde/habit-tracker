@@ -179,6 +179,28 @@ test('stats ranking keeps original habits untouched and handles missing weekly m
   assert.deepEqual(plain(active.map(h=>h.id)),['b','a','c']);
 });
 
+test('habit rankings clamp invalid completion rates to the bounded 0-100 range',()=>{
+  const habits=[
+    {id:'over',name:'Over'},
+    {id:'mid',name:'Mid'},
+    {id:'under',name:'Under'},
+    {id:'infinite',name:'Infinite'},
+    {id:'nan',name:'NaN'}
+  ];
+  const review={habits:[
+    {id:'over',completionRate:150},
+    {id:'mid',completionRate:50},
+    {id:'under',completionRate:-20},
+    {id:'infinite',completionRate:Infinity},
+    {id:'nan',completionRate:NaN}
+  ]};
+  const ranked=model.rankHabits(habits,review,'highest');
+  assert.deepEqual(plain(ranked.habits.map(h=>h.id)),
+    ['over','mid','under','infinite','nan']);
+  assert.deepEqual(plain(habits.map(h=>h.id)),
+    ['over','mid','under','infinite','nan']);
+});
+
 test('Reduce period starts respect daily, configured week start and month/year boundaries',()=>{
   assert.equal(model.getReducePeriodStart(new Date(2026,0,1),'daily',1),'2026-01-01');
   assert.equal(model.getReducePeriodStart(new Date(2026,0,4),'weekly',1),'2025-12-29');
@@ -280,6 +302,38 @@ test('Break reliability metrics compute current streak, best recovery and rollin
   });
   assert.deepEqual(events.map(event=>event.id),originalOrder,
     'reliability calculation must not reorder the caller-owned event array');
+});
+
+test('Break recovery starts at the habit start, ignores pre-start, future and impossible occurrences',()=>{
+  const habit={goalDirection:'break',startDate:'2026-12-01'};
+  const noOccurrences=model.computeReliabilityMetrics(habit,new Date(2026,11,17),{events:[]});
+  assert.equal(noOccurrences.currentStreak,16);
+  assert.equal(noOccurrences.bestRecoveryStreak,16);
+  assert.equal(noOccurrences.lastOccurrence,null);
+
+  const metrics=model.computeReliabilityMetrics(habit,new Date(2026,11,17),{
+    events:[
+      {date:'2026-11-30',kind:'occurrence'},
+      {date:'2026-12-04',kind:'occurrence'},
+      {date:'2026-12-20',kind:'occurrence'},
+      {date:'2026-02-30',kind:'occurrence'}
+    ]
+  });
+  assert.equal(metrics.currentStreak,13);
+  assert.equal(metrics.bestRecoveryStreak,13);
+  assert.equal(metrics.occurrences30d,1);
+  assert.equal(metrics.lastOccurrence,'2026-12-04');
+});
+
+test('Break recovery date arithmetic remains calendar-day based across year and DST boundaries',()=>{
+  const year=model.computeReliabilityMetrics({
+    goalDirection:'break',startDate:'2025-12-31'
+  },new Date(2026,0,2),{events:[]});
+  assert.equal(year.currentStreak,2);
+  const dst=model.computeReliabilityMetrics({
+    goalDirection:'break',startDate:'2026-03-07'
+  },new Date(2026,2,10),{events:[]});
+  assert.equal(dst.currentStreak,3);
 });
 
 test('Break reliability ignores future events in rolling counts and clamps current lapse-free days',()=>{
@@ -695,6 +749,28 @@ test('weekly streaks include the first week when a habit starts mid-week',()=>{
     countDoneInRange:()=>1
   });
   assert.deepEqual(plain(result),{current:2,best:2});
+});
+
+test('weekly streak first partial week ignores completions before the habit start date',()=>{
+  const habit={id:'weekly',startDate:'2026-01-07',type:'weekly'};
+  const today=new Date(2026,0,18);
+  const getWeekStart=date=>{
+    const start=new Date(date.getFullYear(),date.getMonth(),date.getDate());
+    start.setDate(start.getDate()-((start.getDay()+6)%7));
+    return start;
+  };
+  const queried=[];
+  const result=model.computeWeeklyStreaks(habit,today,{
+    getWeekStart,
+    expectedForWeek:()=>1,
+    countDoneInRange:(_habit,start,end)=>{
+      queried.push({start:new Date(start),end:new Date(end)});
+      return start<new Date(habit.startDate+'T00:00:00') ? 0 : 1;
+    }
+  });
+  assert.deepEqual(plain(result),{current:2,best:2});
+  assert.ok(queried.every(range=>range.start>=new Date(habit.startDate+'T00:00:00')),
+    'No first-week completion query may begin before the habit start');
 });
 
 test('weekly streaks safely return zero for an invalid habit start date',()=>{
