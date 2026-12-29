@@ -121,8 +121,10 @@ test('recovery result and its nested latest recovery snapshot are immutable',()=
 });
 
 
-test('partial-week earned credit is capped at the prorated scheduled target',()=>{
+test('partial-week earned credit is capped at the prorated eligible target after exclusions',()=>{
   assert.equal(analytics.capEarnedCredit(7,3.5),3.5);
+  assert.equal(analytics.capEarnedCredit(7,2.5),2.5,
+    'Excused scheduled opportunities reduce the amount of credit that can be earned');
   assert.equal(analytics.capEarnedCredit(2,3.5),2);
   assert.equal(analytics.capEarnedCredit(Infinity,3.5),0);
   assert.equal(analytics.capEarnedCredit(2,-1),0);
