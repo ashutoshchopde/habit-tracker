@@ -81,6 +81,10 @@ function renderInsights(view, active, today){
 /* ---------- yearly consistency analytics ---------- */
 
 function renderHeatmapDayDetails(container,active,date){
+  if(!(date instanceof Date) || !Number.isFinite(date.getTime())){
+    container.replaceChildren(el('p',{class:'habit-meta'},'Date details are unavailable.'));
+    return;
+  }
   const label = formatDate(date,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
   const scheduled = active.filter(h=>isScheduledOn(h,date));
   const eligible = scheduled.filter(h=>!isRestDay(h,date));
