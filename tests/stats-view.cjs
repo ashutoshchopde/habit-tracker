@@ -48,6 +48,19 @@ function createHarness(initialTab = 'habits') {
       replaceChildren(...items) { this.children = items.filter(item => item !== undefined && item !== null); },
       setAttribute(name, value) { this.attributes[name] = String(value); },
       getAttribute(name) { return this.attributes[name] ?? null; },
+      querySelector(selector) {
+        if (selector !== '.stats-collapsible-chevron') return null;
+        const visit = node => {
+          for (const child of node.children || []) {
+            if (!child || typeof child !== 'object') continue;
+            if (String(child.attributes.class || '').split(' ').includes('stats-collapsible-chevron')) return child;
+            const nested = visit(child);
+            if (nested) return nested;
+          }
+          return null;
+        };
+        return visit(this);
+      },
       querySelectorAll(selector) {
         const found = [];
         const matches = node => selector === '.heatmap-day[aria-pressed="true"]' &&
@@ -66,6 +79,7 @@ function createHarness(initialTab = 'habits') {
       },
       addEventListener(name, callback) { this.listeners[name] = callback; },
       focus() { this.focused = true; },
+      scrollIntoView(options) { this.scrollOptions = options; },
       click() { this.onclick?.(); },
       get textContent() {
         return this.children.map(child =>
@@ -936,6 +950,28 @@ test('Stats Category Insights expands into per-habit progress and opens individu
     for(const child of node.children||[]) walk(child,predicate,results);
     return results;
   };
+  const sectionKeys=walk(harness.view,node=>node.attributes && node.attributes['data-stats-section'])
+    .map(node=>node.attributes['data-stats-section']);
+  assert.deepEqual(sectionKeys,['categories','weekly','monthly','yearly'],
+    'Trends sections should follow the agreed progressive-disclosure order');
+  const yearlyJump=walk(harness.view,node=>node.tag==='button' &&
+    node.textContent==='Yearly Activity' &&
+    String(node.attributes.class||'').includes('stats-trends-jump'))[0];
+  assert.ok(yearlyJump,'Each trend section should have a direct navigation control');
+  yearlyJump.click();
+  const yearlySection=harness.nodes.get('stats-section-yearly');
+  assert.ok(yearlySection);
+  assert.equal(yearlySection.children[1].hidden,false,
+    'jumping to a collapsed section should reveal its content');
+  assert.equal(yearlySection.children[0].getAttribute('aria-expanded'),'true');
+  assert.equal(yearlySection.children[0].focused,true,
+    'navigation should move keyboard focus to the section heading');
+  assert.deepEqual(yearlySection.scrollOptions,{behavior:'smooth',block:'start'});
+  assert.equal(harness.viewState.statsPreferences.yearlyCollapsed,false,
+    'opening a section through navigation should persist its disclosure state');
+  assert.equal(harness.viewState.statsPreferences.monthlyCollapsed,true,
+    'navigation should leave other section preferences unchanged');
+
   const explore=walk(harness.view,node=>node.tag==='button'&&node.textContent==='Explore habits');
   assert.equal(explore.length,2,'each category should expose its own drill-down');
   const learningRow=explore[1];
