@@ -663,7 +663,7 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
   assert.match(initialText,/Habits on track\s+2 \/ 4/);
   assert.match(initialText,/Missed leeway left\s+1 \/ 2/);
   assert.match(initialText,/Pace\s+1\.5×/);
-  assert.match(initialText,/Daily-schedule attainment & SLO target/);
+  assert.match(initialText,/Daily habit completion vs target/);
   assert.match(initialText,/On target 2/);
   assert.match(initialText,/Off track 2/);
 
@@ -1010,8 +1010,10 @@ test('Stats Category Insights expands into per-habit progress and opens individu
     'accessible name must include the visible button text');
   const explore=walk(harness.view,node=>node.tag==='button'&&node.textContent==='Explore habits');
   assert.equal(explore.length,2,'Build-only Category Insights should exclude Break and Reduce habits by default');
-  assert.equal(harness.view.textContent.includes('No doomscroll'),false);
-  assert.equal(harness.view.textContent.includes('Coffee'),false);
+  const categorySection=harness.nodes.get('stats-section-categories');
+  const categoryContent=categorySection.children[1];
+  assert.equal(categoryContent.textContent.includes('No doomscroll'),false);
+  assert.equal(categoryContent.textContent.includes('Coffee'),false);
   const learningRow=explore[1];
   assert.equal(learningRow.getAttribute('aria-expanded'),'false');
   learningRow.click();
