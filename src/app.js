@@ -1537,7 +1537,7 @@ function computeStreaks(h, today){
     const todayKey = formatLocalDate(today);
     let current = 0;
     const d = new Date(today);
-    if (isScheduledOn(h, d) && !isCompletedOnDate(h,d) && !isHabitOnVacation(h,d,todayKey)){
+    if (isScheduledOn(h, d) && !isCompletedOnDate(h,d) && !isExcusedDay(h,d,todayKey)){
       d.setDate(d.getDate() - 1);
     }
     const graceCur = new Set();
@@ -1545,7 +1545,7 @@ function computeStreaks(h, today){
       if (isScheduledOn(h, d)){
         if (isCompletedOnDate(h,d)){
           current++;
-        } else if (isHabitOnVacation(h,d,todayKey)){
+        } else if (isExcusedDay(h,d,todayKey)){
           // Vacation freezes the streak without breaking or advancing it.
         } else if (state.graceEnabled){
           const wk = getWeekKey(d);
@@ -2895,7 +2895,7 @@ function isCompletedOnDate(habit,date){
 /* ---------- insights ---------- */
 function computeBestDayOfWeek(active,today){
   const result = StatsModel.computeBestDayOfWeek(
-    active,today,{isScheduledOn,isCompletedOnDate}
+    active,today,{isScheduledOn,isCompletedOnDate,isExcusedDay:isRestDay}
   );
   return result ? {
     day:getWeekdayLabels(0,'long')[result.dayIndex],
@@ -2905,7 +2905,7 @@ function computeBestDayOfWeek(active,today){
 
 function computeMostConsistent(active,today){
   return StatsModel.computeMostConsistent(
-    active,today,{isScheduledOn,countDoneInRange}
+    active,today,{isScheduledOn,countDoneInRange,isExcusedDay:isRestDay}
   );
 }
 
