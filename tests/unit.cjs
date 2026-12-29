@@ -2737,8 +2737,10 @@ test('forgiving progress evaluates weekly habits against weekly targets, not dai
     {__date:'2025-01-01T00:00:00'},{__date:'2025-01-07T00:00:00'});
   assert.equal(result.scheduled,1);
   assert.equal(result.eligible,1);
-  assert.equal(result.earned,1);
-  assert.equal(result.completionRate,100);
+  assert.equal(result.earned,5/7,
+    'earned credit must not exceed the first partial week prorated target');
+  assert.equal(result.missed,2/7);
+  assert.equal(result.completionRate,71);
 });
 
 test('recovery insight ignores planned rest days and reports return after a missed run', async () => {
