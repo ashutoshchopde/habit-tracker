@@ -1539,9 +1539,9 @@ function buildGrafanaGaugePanel(el,context,avgAttainment,targetPct,overallState,
     role:'img',
     'aria-label':avgAttainment===null
       ? 'No rated SLO attainment in window'
-      : 'Mean SLO attainment '+avgAttainment+' percent against '+targetPct+' percent target'
+      : 'Mean SLO attainment '+avgAttainment+' percent against '+targetPct+' percent target',
+    title:'Mean SLO attainment '+(avgAttainment===null?'not rated':avgAttainment+'%')+' against '+targetPct+'% target. Forgiven opportunities in the last 30 days: '+(context.forgivenessSummary?.last30Days?.tolerated ?? 'not available')+'. Rest days excluded in the last 30 days: '+(context.forgivenessSummary?.last30Days?.restDays ?? 'not available')+'.'
   },
-    makeSvgNode(context,'title',{},'Mean SLO attainment '+(avgAttainment===null?'not rated':avgAttainment+'%')+' against '+targetPct+'% target. Forgiven opportunities in the last 30 days: '+(context.forgivenessSummary?.last30Days?.tolerated ?? 'not available')+'. Rest days excluded in the last 30 days: '+(context.forgivenessSummary?.last30Days?.restDays ?? 'not available')+'.'),
     makeSvgNode(context,'path',{
       class:'grafana-gauge-track',
       d:'M 24 86 A 66 66 0 0 1 156 86',
@@ -1653,8 +1653,9 @@ function buildGrafanaTrendPanel(el,context,series,targetPct,windowDays){
       height:h.toFixed(1),
       rx:'2',
       'data-label':point.label,
-      'data-rate':String(point.rate)
-    },makeSvgNode(context,'title',{},point.date+(point.endDate!==point.date?' – '+point.endDate:'')+': '+point.met+' completed / '+point.scheduled+' eligible opportunities; '+point.restDaysExcluded+' rest-day exclusions in this interval; '+(context.forgivenessSummary?.last30Days?.tolerated ?? 'not available')+' forgiven opportunities in the last 30 days.')));
+      'data-rate':String(point.rate),
+      title:point.date+(point.endDate!==point.date?' – '+point.endDate:'')+': '+point.met+' completed / '+point.scheduled+' eligible opportunities; '+point.restDaysExcluded+' rest-day exclusions in this interval; '+(context.forgivenessSummary?.last30Days?.tolerated ?? 'not available')+' forgiven opportunities in the last 30 days.'
+    }));
     polyPoints.push(cx.toFixed(1)+','+y.toFixed(1));
   });
 
