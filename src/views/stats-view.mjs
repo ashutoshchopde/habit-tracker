@@ -1203,10 +1203,10 @@ function clearNode(node){
 }
 
 const SVG_ALLOWED_ATTRIBUTES=Object.freeze({
-  svg:Object.freeze(['class','viewBox','role','aria-label']),
+  svg:Object.freeze(['class','viewBox','role','aria-label','tabindex','focusable','title']),
   path:Object.freeze(['class','d','fill','stroke-width','stroke-linecap','stroke-dasharray']),
   line:Object.freeze(['class','x1','y1','x2','y2','stroke-width','stroke-dasharray']),
-  rect:Object.freeze(['class','x','y','width','height','rx','data-label','data-rate']),
+  rect:Object.freeze(['class','x','y','width','height','rx','data-label','data-rate','tabindex','focusable','aria-label','title']),
   polyline:Object.freeze(['class','fill','stroke-width','stroke-linejoin','stroke-linecap','points'])
 });
 
