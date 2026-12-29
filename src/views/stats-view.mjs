@@ -315,7 +315,11 @@ function setStatsSectionsExpanded(expanded){
 function appendStatsDisclosure(view,key,title,summary,renderContent){
   const preferenceKey = key + 'Collapsed';
   const expanded = !viewState.statsPreferences[preferenceKey];
-  const section = el('section', { class:'stats-collapsible', 'data-stats-section':key });
+  const section = el('section', {
+    id:'stats-section-' + key,
+    class:'stats-collapsible',
+    'data-stats-section':key
+  });
   const toggle = el('button', {
     class:'stats-collapsible-toggle',
     type:'button',
@@ -346,6 +350,7 @@ function appendStatsDisclosure(view,key,title,summary,renderContent){
   section.appendChild(toggle);
   section.appendChild(content);
   view.appendChild(section);
+  return { section, toggle, content };
 }
 
 function statsWeekReview(active,today){
@@ -768,22 +773,52 @@ function renderStatsTrends(view,active,today){
   );
   view.appendChild(toolbar);
 
+  const disclosureSections = new Map();
+  const jumpNav = el('nav',{
+    class:'stats-trends-nav',
+    'aria-label':'Jump to a trends section'
+  });
+  const jumpTargets = [
+    ['categories','Category Insights'],
+    ['weekly','Weekly Review'],
+    ['monthly','Monthly Activity'],
+    ['yearly','Yearly Activity']
+  ];
+  for(const [key,label] of jumpTargets){
+    const jump = el('button',{
+      class:'btn secondary stats-trends-jump',
+      type:'button',
+      'aria-controls':'stats-section-' + key
+    },label);
+    jump.onclick = () => {
+      const target = disclosureSections.get(key);
+      if(!target) return;
+      if(target.content.hidden) target.toggle.click();
+      target.toggle.focus();
+      if(typeof target.section.scrollIntoView === 'function'){
+        target.section.scrollIntoView({behavior:'smooth',block:'start'});
+      }
+    };
+    jumpNav.appendChild(jump);
+  }
+  view.appendChild(jumpNav);
+
   const categoryLabel = 'Completion by category · ' + new Set(active.map(h => sanitizeCategory(h.category))).size + ' categories';
-  appendStatsDisclosure(view,'categories','Category Insights',categoryLabel,
+  disclosureSections.set('categories',appendStatsDisclosure(view,'categories','Category Insights',categoryLabel,
     content => {
       content.appendChild(el('div',{class:'section-header'},'By category'));
       renderStatsCategoryBreakdown(content,active,today);
-    });
-  appendStatsDisclosure(view,'weekly','Weekly review','Review completion against your weekly targets',
-    content => renderWeeklyReview(content,active,today));
+    }));
+  disclosureSections.set('weekly',appendStatsDisclosure(view,'weekly','Weekly review','Review completion against your weekly targets',
+    content => renderWeeklyReview(content,active,today)));
   const monthState = viewState.heatmapState;
   const monthSummary = formatDate(
     new Date(monthState.y || today.getFullYear(),monthState.y ? monthState.m : today.getMonth(),1),
     {month:'long',year:'numeric'});
-  appendStatsDisclosure(view,'monthly','Monthly Activity',monthSummary,
-    content => renderMonthlyActivity(content,active,today));
-  appendStatsDisclosure(view,'yearly','Yearly Activity',String(today.getFullYear() + viewState.yearHeatmapOffset),
-    content => renderYearHeatmap(content,active,today));
+  disclosureSections.set('monthly',appendStatsDisclosure(view,'monthly','Monthly Activity',monthSummary,
+    content => renderMonthlyActivity(content,active,today)));
+  disclosureSections.set('yearly',appendStatsDisclosure(view,'yearly','Yearly Activity',String(today.getFullYear() + viewState.yearHeatmapOffset),
+    content => renderYearHeatmap(content,active,today)));
 
 }
 
