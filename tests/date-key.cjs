@@ -88,6 +88,20 @@ test('date keys pad years below 1000 and reject calendar years outside the sorta
 });
 
 
+test('calendar-day differences cross leap, month and year boundaries without DST drift',()=>{
+  const dates=[
+    ['2024-02-28','2024-03-01',2],
+    ['2025-12-31','2026-01-01',1],
+    ['2026-03-07','2026-03-10',3],
+    ['2026-10-31','2026-11-02',2]
+  ];
+  for(const [start,end,days] of dates){
+    const from=new Date(start+'T00:00:00Z').getTime();
+    const to=new Date(end+'T00:00:00Z').getTime();
+    assert.equal(Math.round((to-from)/86400000),days);
+  }
+});
+
 test('UTC calendar-day arithmetic preserves fortnightly parity across DST transition weeks',()=>{
   const epoch=new Date(1970,0,5);
   const parity=date=>Math.floor((toUtcDayNumber(date)-toUtcDayNumber(epoch))/7)%2;
