@@ -808,7 +808,8 @@ function renderStatsCategoryBreakdown(view,active,today){
     };
     const filterButton=el('button',{type:'button',class:'btn secondary stats-category-filter','aria-label':'View in Habits: show '+name+' habits in Habits tab'},'View in Habits');
     filterButton.onclick=()=>{viewState.statsHabitFilter={direction:'all',category:name,weekday:null};viewState.statsTab='habits';rerender();};
-    row.appendChild(explore);row.appendChild(filterButton);
+    const actions=el('div',{class:'stats-category-actions'},explore,filterButton);
+    row.appendChild(actions);
     group.appendChild(row);
     group.appendChild(details);
   }
