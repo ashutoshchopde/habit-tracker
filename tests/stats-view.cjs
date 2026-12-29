@@ -279,7 +279,7 @@ test('Stats Habits tab exposes search, sort, direction and category filters', ()
   const walk=node=>{if(node&&typeof node==='object'){if(node.tag==='button')buttons.push(node);for(const child of node.children||[])walk(child);}};
   walk(harness.view);
   const breakFilter=buttons.find(node=>node.textContent==='Break');
-  assert.ok(breakFilter); breakFilter.click();
+  assert.ok(breakFilter); breakFilter.onclick();
   assert.equal(harness.viewState.statsHabitFilter.direction,'break');
   assert.match(harness.view.textContent,/1 habit/);
 });
