@@ -123,6 +123,7 @@ function createHarness(initialTab = 'habits') {
     computeBestDayOfWeek: fn,
     computeForgivingSummary: fn,
     computeMostConsistent: fn,
+    computeStreaks: () => ({current:2,best:4}),
     computeWeekReview: fn,
     computeYearActivity: fn,
     completedInMonth: fn,
@@ -239,7 +240,7 @@ test('Stats Overview tab omits the Habit snapshot section', () => {
   assert.doesNotMatch(harness.view.textContent, /Habit snapshot|View Build habits|A quick look at this week/);
 });
 
-test('Stats Habits tab renders a single search control with icon and omits Category and Sort by fields', () => {
+test('Stats Habits tab exposes search, sort, direction and category filters', () => {
   const harness = createHarness('habits');
   const habit = { id: 'h1', name: 'Read', category: 'Learning', archived: false, order: 0 };
   harness.context.state.habits = [habit];
@@ -256,16 +257,16 @@ test('Stats Habits tab renders a single search control with icon and omits Categ
   };
   assert.equal(harness.render(), true);
   assert.ok(harness.nodes.get('stats-habit-search'));
-  assert.equal(harness.nodes.get('stats-habit-category'), undefined);
-  assert.equal(harness.nodes.get('stats-habit-sort'), undefined);
-  assert.doesNotMatch(harness.view.textContent, /Sort by|All categories/);
+  assert.ok(harness.nodes.get('stats-habit-sort'));
+  assert.match(harness.view.textContent,/AllBuildBreakReduce/);
+  assert.match(harness.view.textContent,/All categories/);
   const search = harness.nodes.get('stats-habit-search');
   search.value = 'learn';
   search.listeners.input();
   assert.match(harness.view.textContent, /1 habit/);
   search.value = 'missing';
   search.listeners.input();
-  assert.match(harness.view.textContent, /No habits match your search/);
+  assert.match(harness.view.textContent, /No habits match your filters/);
 });
 
 test('Stats Habits rows show a 12-week consistency trend separately from weekly progress',()=>{
