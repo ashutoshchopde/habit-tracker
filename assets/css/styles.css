@@ -3092,3 +3092,11 @@ button.sre-kpi{
 .grafana-trend-svg [tabindex="0"]:focus-visible,.grafana-gauge-svg:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 .sre-uptime-bar[role="button"]{cursor:pointer}
 @media(max-width:420px){.stats-habits-controls{grid-template-columns:1fr}.stats-habit-sort{width:100%}}
+
+/* Category Insights month and direction controls */
+.stats-category-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-block-end:10px}
+.stats-category-month-nav{display:flex;align-items:center;gap:8px}
+.stats-category-month-label{color:var(--text);font-size:var(--type-footnote);font-weight:650;font-variant-numeric:tabular-nums}
+.stats-category-direction{display:flex;flex-wrap:wrap;gap:7px}
+.stats-category-direction .stats-filter-chip.is-selected{color:var(--text)}
+@media(max-width:420px){.stats-category-toolbar{align-items:flex-start}.stats-category-direction{max-width:100%;overflow-x:auto;flex-wrap:nowrap;padding:2px 1px 6px;scrollbar-width:none}.stats-category-direction::-webkit-scrollbar{display:none}}
