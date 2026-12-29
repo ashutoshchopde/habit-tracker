@@ -595,11 +595,11 @@ test('weekly review and insights consistently accept rest-day and vacation exclu
   assert.equal(review.activeDays,6);
 
   const best=model.computeBestDayOfWeek([habit],today,{
-    isScheduledOn:()=>true,
+    isScheduledOn:(_habit,date)=>date.getDay()===1,
     isRestDay:restMonday,
     isCompletedOnDate:()=>true
   },{lookbackDays:6,minimumSamples:1});
-  assert.deepEqual(plain(best),{dayIndex:2,rate:100});
+  assert.equal(best,null,'A weekday made entirely of excused opportunities is not ranked');
 
   const consistent=model.computeMostConsistent([habit,{id:'second',name:'Second'}],today,{
     isScheduledOn:()=>true,
