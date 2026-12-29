@@ -766,11 +766,13 @@ function renderStatsCategoryBreakdown(view,active,today){
   next.disabled=isCurrentMonth||new Date(y,m,1)>new Date(today.getFullYear(),today.getMonth(),1);
   next.onclick=()=>{if(next.disabled)return;const nextMonth=CalendarHistoryModel.normalizeMonth(y,m,1);viewState.categoryInsightsState={y:nextMonth.year,m:nextMonth.month,direction};rerender();};
   monthNav.appendChild(previous);monthNav.appendChild(el('span',{class:'stats-category-month-label'},monthLabel));monthNav.appendChild(next);
-  const directionSelect=el('select',{id:'stats-category-direction','aria-label':'Category Insights goal direction'});
-  for(const [value,label] of [['build','Build habits'],['break','Break habits'],['reduce','Reduce habits'],['all','All directions']]) directionSelect.appendChild(el('option',{value,selected:value===direction?'selected':undefined},label));
-  directionSelect.value=direction;
-  directionSelect.onchange=event=>{const selected=event&&event.target?event.target.value:directionSelect.value;viewState.categoryInsightsState={y,m,direction:['build','break','reduce','all'].includes(selected)?selected:'build'};rerender();};
-  toolbar.appendChild(monthNav);toolbar.appendChild(directionSelect);view.appendChild(toolbar);
+  const directionGroup=el('div',{id:'stats-category-direction',class:'stats-category-direction',role:'group','aria-label':'Category Insights goal direction'});
+  for(const [value,label] of [['build','Build'],['break','Break'],['reduce','Reduce'],['all','All directions']]){
+    const button=el('button',{type:'button',class:'stats-filter-chip'+(value===direction?' is-selected':''),'aria-pressed':String(value===direction)},label);
+    button.onclick=()=>{viewState.categoryInsightsState={y,m,direction:value};rerender();};
+    directionGroup.appendChild(button);
+  }
+  toolbar.appendChild(monthNav);toolbar.appendChild(directionGroup);view.appendChild(toolbar);
   const totals = new Map();
   for (const h of scopedHabits){
     const name = sanitizeCategory(h.category);

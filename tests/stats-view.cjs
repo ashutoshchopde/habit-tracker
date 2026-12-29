@@ -1035,7 +1035,9 @@ test('Stats Category Insights expands into per-habit progress and opens individu
   categoryPrevious.click();
   assert.deepEqual(harness.viewState.heatmapState,{y:2026,m:5},'Category month navigation must not mutate Monthly Activity state');
   assert.equal(harness.viewState.categoryInsightsState.m,4,'Category month navigation updates only Category Insights');
-  const directionSelect=walk(harness.view,node=>node.attributes&&node.attributes.id==='stats-category-direction')[0];
-  directionSelect.value='all';directionSelect.onchange({target:directionSelect});
+  const directionGroup=walk(harness.view,node=>node.attributes&&node.attributes.id==='stats-category-direction')[0];
+  const allDirections=walk(directionGroup,node=>node.tag==='button'&&node.textContent==='All directions')[0];
+  assert.ok(allDirections,'The direction control should expose an All directions choice');
+  allDirections.click();
   assert.equal(harness.viewState.categoryInsightsState.direction,'all','The direction toggle should explicitly include all goal types when requested');
 });
