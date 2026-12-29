@@ -266,6 +266,7 @@ export function createStatsController(dependencies){
       getGoalEventsForHabit,
       formatLocalDate,
       formatDate,
+      computeForgivingSummary,
       openCalendar
     });
   }
