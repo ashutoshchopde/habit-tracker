@@ -103,6 +103,7 @@ function createHarness(initialTab = 'habits') {
       categoriesCollapsed: true, sort: 'attention'
     },
     heatmapState: { y: 0, m: 0 },
+    categoryInsightsState: { y:0,m:0,direction:'build' },
     weekReviewOffset: 0,
     yearHeatmapOffset: 0
   };
@@ -525,7 +526,7 @@ test('Stats controller state is imported by app.js without absorbing persisted p
   assert.match(controller,/let statsPreferences=settingsModel\.defaultStatsPreferences\(\)/);
   assert.doesNotMatch(app,/let statsPreferences\s*=/);
   assert.match(app,/const STATS_PREFERENCES_KEY = 'ht:stats_preferences:v1'/);
-  for(const name of ['statsTab','heatmapState','weekReviewOffset','yearHeatmapOffset']){
+  for(const name of ['statsTab','heatmapState','categoryInsightsState','weekReviewOffset','yearHeatmapOffset']){
     assert.doesNotMatch(app,new RegExp('^let\\s+'+name+'\\b','m'),
       name+' must be owned by StatsController');
   }
@@ -562,7 +563,7 @@ test('Stats SLO reliability overview is rendered by Stats View with injected met
   assert.equal(result,mount.children[0]);
   const rendered=textOf(mount);
   assert.match(rendered,/Personal reliability overview/);
-  assert.match(rendered,/Understand SLO, error budget and burn rate/);
+  assert.match(rendered,/Technical definitions/);
   assert.match(rendered,/share of eligible scheduled opportunities completed/);
   assert.match(rendered,/Remaining budget is the allowance minus misses/);
   assert.match(rendered,/above 1× means the allowance has been exceeded/);
@@ -656,15 +657,15 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
   });
 
   const initialText=textOf(mount);
-  assert.match(initialText,/SLO compliance\s+7d mean/);
+  assert.match(initialText,/Goal progress\s+7d mean/);
   assert.match(initialText,/79%/);
-  assert.match(initialText,/Active services\s+4/);
+  assert.match(initialText,/Active habits\s+4/);
   assert.match(initialText,/Objectives met\s+2 \/ 4/);
-  assert.match(initialText,/Error budget left\s+1 \/ 2/);
-  assert.match(initialText,/Burn rate\s+1\.5×/);
+  assert.match(initialText,/Missed leeway left\s+1 \/ 2/);
+  assert.match(initialText,/Pace\s+1\.5×/);
   assert.match(initialText,/Daily-schedule attainment & SLO target/);
   assert.match(initialText,/On target 2/);
-  assert.match(initialText,/Breached 2/);
+  assert.match(initialText,/Off track 2/);
 
   assert.equal(walk(mount,n=>n.attributes.class==='grafana-gauge-svg').length,1);
   assert.equal(walk(mount,n=>n.attributes.class==='grafana-trend-svg').length,1);
@@ -692,6 +693,9 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
   const statusSel=getSelect('sre-var-status');
   const svcSel=getSelect('sre-var-service');
   const resetBtn=getSelect('sre-var-reset');
+  const filterDisclosure=walk(mount,n=>n.attributes.class==='stats-metric-help grafana-filter-disclosure')[0];
+  assert.ok(filterDisclosure,'The cascading filter controls should be tucked behind one Filters disclosure');
+  assert.equal(filterDisclosure.children[0].textContent,'Filters');
   assert.ok(windowSel && dirSel && catSel && statusSel && svcSel && resetBtn);
   assert.equal(resetBtn.hidden,true);
 
@@ -995,6 +999,8 @@ test('Stats Category Insights expands into per-habit progress and opens individu
     'opening a section through navigation should persist its disclosure state');
   assert.equal(harness.viewState.statsPreferences.monthlyCollapsed,true,
     'navigation should leave other section preferences unchanged');
+  assert.deepEqual(harness.viewState.categoryInsightsState,{y:0,m:0,direction:'build'},
+    'Category Insights starts with its own month and Build-only scope, independent of Monthly Activity');
 
   const categoryFilter=walk(harness.view,node=>node.tag==='button'&&node.attributes&&String(node.attributes.class||'').includes('stats-category-filter'))[0];
   assert.ok(categoryFilter,'category drill-down control should be rendered');
@@ -1018,4 +1024,9 @@ test('Stats Category Insights expands into per-habit progress and opens individu
   assert.ok(openHistory);
   openHistory.click();
   assert.deepEqual(harness.calls.openCalendar,[['read']]);
+  const categoryNext=walk(harness.view,node=>node.tag==='button'&&node.getAttribute('aria-label')==='Next Category Insights month')[0];
+  assert.ok(categoryNext,'Category Insights should expose its own month navigation');
+  categoryNext.click();
+  assert.equal(harness.viewState.heatmapState.y,0,'Category month navigation must not mutate Monthly Activity state');
+  assert.equal(harness.viewState.categoryInsightsState.m,1,'Category month navigation updates only Category Insights');
 });

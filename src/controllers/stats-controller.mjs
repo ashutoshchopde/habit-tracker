@@ -78,6 +78,8 @@ export function createStatsController(dependencies){
     get statsPreferences(){return statsPreferences;},
     get heatmapState(){return controllerState.heatmapState;},
     set heatmapState(value){controllerState.heatmapState=value;},
+    get categoryInsightsState(){return controllerState.categoryInsightsState;},
+    set categoryInsightsState(value){controllerState.categoryInsightsState=value;},
     get weekReviewOffset(){return controllerState.weekReviewOffset;},
     set weekReviewOffset(value){controllerState.weekReviewOffset=value;},
     get yearHeatmapOffset(){return controllerState.yearHeatmapOffset;},
@@ -146,6 +148,7 @@ export function createStatsController(dependencies){
     if(!ensureActive()) return false;
     controllerState.statsTab='overview';
     controllerState.heatmapState={y:0,m:0};
+    controllerState.categoryInsightsState={y:0,m:0,direction:'build'};
     controllerState.weekReviewOffset=0;
     controllerState.yearHeatmapOffset=0;
     controllerState.sreFilters=null;

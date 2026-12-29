@@ -590,7 +590,11 @@ function renderStatsOverview(view,active,today){
     metrics
   );
   view.appendChild(supporting);
-  renderSreReliabilityOverview(view,active,today);
+  const habitInsights=el('details',{class:'stats-metric-help stats-overview-details'},el('summary',{},'Explore habit progress and trends'));
+  const habitInsightsContent=el('div',{class:'stats-overview-details-content'});
+  renderSreReliabilityOverview(habitInsightsContent,active,today);
+  habitInsights.appendChild(habitInsightsContent);
+  view.appendChild(habitInsights);
   renderForgivingInsights(view,buildHabits,today);
 
   const firstStart = active.reduce((earliest,h) => {
@@ -747,11 +751,28 @@ function renderMonthlyActivity(view,active,today){
 }
 
 function renderStatsCategoryBreakdown(view,active,today){
-  const monthState = viewState.heatmapState;
-  const y = monthState.y || today.getFullYear();
-  const m = monthState.y ? monthState.m : today.getMonth();
+  const categoryState=viewState.categoryInsightsState || {y:0,m:0,direction:'build'};
+  const y=categoryState.y || today.getFullYear();
+  const m=categoryState.y ? categoryState.m : today.getMonth();
+  const direction=['build','break','reduce','all'].includes(categoryState.direction) ? categoryState.direction : 'build';
+  const monthLabel=formatDate(new Date(y,m,1),{month:'long',year:'numeric'});
+  const scopedHabits=active.filter(h=>direction==='all'||(h.goalDirection||'build')===direction);
+  const toolbar=el('div',{class:'stats-category-toolbar'});
+  const monthNav=el('div',{class:'stats-category-month-nav','aria-label':'Category Insights month'});
+  const previous=el('button',{type:'button',class:'heatmap-nav','aria-label':'Previous Category Insights month'},icon('chevron-left'));
+  previous.onclick=()=>{const nextMonth=CalendarHistoryModel.normalizeMonth(y,m,-1);viewState.categoryInsightsState={y:nextMonth.year,m:nextMonth.month,direction};rerender();};
+  const next=el('button',{type:'button',class:'heatmap-nav','aria-label':'Next Category Insights month'},icon('chevron-right'));
+  const isCurrentMonth=y===today.getFullYear()&&m===today.getMonth();
+  next.disabled=isCurrentMonth||new Date(y,m,1)>new Date(today.getFullYear(),today.getMonth(),1);
+  next.onclick=()=>{if(next.disabled)return;const nextMonth=CalendarHistoryModel.normalizeMonth(y,m,1);viewState.categoryInsightsState={y:nextMonth.year,m:nextMonth.month,direction};rerender();};
+  monthNav.appendChild(previous);monthNav.appendChild(el('span',{class:'stats-category-month-label'},monthLabel));monthNav.appendChild(next);
+  const directionSelect=el('select',{id:'stats-category-direction','aria-label':'Category Insights goal direction'});
+  for(const [value,label] of [['build','Build habits'],['break','Break habits'],['reduce','Reduce habits'],['all','All directions']]) directionSelect.appendChild(el('option',{value,selected:value===direction?'selected':undefined},label));
+  directionSelect.value=direction;
+  directionSelect.onchange=event=>{const selected=event&&event.target?event.target.value:directionSelect.value;viewState.categoryInsightsState={y,m,direction:['build','break','reduce','all'].includes(selected)?selected:'build'};rerender();};
+  toolbar.appendChild(monthNav);toolbar.appendChild(directionSelect);view.appendChild(toolbar);
   const totals = new Map();
-  for (const h of active){
+  for (const h of scopedHabits){
     const name = sanitizeCategory(h.category);
     const current = totals.get(name) || {done:0,expected:0};
     current.done += completedInMonth(h,y,m);
@@ -761,7 +782,7 @@ function renderStatsCategoryBreakdown(view,active,today){
   const group = el('div',{class:'grouped'});
   let categoryIndex = 0;
   for (const [name,value] of [...totals.entries()].sort((a,b) => a[0].localeCompare(b[0]))){
-    const categoryHabits = active
+    const categoryHabits = scopedHabits
       .filter(h => sanitizeCategory(h.category) === name)
       .slice()
       .sort((a,b) => String(a.name || '').localeCompare(String(b.name || '')));
@@ -811,7 +832,7 @@ function renderStatsCategoryBreakdown(view,active,today){
       explore.textContent = expanded ? 'Hide habits' : 'Explore habits';
     };
     const filterButton=el('button',{type:'button',class:'btn secondary stats-category-filter','aria-label':'View in Habits: show '+name+' habits in Habits tab'},'View in Habits');
-    filterButton.onclick=()=>{viewState.statsHabitFilter={direction:'all',category:name,weekday:null};viewState.statsTab='habits';rerender();};
+    filterButton.onclick=()=>{viewState.statsHabitFilter={direction:direction==='all'?'all':direction,category:name,weekday:null};viewState.statsTab='habits';rerender();};
     const actions=el('div',{class:'stats-category-actions'},explore,filterButton);
     row.appendChild(actions);
     group.appendChild(row);
@@ -878,12 +899,15 @@ function renderStatsTrends(view,active,today){
   }
   view.appendChild(jumpNav);
 
-  const categoryLabel = 'Completion by category · ' + new Set(active.map(h => sanitizeCategory(h.category))).size + ' categories';
+  const categoryState=viewState.categoryInsightsState || {y:0,m:0,direction:'build'};
+  const categoryYear=categoryState.y || today.getFullYear();
+  const categoryMonth=categoryState.y ? categoryState.m : today.getMonth();
+  const categoryDirection=categoryState.direction || 'build';
+  const categoryMonthLabel=formatDate(new Date(categoryYear,categoryMonth,1),{month:'long',year:'numeric'});
+  const categoryHabits=active.filter(h=>categoryDirection==='all'||(h.goalDirection||'build')===categoryDirection);
+  const categoryLabel=categoryMonthLabel+' · '+(categoryDirection==='all'?'All directions':categoryDirection[0].toUpperCase()+categoryDirection.slice(1)+' habits')+' · '+new Set(categoryHabits.map(h=>sanitizeCategory(h.category))).size+' categories';
   disclosureSections.set('categories',appendStatsDisclosure(view,'categories','Category Insights',categoryLabel,
-    content => {
-      content.appendChild(el('div',{class:'section-header'},'By category'));
-      renderStatsCategoryBreakdown(content,active,today);
-    }));
+    content => renderStatsCategoryBreakdown(content,active,today)));
   disclosureSections.set('weekly',appendStatsDisclosure(view,'weekly','Weekly review','Review completion against your weekly targets',
     content => renderWeeklyReview(content,active,today)));
   const monthState = viewState.heatmapState;
@@ -1287,7 +1311,7 @@ export function classifySreEntry(metrics){
     Number.isFinite(metrics.allowedFailures) &&
     metrics.missed>metrics.allowedFailures;
   if(budgetExceeded || metrics.attainment<metrics.sloTarget){
-    return {statusKey:'breached',statusLabel:'Breached',atRisk:true};
+    return {statusKey:'breached',statusLabel:'Off track',atRisk:true};
   }
   if(metrics.allowedFailures>0 && metrics.errorBudgetRemaining===0){
     return {statusKey:'warning',statusLabel:'Budget used',atRisk:true};
@@ -1522,7 +1546,7 @@ function buildDailyAttainmentSeries(entries,today,windowDays,goalLookup,context)
 function buildGrafanaGaugePanel(el,context,avgAttainment,targetPct,overallState,windowDays){
   const panel=el('article',{class:'grafana-panel grafana-gauge-panel'});
   panel.appendChild(el('div',{class:'grafana-panel-head'},
-    el('span',{class:'grafana-panel-title'},'SLO compliance'),
+    el('span',{class:'grafana-panel-title'},'Goal progress'),
     el('span',{class:'grafana-panel-meta'},windowDays+'d mean')
   ));
 
@@ -1827,10 +1851,10 @@ export function renderSreReliabilityOverview(view,habits,today,context){
 
   const header=el('div',{class:'sre-dashboard-header'});
   header.appendChild(el('div',{class:'sre-dashboard-heading'},
-    el('strong',{class:'sre-dashboard-title'},'Personal reliability overview'),
-    el('p',{class:'sre-dashboard-subtitle'},'SLO progress and habit reliability, with streaks tracked separately.')));
-  const metricGuide=el('details',{class:'grafana-metric-guide'},
-    el('summary',{},'Understand SLO, error budget and burn rate'),
+    el('strong',{class:'sre-dashboard-title'},'Habit progress overview'),
+    el('p',{class:'sre-dashboard-subtitle'},'See how your habits are going. Streaks are tracked separately.')));
+  const metricGuide=el('details',{class:'stats-metric-help grafana-metric-guide'},
+    el('summary',{},'Technical definitions'),
     el('div',{class:'grafana-metric-guide-content'},
       el('p',{},el('strong',{},'SLO attainment: '),
         'The share of eligible scheduled opportunities completed, compared with the habit’s objective.'),
@@ -1871,8 +1895,8 @@ export function renderSreReliabilityOverview(view,habits,today,context){
 
   const directionSelect=makeVarChip('sre-var-direction','Type',{'aria-label':'Habit type'});
   const categorySelect=makeVarChip('sre-var-category','Category',{'aria-label':'Habit category'});
-  const statusSelect=makeVarChip('sre-var-status','SLO status',{'aria-label':'SLO status'});
-  const serviceSelect=makeVarChip('sre-var-service','Service',{'aria-label':'Specific habit service'});
+  const statusSelect=makeVarChip('sre-var-status','Goal status',{'aria-label':'SLO status'});
+  const serviceSelect=makeVarChip('sre-var-service','Habit',{'aria-label':'Specific habit'});
 
   const resetBtn=el('button',{
     type:'button',
@@ -1881,7 +1905,9 @@ export function renderSreReliabilityOverview(view,habits,today,context){
     'aria-label':'Reset dashboard filters'
   },'Reset');
   varBar.appendChild(resetBtn);
-  section.appendChild(varBar);
+  const filterDisclosure=el('details',{class:'stats-metric-help grafana-filter-disclosure'},el('summary',{},'Filters'));
+  filterDisclosure.appendChild(varBar);
+  section.appendChild(filterDisclosure);
 
   const dashboardBody=el('div',{class:'grafana-dashboard-body'});
   section.appendChild(dashboardBody);
@@ -1977,7 +2003,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
       ? statusEntries
       : statusEntries.filter(e=>e.habit && e.habit.id===filters.habitId);
 
-    scopeMeta.textContent='Last '+windowDays+'d · '+entries.length+' of '+allEntries.length+' services';
+    scopeMeta.textContent='Last '+windowDays+' days · '+entries.length+' of '+allEntries.length+' habits';
 
     const buildCount=entries.filter(item=>item.direction==='build').length;
     const breakCount=entries.filter(item=>item.direction==='break').length;
@@ -2031,11 +2057,11 @@ export function renderSreReliabilityOverview(view,habits,today,context){
       ? (totalMissed>0?'breached':null)
       : (burnRate>1 ? 'breached' : burnRate>=0.5 ? 'warning' : 'healthy');
     const burnRateLabel=burnRate===null
-      ? (buildEvaluated.length && totalMissed>0?'Breach':'—')
+      ? (buildEvaluated.length && totalMissed>0?'Off track':'—')
       : burnRate.toFixed(1)+'×';
     const burnRateDetail=burnRate===null
       ? (!buildEvaluated.length?'Not evaluated':(totalMissed>0?totalMissed+' misses · zero allowance':'No positive error budget'))
-      : (burnRate>1 ? 'Budget burning fast' : burnRate>=0.5 ? 'Watch burn' : 'Nominal');
+      : (burnRate>1 ? 'Above missed leeway' : burnRate>=0.5 ? 'Leeway getting low' : 'Comfortable pace');
 
     const overallState=breachedCount>0
       ? {key:'breached',label:'At risk'}
@@ -2074,9 +2100,9 @@ export function renderSreReliabilityOverview(view,habits,today,context){
       if(interactive) card.onclick=action;
       kpiGrid.appendChild(card);
     };
-    addKpi('Active services',String(entries.length),directionParts.join(' · ') || 'None matching',null);
+    addKpi('Active habits',String(entries.length),directionParts.join(' · ') || 'None matching',null);
     addKpi(
-      'Objectives met',
+      'Habits on track',
       evaluatedCount ? meetingCount+' / '+evaluatedCount : '—',
       overallState.label,
       overallState.key
@@ -2096,20 +2122,20 @@ export function renderSreReliabilityOverview(view,habits,today,context){
       renderDashboardBody();
     };
     addKpi(
-      'Error budget left',
+      'Missed leeway left',
       buildEvaluated.length ? totalRemainingBudget+' / '+totalAllowedBudget : '—',
       exhaustedBudgets>0 ? exhaustedBudgets+' exhausted' : (buildEvaluated.length?'Within budget':'Not evaluated'),
       exhaustedBudgets>0 ? 'warning' : (buildEvaluated.length?'healthy':null),
       showBuildBudgets,
-      'Explore Build habit error budgets'
+      'Explore Build habit missed leeway'
     );
     addKpi(
-      'Burn rate',
+      'Pace',
       burnRateLabel,
       burnRateDetail,
       burnRateTone,
       showBuildRisks,
-      'Show Build habits needing attention'
+      'Show Build habits that are off track'
     );
     panelRow.appendChild(kpiGrid);
     dashboardBody.appendChild(panelRow);
@@ -2126,7 +2152,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
       const bar=el('div',{
         class:'sre-health-bar',
         role:'img',
-        'aria-label':healthyCount+' on target, '+warningCount+' watch, '+breachedCount+' breached, '+unratedCount+' unrated'
+        'aria-label':healthyCount+' on target, '+warningCount+' watch, '+breachedCount+' off track, '+unratedCount+' unrated'
       });
       const total=entries.length;
       const addSegment=(count,key)=>{
@@ -2146,7 +2172,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
       );
       addLegend('healthy','On target',healthyCount);
       addLegend('warning','Watch',warningCount);
-      addLegend('breached','Breached',breachedCount);
+      addLegend('breached','Off track',breachedCount);
       if(unratedCount>0) addLegend('unrated','Unrated',unratedCount);
       healthBlock.appendChild(legend);
       dashboardBody.appendChild(healthBlock);
@@ -2154,7 +2180,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
 
     // Row 4: Service SLO inventory list
     dashboardBody.appendChild(el('div',{class:'sre-list-header'},
-      el('span',{},'Service SLO breakdown'),
+      el('span',{},'Habit progress'),
       el('span',{},'Last '+windowDays+' complete days')
     ));
 
@@ -2180,7 +2206,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
     };
 
     if(!entries.length){
-      rows.appendChild(el('div',{class:'sre-filter-empty'},'No services match the selected dashboard variables.'));
+      rows.appendChild(el('div',{class:'sre-filter-empty'},'No habits match the selected filters.'));
     }else{
       for(const entry of entries){
         const {habit,direction,category,metrics,streak,statusKey,statusLabel}=entry;
@@ -2232,15 +2258,15 @@ export function renderSreReliabilityOverview(view,habits,today,context){
             : 'Not evaluated';
           const budgetBar=metrics.eligible && metrics.allowedFailures>0
             ? {
-              label:habit.name+' error budget remaining',
+              label:habit.name+' missed leeway remaining',
               value:Math.max(0,Math.min(100,Math.round(metrics.errorBudgetRemaining/metrics.allowedFailures*100))),
               tone:metrics.errorBudgetRemaining===0
                 ? (metrics.attainment<metrics.sloTarget?'breached':'warning')
                 : (metrics.errorBudgetUsedPercent>=50?'warning':'healthy')
             }
             : null;
-          addMetric(metricGroup,'SLO attainment',sloValue,null);
-          addMetric(metricGroup,'Error budget',budgetValue,budgetBar);
+          addMetric(metricGroup,'Goal pace',sloValue,null);
+          addMetric(metricGroup,'Missed leeway',budgetValue,budgetBar);
           addMetric(metricGroup,'Streak',streak.current+' current · '+streak.best+' best',null);
         }else if(direction==='break'){
           addMetric(metricGroup,'Lapse-free',metrics.currentStreak+(metrics.currentStreak===1?' day':' days'),null);
