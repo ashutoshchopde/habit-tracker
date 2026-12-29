@@ -34,7 +34,7 @@ const THEME_VARIABLE_NAMES=Object.freeze([
   '--sep','--fill','--tabbar-bg','--blue-foreground','--green-foreground',
   '--today-progress-count-color','--grad'
 ]);
-const STATS_SORTS=Object.freeze(['attention','highest','name']);
+const STATS_SORTS=Object.freeze(['attention','highest','streak','name']);
 
 function migrateAccent(raw){
   return typeof raw==='string' && THEME_HEX.test(raw) &&
