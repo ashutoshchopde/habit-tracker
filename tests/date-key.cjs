@@ -65,7 +65,7 @@ test('cross-realm Date values use the same local calendar representation',()=>{
 
 test('app imports the formatter directly from the ESM date-key module',()=>{
   const app=read('src/app.js');
-  assert.match(app,/import \{ toLocalDateKey \} from '\.\/utils\/date-key\.mjs';/);
+  assert.match(app,/import \{ toLocalDateKey,toUtcDayNumber \} from '\.\/utils\/date-key\.mjs';/);
   assert.ok(app.includes('return toLocalDateKey(d);'));
   assert.doesNotMatch(app,/window\.HabitDateKey/);
 });
