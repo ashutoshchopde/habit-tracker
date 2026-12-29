@@ -633,7 +633,7 @@ test('most-consistent ranking clamps completion counts to scheduled opportunitie
     isScheduledOn:()=>true,
     countDoneInRange:habit=>habit.id==='a'?200:80
   },{lookbackDays:6,minimumSamples:1});
-  assert.deepEqual(plain(result),{name:'A',pct:100,c:7,s:7});
+  assert.deepEqual(plain(result),{habitId:'a',name:'A',pct:100,c:7,s:7});
 });
 
 test('best weekday can report a sampled zero-completion weekday',()=>{
