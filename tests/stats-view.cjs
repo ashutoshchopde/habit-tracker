@@ -996,6 +996,10 @@ test('Stats Category Insights expands into per-habit progress and opens individu
   assert.equal(harness.viewState.statsPreferences.monthlyCollapsed,true,
     'navigation should leave other section preferences unchanged');
 
+  const categoryFilter=walk(harness.view,node=>node.tag==='button'&&node.attributes&&String(node.attributes.class||'').includes('stats-category-filter'))[0];
+  assert.ok(categoryFilter,'category drill-down control should be rendered');
+  assert.match(categoryFilter.getAttribute('aria-label'),/^View in Habits:/,
+    'accessible name must include the visible button text');
   const explore=walk(harness.view,node=>node.tag==='button'&&node.textContent==='Explore habits');
   assert.equal(explore.length,2,'each category should expose its own drill-down');
   const learningRow=explore[1];
