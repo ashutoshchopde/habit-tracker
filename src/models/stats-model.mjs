@@ -40,6 +40,13 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     }
   }
 
+  function getExcusedDaySelector(selectors){
+    if(typeof selectors.isExcusedDay==='function') return selectors.isExcusedDay;
+    if(typeof selectors.isRestDay==='function') return selectors.isRestDay;
+    if(typeof selectors.isVacationDay==='function') return selectors.isVacationDay;
+    return ()=>false;
+  }
+
 
   function computeWeeklyStreaks(habit,today,selectors){
     requireSelectors(selectors,['getWeekStart','expectedForWeek','countDoneInRange'],
@@ -112,13 +119,7 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     const dayKeys = new Set();
     const habits = [];
 
-    const isExcusedDay = typeof selectors.isExcusedDay === 'function'
-      ? selectors.isExcusedDay
-      : typeof selectors.isRestDay === 'function'
-        ? selectors.isRestDay
-        : typeof selectors.isVacationDay === 'function'
-          ? selectors.isVacationDay
-          : () => false;
+    const isExcusedDay = getExcusedDaySelector(selectors);
 
     for (const habit of (Array.isArray(active) ? active : [])){
       const perDaySchedule = ['daily','weekdays','weekend','specific_days'].includes(habit.type);
@@ -296,6 +297,7 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     const currentDate = cloneLocalDate(today,'Today');
     const start = new Date(currentDate);
     start.setDate(start.getDate()-lookbackDays);
+    const isExcusedDay = getExcusedDaySelector(selectors);
     const dayStats = Array.from({length:7},()=>({scheduled:0,done:0}));
     const cursor = new Date(start);
     const list = Array.isArray(active) ? active : [];
@@ -303,7 +305,7 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
       const weekday = cursor.getDay();
       for(const habit of list){
         if(!selectors.isScheduledOn(habit,cursor)) continue;
-        if(typeof selectors.isExcusedDay==='function' && selectors.isExcusedDay(habit,cursor)) continue;
+        if(isExcusedDay(habit,cursor)) continue;
         dayStats[weekday].scheduled++;
         if(selectors.isCompletedOnDate(habit,cursor)) dayStats[weekday].done++;
       }
@@ -338,14 +340,14 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     const currentDate = cloneLocalDate(today,'Today');
     const start = new Date(currentDate);
     start.setDate(start.getDate()-lookbackDays);
+    const isExcusedDay = getExcusedDaySelector(selectors);
     let best = null;
     for(const habit of list){
       const rawCompleted = selectors.countDoneInRange(habit,start,currentDate);
       let scheduled = 0;
       const cursor = new Date(start);
       while(cursor<=currentDate){
-        if(selectors.isScheduledOn(habit,cursor) &&
-            !(typeof selectors.isExcusedDay==='function' && selectors.isExcusedDay(habit,cursor))) scheduled++;
+        if(selectors.isScheduledOn(habit,cursor) && !isExcusedDay(habit,cursor)) scheduled++;
         cursor.setDate(cursor.getDate()+1);
       }
       if(scheduled<minimumSamples) continue;
