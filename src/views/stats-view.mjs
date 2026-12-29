@@ -75,11 +75,12 @@ function renderInsights(view, active, today){
 function renderHeatmapDayDetails(container,active,date){
   const label = formatDate(date,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
   const scheduled = active.filter(h=>isScheduledOn(h,date));
-  const completed = scheduled.filter(h=>isCompletedOnDate(h,date));
+  const eligible = scheduled.filter(h=>!isRestDay(h,date));
+  const completed = eligible.filter(h=>isCompletedOnDate(h,date));
   container.replaceChildren();
   container.appendChild(el('div',{class:'heatmap-day-details-heading'},
     el('strong',{},label),
-    el('span',{},completed.length+' of '+scheduled.length+' scheduled habits completed')
+    el('span',{},completed.length+' of '+eligible.length+' eligible habits completed')
   ));
   if (!scheduled.length){
     container.appendChild(el('p',{class:'habit-meta'},'No habits were scheduled for this date.'));
@@ -624,7 +625,7 @@ function renderMonthlyActivity(view,active,today){
     new Date(y,m,1),
     new Date(y,m,monthGrid.daysInMonth),
     today,
-    {isScheduledOn,isCompletedOnDate},
+    {isScheduledOn,isCompletedOnDate,isExcusedDay:isRestDay},
     {levelThresholds:[1,0.66,0.33]}
   );
   view.appendChild(el('div',{class:'section-header'},

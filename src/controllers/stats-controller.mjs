@@ -162,7 +162,7 @@ export function createStatsController(dependencies){
       new Date(year,0,1),
       new Date(year,11,31),
       today,
-      {isScheduledOn,isCompletedOnDate},
+      {isScheduledOn,isCompletedOnDate,isExcusedDay:isRestDay},
       {excludeFuture:true,levelThresholds:[1,0.75,0.5]}
     );
     return {year,...summary};
@@ -182,9 +182,7 @@ export function createStatsController(dependencies){
       isCompletedOnDate,
       sanitizeCategory,
       getWeekStart,
-      isVacationDay:typeof dependencies.isHabitOnVacation==='function'
-        ? dependencies.isHabitOnVacation
-        : undefined
+      isExcusedDay:isRestDay
     });
   }
 
