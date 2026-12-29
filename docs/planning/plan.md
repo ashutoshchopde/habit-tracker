@@ -9,7 +9,7 @@
 **Latest post-merge main CI:** [CI run 1760](https://github.com/ashutoshchopde/habit-tracker/actions/runs/52511551960) for `de85c8b` completed successfully; all six jobs passed.  
 **Latest Pages deployment:** [run 169](https://github.com/ashutoshchopde/habit-tracker/actions/runs/52509930597) passed for PR #336 runtime commit `50ec60a`, including build, deployment and post-deploy acceptance. No Pages run was required for the test-only follow-up PRs #337–#338.
 
-**Recent merged product/quality work:** PR #332 Stats interactivity; #333 excused-day consistency; #334 streak recovery/calendar boundaries; #335 dependency update; #336 Stats usability and reduced cognitive load; #337–#338 smoke/test assertion corrections. All are merged. Main CI is green.
+**Recent merged product/quality work:** PR #332 Stats interactivity; #333 excused-day consistency; #334 streak recovery/calendar boundaries; #335 dependency update; #336 Stats usability and reduced cognitive load; #337 Stats Overview disclosure smoke coverage and #338 Category Insights smoke assertion corrections. All are merged. Main CI is green.
 
 **Step 8:** Complete through PR #242 (8A–8F). Models, stores, views, controllers, shared utilities, data, bootstrap scripts, styles and icons are organized under their dedicated directories.
 
