@@ -48,7 +48,7 @@ Conflicting duplicate dates are discarded rather than arbitrarily selecting one 
 
 ## Rhythm patterns
 
-`computePatternSummary` accepts normalized scheduled opportunities with a valid local date key and optional `timeWindow` (`morning`, `afternoon`, `evening`, or `anytime`). The schedule-aware caller supplies the habit's intended time window. Full, partial and missed opportunities contribute 1, fractional, or 0 earned credit; skipped opportunities are excluded. Peak/friction callouts require the configured minimum sample (default three) so sparse data does not create misleading observations.
+`computePatternSummary` accepts normalized scheduled opportunities with a valid local date key and optional `timeWindow` (`morning`, `afternoon`, `evening`, or `anytime`). The schedule-aware caller supplies the habit's intended time window. Full, partial, missed and non-excused skipped opportunities contribute 1, fractional, or 0 earned credit. The schedule-aware caller omits vacation/rest/other excused opportunities before aggregation; a Busy, Sick or Forgot skip remains eligible and contributes zero. Peak/friction callouts require the configured minimum sample (default three) so sparse data does not create misleading observations.
 
 Weekday is derived from the date key using UTC calendar arithmetic, avoiding machine-timezone drift for a local date key.
 
