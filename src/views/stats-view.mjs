@@ -773,7 +773,7 @@ function renderHabitHealth(view,active,today){
         el('span',{class:'habit-health-tier is-'+health.tier},labels[health.tier]));
       row.appendChild(header);
       const consistency=health.consistencyRate===null
-        ?health.eligible+'/'+health.minimumEligible+' eligible opportunities · baseline needed'
+        ?health.earned+' earned / '+health.eligible+' eligible · '+Math.max(0,health.minimumEligible-health.eligible)+' more for baseline'
         :health.consistencyRate+'% · '+health.earned+'/'+health.eligible+' eligible opportunities';
       const recovery=item.bounceBack.rate===null
         ?'No observed follow-up'
