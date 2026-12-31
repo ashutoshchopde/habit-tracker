@@ -83,6 +83,11 @@ jobs:
         env:
           PLAYWRIGHT_BROWSER: ${{ matrix.browser }}
         run: npm run test:smoke
+      - name: Run full UI and PWA smoke suite (pull request, Chromium)
+        if: ${{ github.event_name == 'pull_request' && matrix.browser == 'chromium' }}
+        env:
+          PLAYWRIGHT_BROWSER: chromium
+        run: npm run test:smoke
       - name: Verify Scriptable setup download (pull request)
         if: ${{ github.event_name == 'pull_request' }}
         env:
