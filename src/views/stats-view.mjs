@@ -34,7 +34,8 @@ export function renderStatsView(view, context) {
         !state || !Array.isArray(state.habits) ||
         !Array.isArray(HABIT_CATEGORIES) ||
         !CalendarHistoryModel || typeof CalendarHistoryModel.buildMonthGrid !== 'function' ||
-        typeof CalendarHistoryModel.summarizeHistoryRange !== 'function' ||\n        typeof CalendarHistoryModel.summarizeRhythmRange !== 'function' ||
+        typeof CalendarHistoryModel.summarizeHistoryRange !== 'function' ||
+        typeof CalendarHistoryModel.summarizeRhythmRange !== 'function' ||
         typeof CalendarHistoryModel.normalizeMonth !== 'function' ||
         !StatsModel || typeof StatsModel.rankHabits !== 'function' ||
         !Array.isArray(statsDisclosureKeys) ||
@@ -732,7 +733,8 @@ function renderStatsOverview(view,active,today){
     view.appendChild(el('div',{class:'stats-empty'},'Your overview will appear here after you add a habit.'));
     return;
   }
-  renderConsistencyPulse(view,active,today);\n  renderRhythmPatterns(view,active,today);
+  renderConsistencyPulse(view,active,today);
+  renderRhythmPatterns(view,active,today);
   const buildHabits = active.filter(h => !h.goalDirection || h.goalDirection === 'build');
   const review = statsWeekReview(buildHabits,today);
   const scheduledToday = buildHabits.filter(h => isScheduledOn(h,today) && !isRestDay(h,today));
