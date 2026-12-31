@@ -210,7 +210,7 @@ test('pattern summary calculates weekday and time-window rates with a minimum sa
   assert.equal(result.peakWeekday,null,'No weekday has enough observations');
   assert.equal(result.peakWindow.timeWindow,'morning');
   assert.equal(result.peakWindow.completionRate,50);
-  assert.equal(result.frictionWindow.timeWindow,'morning');
+  assert.equal(result.frictionWindow,null,'One sampled time window cannot establish a friction window');
   assert.equal(result.timeWindows.find(item=>item.timeWindow==='evening').opportunities,1);
 });
 
