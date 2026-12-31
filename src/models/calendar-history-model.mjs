@@ -264,5 +264,6 @@ export const CalendarHistoryModel = Object.freeze({
   normalizeMonth,
   buildMonthGrid,
   summarizeHistoryRange,
+  summarizeRhythmRange,
   describeCalendarDay
 });
