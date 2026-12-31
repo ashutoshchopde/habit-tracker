@@ -8,7 +8,7 @@ export function renderStatsView(view, context) {
       state, document, el, icon, HABIT_CATEGORIES, todayDate, rerender, computeStreaks,
       CalendarHistoryModel, StatsModel, statsDisclosureKeys,
       viewState, computeBestDayOfWeek, computeForgivingSummary,
-      computeMostConsistent, computeWeekReview, computeConsistencyPulse, computeHabitAdjustmentSuggestions, computeYearActivity,
+      computeMostConsistent, computeWeekReview, computeConsistencyPulse, computeRhythmPatterns, computeHabitAdjustmentSuggestions, computeYearActivity,
       completedInMonth, daysInMonth, expectedForMonth, filterTodayHabits,
       formatDate, formatForgivingUnits, formatLocalDate, getTrackingProgress,
       getWeekStart, getWeekdayLabels, isCompletedOnDate, isRestDay,
@@ -20,7 +20,7 @@ export function renderStatsView(view, context) {
 
     const requiredFunctions = [
       todayDate, rerender, computeBestDayOfWeek, computeForgivingSummary,
-      computeMostConsistent, computeWeekReview, computeConsistencyPulse, computeHabitAdjustmentSuggestions, computeYearActivity,
+      computeMostConsistent, computeWeekReview, computeConsistencyPulse, computeRhythmPatterns, computeHabitAdjustmentSuggestions, computeYearActivity,
       completedInMonth, daysInMonth, expectedForMonth, filterTodayHabits,
       formatDate, formatForgivingUnits, formatLocalDate, getTrackingProgress,
       getWeekStart, getWeekdayLabels, isCompletedOnDate, isRestDay, isSameDay,
@@ -591,6 +591,138 @@ function renderConsistencyPulse(view,active,today){
   view.appendChild(card);
 }
 
+
+function renderRhythmPatterns(view,active,today){
+  const filterState=viewState.consistencyFilter||'all';
+  const buildHabits=active.filter(h=>(h.goalDirection||'build')==='build');
+  const scoped=filterState==='all'?buildHabits:
+    filterState==='core'?buildHabits.filter(h=>h.isCore===true||h.core===true):
+      buildHabits.filter(h=>sanitizeCategory(h.category)===filterState);
+  const summary=computeRhythmPatterns(scoped,today);
+  const card=el('section',{class:'rhythm-patterns-card','aria-labelledby':'rhythm-patterns-title'});
+  card.appendChild(el('div',{class:'stats-overview-section-heading'},
+    el('h2',{id:'rhythm-patterns-title'},'Rhythm & Patterns'),
+    el('p',{},'12 weeks · '+summary.windowStart+' to '+summary.windowEnd)));
+  const totals=el('div',{class:'rhythm-summary-metrics'},
+    el('strong',{},summary.completionRate===null?'—':summary.completionRate+'%'),
+    el('span',{},summary.totalEarned+' / '+summary.totalEligible+' eligible opportunities · '+summary.habitCount+' habits'));
+  card.appendChild(totals);
+
+  const grid=el('div',{
+    class:'rhythm-heatmap-grid',
+    role:'grid',
+    'aria-label':'12-week daily activity heatmap',
+    'aria-rowcount':'7',
+    'aria-colcount':'12'
+  });
+  const detail=el('section',{class:'rhythm-day-detail','aria-live':'polite','aria-label':'Selected day details'});
+  const statusLabels={
+    full:'Full completion',
+    partial:'Partial progress',
+    skipped:'Skipped',
+    missed:'Missed opportunity',
+    excused:'Excused',
+    future:'Today or future',
+    'no-schedule':'No scheduled habit'
+  };
+  const cells=[];
+  const renderDetail=day=>{
+    while(detail.firstChild) detail.removeChild(detail.firstChild);
+    detail.appendChild(el('strong',{},formatDate(day.date,{weekday:'long',month:'short',day:'numeric'})));
+    detail.appendChild(el('p',{},statusLabels[day.status]+
+      (day.eligible?' · '+day.earned+' of '+day.eligible+' earned':'')+
+      (day.excused?' · '+day.excused+' excused':'')+
+      (day.skipped?' · '+day.skipped+' skipped':'')));
+    if(!day.entries.length){
+      detail.appendChild(el('span',{class:'rhythm-detail-empty'},
+        day.status==='future'?'This day is not counted yet.':
+          day.status==='no-schedule'?'No habits were scheduled.':'All scheduled opportunities were excused.'));
+      return;
+    }
+    const list=el('ul',{class:'rhythm-day-habits'});
+    for(const entry of day.entries){
+      const item=el('li',{});
+      const label=el('span',{},entry.habitName+' · '+(statusLabels[entry.status]||entry.status));
+      item.appendChild(label);
+      if(entry.habitId){
+        const open=el('button',{type:'button',class:'rhythm-history-link','aria-label':'Open '+entry.habitName+' history'},'History');
+        open.onclick=()=>openCalendar(entry.habitId);
+        item.appendChild(open);
+      }
+      list.appendChild(item);
+    }
+    detail.appendChild(list);
+  };
+  summary.days.forEach((day,index)=>{
+    const row=index%7+1,column=Math.floor(index/7)+1;
+    const isToday=day.dateKey===formatLocalDate(today);
+    const label=formatDate(day.date,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+    const statusText=isToday?'Today · in progress':statusLabels[day.status];
+    const button=el('button',{
+      type:'button',
+      class:'rhythm-day is-'+day.status+(isToday?' is-today':''),
+      'data-status':day.status,
+      'aria-label':label+': '+statusText+
+        (day.eligible?' · '+day.earned+' of '+day.eligible+' eligible opportunities':'')+
+        (day.excused?' · '+day.excused+' excused':''),
+      'aria-pressed':'false',
+      'aria-rowindex':String(row),
+      'aria-colindex':String(column),
+      role:'gridcell',
+      tabindex:index===0?'0':'-1'
+    });
+    button.onclick=()=>{
+      cells.forEach(cell=>cell.setAttribute('aria-pressed','false'));
+      button.setAttribute('aria-pressed','true');
+      renderDetail(day);
+    };
+    button.onkeydown=event=>{
+      const moves={ArrowUp:-1,ArrowDown:1,ArrowLeft:-7,ArrowRight:7};
+      if(!event||!Object.prototype.hasOwnProperty.call(moves,event.key)) return;
+      if(typeof event.preventDefault==='function') event.preventDefault();
+      const next=Math.max(0,Math.min(cells.length-1,index+moves[event.key]));
+      cells.forEach((cell,i)=>cell.setAttribute('tabindex',i===next?'0':'-1'));
+      if(typeof cells[next].focus==='function') cells[next].focus();
+    };
+    cells.push(button);grid.appendChild(button);
+  });
+  card.appendChild(grid);
+  const legend=el('div',{class:'rhythm-heatmap-legend','aria-label':'Heatmap legend'});
+  for(const [status,label] of [
+    ['full','Full'],['partial','Partial'],['skipped','Skipped'],['missed','Missed'],
+    ['excused','Excused'],['future','Future'],['no-schedule','No schedule']
+  ]){
+    legend.appendChild(el('span',{class:'rhythm-legend-item'},
+      el('i',{class:'rhythm-day-swatch is-'+status,'aria-hidden':'true'}),label));
+  }
+  card.appendChild(legend);
+  card.appendChild(el('p',{class:'rhythm-heatmap-help'},
+    'Each cell is one local calendar day. Excused and unscheduled days are not misses; reason-aware skips remain visible as zero-credit opportunities. Select a day for habit-level history.'));
+  card.appendChild(detail);
+
+  const patterns=summary.patterns;
+  const weekdays=getWeekdayLabels(0,'long');
+  const patternCards=el('div',{class:'rhythm-pattern-callouts'});
+  const addPattern=(label,item,formatter)=>{
+    const box=el('div',{class:'rhythm-pattern-callout'},
+      el('span',{},label),
+      el('strong',{},item?formatter(item):'Not enough data'),
+      el('small',{},item?item.completionRate+'% · '+item.opportunities+' opportunities':
+        'Needs at least '+patterns.minimumSampleSize+' eligible opportunities'));
+    patternCards.appendChild(box);
+  };
+  addPattern('Strongest weekday',patterns.peakWeekday,item=>weekdays[item.weekday]||'Weekday');
+  addPattern('Friction weekday',patterns.frictionWeekday,item=>weekdays[item.weekday]||'Weekday');
+  const windowName=item=>({morning:'Morning',afternoon:'Afternoon',evening:'Evening',anytime:'Any time'}[item.timeWindow]||'Any time');
+  addPattern('Strongest time window',patterns.peakWindow,windowName);
+  addPattern('Friction time window',patterns.frictionWindow,windowName);
+  card.appendChild(el('h3',{class:'rhythm-pattern-heading'},'When your habits tend to happen'));
+  card.appendChild(patternCards);
+  card.appendChild(el('p',{class:'rhythm-pattern-note'},
+    'Patterns use scheduled, non-excused Build opportunities. Full completions earn 1, partial progress earns proportional credit, and non-excused skips count as misses. Callouts are hidden until each group has enough history.'));
+  view.appendChild(card);
+}
+
 function renderStatsOverview(view,active,today){
   if (!active.length){
     view.appendChild(el('section',{class:'stats-welcome-card'},
@@ -599,7 +731,7 @@ function renderStatsOverview(view,active,today){
     view.appendChild(el('div',{class:'stats-empty'},'Your overview will appear here after you add a habit.'));
     return;
   }
-  renderConsistencyPulse(view,active,today);
+  renderConsistencyPulse(view,active,today);\n  renderRhythmPatterns(view,active,today);
   const buildHabits = active.filter(h => !h.goalDirection || h.goalDirection === 'build');
   const review = statsWeekReview(buildHabits,today);
   const scheduledToday = buildHabits.filter(h => isScheduledOn(h,today) && !isRestDay(h,today));
