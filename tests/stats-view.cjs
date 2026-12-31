@@ -573,6 +573,9 @@ test('Stats SLO reliability overview is rendered by Stats View with injected met
 });
 
 test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multilayered cascading selects, and opens habit history',()=>{
+  const styles=read('assets/css/styles.css');
+  assert.match(styles,/\.stats-progress-action\{[^}]*grid-column:2;grid-row:auto;/,
+    'weekly progress actions must occupy separate auto-placed grid rows instead of overlapping');
   const makeNode=(tag,attributes={})=>{
     const node={
       tag,
