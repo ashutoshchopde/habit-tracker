@@ -77,10 +77,10 @@ function createHarness(options={}){
     recordDiagnostic:code=>calls.diagnostics.push(code),
     getWeekStart:date=>new Date(date.getFullYear(),date.getMonth(),date.getDate()),
     getWeekdayLabels:()=>[],
-    isScheduledOn:()=>true,
+    isScheduledOn:options.isScheduledOn||(()=>true),
     isCompletedOnDate:options.isCompletedOnDate||(()=>true),
     getActivityRecordForDate:options.getActivityRecordForDate||(()=>null),
-    isRestDay:()=>false,
+    isRestDay:options.isRestDay||(()=>false),
     expectedForWeek:()=>7,
     countDoneInRange:()=>7,
     sanitizeCategory:value=>value||'Personal',
@@ -331,4 +331,39 @@ test('Rhythm Patterns uses the canonical activity semantics and a 12-week local-
   assert.equal(result.windowStart,'2026-10-04');
   assert.equal(result.windowEnd,'2026-12-26');
   assert.equal(result.received.selectors.getActivityCredit({status:'partial'},'binary',1),0.5);
+});
+
+test('Habit Health excludes excused dates and calculates bounce-back at the next eligible opportunity',async()=>{
+  await modulesReady;
+  const records=new Map([
+    ['2026-11-21',{status:'skipped',reason:'Busy'}],
+    ['2026-11-22',{status:'completed'}],
+    ['2026-11-23',{status:'partial'}]
+  ]);
+  const key=date=>date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+
+    String(date.getDate()).padStart(2,'0');
+  const h=createHarness({
+    isScheduledOn:()=>true,
+    isRestDay:(_habit,date)=>date.getFullYear()===2026&&date.getMonth()===10&&date.getDate()===24,
+    getActivityRecordForDate:(_habit,date)=>records.get(key(date))||null,
+    formatLocalDate:date=>key(date)
+  });
+  const habit={id:'h1',name:'Read',goalDirection:'build',trackingType:'binary',paused:false};
+  h.state.habits=[habit];
+  h.controller.render(fakeNode());
+  const context=h.calls.renders[0].context;
+  const result=context.computeHabitHealth([habit],new Date(2026,11,20));
+  const item=result.habits[0];
+  assert.equal(result.windowStart,'2026-11-20');
+  assert.equal(result.windowEnd,'2026-12-19');
+  assert.equal(item.health.eligible,29);
+  assert.equal(item.health.earned,1.5);
+  assert.equal(item.health.tier,'drifting');
+  assert.equal(item.bounceBack.recovered,1);
+  assert.equal(item.bounceBack.opportunitiesWithFollowUp,26);
+  assert.equal(item.bounceBack.pending,1);
+  assert.equal(item.bounceBack.rate,4);
+  assert.equal(result.bounceBack.rate,4);
+  assert.equal(result.tiers.drifting,1);
+  assert.match(item.action,/smaller goal|different cue/i);
 });
