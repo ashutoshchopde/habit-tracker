@@ -73,7 +73,7 @@ function createHarness(options={}){
     getWeekStart:date=>new Date(date.getFullYear(),date.getMonth(),date.getDate()),
     getWeekdayLabels:()=>[],
     isScheduledOn:()=>true,
-    isCompletedOnDate:()=>true,
+    isCompletedOnDate:options.isCompletedOnDate||(()=>true),
     getActivityRecordForDate:options.getActivityRecordForDate||(()=>null),
     isRestDay:()=>false,
     expectedForWeek:()=>7,
@@ -184,13 +184,10 @@ test('Consistency Pulse applies canonical full and partial activity credit',asyn
     ['2026-12-19',{status:'partial'}],
     ['2026-12-18',{status:'completed'}]
   ]);
-  const h=createHarness({getActivityRecordForDate:(_habit,date)=>{
+  const h=createHarness({isCompletedOnDate:()=>false,getActivityRecordForDate:(_habit,date)=>{
     const key=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
     return records.get(key)||null;
   }});
-  h.dependencies.isCompletedOnDate=()=>false;
-  h.dependencies.isScheduledOn=()=>true;
-  h.dependencies.isRestDay=()=>false;
   const habit={id:'h1',goalDirection:'build',trackingType:'binary',paused:false};
   const mount=fakeNode();
   h.controller.render(mount);
