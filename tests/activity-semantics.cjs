@@ -47,3 +47,17 @@ test('CSV skip labels distinguish planned rest from reason-aware missed skips',(
   assert.equal(getSkippedActivityLabel({status:'completed',reason:'Busy'}),'');
   assert.equal(getSkippedActivityLabel(null),'');
 });
+
+
+test('activity credit keeps binary partials at half credit and measured progress proportional',()=>{
+  const {getActivityCredit}=require('../src/utils/activity-semantics.mjs');
+  assert.equal(getActivityCredit({status:'completed'},'binary',null),1);
+  assert.equal(getActivityCredit({status:'partial'},'binary',null),0.5);
+  assert.equal(getActivityCredit({status:'skipped'},'binary',null),0);
+  assert.equal(getActivityCredit({status:'missed'},'binary',null),0);
+  assert.equal(getActivityCredit({status:'partial',value:25},'quantitative',100),0.25);
+  assert.equal(getActivityCredit({status:'completed',value:150},'quantitative',100),1);
+  assert.equal(getActivityCredit({status:'partial',durationSeconds:30},'timer',60),0.5);
+  assert.equal(getActivityCredit({status:'partial',value:10},'quantitative',0),0.5,
+    'Legacy partial records without a usable measurement retain the binary fallback');
+});
