@@ -42,7 +42,7 @@ The minimum is configurable for tests and future product tuning.
 
 ## Bounce-back
 
-`computeBounceBackRate` expects one normalized record per scheduled opportunity for a single habit. The schedule-aware caller must omit unscheduled dates and provide excused dates as `skipped`. Skipped opportunities are ignored. A missed opportunity is included in the denominator only when a later eligible opportunity is observed. The next eligible `completed` or `partial` opportunity counts as recovery; a next `missed` opportunity does not. A final miss without an observed follow-up remains pending and is excluded from the denominator.
+`computeBounceBackRate` expects one normalized record per scheduled opportunity for a single habit. The schedule-aware caller must omit unscheduled and excused dates (or provide excused dates as `skipped`). Skipped opportunities are ignored. A missed opportunity is included in the denominator only when a later eligible opportunity is observed. The next eligible `completed` or `partial` opportunity counts as recovery; a next `missed` opportunity does not. A final miss without an observed follow-up remains pending and is excluded from the denominator.
 
 Conflicting duplicate dates are discarded rather than arbitrarily selecting one status. Partial activity counts as resumed effort, consistent with its existing earned-credit semantics.
 
@@ -58,3 +58,14 @@ Weekday is derived from the date key using UTC calendar arithmetic, avoiding mac
 - No dashboard rendering or controller wiring.
 - No changes to the current forgiving summary or streak calculations.
 - No causal claims from co-occurrence patterns.
+
+
+## Habit Health & Recovery — Stage 4 implementation
+
+The Overview computes one rolling 30-day health snapshot per active, unpaused Build habit, ending yesterday so the current incomplete day cannot become a miss. The eligible denominator is scheduled opportunities minus rest/vacation exclusions. Shared activity credit is used for completed and partial progress; reason-aware Busy/Sick/Forgot skips remain eligible zero-credit misses. No new stored state is introduced.
+
+Health tiers use the existing classifyHabitHealth contract and a minimum of five eligible opportunities: Thriving (>=80%), Building (>=50% and <80%), Drifting (<50%), and Insufficient data below the sample threshold. Each habit receives a conservative next action: keep the current rhythm, protect the next scheduled opportunity, consider a smaller goal or a different cue/time, or keep recording to build a baseline.
+
+Bounce-back is computed per habit from eligible scheduled opportunities in chronological order. A miss enters the denominator only when the next eligible scheduled opportunity is observed. The next completed or partial opportunity counts as recovery; a next miss does not. The latest miss remains pending and is excluded. Rest days, vacation and unscheduled dates are omitted before calling the analytics helper. The Overview aggregates the per-habit numerators and denominators without merging opportunity sequences across habits.
+
+The All / Core / category scope is shared by Consistency Pulse, Rhythm & Patterns and Habit Health & Recovery. Per-habit rows retain a calendar-history drill-down. No guilt-based language, score, streak pressure, telemetry or network dependency is added.
