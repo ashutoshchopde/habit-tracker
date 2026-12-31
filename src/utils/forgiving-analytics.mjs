@@ -224,8 +224,7 @@ function computeHabitCoOccurrence(opportunities,minimumSampleSize){
   return Object.freeze({
     topPair:sampled[0]||null,
     pairs:Object.freeze(sampled),
-    minimumSampleSize:minimum,
-    coOccurrence:computeHabitCoOccurrence(opportunities,minimum)
+    minimumSampleSize:minimum
   });
 }
 
@@ -279,7 +278,8 @@ function computePatternSummary(opportunities,options){
     frictionWeekday:friction(dayStats),
     peakWindow:best(timeStats),
     frictionWindow:friction(timeStats),
-    minimumSampleSize:minimum
+    minimumSampleSize:minimum,
+    coOccurrence:computeHabitCoOccurrence(opportunities,minimum)
   });
 }
 
