@@ -740,8 +740,9 @@ function renderPersonalInsights(view,rhythmSummary){
       insights.push({
         title:'Shared progress pattern',
         detail:pair.habitAName+' and '+pair.habitBName+' both showed progress on '+
-          pair.bothProgressDays+' of '+pair.overlapDays+' overlapping eligible scheduled days (
-          pair.coOccurrenceRate+'%). This is an observed association, not evidence that one habit causes the other.'
+          pair.bothProgressDays+' of '+pair.overlapDays+
+          ' overlapping eligible scheduled days ('+pair.coOccurrenceRate+
+          '%). This is an observed association, not evidence that one habit causes the other.'
       });
     }
     const weekdays=getWeekdayLabels(0,'long');
