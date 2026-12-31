@@ -123,6 +123,7 @@ function createHarness(initialTab = 'habits') {
     statsDisclosureKeys: SettingsModel.STATS_DISCLOSURE_KEYS,
     computeBestDayOfWeek: fn,
     computeForgivingSummary: fn,
+    computeConsistencyPulse: () => ({current:{consistencyRate:75,earned:15,eligible:20},changePoints:5,graceBufferUsed:2,windowStart:'2026-05-17',windowEnd:'2026-06-15'}),
     computeMostConsistent: fn,
     computeStreaks: () => ({current:2,best:4}),
     computeWeekReview: fn,
@@ -173,6 +174,30 @@ test('Stats view renders accessible section tabs and the empty Habits state', ()
   assert.match(harness.view.textContent, /Add a habit to see its individual progress and history/);
   assert.equal(harness.nodes.get('stats-tab-habits').getAttribute('aria-selected'), 'true');
   assert.equal(harness.nodes.get('stats-tab-overview').getAttribute('aria-selected'), 'false');
+});
+
+test('Stats Overview renders rolling consistency with separate grace and scope filters',()=>{
+  const harness=createHarness('overview');
+  const build={id:'h1',name:'Read',category:'Learning',goalDirection:'build',startDate:'2026-01-01',archived:false,order:0};
+  harness.context.state.habits=[build];
+  harness.context.computeWeekReview=()=>({totalExpected:5,totalCompleted:3,activeDays:3,habits:[]});
+  harness.context.isScheduledOn=()=>true;harness.context.isRestDay=()=>false;harness.context.isCompletedOnDate=()=>true;
+  const calls=[];
+  harness.context.computeConsistencyPulse=habits=>{
+    calls.push(habits.map(h=>h.id));
+    return {current:{consistencyRate:75,earned:15,eligible:20},changePoints:5,graceBufferUsed:2,
+      windowStart:'2026-05-17',windowEnd:'2026-06-15'};
+  };
+  assert.equal(harness.render(),true);
+  assert.match(harness.view.textContent,/Consistency Pulse/);
+  assert.match(harness.view.textContent,/75%/);
+  assert.match(harness.view.textContent,/5 percentage points/);
+  assert.match(harness.view.textContent,/2 grace opportunities used/);
+  assert.match(harness.view.textContent,/grace.*never increases/i);
+  assert.deepEqual(calls,[['h1']]);
+  const core=(function find(node){if(node.tag==='button'&&node.textContent==='Core')return node;for(const child of node.children||[]){if(child&&typeof child==='object'){const hit=find(child);if(hit)return hit;}}return null;})(harness.view);
+  assert.ok(core);core.click();
+  assert.equal(harness.calls.rerenders,1);
 });
 
 test('Stats Overview presents a weekly progress cockpit with a useful next action',()=>{
