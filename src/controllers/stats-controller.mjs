@@ -221,6 +221,36 @@ export function createStatsController(dependencies){
     return {year,...summary};
   }
 
+  function computeRhythmPatterns(active,today){
+    const buildHabits=active.filter(h=>(h.goalDirection||'build')==='build'&&!h.paused);
+    const start=getWeekStart(today);
+    start.setDate(start.getDate()-77);
+    const end=new Date(start);
+    end.setDate(end.getDate()+83);
+    const cutoff=new Date(today.getFullYear(),today.getMonth(),today.getDate());
+    cutoff.setDate(cutoff.getDate()-1);
+    const summary=calendarHistoryModel.summarizeRhythmRange(
+      buildHabits,start,end,cutoff,{
+        isScheduledOn,
+        isExcusedDay:isRestDay,
+        getActivityRecordForDate,
+        getActivityCredit:(record,trackingType,targetValue)=>
+          getActivityCredit(record,trackingType,targetValue)
+      }
+    );
+    const patterns=HabitForgivingAnalytics.computePatternSummary(
+      summary.opportunities,{minimumSampleSize:8}
+    );
+    return Object.freeze({
+      ...summary,
+      patterns,
+      windowStart:formatLocalDate(start),
+      windowEnd:formatLocalDate(end),
+      habitCount:buildHabits.length,
+      minimumSampleSize:patterns.minimumSampleSize
+    });
+  }
+
   function computeHabitAdjustmentSuggestions(active,reviewStart){
     return model.computeHabitAdjustmentSuggestions(active,reviewStart,{
       isScheduledOn,isRestDay,isCompletedOnDate,getWeekdayLabels:()=>getWeekdayLabels(0,'short')
