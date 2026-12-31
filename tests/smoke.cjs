@@ -1133,7 +1133,7 @@ async function main() {
       }
     });
     await uiRegressionPage.locator('#stats-tab-overview').click();
-    await uiRegressionPage.locator('.stats-overview-details > summary').click();
+    await uiRegressionPage.locator('.grafana-metric-guide > summary').click();
     const reliabilityRow=uiRegressionPage.locator('.stats-sre-row')
       .filter({hasText:'Overview reliability example'});
     await reliabilityRow.waitFor();
@@ -1845,10 +1845,10 @@ async function main() {
     assert.equal(await page.locator('#tabs [data-view="today"]').getAttribute('aria-current'), null);
     await page.getByRole('tab', { name:'Overview' }).waitFor();
     assert.equal(await page.getByRole('tab', { name:'Overview' }).getAttribute('aria-selected'), 'true');
-    await page.getByText('Explore habit progress and trends', { exact:true }).waitFor();
-    const overviewInsights=page.locator('.stats-overview-details');
+    await page.getByText('Habit progress overview', { exact:true }).waitFor();
+    const overviewInsights=page.locator('.grafana-metric-guide');
     assert.equal(await overviewInsights.evaluate(node=>node.open),false,
-      'Detailed habit trends should stay collapsed until requested on Overview');
+      'Technical definitions should stay collapsed until requested on Overview');
     assert.equal(await page.getByText('Habit snapshot', { exact:true }).count(), 0);
     await page.getByText('Consistency, not perfection', { exact:true }).waitFor();
     await page.getByText('Last 7 days', { exact:true }).waitFor();
