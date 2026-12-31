@@ -159,12 +159,12 @@ function summarizeRhythmRange(habits,startDate,endDate,today,selectors){
     const date=new Date(cursor);
     const dateKey=localDateKey(date);
     const future=date>cutoff;
-    let scheduled=0,eligible=0,excused=0,earned=0,skipped=0,missed=0,full=0,partial=0;
+    let scheduled=0,eligible=0,excused=0,earned=0,skipped=0,missed=0,full=0,partial=0;\n    const entries=[];
     if(!future){
       for(const habit of list){
         if(!selectors.isScheduledOn(habit,date)) continue;
         scheduled++;
-        if(isExcusedDay(habit,date)){excused++;continue;}
+        if(isExcusedDay(habit,date)){\n          excused++;\n          entries.push(Object.freeze({habitId:habit.id,habitName:habit.name||'Habit',status:'excused',credit:0,timeWindow:habit.timeOfDay||'anytime'}));\n          continue;\n        }
         eligible++;
         const record=selectors.getActivityRecordForDate(habit,date);
         const rawCredit=selectors.getActivityCredit(record,habit.trackingType,habit.targetValue);
@@ -180,7 +180,7 @@ function summarizeRhythmRange(habits,startDate,endDate,today,selectors){
         const preferred=validWindow.has(habit.timeOfDay)?habit.timeOfDay:'anytime';
         const actual=record&&validWindow.has(record.completedInSlot)?record.completedInSlot:null;
         const timeWindow=preferred==='anytime'?(actual||'anytime'):preferred;
-        opportunities.push(Object.freeze({date:dateKey,status,credit,timeWindow,habitId:habit.id}));
+        opportunities.push(Object.freeze({date:dateKey,status,credit,timeWindow,habitId:habit.id}));\n        entries.push(Object.freeze({habitId:habit.id,habitName:habit.name||'Habit',status,credit,timeWindow}));
       }
     }
     let status='future';
@@ -191,7 +191,7 @@ function summarizeRhythmRange(habits,startDate,endDate,today,selectors){
     }
     days.push(Object.freeze({
       date:new Date(date),dateKey,scheduled,eligible,excused,earned,
-      skipped,missed,full,partial,future,status
+      skipped,missed,full,partial,future,status,entries:Object.freeze(entries)
     }));
     totalScheduled+=scheduled;totalEligible+=eligible;totalExcused+=excused;totalEarned+=earned;
     cursor.setDate(cursor.getDate()+1);
