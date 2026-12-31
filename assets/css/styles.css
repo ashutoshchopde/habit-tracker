@@ -1077,6 +1077,9 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 }
 .rhythm-day.is-full{background:color-mix(in srgb,var(--green) 72%,var(--card));border-color:color-mix(in srgb,var(--green) 70%,var(--sep))}
 .rhythm-day.is-partial{background:color-mix(in srgb,#E6A23C 48%,var(--card));border-color:color-mix(in srgb,#B7791F 65%,var(--sep))}
+.rhythm-day.is-partial[data-credit-level="1"]{background:color-mix(in srgb,#E6A23C 22%,var(--card))}
+.rhythm-day.is-partial[data-credit-level="2"]{background:color-mix(in srgb,#E6A23C 42%,var(--card))}
+.rhythm-day.is-partial[data-credit-level="3"]{background:color-mix(in srgb,#E6A23C 62%,var(--card))}
 .rhythm-day.is-skipped{background:color-mix(in srgb,#D96B76 48%,var(--card));border-color:color-mix(in srgb,#B54755 65%,var(--sep))}
 .rhythm-day.is-missed{background:color-mix(in srgb,var(--muted) 22%,var(--card));border-color:var(--muted)}
 .rhythm-day.is-excused{background:repeating-linear-gradient(135deg,var(--card),var(--card) 3px,var(--fill) 3px,var(--fill) 6px);border-style:dashed}
