@@ -35,7 +35,7 @@ function validate(dependencies){
     throw new TypeError('Stats controller requires the Stats model');
   }
   if(!dependencies.calendarHistoryModel ||
-      typeof dependencies.calendarHistoryModel.summarizeHistoryRange!=='function'){
+      typeof dependencies.calendarHistoryModel.summarizeHistoryRange!=='function' ||\n      typeof dependencies.calendarHistoryModel.summarizeRhythmRange!=='function'){
     throw new TypeError('Stats controller requires the Calendar History model');
   }
   if(!dependencies.settingsModel ||
