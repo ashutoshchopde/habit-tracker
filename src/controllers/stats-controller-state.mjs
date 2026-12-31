@@ -48,6 +48,7 @@ export function createStatsControllerState() {
   let yearHeatmapOffset = 0;
   let sreFilters = { ...DEFAULT_SRE_FILTERS };
   let statsHabitFilter = { direction:'all', category:'all', weekday:null };
+  let consistencyFilter = 'all';
 
   const controller = {};
   Object.defineProperties(controller, {
@@ -83,6 +84,11 @@ export function createStatsControllerState() {
       enumerable:true,
       get() { return { ...sreFilters }; },
       set(value) { sreFilters = normalizeSreFilters(value); }
+    },
+    consistencyFilter: {
+      enumerable:true,
+      get() { return consistencyFilter; },
+      set(value) { consistencyFilter = typeof value==='string' && value.trim() ? value.trim().slice(0,80) : 'all'; }
     },
     statsHabitFilter: {
       enumerable:true,

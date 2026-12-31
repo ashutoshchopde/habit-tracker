@@ -8,7 +8,7 @@ export function renderStatsView(view, context) {
       state, document, el, icon, HABIT_CATEGORIES, todayDate, rerender, computeStreaks,
       CalendarHistoryModel, StatsModel, statsDisclosureKeys,
       viewState, computeBestDayOfWeek, computeForgivingSummary,
-      computeMostConsistent, computeWeekReview, computeHabitAdjustmentSuggestions, computeYearActivity,
+      computeMostConsistent, computeWeekReview, computeConsistencyPulse, computeHabitAdjustmentSuggestions, computeYearActivity,
       completedInMonth, daysInMonth, expectedForMonth, filterTodayHabits,
       formatDate, formatForgivingUnits, formatLocalDate, getTrackingProgress,
       getWeekStart, getWeekdayLabels, isCompletedOnDate, isRestDay,
@@ -20,7 +20,7 @@ export function renderStatsView(view, context) {
 
     const requiredFunctions = [
       todayDate, rerender, computeBestDayOfWeek, computeForgivingSummary,
-      computeMostConsistent, computeWeekReview, computeHabitAdjustmentSuggestions, computeYearActivity,
+      computeMostConsistent, computeWeekReview, computeConsistencyPulse, computeHabitAdjustmentSuggestions, computeYearActivity,
       completedInMonth, daysInMonth, expectedForMonth, filterTodayHabits,
       formatDate, formatForgivingUnits, formatLocalDate, getTrackingProgress,
       getWeekStart, getWeekdayLabels, isCompletedOnDate, isRestDay, isSameDay,
@@ -551,6 +551,46 @@ function renderWeeklyProgressCockpit(view,buildHabits,review){
   view.appendChild(card); return card;
 }
 
+function renderConsistencyPulse(view,active,today){
+  const filterState=viewState.consistencyFilter||'all';
+  const categories=Array.from(new Set(active.filter(h=>(h.goalDirection||'build')==='build')
+    .map(h=>sanitizeCategory(h.category)))).sort((a,b)=>a.localeCompare(b));
+  const filtered=filterState==='all'?active.filter(h=>(h.goalDirection||'build')==='build'):
+    filterState==='core'?active.filter(h=>(h.goalDirection||'build')==='build'&&(h.isCore===true||h.core===true)):
+    active.filter(h=>(h.goalDirection||'build')==='build'&&sanitizeCategory(h.category)===filterState);
+  const controls=el('div',{class:'stats-filters consistency-pulse-filters',role:'group','aria-label':'Consistency scope'});
+  const options=[{value:'all',label:'All'},{value:'core',label:'Core'},...categories.map(value=>({value,label:value}))];
+  for(const option of options){
+    const button=el('button',{type:'button',class:'stats-filter-chip'+(filterState===option.value?' is-selected':''),
+      'aria-pressed':String(filterState===option.value)},option.label);
+    button.onclick=()=>{viewState.consistencyFilter=option.value;rerender();};
+    controls.appendChild(button);
+  }
+  const pulse=computeConsistencyPulse(filtered,today);
+  const card=el('section',{class:'consistency-pulse-card','aria-label':'Rolling 30-day consistency'});
+  card.appendChild(el('div',{class:'stats-overview-section-heading'},
+    el('h2',{},'Consistency Pulse'),
+    el('p',{},'Rolling 30 days · '+pulse.windowStart+' to '+pulse.windowEnd)));
+  card.appendChild(controls);
+  const rate=pulse.current.consistencyRate;
+  const metric=el('div',{class:'consistency-pulse-primary'},
+    el('strong',{},rate===null?'—':rate+'%'),
+    el('span',{},'30-day consistency'));
+  card.appendChild(metric);
+  const change=pulse.changePoints;
+  card.appendChild(el('p',{class:'consistency-pulse-trend'},
+    change===null?'Not enough eligible history to compare with the previous 30 days.':
+      (change>0?'↑ ':change<0?'↓ ':'→ ')+Math.abs(change)+' percentage points vs previous 30 days'));
+  const details=el('div',{class:'consistency-pulse-details'},
+    el('span',{},pulse.current.earned+' / '+pulse.current.eligible+' earned opportunities'),
+    el('span',{},pulse.graceBufferUsed+' grace opportunities used'),
+    el('span',{},filtered.length+' habits in selected scope'));
+  card.appendChild(details);
+  card.appendChild(el('p',{class:'consistency-pulse-footnote'},
+    'Rest days and excused opportunities are excluded. Grace is shown separately and never increases the earned consistency rate. Core includes habits explicitly marked as core.'));
+  view.appendChild(card);
+}
+
 function renderStatsOverview(view,active,today){
   if (!active.length){
     view.appendChild(el('section',{class:'stats-welcome-card'},
@@ -559,6 +599,7 @@ function renderStatsOverview(view,active,today){
     view.appendChild(el('div',{class:'stats-empty'},'Your overview will appear here after you add a habit.'));
     return;
   }
+  renderConsistencyPulse(view,active,today);
   const buildHabits = active.filter(h => !h.goalDirection || h.goalDirection === 'build');
   const review = statsWeekReview(buildHabits,today);
   const scheduledToday = buildHabits.filter(h => isScheduledOn(h,today) && !isRestDay(h,today));

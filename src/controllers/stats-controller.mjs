@@ -1,6 +1,8 @@
 'use strict';
 
 import { HISTORY_LEVEL_THRESHOLDS } from '../models/history-level-thresholds.mjs';
+import { HabitForgivingAnalytics } from '../utils/forgiving-analytics.mjs';
+import { getActivityCredit } from '../utils/activity-semantics.mjs';
 
 import { createStatsControllerState } from './stats-controller-state.mjs';
 
@@ -11,7 +13,7 @@ function validate(dependencies){
   const functions=[
     'getAppState','getStorage','getGoalStore','todayDate','rerender',
     'recordDiagnostic','getWeekStart','getWeekdayLabels','isScheduledOn',
-    'isCompletedOnDate','isRestDay','expectedForWeek','countDoneInRange',
+    'isCompletedOnDate','getActivityRecordForDate','isRestDay','expectedForWeek','countDoneInRange',
     'sanitizeCategory','computeBestDayOfWeek','computeForgivingSummary',
     'computeMostConsistent','completedInMonth','daysInMonth','expectedForMonth',
     'formatDate','formatForgivingUnits','formatLocalDate','getTrackingProgress',
@@ -63,7 +65,7 @@ export function createStatsController(dependencies){
   const {
     model,calendarHistoryModel,settingsModel,view,getAppState,getStorage,getGoalStore,
     documentRef,el,icon,HABIT_CATEGORIES,todayDate,rerender,recordDiagnostic,
-    getWeekStart,getWeekdayLabels,isScheduledOn,isCompletedOnDate,isRestDay,
+    getWeekStart,getWeekdayLabels,isScheduledOn,isCompletedOnDate,getActivityRecordForDate,isRestDay,
     expectedForWeek,countDoneInRange,sanitizeCategory,computeBestDayOfWeek,
     computeForgivingSummary,computeMostConsistent,completedInMonth,daysInMonth,
     expectedForMonth,formatDate,formatForgivingUnits,formatLocalDate,getTrackingProgress,
@@ -84,6 +86,8 @@ export function createStatsController(dependencies){
     set weekReviewOffset(value){controllerState.weekReviewOffset=value;},
     get yearHeatmapOffset(){return controllerState.yearHeatmapOffset;},
     set yearHeatmapOffset(value){controllerState.yearHeatmapOffset=value;},
+    get consistencyFilter(){return controllerState.consistencyFilter;},
+    set consistencyFilter(value){controllerState.consistencyFilter=value;},
     get sreFilters(){return controllerState.sreFilters;},
     set sreFilters(value){controllerState.sreFilters=value;},
     get statsHabitFilter(){return controllerState.statsHabitFilter;},
@@ -162,6 +166,47 @@ export function createStatsController(dependencies){
       throw new TypeError('Stats controller goal history store is unavailable');
     }
     return store;
+  }
+
+  function computeConsistencyPulse(active,today){
+    const buildHabits=active.filter(h=>(h.goalDirection||'build')==='build'&&!h.paused);
+    const end=new Date(today.getFullYear(),today.getMonth(),today.getDate());
+    end.setDate(end.getDate()-1);
+    const start=new Date(end);start.setDate(start.getDate()-29);
+    const previousEnd=new Date(start);previousEnd.setDate(previousEnd.getDate()-1);
+    const previousStart=new Date(previousEnd);previousStart.setDate(previousStart.getDate()-29);
+    const summarize=(from,to)=>{
+      const values={scheduled:0,excused:0,earned:0,tolerated:0,restDays:0};
+      for(const habit of buildHabits){
+        for(let date=new Date(from);date<=to;date.setDate(date.getDate()+1)){
+          if(!isScheduledOn(habit,date)) continue;
+          values.scheduled++;
+          if(isRestDay(habit,date)){values.excused++;values.restDays++;continue;}
+          const record=getActivityRecordForDate(habit,date);
+          let credit=getActivityCredit(record,habit.trackingType,habit.targetValue);
+          if(!record && ['quantitative','timer'].includes(habit.trackingType)){
+            const progress=getTrackingProgress(habit,date);
+            credit=progress&&Number.isFinite(progress.ratio)?Math.max(0,Math.min(1,progress.ratio)):0;
+          }else if(!record && isCompletedOnDate(habit,date)) credit=1;
+          values.earned+=credit;
+        }
+      }
+      return HabitForgivingAnalytics.summarizeConsistencyWindow(values);
+    };
+    const current=summarize(start,end),previous=summarize(previousStart,previousEnd);
+    const comparison=HabitForgivingAnalytics.compareRollingWindows(
+      {scheduled:current.scheduled,excused:current.excused,earned:current.earned},
+      {scheduled:previous.scheduled,excused:previous.excused,earned:previous.earned}
+    );
+    let graceBufferUsed=0;
+    try{
+      const forgiveness=computeForgivingSummary(buildHabits,today);
+      graceBufferUsed=forgiveness&&forgiveness.last30Days
+        ?Math.max(0,Number(forgiveness.last30Days.tolerated)||0):0;
+    }catch{}
+    return Object.freeze({...comparison,graceBufferUsed,windowStart:formatLocalDate(start),
+      windowEnd:formatLocalDate(end),previousStart:formatLocalDate(previousStart),
+      previousEnd:formatLocalDate(previousEnd),habitCount:buildHabits.length});
   }
 
   function computeYearActivity(active,year,today){
@@ -299,6 +344,7 @@ export function createStatsController(dependencies){
       viewState,
       computeBestDayOfWeek,
       computeForgivingSummary,
+      computeConsistencyPulse,
       computeMostConsistent,
       computeWeekReview,
       computeHabitAdjustmentSuggestions,

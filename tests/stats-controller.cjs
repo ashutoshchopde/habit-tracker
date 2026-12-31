@@ -73,7 +73,8 @@ function createHarness(options={}){
     getWeekStart:date=>new Date(date.getFullYear(),date.getMonth(),date.getDate()),
     getWeekdayLabels:()=>[],
     isScheduledOn:()=>true,
-    isCompletedOnDate:()=>true,
+    isCompletedOnDate:options.isCompletedOnDate||(()=>true),
+    getActivityRecordForDate:options.getActivityRecordForDate||(()=>null),
     isRestDay:()=>false,
     expectedForWeek:()=>7,
     countDoneInRange:()=>7,
@@ -175,6 +176,26 @@ test('Stats rendering is orchestrated by the controller with canonical app state
   assert.equal(context.computeWeekReview(h.state.habits,new Date(2026,11,14),new Date(2026,11,20)).kind,'review');
   assert.equal(context.computeYearActivity(h.state.habits,2026,new Date(2026,11,20)).completedDays,4);
   assert.equal(context.saveStatsPreferences(),true);
+});
+
+test('Consistency Pulse applies canonical full and partial activity credit',async()=>{
+  await modulesReady;
+  const records=new Map([
+    ['2026-12-19',{status:'partial'}],
+    ['2026-12-18',{status:'completed'}]
+  ]);
+  const h=createHarness({isCompletedOnDate:()=>false,getActivityRecordForDate:(_habit,date)=>{
+    const key=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
+    return records.get(key)||null;
+  }});
+  const habit={id:'h1',goalDirection:'build',trackingType:'binary',paused:false};
+  const mount=fakeNode();
+  h.controller.render(mount);
+  const context=h.calls.renders[0].context;
+  const pulse=context.computeConsistencyPulse([habit],new Date(2026,11,20));
+  assert.equal(pulse.current.earned,1.5);
+  assert.equal(pulse.current.eligible,30);
+  assert.equal(pulse.current.consistencyRate,5);
 });
 
 test('Stats aggregation and reduce/reliability helpers use injected models and stores',async()=>{
