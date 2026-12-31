@@ -552,7 +552,6 @@ function renderWeeklyProgressCockpit(view,buildHabits,review){
 }
 
 function renderConsistencyPulse(view,active,today){
-  const pulse=computeConsistencyPulse(active,today);
   const filterState=viewState.consistencyFilter||'all';
   const categories=Array.from(new Set(active.filter(h=>(h.goalDirection||'build')==='build')
     .map(h=>sanitizeCategory(h.category)))).sort((a,b)=>a.localeCompare(b));
@@ -567,6 +566,7 @@ function renderConsistencyPulse(view,active,today){
     button.onclick=()=>{viewState.consistencyFilter=option.value;rerender();};
     controls.appendChild(button);
   }
+  const pulse=computeConsistencyPulse(filtered,today);
   const card=el('section',{class:'consistency-pulse-card','aria-label':'Rolling 30-day consistency'});
   card.appendChild(el('div',{class:'stats-overview-section-heading'},
     el('h2',{},'Consistency Pulse'),
