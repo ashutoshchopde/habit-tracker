@@ -160,12 +160,17 @@ function summarizeRhythmRange(habits,startDate,endDate,today,selectors){
     const date=new Date(cursor);
     const dateKey=localDateKey(date);
     const future=date>cutoff;
-    let scheduled=0,eligible=0,excused=0,earned=0,skipped=0,missed=0,full=0,partial=0;\n    const entries=[];
+    let scheduled=0,eligible=0,excused=0,earned=0,skipped=0,missed=0,full=0,partial=0;
+    const entries=[];
     if(!future){
       for(const habit of list){
         if(!selectors.isScheduledOn(habit,date)) continue;
         scheduled++;
-        if(isExcusedDay(habit,date)){\n          excused++;\n          entries.push(Object.freeze({habitId:habit.id,habitName:habit.name||'Habit',status:'excused',credit:0,timeWindow:habit.timeOfDay||'anytime'}));\n          continue;\n        }
+        if(isExcusedDay(habit,date)){
+          excused++;
+          entries.push(Object.freeze({habitId:habit.id,habitName:habit.name||'Habit',status:'excused',credit:0,timeWindow:habit.timeOfDay||'anytime'}));
+          continue;
+        }
         eligible++;
         const record=selectors.getActivityRecordForDate(habit,date);
         const rawCredit=selectors.getActivityCredit(record,habit.trackingType,habit.targetValue);
@@ -180,7 +185,8 @@ function summarizeRhythmRange(habits,startDate,endDate,today,selectors){
         const preferred=validWindows.has(habit.timeOfDay)?habit.timeOfDay:'anytime';
         const actual=record&&validWindows.has(record.completedInSlot)?record.completedInSlot:null;
         const timeWindow=preferred==='anytime'?(actual||'anytime'):preferred;
-        opportunities.push(Object.freeze({date:dateKey,status,credit,timeWindow,habitId:habit.id}));\n        entries.push(Object.freeze({habitId:habit.id,habitName:habit.name||'Habit',status,credit,timeWindow}));
+        opportunities.push(Object.freeze({date:dateKey,status,credit,timeWindow,habitId:habit.id}));
+        entries.push(Object.freeze({habitId:habit.id,habitName:habit.name||'Habit',status,credit,timeWindow}));
       }
     }
     let status='future';
