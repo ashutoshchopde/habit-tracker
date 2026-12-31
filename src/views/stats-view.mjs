@@ -614,7 +614,7 @@ function renderRhythmPatterns(view,active,today){
     role:'grid',
     'aria-label':'12-week daily activity heatmap',
     'aria-rowcount':'7',
-    'aria-colcount':'12'
+    'aria-colcount':'12',\n    'aria-describedby':'rhythm-heatmap-help'
   });
   const detail=el('section',{class:'rhythm-day-detail','aria-live':'polite','aria-label':'Selected day details'});
   const statusLabels={
@@ -698,7 +698,7 @@ function renderRhythmPatterns(view,active,today){
       el('i',{class:'rhythm-day-swatch is-'+status,'aria-hidden':'true'}),label));
   }
   card.appendChild(legend);
-  card.appendChild(el('p',{class:'rhythm-heatmap-help'},
+  card.appendChild(el('p',{id:'rhythm-heatmap-help',class:'rhythm-heatmap-help'},
     'Each cell is one local calendar day. Excused and unscheduled days are not misses; reason-aware skips remain visible as zero-credit opportunities. Select a day for habit-level history.'));
   card.appendChild(detail);
 
