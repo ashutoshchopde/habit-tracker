@@ -122,7 +122,7 @@ function createHarness(initialTab = 'habits') {
     StatsModel,
     statsDisclosureKeys: SettingsModel.STATS_DISCLOSURE_KEYS,
     computeBestDayOfWeek: fn,
-    computeForgivingSummary: fn,
+    computeForgivingSummary: () => ({last7Days:{completionRate:null,earned:0,eligible:0,tolerated:0},last30Days:{completionRate:null,earned:0,eligible:0,tolerated:0,restDays:0},recovery:{lastRecovery:null,currentMissRun:0}}),
     computeConsistencyPulse: () => ({current:{consistencyRate:75,earned:15,eligible:20},changePoints:5,graceBufferUsed:2,windowStart:'2026-05-17',windowEnd:'2026-06-15'}),
     computeMostConsistent: fn,
     computeStreaks: () => ({current:2,best:4}),
