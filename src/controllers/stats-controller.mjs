@@ -252,6 +252,70 @@ export function createStatsController(dependencies){
     });
   }
 
+  function computeHabitHealth(active,today){
+    const buildHabits=active.filter(h=>(h.goalDirection||'build')==='build'&&!h.paused);
+    const end=new Date(today.getFullYear(),today.getMonth(),today.getDate());
+    end.setDate(end.getDate()-1);
+    const start=new Date(end);
+    start.setDate(start.getDate()-29);
+    const habits=buildHabits.map(habit=>{
+      const values={scheduled:0,excused:0,earned:0};
+      const opportunities=[];
+      for(let date=new Date(start);date<=end;date.setDate(date.getDate()+1)){
+        if(!isScheduledOn(habit,date)) continue;
+        values.scheduled++;
+        if(isRestDay(habit,date)){
+          values.excused++;
+          continue;
+        }
+        const record=getActivityRecordForDate(habit,date);
+        const credit=getActivityCredit(record,habit.trackingType,habit.targetValue);
+        values.earned+=credit;
+        const status=record&&record.status==='skipped'?'missed':
+          credit>=1?'completed':credit>0?'partial':'missed';
+        opportunities.push({date:formatLocalDate(date),status});
+      }
+      const health=HabitForgivingAnalytics.classifyHabitHealth(values,5);
+      const bounceBack=HabitForgivingAnalytics.computeBounceBackRate(opportunities);
+      const action=health.tier==='thriving'?'Keep the current rhythm':
+        health.tier==='building'?'Protect the next scheduled opportunity':
+          health.tier==='drifting'?'Consider a smaller goal or a different cue or time':
+            'Keep recording to build a useful baseline';
+      return Object.freeze({
+        habitId:habit.id,
+        name:habit.name||'Habit',
+        category:sanitizeCategory(habit.category),
+        health,
+        bounceBack,
+        action
+      });
+    });
+    const tierOrder={thriving:0,building:1,drifting:2,'insufficient-data':3};
+    habits.sort((a,b)=>(tierOrder[a.health.tier]??4)-(tierOrder[b.health.tier]??4)||
+      a.name.localeCompare(b.name));
+    const tiers={thriving:0,building:0,drifting:0,'insufficient-data':0};
+    let recovered=0,opportunitiesWithFollowUp=0,pending=0;
+    for(const item of habits){
+      tiers[item.health.tier]=(tiers[item.health.tier]||0)+1;
+      recovered+=item.bounceBack.recovered;
+      opportunitiesWithFollowUp+=item.bounceBack.opportunitiesWithFollowUp;
+      pending+=item.bounceBack.pending;
+    }
+    return Object.freeze({
+      habits:Object.freeze(habits),
+      tiers:Object.freeze(tiers),
+      bounceBack:Object.freeze({
+        recovered,opportunitiesWithFollowUp,pending,
+        rate:opportunitiesWithFollowUp
+          ?Math.round(recovered/opportunitiesWithFollowUp*100):null
+      }),
+      windowStart:formatLocalDate(start),
+      windowEnd:formatLocalDate(end),
+      habitCount:habits.length,
+      minimumEligible:5
+    });
+  }
+
   function computeHabitAdjustmentSuggestions(active,reviewStart){
     return model.computeHabitAdjustmentSuggestions(active,reviewStart,{
       isScheduledOn,isRestDay,isCompletedOnDate,getWeekdayLabels:()=>getWeekdayLabels(0,'short')
@@ -377,6 +441,7 @@ export function createStatsController(dependencies){
       computeForgivingSummary,
       computeConsistencyPulse,
       computeRhythmPatterns,
+      computeHabitHealth,
       computeMostConsistent,
       computeWeekReview,
       computeHabitAdjustmentSuggestions,
@@ -426,6 +491,7 @@ export function createStatsController(dependencies){
     resetViewState,
     computeYearActivity,
     computeRhythmPatterns,
+    computeHabitHealth,
     computeWeekReview,
     computeHabitAdjustmentSuggestions,
     getReducePeriodStart,

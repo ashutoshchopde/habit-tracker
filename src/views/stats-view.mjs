@@ -8,7 +8,7 @@ export function renderStatsView(view, context) {
       state, document, el, icon, HABIT_CATEGORIES, todayDate, rerender, computeStreaks,
       CalendarHistoryModel, StatsModel, statsDisclosureKeys,
       viewState, computeBestDayOfWeek, computeForgivingSummary,
-      computeMostConsistent, computeWeekReview, computeConsistencyPulse, computeRhythmPatterns, computeHabitAdjustmentSuggestions, computeYearActivity,
+      computeMostConsistent, computeWeekReview, computeConsistencyPulse, computeRhythmPatterns, computeHabitHealth, computeHabitAdjustmentSuggestions, computeYearActivity,
       completedInMonth, daysInMonth, expectedForMonth, filterTodayHabits,
       formatDate, formatForgivingUnits, formatLocalDate, getTrackingProgress,
       getWeekStart, getWeekdayLabels, isCompletedOnDate, isRestDay,
@@ -20,7 +20,7 @@ export function renderStatsView(view, context) {
 
     const requiredFunctions = [
       todayDate, rerender, computeBestDayOfWeek, computeForgivingSummary,
-      computeMostConsistent, computeWeekReview, computeConsistencyPulse, computeRhythmPatterns, computeHabitAdjustmentSuggestions, computeYearActivity,
+      computeMostConsistent, computeWeekReview, computeConsistencyPulse, computeRhythmPatterns, computeHabitHealth, computeHabitAdjustmentSuggestions, computeYearActivity,
       completedInMonth, daysInMonth, expectedForMonth, filterTodayHabits,
       formatDate, formatForgivingUnits, formatLocalDate, getTrackingProgress,
       getWeekStart, getWeekdayLabels, isCompletedOnDate, isRestDay, isSameDay,
@@ -552,13 +552,19 @@ function renderWeeklyProgressCockpit(view,buildHabits,review){
   view.appendChild(card); return card;
 }
 
+function getConsistencyScopedHabits(active){
+  const filterState=viewState.consistencyFilter||'all';
+  const buildHabits=active.filter(h=>(h.goalDirection||'build')==='build');
+  return filterState==='all'?buildHabits:
+    filterState==='core'?buildHabits.filter(h=>h.isCore===true||h.core===true):
+      buildHabits.filter(h=>sanitizeCategory(h.category)===filterState);
+}
+
 function renderConsistencyPulse(view,active,today){
   const filterState=viewState.consistencyFilter||'all';
-  const categories=Array.from(new Set(active.filter(h=>(h.goalDirection||'build')==='build')
-    .map(h=>sanitizeCategory(h.category)))).sort((a,b)=>a.localeCompare(b));
-  const filtered=filterState==='all'?active.filter(h=>(h.goalDirection||'build')==='build'):
-    filterState==='core'?active.filter(h=>(h.goalDirection||'build')==='build'&&(h.isCore===true||h.core===true)):
-    active.filter(h=>(h.goalDirection||'build')==='build'&&sanitizeCategory(h.category)===filterState);
+  const buildHabits=active.filter(h=>(h.goalDirection||'build')==='build');
+  const categories=Array.from(new Set(buildHabits.map(h=>sanitizeCategory(h.category))).values()).sort((a,b)=>a.localeCompare(b));
+  const filtered=getConsistencyScopedHabits(active);
   const controls=el('div',{class:'stats-filters consistency-pulse-filters',role:'group','aria-label':'Consistency scope'});
   const options=[{value:'all',label:'All'},{value:'core',label:'Core'},...categories.map(value=>({value,label:value}))];
   for(const option of options){
@@ -594,11 +600,7 @@ function renderConsistencyPulse(view,active,today){
 
 
 function renderRhythmPatterns(view,active,today){
-  const filterState=viewState.consistencyFilter||'all';
-  const buildHabits=active.filter(h=>(h.goalDirection||'build')==='build');
-  const scoped=filterState==='all'?buildHabits:
-    filterState==='core'?buildHabits.filter(h=>h.isCore===true||h.core===true):
-      buildHabits.filter(h=>sanitizeCategory(h.category)===filterState);
+  const scoped=getConsistencyScopedHabits(active);
   const summary=computeRhythmPatterns(scoped,today);
   const card=el('section',{class:'rhythm-patterns-card','aria-labelledby':'rhythm-patterns-title'});
   card.appendChild(el('div',{class:'stats-overview-section-heading'},
@@ -728,6 +730,70 @@ function renderRhythmPatterns(view,active,today){
   view.appendChild(card);
 }
 
+function renderHabitHealth(view,active,today){
+  const scoped=getConsistencyScopedHabits(active);
+  const summary=computeHabitHealth(scoped,today);
+  const card=el('section',{class:'habit-health-card','aria-labelledby':'habit-health-title'});
+  card.appendChild(el('div',{class:'stats-overview-section-heading'},
+    el('h2',{id:'habit-health-title'},'Habit Health & Recovery'),
+    el('p',{},'Rolling 30 days · '+summary.windowStart+' to '+summary.windowEnd)));
+  const tierLabels=[
+    ['thriving','Thriving'],['building','Building'],['drifting','Drifting'],
+    ['insufficient-data','Insufficient data']
+  ];
+  const tierSummary=el('div',{class:'habit-health-tier-summary'});
+  for(const [key,label] of tierLabels){
+    tierSummary.appendChild(el('div',{class:'habit-health-tier-count is-'+key},
+      el('strong',{},String(summary.tiers[key]||0)),
+      el('span',{},label)));
+  }
+  card.appendChild(tierSummary);
+  const bounce=summary.bounceBack;
+  const bounceLabel=bounce.rate===null?'Not enough observed follow-ups':
+    bounce.rate+'% · '+bounce.recovered+'/'+bounce.opportunitiesWithFollowUp+' missed opportunities recovered';
+  card.appendChild(el('div',{class:'habit-health-recovery'},
+    el('div',{},
+      el('span',{},'Bounce-back rate'),
+      el('strong',{},bounceLabel),
+      el('small',{},bounce.pending
+        ?bounce.pending+' recent miss'+(bounce.pending===1?'':'es')+' still awaiting a next eligible opportunity'
+        :'Only misses with an observed next eligible opportunity enter the denominator'))));
+  if(!summary.habits.length){
+    card.appendChild(el('p',{class:'habit-health-empty'},'No Build habits match the selected scope.'));
+  }else{
+    const list=el('div',{class:'habit-health-list'});
+    const labels={thriving:'Thriving',building:'Building',drifting:'Drifting','insufficient-data':'Insufficient data'};
+    for(const item of summary.habits){
+      const health=item.health;
+      const row=el('article',{class:'habit-health-row is-'+health.tier});
+      const header=el('div',{class:'habit-health-row-header'},
+        el('div',{class:'habit-health-title-wrap'},
+          el('strong',{},item.name),
+          el('span',{},item.category)),
+        el('span',{class:'habit-health-tier is-'+health.tier},labels[health.tier]));
+      row.appendChild(header);
+      const consistency=health.consistencyRate===null
+        ?health.earned+' earned / '+health.eligible+' eligible · '+Math.max(0,health.minimumEligible-health.eligible)+' more for baseline'
+        :health.consistencyRate+'% · '+health.earned+'/'+health.eligible+' eligible opportunities';
+      const recovery=item.bounceBack.rate===null
+        ?'No observed follow-up'
+        :item.bounceBack.rate+'% · '+item.bounceBack.recovered+'/'+item.bounceBack.opportunitiesWithFollowUp+' misses recovered';
+      row.appendChild(el('div',{class:'habit-health-metrics'},
+        el('span',{},consistency),
+        el('span',{},'Bounce-back: '+recovery)));
+      row.appendChild(el('p',{class:'habit-health-action'},item.action));
+      const open=el('button',{type:'button',class:'habit-health-history','aria-label':'Open '+item.name+' history'},'View history');
+      open.onclick=()=>openCalendar(item.habitId);
+      row.appendChild(open);
+      list.appendChild(row);
+    }
+    card.appendChild(list);
+  }
+  card.appendChild(el('p',{class:'habit-health-note'},
+    'Health tiers use eligible scheduled Build opportunities: Thriving ≥80%, Building 50–79%, Drifting <50%. Fewer than five eligible opportunities is insufficient data. Bounce-back counts a miss only when the next eligible scheduled opportunity is observed; rest days, vacation and unscheduled dates are ignored.'));
+  view.appendChild(card);
+}
+
 function renderStatsOverview(view,active,today){
   if (!active.length){
     view.appendChild(el('section',{class:'stats-welcome-card'},
@@ -738,6 +804,7 @@ function renderStatsOverview(view,active,today){
   }
   renderConsistencyPulse(view,active,today);
   renderRhythmPatterns(view,active,today);
+  renderHabitHealth(view,active,today);
   const buildHabits = active.filter(h => !h.goalDirection || h.goalDirection === 'build');
   const review = statsWeekReview(buildHabits,today);
   const scheduledToday = buildHabits.filter(h => isScheduledOn(h,today) && !isRestDay(h,today));

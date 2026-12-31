@@ -1125,6 +1125,46 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
   .rhythm-day[aria-pressed="true"]{transform:scale(1.08)}
 }
 
+
+/* ---------- Stats 2.0 habit health and recovery ---------- */
+.habit-health-card{
+  margin-top:16px;padding:16px;min-width:0;background:var(--card);
+  border:1px solid var(--sep);border-radius:var(--radius);contain:layout paint;
+}
+.habit-health-tier-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0}
+.habit-health-tier-count{display:flex;flex-direction:column;gap:3px;min-width:0;padding:9px;border:1px solid var(--sep);border-radius:11px;background:var(--surface,var(--fill))}
+.habit-health-tier-count strong{font-size:var(--type-title-2);font-variant-numeric:tabular-nums}
+.habit-health-tier-count span{font-size:var(--type-caption-2);color:var(--muted);overflow-wrap:anywhere}
+.habit-health-tier-count.is-thriving{border-color:color-mix(in srgb,var(--green) 40%,var(--sep))}
+.habit-health-tier-count.is-building{border-color:color-mix(in srgb,#C58A2B 45%,var(--sep))}
+.habit-health-tier-count.is-drifting{border-color:color-mix(in srgb,#C45D67 45%,var(--sep))}
+.habit-health-recovery{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px;border-radius:12px;background:var(--surface,var(--fill))}
+.habit-health-recovery>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.habit-health-recovery span{font-size:var(--type-caption-1);color:var(--muted)}
+.habit-health-recovery strong{font-size:var(--type-footnote);overflow-wrap:anywhere}
+.habit-health-recovery small{font-size:var(--type-caption-2);color:var(--muted);line-height:1.35}
+.habit-health-list{display:grid;gap:8px;margin-top:12px}
+.habit-health-row{display:grid;gap:8px;padding:12px;border:1px solid var(--sep);border-radius:12px;min-width:0}
+.habit-health-row-header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;min-width:0}
+.habit-health-title-wrap{display:flex;flex-direction:column;gap:3px;min-width:0}
+.habit-health-title-wrap strong{font-size:var(--type-footnote);overflow-wrap:anywhere}
+.habit-health-title-wrap>span{font-size:var(--type-caption-2);color:var(--muted)}
+.habit-health-tier{flex:0 0 auto;padding:4px 8px;border-radius:999px;background:var(--fill);font-size:var(--type-caption-2);font-weight:650}
+.habit-health-tier.is-thriving{color:var(--green)}
+.habit-health-tier.is-building{color:var(--text)}
+.habit-health-tier.is-drifting{color:var(--text)}
+.habit-health-tier.is-insufficient-data{color:var(--muted)}
+.habit-health-metrics{display:flex;gap:6px 14px;flex-wrap:wrap;color:var(--muted);font-size:var(--type-caption-2)}
+.habit-health-action{margin:0;font-size:var(--type-caption-1);line-height:1.4}
+.habit-health-history{justify-self:start;padding:5px 8px;border:0;border-radius:8px;background:var(--fill);color:var(--blue);font:inherit;font-size:var(--type-caption-1);font-weight:650;cursor:pointer}
+.habit-health-history:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.habit-health-note,.habit-health-empty{margin:10px 0 0;color:var(--muted);font-size:var(--type-caption-1);line-height:1.45}
+@media(max-width:420px){
+  .habit-health-card{padding:12px}
+  .habit-health-tier-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .habit-health-recovery{align-items:flex-start}
+}
+
 /* ---------- habit categories ---------- */
 .habit-row-meta{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
 .habit-category{
