@@ -1127,8 +1127,8 @@ test('Stats Overview renders an accessible 12-week rhythm grid and evidence-back
   let prevented=false;
   cells[0].onkeydown({key:'ArrowRight',preventDefault(){prevented=true;}});
   assert.equal(prevented,true);
-  assert.equal(cells[7].getAttribute('tabindex'),'0');
-  assert.equal(cells[7].focused,true);
+  assert.equal(cells[1].getAttribute('tabindex'),'0');
+  assert.equal(cells[1].focused,true);
   cells[0].click();
   assert.match(harness.view.textContent,/Read/);
   const history=(function find(node){if(node.tag==='button'&&node.textContent==='History')return node;for(const child of node.children||[]){if(child&&typeof child==='object'){const hit=find(child);if(hit)return hit;}}return null;})(harness.view);
