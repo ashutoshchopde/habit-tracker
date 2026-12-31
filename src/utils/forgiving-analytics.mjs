@@ -187,8 +187,7 @@ function computePatternSummary(opportunities,options){
   const windowByName=new Map(windows.map(item=>[item.timeWindow,item]));
   for(const item of Array.isArray(opportunities)?opportunities:[]){
     if(!item||!validDate(item.date)||
-        !['completed','partial','missed','skipped'].includes(item.status)||
-        item.status==='skipped') continue;
+        !['completed','partial','missed','skipped'].includes(item.status)) continue;
     const weekday=new Date(item.date+'T00:00:00Z').getUTCDay();
     const credit=Number.isFinite(item.credit)
       ?Math.max(0,Math.min(1,item.credit))
