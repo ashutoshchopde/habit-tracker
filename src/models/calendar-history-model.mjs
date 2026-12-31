@@ -151,6 +151,7 @@ function summarizeRhythmRange(habits,startDate,endDate,today,selectors){
     ?selectors.isExcusedDay
     :typeof selectors.isRestDay==='function'?selectors.isRestDay:()=>false;
   const list=Array.isArray(habits)?habits:[];
+  const validWindows=new Set(['morning','afternoon','evening','anytime']);
   const days=[];
   const opportunities=[];
   const cursor=new Date(start);
@@ -176,9 +177,8 @@ function summarizeRhythmRange(habits,startDate,endDate,today,selectors){
         else if(status==='partial') partial++;
         else missed++;
         earned+=credit;
-        const validWindow=new Set(['morning','afternoon','evening','anytime']);
-        const preferred=validWindow.has(habit.timeOfDay)?habit.timeOfDay:'anytime';
-        const actual=record&&validWindow.has(record.completedInSlot)?record.completedInSlot:null;
+        const preferred=validWindows.has(habit.timeOfDay)?habit.timeOfDay:'anytime';
+        const actual=record&&validWindows.has(record.completedInSlot)?record.completedInSlot:null;
         const timeWindow=preferred==='anytime'?(actual||'anytime'):preferred;
         opportunities.push(Object.freeze({date:dateKey,status,credit,timeWindow,habitId:habit.id}));\n        entries.push(Object.freeze({habitId:habit.id,habitName:habit.name||'Habit',status,credit,timeWindow}));
       }
