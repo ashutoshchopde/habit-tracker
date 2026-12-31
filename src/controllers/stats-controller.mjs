@@ -2,6 +2,7 @@
 
 import { HISTORY_LEVEL_THRESHOLDS } from '../models/history-level-thresholds.mjs';
 import { HabitForgivingAnalytics } from '../utils/forgiving-analytics.mjs';
+import { getActivityCredit } from '../utils/activity-semantics.mjs';
 
 import { createStatsControllerState } from './stats-controller-state.mjs';
 
@@ -12,7 +13,7 @@ function validate(dependencies){
   const functions=[
     'getAppState','getStorage','getGoalStore','todayDate','rerender',
     'recordDiagnostic','getWeekStart','getWeekdayLabels','isScheduledOn',
-    'isCompletedOnDate','isRestDay','expectedForWeek','countDoneInRange',
+    'isCompletedOnDate','getActivityRecordForDate','isRestDay','expectedForWeek','countDoneInRange',
     'sanitizeCategory','computeBestDayOfWeek','computeForgivingSummary',
     'computeMostConsistent','completedInMonth','daysInMonth','expectedForMonth',
     'formatDate','formatForgivingUnits','formatLocalDate','getTrackingProgress',
@@ -64,7 +65,7 @@ export function createStatsController(dependencies){
   const {
     model,calendarHistoryModel,settingsModel,view,getAppState,getStorage,getGoalStore,
     documentRef,el,icon,HABIT_CATEGORIES,todayDate,rerender,recordDiagnostic,
-    getWeekStart,getWeekdayLabels,isScheduledOn,isCompletedOnDate,isRestDay,
+    getWeekStart,getWeekdayLabels,isScheduledOn,isCompletedOnDate,getActivityRecordForDate,isRestDay,
     expectedForWeek,countDoneInRange,sanitizeCategory,computeBestDayOfWeek,
     computeForgivingSummary,computeMostConsistent,completedInMonth,daysInMonth,
     expectedForMonth,formatDate,formatForgivingUnits,formatLocalDate,getTrackingProgress,
@@ -181,11 +182,12 @@ export function createStatsController(dependencies){
           if(!isScheduledOn(habit,date)) continue;
           values.scheduled++;
           if(isRestDay(habit,date)){values.excused++;values.restDays++;continue;}
-          let credit=0;
-          if(['quantitative','timer'].includes(habit.trackingType)){
+          const record=getActivityRecordForDate(habit,date);
+          let credit=getActivityCredit(record,habit.trackingType,habit.targetValue);
+          if(!record && ['quantitative','timer'].includes(habit.trackingType)){
             const progress=getTrackingProgress(habit,date);
             credit=progress&&Number.isFinite(progress.ratio)?Math.max(0,Math.min(1,progress.ratio)):0;
-          }else if(isCompletedOnDate(habit,date)) credit=1;
+          }else if(!record && isCompletedOnDate(habit,date)) credit=1;
           values.earned+=credit;
         }
       }
