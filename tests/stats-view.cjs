@@ -44,7 +44,7 @@ function createHarness(initialTab = 'habits') {
       focused: false,
       hidden: !!attributes.hidden,
       disabled: !!attributes.disabled,
-      appendChild(child) { this.children.push(child); return child; },
+      appendChild(child) { this.children.push(child); return child; },\n      removeChild(child) { const index=this.children.indexOf(child); if(index>=0) this.children.splice(index,1); return child; },\n      get firstChild() { return this.children[0] || null; },
       replaceChildren(...items) { this.children = items.filter(item => item !== undefined && item !== null); },
       setAttribute(name, value) { this.attributes[name] = String(value); },
       getAttribute(name) { return this.attributes[name] ?? null; },
@@ -1114,8 +1114,8 @@ test('Stats Overview renders an accessible 12-week rhythm grid and evidence-back
   assert.equal(grids[0].getAttribute('aria-rowcount'),'7');
   assert.equal(grids[0].getAttribute('aria-colcount'),'12');
   assert.equal(cells.length,84);
-  assert.equal(cells[0].getAttribute('tabindex'),'0');
+  const rows=[];\n  const visitRows=node=>{if(!node||typeof node!=='object')return;if(node.attributes?.role==='row')rows.push(node);for(const child of node.children||[])if(typeof child==='object')visitRows(child);};\n  visitRows(harness.view);\n  assert.equal(rows.length,7);\n  assert.equal(cells[0].getAttribute('tabindex'),'0');
   assert.equal(cells[1].getAttribute('tabindex'),'-1');
   assert.ok(cells.some(cell=>cell.getAttribute('data-status')==='excused'));
-  assert.ok(cells.some(cell=>cell.getAttribute('data-status')==='no-schedule'));
+  assert.ok(cells.some(cell=>cell.getAttribute('data-status')==='no-schedule'));\n  let prevented=false;\n  cells[0].onkeydown({key:'ArrowRight',preventDefault(){prevented=true;}});\n  assert.equal(prevented,true);\n  assert.equal(cells[7].getAttribute('tabindex'),'0');\n  assert.equal(cells[7].focused,true);\n  cells[0].click();\n  assert.match(harness.view.textContent,/Read/);\n  const history=(function find(node){if(node.tag==='button'&&node.textContent==='History')return node;for(const child of node.children||[]){if(child&&typeof child==='object'){const hit=find(child);if(hit)return hit;}}return null;})(harness.view);\n  assert.ok(history);history.click();\n  assert.deepEqual(harness.calls.openCalendar,[['h1']]);
 });
