@@ -1086,7 +1086,7 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
 .rhythm-day.is-future{background:var(--card);border:1px dashed var(--muted)}
 .rhythm-day.is-no-schedule{background:transparent;border-color:var(--sep);opacity:.55}
 .rhythm-day.is-today{outline:2px solid var(--text);outline-offset:1px}
-.rhythm-day[aria-pressed="true"]{box-shadow:0 0 0 2px var(--blue)}
+.rhythm-day[aria-selected="true"]{box-shadow:0 0 0 2px var(--blue)}
 .rhythm-day:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .rhythm-heatmap-legend{display:flex;align-items:center;justify-content:center;gap:8px 12px;flex-wrap:wrap;margin:10px 0;color:var(--muted);font-size:var(--type-caption-2)}
 .rhythm-legend-item{display:inline-flex;align-items:center;gap:5px}
