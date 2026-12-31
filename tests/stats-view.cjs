@@ -124,6 +124,27 @@ function createHarness(initialTab = 'habits') {
     computeBestDayOfWeek: fn,
     computeForgivingSummary: () => ({last7Days:{completionRate:null,earned:0,eligible:0,tolerated:0},last30Days:{completionRate:null,earned:0,eligible:0,tolerated:0,restDays:0},recovery:{lastRecovery:null,currentMissRun:0}}),
     computeConsistencyPulse: () => ({current:{consistencyRate:75,earned:15,eligible:20},changePoints:5,graceBufferUsed:2,windowStart:'2026-05-17',windowEnd:'2026-06-15'}),
+    computeRhythmPatterns: () => ({
+      days:Array.from({length:84},(_,index)=>{
+        const date=new Date(2026,3,22+index);
+        const dateKey=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
+        const status=['full','partial','skipped','missed','excused','future','no-schedule'][index%7];
+        return {date,dateKey,status,scheduled:1,eligible:status==='excused'||status==='no-schedule'||status==='future'?0:1,
+          excused:status==='excused'?1:0,earned:status==='full'?1:status==='partial'?0.5:0,
+          skipped:status==='skipped'?1:0,missed:status==='missed'?1:0,
+          entries:status==='no-schedule'||status==='future'?[]:[{habitId:'h1',habitName:'Read',status,credit:status==='full'?1:0.5,timeWindow:'morning'}]};
+      }),
+      opportunities:[],totalScheduled:60,totalEligible:50,totalExcused:10,totalEarned:35,
+      completionRate:70,habitCount:1,windowStart:'2026-04-22',windowEnd:'2026-07-14',
+      minimumSampleSize:8,
+      patterns:{
+        minimumSampleSize:8,
+        peakWeekday:{weekday:1,opportunities:12,completionRate:90},
+        frictionWeekday:{weekday:5,opportunities:10,completionRate:40},
+        peakWindow:{timeWindow:'morning',opportunities:15,completionRate:80},
+        frictionWindow:{timeWindow:'evening',opportunities:9,completionRate:45}
+      }
+    }),
     computeMostConsistent: fn,
     computeStreaks: () => ({current:2,best:4}),
     computeWeekReview: fn,
@@ -1068,4 +1089,33 @@ test('Stats Category Insights expands into per-habit progress and opens individu
   assert.ok(allDirections,'The direction control should expose an All directions choice');
   allDirections.click();
   assert.equal(harness.viewState.categoryInsightsState.direction,'all','The direction toggle should explicitly include all goal types when requested');
+});
+
+test('Stats Overview renders an accessible 12-week rhythm grid and evidence-backed pattern callouts',()=>{
+  const harness=createHarness('overview');
+  harness.context.state.habits=[{id:'h1',name:'Read',category:'Learning',goalDirection:'build',startDate:'2026-01-01',archived:false,order:0}];
+  harness.context.computeWeekReview=()=>({totalExpected:5,totalCompleted:3,activeDays:3,habits:[]});
+  harness.context.computeConsistencyPulse=()=>({current:{consistencyRate:70,earned:35,eligible:50},changePoints:2,graceBufferUsed:1,windowStart:'2026-05-17',windowEnd:'2026-06-15'});
+  assert.equal(harness.render(),true);
+  assert.match(harness.view.textContent,/Rhythm & Patterns/);
+  assert.match(harness.view.textContent,/Strongest weekday/);
+  assert.match(harness.view.textContent,/Friction time window/);
+  assert.match(harness.view.textContent,/reason-aware skips remain visible/);
+  const grids=[];
+  const cells=[];
+  const visit=node=>{
+    if(!node||typeof node!=='object') return;
+    if(node.attributes?.role==='grid') grids.push(node);
+    if(node.attributes?.role==='gridcell') cells.push(node);
+    for(const child of node.children||[]) if(typeof child==='object') visit(child);
+  };
+  visit(harness.view);
+  assert.equal(grids.length,1);
+  assert.equal(grids[0].getAttribute('aria-rowcount'),'7');
+  assert.equal(grids[0].getAttribute('aria-colcount'),'12');
+  assert.equal(cells.length,84);
+  assert.equal(cells[0].getAttribute('tabindex'),'0');
+  assert.equal(cells[1].getAttribute('tabindex'),'-1');
+  assert.ok(cells.some(cell=>cell.getAttribute('data-status')==='excused'));
+  assert.ok(cells.some(cell=>cell.getAttribute('data-status')==='no-schedule'));
 });
