@@ -628,6 +628,7 @@ function renderRhythmPatterns(view,active,today){
     'no-schedule':'No scheduled habit'
   };
   const cells=[];
+  const rows=Array.from({length:7},(_,index)=>el('div',{role:'row','aria-rowindex':String(index+1)}));
   const renderDetail=day=>{
     while(detail.firstChild) detail.removeChild(detail.firstChild);
     detail.appendChild(el('strong',{},formatDate(day.date,{weekday:'long',month:'short',day:'numeric'})));
@@ -668,15 +669,15 @@ function renderRhythmPatterns(view,active,today){
       'aria-label':label+': '+statusText+
         (day.eligible?' · '+day.earned+' of '+day.eligible+' eligible opportunities':'')+
         (day.excused?' · '+day.excused+' excused':''),
-      'aria-pressed':'false',
+      'aria-selected':'false',
       'aria-rowindex':String(row),
       'aria-colindex':String(column),
       role:'gridcell',
       tabindex:index===0?'0':'-1'
     });
     button.onclick=()=>{
-      cells.forEach(cell=>cell.setAttribute('aria-pressed','false'));
-      button.setAttribute('aria-pressed','true');
+      cells.forEach(cell=>cell.setAttribute('aria-selected','false'));
+      button.setAttribute('aria-selected','true');
       renderDetail(day);
     };
     button.onkeydown=event=>{
@@ -687,8 +688,9 @@ function renderRhythmPatterns(view,active,today){
       cells.forEach((cell,i)=>cell.setAttribute('tabindex',i===next?'0':'-1'));
       if(typeof cells[next].focus==='function') cells[next].focus();
     };
-    cells.push(button);grid.appendChild(button);
+    cells.push(button);rows[row-1].appendChild(button);
   });
+  rows.forEach(row=>grid.appendChild(row));
   card.appendChild(grid);
   const legend=el('div',{class:'rhythm-heatmap-legend','aria-label':'Heatmap legend'});
   for(const [status,label] of [
