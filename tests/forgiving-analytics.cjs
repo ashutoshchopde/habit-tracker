@@ -203,6 +203,7 @@ test('pattern summary calculates weekday and time-window rates with a minimum sa
     {date:'2026-12-30',status:'missed',timeWindow:'morning'},
     {date:'2026-12-31',status:'completed',timeWindow:'evening'},
     {date:'2026-12-27',status:'skipped',timeWindow:'evening'},
+    {date:'2026-12-26',status:'missed',timeWindow:'evening'},
     {date:'2026-99-99',status:'completed',timeWindow:'evening'}
   ],{minimumSampleSize:2});
   assert.equal(result.weekdays[1].opportunities,1);
@@ -210,8 +211,9 @@ test('pattern summary calculates weekday and time-window rates with a minimum sa
   assert.equal(result.peakWeekday,null,'No weekday has enough observations');
   assert.equal(result.peakWindow.timeWindow,'morning');
   assert.equal(result.peakWindow.completionRate,50);
-  assert.equal(result.frictionWindow,null,'One sampled time window cannot establish a friction window');
-  assert.equal(result.timeWindows.find(item=>item.timeWindow==='evening').opportunities,1);
+  assert.equal(result.frictionWindow.timeWindow,'evening');
+  assert.equal(result.timeWindows.find(item=>item.timeWindow==='evening').opportunities,3);
+  assert.equal(result.timeWindows.find(item=>item.timeWindow==='evening').completionRate,33);
 });
 
 test('new analytics helpers are immutable and do not mutate caller-owned opportunity records',()=>{

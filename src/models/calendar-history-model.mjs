@@ -123,6 +123,93 @@ function summarizeHistoryRange(habits,startDate,endDate,today,selectors,options)
   };
 }
 
+
+function localDateKey(date){
+  return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+
+    String(date.getDate()).padStart(2,'0');
+}
+
+function summarizeRhythmRange(habits,startDate,endDate,today,selectors){
+  if(!selectors || typeof selectors.isScheduledOn!=='function' ||
+      typeof selectors.getActivityRecordForDate!=='function' ||
+      typeof selectors.getActivityCredit!=='function'){
+    throw new TypeError('Rhythm summary requires scheduling and activity selectors');
+  }
+  const start=localDate(startDate,'Start date');
+  const end=localDate(endDate,'End date');
+  const cutoff=localDate(today,'Today');
+  if(start>end) throw new RangeError('Rhythm range start must not be after its end');
+  const utcDayNumber=date=>{
+    const value=new Date(0);
+    value.setUTCHours(0,0,0,0);
+    value.setUTCFullYear(date.getFullYear(),date.getMonth(),date.getDate());
+    return Math.floor(value.getTime()/86400000);
+  };
+  const count=utcDayNumber(end)-utcDayNumber(start)+1;
+  if(count>84) throw new RangeError('Rhythm range cannot exceed 84 days');
+  const isExcusedDay=typeof selectors.isExcusedDay==='function'
+    ?selectors.isExcusedDay
+    :typeof selectors.isRestDay==='function'?selectors.isRestDay:()=>false;
+  const list=Array.isArray(habits)?habits:[];
+  const validWindows=new Set(['morning','afternoon','evening','anytime']);
+  const days=[];
+  const opportunities=[];
+  const cursor=new Date(start);
+  let totalScheduled=0,totalEligible=0,totalExcused=0,totalEarned=0;
+  while(cursor<=end){
+    const date=new Date(cursor);
+    const dateKey=localDateKey(date);
+    const future=date>cutoff;
+    let scheduled=0,eligible=0,excused=0,earned=0,skipped=0,missed=0,full=0,partial=0;
+    const entries=[];
+    if(!future){
+      for(const habit of list){
+        if(!selectors.isScheduledOn(habit,date)) continue;
+        scheduled++;
+        if(isExcusedDay(habit,date)){
+          excused++;
+          entries.push(Object.freeze({habitId:habit.id,habitName:habit.name||'Habit',status:'excused',credit:0,timeWindow:habit.timeOfDay||'anytime'}));
+          continue;
+        }
+        eligible++;
+        const record=selectors.getActivityRecordForDate(habit,date);
+        const rawCredit=selectors.getActivityCredit(record,habit.trackingType,habit.targetValue);
+        const credit=Number.isFinite(rawCredit)?Math.max(0,Math.min(1,rawCredit)):0;
+        const status=record&&record.status==='skipped'?'skipped':
+          credit>=1?'completed':credit>0?'partial':'missed';
+        if(status==='skipped') skipped++;
+        else if(status==='completed') full++;
+        else if(status==='partial') partial++;
+        else missed++;
+        earned+=credit;
+        const preferred=validWindows.has(habit.timeOfDay)?habit.timeOfDay:'anytime';
+        const timeWindow=preferred;
+        opportunities.push(Object.freeze({date:dateKey,status,credit,timeWindow,habitId:habit.id}));
+        entries.push(Object.freeze({habitId:habit.id,habitName:habit.name||'Habit',status,credit,timeWindow}));
+      }
+    }
+    let status='future';
+    if(!future){
+      status=scheduled===0?'no-schedule':eligible===0?'excused':
+        earned>=eligible?'full':earned>0?'partial':
+          skipped===eligible?'skipped':'missed';
+    }
+    days.push(Object.freeze({
+      date:new Date(date),dateKey,scheduled,eligible,excused,earned,
+      skipped,missed,full,partial,future,status,entries:Object.freeze(entries)
+    }));
+    totalScheduled+=scheduled;totalEligible+=eligible;totalExcused+=excused;totalEarned+=earned;
+    cursor.setDate(cursor.getDate()+1);
+  }
+  return Object.freeze({
+    days:Object.freeze(days),
+    opportunities:Object.freeze(opportunities),
+    totalScheduled,totalEligible,totalExcused,
+    totalEarned:Number(totalEarned.toFixed(4)),
+    completionRate:totalEligible?Math.round(totalEarned/totalEligible*100):null
+  });
+}
+
 function describeCalendarDay(options){
   const value = options && typeof options === 'object' ? options : {};
   const direction = value.goalDirection || '';
@@ -182,5 +269,6 @@ export const CalendarHistoryModel = Object.freeze({
   normalizeMonth,
   buildMonthGrid,
   summarizeHistoryRange,
+  summarizeRhythmRange,
   describeCalendarDay
 });

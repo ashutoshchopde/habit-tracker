@@ -59,6 +59,11 @@ function createHarness(options={}){
     computeHabitAdjustmentSuggestions:(active,reviewStart,selectors)=>({active,reviewStart,selectors,kind:'suggestions'})
   };
   const calendarHistoryModel={
+    summarizeRhythmRange:(active,start,end,today,selectors)=>({
+      days:[],opportunities:[{date:'2026-12-19',status:'completed',timeWindow:'morning'}],
+      totalScheduled:1,totalEligible:1,totalExcused:0,totalEarned:1,completionRate:100,
+      received:{active,start,end,today,selectors}
+    }),
     summarizeHistoryRange:(active,start,end,today,selectors,optionsArg)=>({
       active,start,end,today,selectors,options:optionsArg,completedDays:4
     })
@@ -87,7 +92,7 @@ function createHarness(options={}){
     expectedForMonth:()=>0,
     formatDate:()=> 'Dec 20',
     formatForgivingUnits:()=> '1 day',
-    formatLocalDate:()=> '2026-12-20',
+    formatLocalDate:options.formatLocalDate||(()=> '2026-12-20'),
     getTrackingProgress:()=>0,
     isSameDay:()=>false,
     makeAvatar:()=>fakeNode(),
@@ -307,4 +312,23 @@ test('weekly review passes the canonical rest-day selector as its excused-day se
   const h=createHarness();
   const result=h.controller.computeWeekReview(h.state.habits,new Date(2026,11,14),new Date(2026,11,20));
   assert.equal(result.selectors.isExcusedDay,h.dependencies.isRestDay);
+});
+
+test('Rhythm Patterns uses the canonical activity semantics and a 12-week local-calendar window',async()=>{
+  await modulesReady;
+  const h=createHarness({formatLocalDate:date=>date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0')});
+  const habit={id:'h1',name:'Read',goalDirection:'build',trackingType:'binary',timeOfDay:'morning',paused:false};
+  h.state.habits=[habit];
+  const mount=fakeNode();h.controller.render(mount);
+  const context=h.calls.renders[0].context;
+  const today=new Date(2026,11,20);
+  const result=context.computeRhythmPatterns([habit],today);
+  assert.equal(result.days.length,0);
+  assert.equal(result.totalEarned,1);
+  assert.equal(result.completionRate,100);
+  assert.equal(result.habitCount,1);
+  assert.equal(result.minimumSampleSize,8);
+  assert.equal(result.windowStart,'2026-10-04');
+  assert.equal(result.windowEnd,'2026-12-26');
+  assert.equal(result.received.selectors.getActivityCredit({status:'partial'},'binary',1),0.5);
 });
