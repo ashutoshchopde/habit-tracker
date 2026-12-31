@@ -183,8 +183,7 @@ function summarizeRhythmRange(habits,startDate,endDate,today,selectors){
         else missed++;
         earned+=credit;
         const preferred=validWindows.has(habit.timeOfDay)?habit.timeOfDay:'anytime';
-        const actual=record&&validWindows.has(record.completedInSlot)?record.completedInSlot:null;
-        const timeWindow=preferred==='anytime'?(actual||'anytime'):preferred;
+        const timeWindow=preferred;
         opportunities.push(Object.freeze({date:dateKey,status,credit,timeWindow,habitId:habit.id}));
         entries.push(Object.freeze({habitId:habit.id,habitName:habit.name||'Habit',status,credit,timeWindow}));
       }
