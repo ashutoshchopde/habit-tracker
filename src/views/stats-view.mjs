@@ -590,11 +590,11 @@ function renderStatsOverview(view,active,today){
     metrics
   );
   view.appendChild(supporting);
-  const habitInsights=el('details',{class:'stats-metric-help stats-overview-details'},el('summary',{},'Explore habit progress and trends'));
-  const habitInsightsContent=el('div',{class:'stats-overview-details-content'});
-  renderSreReliabilityOverview(habitInsightsContent,active,today);
-  habitInsights.appendChild(habitInsightsContent);
-  view.appendChild(habitInsights);
+  // Keep the Grafana-inspired analytics dashboard in the main Overview flow.
+  // The dashboard already provides KPI cards, a goal-progress gauge, daily trend
+  // chart, health distribution and per-habit progress; hiding it behind a
+  // disclosure made those core insights easy to miss.
+  renderSreReliabilityOverview(view,active,today);
   renderForgivingInsights(view,buildHabits,today);
 
   const firstStart = active.reduce((earliest,h) => {
