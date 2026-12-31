@@ -59,6 +59,11 @@ function createHarness(options={}){
     computeHabitAdjustmentSuggestions:(active,reviewStart,selectors)=>({active,reviewStart,selectors,kind:'suggestions'})
   };
   const calendarHistoryModel={
+    summarizeRhythmRange:(active,start,end,today,selectors)=>({
+      days:[],opportunities:[{date:'2026-12-19',status:'completed',timeWindow:'morning'}],
+      totalScheduled:1,totalEligible:1,totalExcused:0,totalEarned:1,completionRate:100,
+      received:{active,start,end,today,selectors}
+    }),
     summarizeHistoryRange:(active,start,end,today,selectors,optionsArg)=>({
       active,start,end,today,selectors,options:optionsArg,completedDays:4
     })
