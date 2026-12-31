@@ -126,6 +126,11 @@ function createHarness(initialTab = 'habits') {
     computeBestDayOfWeek: fn,
     computeForgivingSummary: () => ({last7Days:{completionRate:null,earned:0,eligible:0,tolerated:0},last30Days:{completionRate:null,earned:0,eligible:0,tolerated:0,restDays:0},recovery:{lastRecovery:null,currentMissRun:0}}),
     computeConsistencyPulse: () => ({current:{consistencyRate:75,earned:15,eligible:20},changePoints:5,graceBufferUsed:2,windowStart:'2026-05-17',windowEnd:'2026-06-15'}),
+    computeHabitHealth: () => ({
+      habits:[],tiers:{thriving:0,building:0,drifting:0,'insufficient-data':0},
+      bounceBack:{rate:null,recovered:0,opportunitiesWithFollowUp:0,pending:0},
+      windowStart:'2026-05-17',windowEnd:'2026-06-15',habitCount:0,minimumEligible:5
+    }),
     computeRhythmPatterns: () => ({
       days:Array.from({length:84},(_,index)=>{
         const date=new Date(2026,3,22+index);
@@ -1132,6 +1137,45 @@ test('Stats Overview renders an accessible 12-week rhythm grid and evidence-back
   cells[0].click();
   assert.match(harness.view.textContent,/Read/);
   const history=(function find(node){if(node.tag==='button'&&node.textContent==='History')return node;for(const child of node.children||[]){if(child&&typeof child==='object'){const hit=find(child);if(hit)return hit;}}return null;})(harness.view);
+  assert.ok(history);history.click();
+  assert.deepEqual(harness.calls.openCalendar,[['h1']]);
+});
+
+test('Stats Overview renders habit health tiers, bounce-back denominator and history drill-down',()=>{
+  const harness=createHarness('overview');
+  const habits=[
+    {id:'h1',name:'Read',category:'Learning',goalDirection:'build',startDate:'2026-01-01',archived:false,order:0},
+    {id:'h2',name:'Walk',category:'Fitness',goalDirection:'build',startDate:'2026-01-01',archived:false,order:1},
+    {id:'h3',name:'Journal',category:'Personal',goalDirection:'build',startDate:'2026-01-01',archived:false,order:2},
+    {id:'h4',name:'Stretch',category:'Health',goalDirection:'build',startDate:'2026-01-01',archived:false,order:3}
+  ];
+  harness.context.state.habits=habits;
+  harness.context.computeWeekReview=()=>({totalExpected:5,totalCompleted:3,activeDays:3,habits:[]});
+  harness.context.computeConsistencyPulse=()=>({current:{consistencyRate:70,earned:35,eligible:50},changePoints:2,graceBufferUsed:1,windowStart:'2026-05-17',windowEnd:'2026-06-15'});
+  const scopedCalls=[];
+  harness.context.computeHabitHealth=scope=>{
+    scopedCalls.push(scope.map(h=>h.id));
+    const tiers=['thriving','building','drifting','insufficient-data'];
+    return {
+      habits:habits.map((habit,index)=>({
+        habitId:habit.id,name:habit.name,category:habit.category,
+        health:{tier:tiers[index],consistencyRate:index===3?null:90-index*20,earned:9,eligible:10,minimumEligible:5},
+        bounceBack:{rate:50,recovered:2,opportunitiesWithFollowUp:4,pending:1},
+        action:['Keep the current rhythm','Protect the next scheduled opportunity','Consider a smaller goal or a different cue or time','Keep recording to build a useful baseline'][index]
+      })),
+      tiers:{thriving:1,building:1,drifting:1,'insufficient-data':1},
+      bounceBack:{rate:50,recovered:2,opportunitiesWithFollowUp:4,pending:1},
+      windowStart:'2026-05-17',windowEnd:'2026-06-15',habitCount:4,minimumEligible:5
+    };
+  };
+  assert.equal(harness.render(),true);
+  assert.match(harness.view.textContent,/Habit Health & Recovery/);
+  assert.match(harness.view.textContent,/Insufficient data/);
+  assert.match(harness.view.textContent,/50% · 2\/4 missed opportunities recovered/);
+  assert.match(harness.view.textContent,/1 recent miss still awaiting a next eligible opportunity/);
+  assert.match(harness.view.textContent,/Consider a smaller goal/);
+  assert.deepEqual(scopedCalls,[['h1','h2','h3','h4']]);
+  const history=(function find(node){if(node.tag==='button'&&node.textContent==='View history')return node;for(const child of node.children||[]){if(child&&typeof child==='object'){const hit=find(child);if(hit)return hit;}}return null;})(harness.view);
   assert.ok(history);history.click();
   assert.deepEqual(harness.calls.openCalendar,[['h1']]);
 });
