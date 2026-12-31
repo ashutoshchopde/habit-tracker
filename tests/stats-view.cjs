@@ -1188,7 +1188,7 @@ test('Personal Insights surfaces at most two evidence-backed observations and la
   harness.context.computeConsistencyPulse=()=>({current:{consistencyRate:70,earned:35,eligible:50},changePoints:2,graceBufferUsed:1,windowStart:'2026-05-17',windowEnd:'2026-06-15'});
   assert.equal(harness.render(),true);
   assert.match(harness.view.textContent,/Personal Insights/);
-  assert.match(harness.view.textContent,/Read and Journal both showed progress on 10 of 12 days/);
+  assert.match(harness.view.textContent,/Read and Journal both showed progress on 10 of 12 overlapping eligible scheduled days/);
   assert.match(harness.view.textContent,/observed association, not evidence that one habit causes the other/);
   const insightItems=[];
   const visit=node=>{if(!node||typeof node!=='object')return;if(node.attributes?.class==='personal-insight-item')insightItems.push(node);for(const child of node.children||[])if(typeof child==='object')visit(child);};
