@@ -532,7 +532,7 @@ function renderWeeklyProgressCockpit(view,buildHabits,review){
     story.appendChild(el('div',{class:'stats-progress-win'},el('span',{class:'stats-progress-story-label'},'A win worth noticing'),
       el('strong',{},best.name),el('span',{},best.completed+' of '+best.expected+' opportunities completed this week')));
     if(source&&typeof openCalendar==='function'){
-      const winButton=el('button',{class:'stats-progress-link',type:'button'},'See progress');
+      const winButton=el('button',{class:'btn secondary stats-progress-action',type:'button'},'See progress');
       winButton.onclick=()=>openCalendar(source.id); story.appendChild(winButton);
     }
   }
