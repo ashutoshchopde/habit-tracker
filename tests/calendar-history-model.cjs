@@ -293,3 +293,53 @@ test('history summaries accept the shared rest-day selector alias',()=>{
   assert.equal(result.totalDone,2);
   assert.equal(result.completionRate,100);
 });
+
+test('12-week rhythm summary distinguishes full, partial, skipped, excused, future and unscheduled days',()=>{
+  const habits=[{id:'daily',trackingType:'binary',timeOfDay:'anytime'}];
+  const records={
+    '2026-01-01':{status:'completed',completedInSlot:'morning'},
+    '2026-01-02':{status:'partial'},
+    '2026-01-03':{status:'skipped',reason:'Busy'}
+  };
+  const start=new Date(2026,0,1);
+  const end=new Date(2026,0,7);
+  const today=new Date(2026,0,5);
+  const result=model.summarizeRhythmRange(habits,start,end,today,{
+    isScheduledOn:(_habit,date)=>date.getDate()!==5,
+    isExcusedDay:(_habit,date)=>date.getDate()===4,
+    getActivityRecordForDate:(_habit,date)=>{
+      const key=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+
+        String(date.getDate()).padStart(2,'0');
+      return records[key]||null;
+    },
+    getActivityCredit:record=>record&&record.status==='completed'?1:
+      record&&record.status==='partial'?0.5:0
+  });
+  assert.deepEqual(result.days.map(day=>day.status),[
+    'full','partial','skipped','excused','no-schedule','future','future'
+  ]);
+  assert.equal(result.days[2].skipped,1);
+  assert.equal(result.days[3].eligible,0);
+  assert.equal(result.days[5].scheduled,0);
+  assert.equal(result.totalEligible,3);
+  assert.equal(result.totalEarned,1.5);
+  assert.equal(result.completionRate,50);
+  assert.equal(result.opportunities[0].timeWindow,'morning');
+  assert.equal(result.opportunities[1].timeWindow,'anytime');
+  assert.equal(Object.isFrozen(result),true);
+  assert.equal(Object.isFrozen(result.days[0]),true);
+  assert.equal(start.getDate(),1);
+  assert.equal(end.getDate(),7);
+  assert.equal(today.getDate(),5);
+});
+
+test('rhythm summary validates selectors, dates and the 84-day maximum',()=>{
+  const selectors={
+    isScheduledOn:()=>false,
+    getActivityRecordForDate:()=>null,
+    getActivityCredit:()=>0
+  };
+  assert.throws(()=>model.summarizeRhythmRange([],new Date(),new Date(),new Date(),{}),/requires scheduling/);
+  assert.throws(()=>model.summarizeRhythmRange([],new Date(2026,0,2),new Date(2026,0,1),new Date(),selectors),/must not be after/);
+  assert.throws(()=>model.summarizeRhythmRange([],new Date(2026,0,1),new Date(2026,3,1),new Date(),selectors),/84 days/);
+});
