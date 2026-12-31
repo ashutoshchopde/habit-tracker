@@ -1896,7 +1896,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
   header.appendChild(el('div',{class:'sre-dashboard-heading'},
     el('strong',{class:'sre-dashboard-title'},'Habit progress overview'),
     el('p',{class:'sre-dashboard-subtitle'},'See how your habits are going. Streaks are tracked separately.')));
-  const metricGuide=el('details',{class:'stats-metric-help grafana-metric-guide stats-overview-details'},
+  const metricGuide=el('details',{class:'stats-metric-help grafana-metric-guide'},
     el('summary',{},'Technical definitions'),
     el('div',{class:'grafana-metric-guide-content'},
       el('p',{},el('strong',{},'SLO attainment: '),
