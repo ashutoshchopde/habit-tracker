@@ -662,6 +662,7 @@ function renderRhythmPatterns(view,active,today){
       type:'button',
       class:'rhythm-day is-'+day.status+(isToday?' is-today':''),
       'data-status':day.status,
+      'data-credit-level':day.eligible&&day.earned>0&&day.earned<day.eligible?String(Math.max(1,Math.min(3,Math.ceil(day.earned/day.eligible*3)))):'0',
       'aria-label':label+': '+statusText+
         (day.eligible?' · '+day.earned+' of '+day.eligible+' eligible opportunities':'')+
         (day.excused?' · '+day.excused+' excused':''),
