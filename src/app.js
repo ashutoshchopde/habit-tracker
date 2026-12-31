@@ -756,6 +756,7 @@ const statsController=createStatsController({
   getWeekdayLabels,
   isScheduledOn,
   isCompletedOnDate,
+  getActivityRecordForDate,
   isRestDay,
   isHabitOnVacation,
   expectedForWeek,
