@@ -614,7 +614,8 @@ function renderRhythmPatterns(view,active,today){
     role:'grid',
     'aria-label':'12-week daily activity heatmap',
     'aria-rowcount':'7',
-    'aria-colcount':'12',\n    'aria-describedby':'rhythm-heatmap-help'
+    'aria-colcount':'12',
+    'aria-describedby':'rhythm-heatmap-help'
   });
   const detail=el('section',{class:'rhythm-day-detail','aria-live':'polite','aria-label':'Selected day details'});
   const statusLabels={
