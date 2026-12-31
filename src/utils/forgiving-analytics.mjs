@@ -208,10 +208,15 @@ function computePatternSummary(opportunities,options){
   }));
   const dayStats=finalize(weekdays);
   const timeStats=finalize(windows);
-  const best=items=>items.filter(item=>item.opportunities>=minimum&&item.completionRate!==null)
+  const eligibleExtremes=items=>items.filter(item=>
+    item.opportunities>=minimum&&item.completionRate!==null);
+  const best=items=>eligibleExtremes(items)
     .sort((a,b)=>b.completionRate-a.completionRate||b.opportunities-a.opportunities)[0]||null;
-  const friction=items=>items.filter(item=>item.opportunities>=minimum&&item.completionRate!==null)
-    .sort((a,b)=>a.completionRate-b.completionRate||b.opportunities-a.opportunities)[0]||null;
+  const friction=items=>{
+    const sampled=eligibleExtremes(items);
+    return sampled.length<2?null:
+      sampled.sort((a,b)=>a.completionRate-b.completionRate||b.opportunities-a.opportunities)[0]||null;
+  };
   return Object.freeze({
     weekdays:Object.freeze(dayStats),
     timeWindows:Object.freeze(timeStats),
