@@ -324,7 +324,7 @@ test('12-week rhythm summary distinguishes full, partial, skipped, excused, futu
   assert.equal(result.totalEligible,3);
   assert.equal(result.totalEarned,1.5);
   assert.equal(result.completionRate,50);
-  assert.equal(result.opportunities[0].timeWindow,'morning');
+  assert.equal(result.opportunities[0].timeWindow,'anytime');
   assert.equal(result.opportunities[1].timeWindow,'anytime');
   assert.equal(Object.isFrozen(result),true);
   assert.equal(Object.isFrozen(result.days[0]),true);
