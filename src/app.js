@@ -17,7 +17,7 @@ import {
 } from './utils/export-formatters.mjs';
 import { HabitTrackerBuild } from '../release-version.mjs';
 import { StatsModel } from './models/stats-model.mjs';
-import { isRestActivityRecord,getSkippedActivityLabel } from './utils/activity-semantics.mjs';
+import { isRestActivityRecord,getSkippedActivityLabel,getActivityCredit } from './utils/activity-semantics.mjs';
 import { SettingsModel } from './models/settings-model.mjs';
 import { HabitFormModel } from './models/habit-form-model.mjs';
 import { HabitTaxonomyModel } from './models/habit-taxonomy-model.mjs';
@@ -1236,18 +1236,7 @@ function isRestDay(h,date){
   return isExcusedDay(h,date);
 }
 function activityCreditForRecord(h,record){
-  if (!record || record.status === 'skipped') return 0;
-  if (h.trackingType === 'quantitative' && Number.isFinite(record.value) &&
-      Number.isFinite(h.targetValue) && h.targetValue > 0) {
-    return Math.max(0,Math.min(1,record.value / h.targetValue));
-  }
-  if (h.trackingType === 'timer' && Number.isFinite(record.durationSeconds) &&
-      Number.isFinite(h.targetValue) && h.targetValue > 0) {
-    return Math.max(0,Math.min(1,record.durationSeconds / h.targetValue));
-  }
-  if (record.status === 'completed') return 1;
-  if (record.status !== 'partial') return 0;
-  return 0.5;
+  return getActivityCredit(record,h && h.trackingType,h && h.targetValue);
 }
 
 function isTrackedActivityComplete(habit,record,legacyDone){
