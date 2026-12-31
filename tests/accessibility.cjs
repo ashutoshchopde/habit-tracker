@@ -182,6 +182,9 @@ async function main() {
     await waitForServer(origin, server);
     browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'light' });
+    // Keep the yearly heatmap's future-day accessibility assertions valid at
+    // year-end as well as mid-year; the app must always render the full year.
+    await page.clock.install({ time: new Date(2026, 5, 15, 12, 0, 0) });
     await page.addInitScript(() => { window.__HT_TEST__ = true; });
     page.on('pageerror', error => {
       throw new Error('Unexpected browser error during accessibility audit: ' + error.message);
