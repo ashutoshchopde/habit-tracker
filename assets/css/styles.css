@@ -3107,7 +3107,7 @@ button.sre-kpi{
 .consistency-pulse-card .stats-overview-section-heading{margin:0}
 .consistency-pulse-primary{display:flex;align-items:baseline;gap:10px}
 .consistency-pulse-primary strong{font-size:clamp(2.2rem,8vw,3.2rem);line-height:1;font-variant-numeric:tabular-nums}
-.consistency-pulse-primary span,.consistency-pulse-trend,.consistency-pulse-footnote{color:var(--text-secondary,var(--secondary-text-color,#777))}
+.consistency-pulse-primary span,.consistency-pulse-trend,.consistency-pulse-footnote{color:var(--text)}
 .consistency-pulse-details{display:flex;flex-wrap:wrap;gap:8px}
 .consistency-pulse-details span{padding:7px 10px;border-radius:999px;background:var(--surface-secondary,rgba(127,127,127,.09));font-size:.82rem}
 .consistency-pulse-footnote{font-size:.78rem;line-height:1.45;margin:0}
