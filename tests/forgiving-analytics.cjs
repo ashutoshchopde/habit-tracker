@@ -228,3 +228,28 @@ test('new analytics helpers are immutable and do not mutate caller-owned opportu
   assert.equal(Object.isFrozen(patterns),true);
   assert.equal(JSON.stringify(opportunities),before);
 });
+
+test('habit co-occurrence requires overlapping eligible dates and discards duplicate habit-day records',()=>{
+  const opportunities=[];
+  for(let day=1;day<=10;day++){
+    const date='2026-12-'+String(day).padStart(2,'0');
+    const status=day<=8?'completed':'missed';
+    opportunities.push({date,habitId:'a',habitName:'Read',status});
+    opportunities.push({date,habitId:'b',habitName:'Journal',status:day<=8?'partial':'missed'});
+    if(day<=7) opportunities.push({date,habitId:'c',habitName:'Walk',status:'completed'});
+  }
+  opportunities.push({date:'2026-12-01',habitId:'a',habitName:'Read',status:'missed'});
+  const result=analytics.computePatternSummary(opportunities,{minimumSampleSize:8}).coOccurrence;
+  assert.ok(result.topPair);
+  assert.equal(result.topPair.habitAId,'a');
+  assert.equal(result.topPair.habitBId,'b');
+  assert.equal(result.topPair.habitAName,'Read');
+  assert.equal(result.topPair.habitBName,'Journal');
+  assert.equal(result.topPair.overlapDays,9);
+  assert.equal(result.topPair.bothProgressDays,7);
+  assert.equal(result.topPair.coOccurrenceRate,78);
+  assert.ok(result.pairs.every(pair=>pair.overlapDays>=8));
+  assert.equal(Object.isFrozen(result),true);
+  assert.equal(Object.isFrozen(result.topPair),true);
+  assert.equal(analytics.computePatternSummary(opportunities.filter(item=>item.date<='2026-12-07'),{minimumSampleSize:8}).coOccurrence.topPair,null);
+});
