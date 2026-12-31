@@ -34,7 +34,7 @@ export function renderStatsView(view, context) {
         !state || !Array.isArray(state.habits) ||
         !Array.isArray(HABIT_CATEGORIES) ||
         !CalendarHistoryModel || typeof CalendarHistoryModel.buildMonthGrid !== 'function' ||
-        typeof CalendarHistoryModel.summarizeHistoryRange !== 'function' ||
+        typeof CalendarHistoryModel.summarizeHistoryRange !== 'function' ||\n        typeof CalendarHistoryModel.summarizeRhythmRange !== 'function' ||
         typeof CalendarHistoryModel.normalizeMonth !== 'function' ||
         !StatsModel || typeof StatsModel.rankHabits !== 'function' ||
         !Array.isArray(statsDisclosureKeys) ||
