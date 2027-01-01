@@ -738,19 +738,26 @@ const storageFactories = (() => {
     async function persistAndBroadcast(operations){
       if(!operations.length) return;
       const nextKeys=new Set(vaultRecordKeys);
+      let indexChanged=false;
       if(vaultEnabled && backend==='indexeddb'){
         for(const operation of operations){
           if(!operation) continue;
-          if(operation.type==='clear') nextKeys.clear();
-          else if(typeof operation.key==='string' && operation.key!==VAULT_META_KEY &&
+          if(operation.type==='clear'){
+            if(nextKeys.size) indexChanged=true;
+            nextKeys.clear();
+          }else if(typeof operation.key==='string' && operation.key!==VAULT_META_KEY &&
               operation.key!==VAULT_INDEX_KEY){
-            if(operation.type==='delete') nextKeys.delete(operation.key);
-            else if(operation.type==='put') nextKeys.add(operation.key);
+            if(operation.type==='delete'){
+              if(nextKeys.delete(operation.key)) indexChanged=true;
+            }else if(operation.type==='put' && !nextKeys.has(operation.key)){
+              nextKeys.add(operation.key);
+              indexChanged=true;
+            }
           }
         }
       }
       const sourceOperations=operations.slice();
-      if(vaultEnabled && backend==='indexeddb'){
+      if(indexChanged){
         const indexValue=await encryptVaultValue(JSON.stringify({
           version:VAULT_INDEX_VERSION,keys:Array.from(nextKeys).sort()
         }),vaultKey,VAULT_INDEX_KEY);
