@@ -79,6 +79,39 @@ async function main(){
     assert.equal(write.second,'batch');
     assert.equal(write.localStorageCopy,null,'application records must not be mirrored into localStorage');
 
+    const revisionBehavior=await page.evaluate(async()=>{
+      const storage=window.__HT_TEST_API__.storage;
+      const prefixes=['ht:meta:v1','ht:a:','ht:g:','ht:d:'];
+      const initial=storage.revisionForPrefixes(prefixes);
+      const globalBefore=storage.revision;
+      await storage.applyBatch({
+        setEntries:[['ht:todo:benchmark:v1','[]']],
+        removeKeys:[]
+      });
+      const afterTodo=storage.revisionForPrefixes(prefixes);
+      const globalAfterTodo=storage.revision;
+      await storage.applyBatch({
+        setEntries:[['ht:a:benchmark:2027-01','{}']],
+        removeKeys:[]
+      });
+      const afterActivity=storage.revisionForPrefixes(prefixes);
+      await storage.applyBatch({
+        setEntries:[['ht:meta:v1',storage.getItem('ht:meta:v1')]],
+        removeKeys:[]
+      });
+      const afterMetadata=storage.revisionForPrefixes(prefixes);
+      return {initial,afterTodo,afterActivity,afterMetadata,globalBefore,globalAfterTodo};
+    });
+    assert.equal(revisionBehavior.afterTodo,revisionBehavior.initial,
+      'To-Do writes must not invalidate the Stats activity revision');
+    assert.ok(revisionBehavior.globalAfterTodo>revisionBehavior.globalBefore,
+      'unrelated writes must still advance the general storage revision');
+    assert.notEqual(revisionBehavior.afterActivity,revisionBehavior.afterTodo,
+      'activity writes must invalidate Stats analytics');
+    assert.notEqual(revisionBehavior.afterMetadata,revisionBehavior.afterActivity,
+      'habit metadata writes must invalidate Stats analytics');
+
+
     await page.reload({waitUntil:'networkidle'});
     await page.evaluate(() => window.HabitAppReady);
     const reopened = await page.evaluate(async () => {

@@ -75,9 +75,14 @@ export function createStatsController(dependencies){
   }=dependencies;
 
   const analyticsCache=new Map();
+  const analyticsRevisionPrefixes=Object.freeze([
+    'ht:meta:v1','ht:a:','ht:g:','ht:d:'
+  ]);
   function cacheAnalytics(name,active,dates,compute,extra=''){
     const storage=getStorage();
-    const revision=storage&&Number.isSafeInteger(storage.revision)?storage.revision:null;
+    const revision=storage&&typeof storage.revisionForPrefixes==='function'
+      ?storage.revisionForPrefixes(analyticsRevisionPrefixes)
+      :(storage&&Number.isSafeInteger(storage.revision)?storage.revision:null);
     if(revision===null) return compute();
     const ids=(Array.isArray(active)?active:[])
       .map(habit=>habit&&habit.id?String(habit.id):'')

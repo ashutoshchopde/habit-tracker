@@ -223,6 +223,49 @@ test('Stats aggregation and reduce/reliability helpers use injected models and s
   assert.equal(reliability.context.weekStart,1);
 });
 
+
+test('Stats analytics cache ignores unrelated writes and follows scoped history revisions',async()=>{
+  await modulesReady;
+  const h=createHarness();
+  const prefixes=['ht:meta:v1','ht:a:','ht:g:','ht:d:'];
+  const revisions=new Map(prefixes.map(prefix=>[prefix,0]));
+  h.storage.revision=0;
+  h.storage.revisionForPrefixes=received=>{
+    assert.deepEqual(received,prefixes);
+    return received.map(prefix=>prefix+':'+revisions.get(prefix)).join('|');
+  };
+  let reviewCalls=0;
+  const original=h.model.computeWeekReview;
+  h.model.computeWeekReview=(...args)=>{
+    reviewCalls++;
+    return original(...args);
+  };
+  const active=h.state.habits;
+  const weekStart=new Date(2026,11,14);
+  const today=new Date(2026,11,20);
+  const compute=()=>h.controller.computeWeekReview(active,weekStart,today);
+
+  compute();
+  compute();
+  assert.equal(reviewCalls,1,'identical inputs and history revisions should reuse the cached result');
+
+  h.storage.revision++;
+  compute();
+  assert.equal(reviewCalls,1,'an unrelated global storage mutation must not evict Stats analytics');
+
+  revisions.set('ht:a:',1);
+  compute();
+  assert.equal(reviewCalls,2,'a structured activity mutation must invalidate Stats analytics');
+
+  revisions.set('ht:g:',1);
+  compute();
+  assert.equal(reviewCalls,3,'a goal-event mutation must invalidate Stats analytics');
+
+  revisions.set('ht:meta:v1',1);
+  compute();
+  assert.equal(reviewCalls,4,'a habit metadata mutation must invalidate Stats analytics');
+});
+
 test('per-habit consistency trends delegate through the canonical schedule and rest-day selectors',async()=>{
   await modulesReady;
   const h=createHarness();
