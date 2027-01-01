@@ -413,8 +413,7 @@ test('Today carousel preserves the selected time slot and keeps inactive slides 
     {
       key:'morning',
       rows:[{
-        habit:{id:'morning-1',name:'Morning habit'},
-        carryoverLabel:'Morning carryover'
+        habit:{id:'morning-1',name:'Morning habit'}
       }]
     },
     {key:'evening',rows:[]}
