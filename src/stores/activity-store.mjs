@@ -166,9 +166,9 @@ function createActivityStore(storage, options) {
     if(typeof yearMonth!=='string' || !/^\\d{4}-(?:0[1-9]|1[0-2])$/.test(yearMonth)){
       throw new TypeError('Invalid activity month');
     }
-    const monthStorageKey=prefix+habitId+':'+yearMonth;
     const raw=typeof storage.getItemAsync==='function'
-      ?await storage.getItemAsync(monthStorageKey):storage.getItem(monthStorageKey);
+      ?await storage.getItemAsync(prefix+habitId+':'+yearMonth)
+      :storage.getItem(prefix+habitId+':'+yearMonth);
     if(raw===null) return [];
     if(typeof raw!=='string') throw new Error('Activity bucket contains an invalid value');
     let parsed;
