@@ -19,7 +19,7 @@ export function renderStatsView(view, context) {
     } = context;
 
     const requiredFunctions = [
-      todayDate, rerender, computeBestDayOfWeek, computeForgivingSummary, computeHistoryHighlights,
+      todayDate, rerender, computeBestDayOfWeek, computeForgivingSummary,
       computeMostConsistent, computeWeekReview, computeConsistencyPulse, computeRhythmPatterns, computeHabitHealth, computeHabitAdjustmentSuggestions, computeYearActivity,
       completedInMonth, daysInMonth, expectedForMonth, filterTodayHabits,
       formatDate, formatForgivingUnits, formatLocalDate, getTrackingProgress,

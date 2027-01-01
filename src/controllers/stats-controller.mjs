@@ -211,6 +211,8 @@ export function createStatsController(dependencies){
   }
 
   function computeConsistencyPulse(active,today){
+    return cacheAnalytics('consistency-pulse',active,[today],()=>{
+
     const buildHabits=active.filter(h=>(h.goalDirection||'build')==='build'&&!h.paused);
     const end=new Date(today.getFullYear(),today.getMonth(),today.getDate());
     end.setDate(end.getDate()-1);
@@ -242,13 +244,15 @@ export function createStatsController(dependencies){
     );
     let graceBufferUsed=0;
     try{
-      const forgiveness=computeForgivingSummary(buildHabits,today);
+      const forgiveness=computeCachedForgivingSummary(buildHabits,today);
       graceBufferUsed=forgiveness&&forgiveness.last30Days
         ?Math.max(0,Number(forgiveness.last30Days.tolerated)||0):0;
     }catch{}
     return Object.freeze({...comparison,graceBufferUsed,windowStart:formatLocalDate(start),
       windowEnd:formatLocalDate(end),previousStart:formatLocalDate(previousStart),
       previousEnd:formatLocalDate(previousEnd),habitCount:buildHabits.length});
+  
+    });
   }
 
   function computeYearActivity(active,year,today){
@@ -263,6 +267,8 @@ export function createStatsController(dependencies){
   }
 
   function computeRhythmPatterns(active,today){
+    return cacheAnalytics('rhythm-patterns',active,[today],()=>{
+
     const buildHabits=active.filter(h=>(h.goalDirection||'build')==='build'&&!h.paused);
     const start=getWeekStart(today);
     start.setDate(start.getDate()-77);
@@ -290,9 +296,13 @@ export function createStatsController(dependencies){
       habitCount:buildHabits.length,
       minimumSampleSize:patterns.minimumSampleSize
     });
+  
+    });
   }
 
   function computeHabitHealth(active,today){
+    return cacheAnalytics('habit-health',active,[today],()=>{
+
     const buildHabits=active.filter(h=>(h.goalDirection||'build')==='build'&&!h.paused);
     const end=new Date(today.getFullYear(),today.getMonth(),today.getDate());
     end.setDate(end.getDate()-1);
@@ -354,12 +364,16 @@ export function createStatsController(dependencies){
       habitCount:habits.length,
       minimumEligible:5
     });
+  
+    });
   }
 
   function computeHabitAdjustmentSuggestions(active,reviewStart){
-    return model.computeHabitAdjustmentSuggestions(active,reviewStart,{
-      isScheduledOn,isRestDay,isCompletedOnDate,getWeekdayLabels:()=>getWeekdayLabels(0,'short')
-    });
+    return cacheAnalytics('habit-adjustments',active,[reviewStart],()=>model.computeHabitAdjustmentSuggestions(
+      active,reviewStart,{
+        isScheduledOn,isRestDay,isCompletedOnDate,getWeekdayLabels:()=>getWeekdayLabels(0,'short')
+      }
+    ));
   }
 
   function computeWeekReview(active,weekStart,today){
@@ -392,13 +406,9 @@ export function createStatsController(dependencies){
     if(!habit || typeof habit!=='object' || typeof habit.id!=='string' || !habit.id){
       throw new TypeError('Consistency trends require a valid habit');
     }
-    return model.computeHabitConsistencyTrend(habit,today,{
-      getWeekStart,
-      expectedForWeek,
-      isScheduledOn,
-      isRestDay,
-      isCompletedOnDate
-    },options);
+    return cacheAnalytics('habit-consistency-trend',[habit],[today],()=>model.computeHabitConsistencyTrend(
+      habit,today,{getWeekStart,expectedForWeek,isScheduledOn,isRestDay,isCompletedOnDate},options
+    ),JSON.stringify(options||{}));
   }
 
   function getSreReliabilityMetrics(habit,today,options){
@@ -421,7 +431,10 @@ export function createStatsController(dependencies){
     if(direction==='break' || direction==='reduce'){
       context.events=requireGoalStore().listForHabit(habit.id);
     }
-    return model.computeReliabilityMetrics(habit,today,context);
+    return cacheAnalytics('habit-reliability',[habit],[today],()=>
+      model.computeReliabilityMetrics(habit,today,context),
+      JSON.stringify({direction,weekStart:state.weekStart,options:options||{}})
+    );
   }
 
   function renderSreReliabilityOverview(mount,habits,today){

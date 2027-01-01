@@ -1111,6 +1111,8 @@ test('Locked-vault recovery requires an explicit second action and erases only a
   assert.ok(app.includes("import { createProtectedStorageController } from './controllers/protected-storage-controller.mjs';"));
   assert.ok(app.includes('vaultUnlockView.setEraseHandler(()=>protectedStorageController.eraseLockedData());'));
   assert.ok(vaultUnlockView.includes("trigger.addEventListener('click',openRecovery)"));
+  assert.ok(vaultUnlockView.includes('Unlocking protected data…'));
+  assert.ok(vaultUnlockView.includes("form.setAttribute('aria-busy','true')"));
   assert.ok(vaultUnlockView.includes("confirm.addEventListener('click',erase)"));
   assert.ok(protectedStorageController.includes('discardLockedVaultData()'));
   assert.match(storage,/async function discardLockedVaultData\(/);
