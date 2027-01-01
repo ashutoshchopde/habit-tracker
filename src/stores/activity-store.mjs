@@ -163,7 +163,7 @@ function createActivityStore(storage, options) {
 
   async function listForMonthAsync(habitId,yearMonth) {
     if(typeof habitId!=='string' || !HABIT_ID_PATTERN.test(habitId)) return [];
-    if(typeof yearMonth!=='string' || !/^\\d{4}-(?:0[1-9]|1[0-2])$/.test(yearMonth)){
+    if(typeof yearMonth!=='string' || !/^[0-9]{4}-(?:0[1-9]|1[0-2])$/.test(yearMonth)){
       throw new TypeError('Invalid activity month');
     }
     const raw=typeof storage.getItemAsync==='function'
