@@ -1716,21 +1716,26 @@ function evaluateDayStateForHabit(habit,date,dateKey,eventsByDate,context){
   return {state:'muted',detail:'Not scheduled',scheduled:false,met:false};
 }
 
-function buildGoalEventLookup(habits,context){
+async function buildGoalEventLookup(habits,context){
   const byHabit=new Map();
-  if(typeof context.getGoalEventsForHabit!=='function') return byHabit;
-  for(const habit of habits){
-    const dir=habit.goalDirection || 'build';
-    if(dir==='build' || !habit.id) continue;
+  const scopedHabits=habits.filter(h=>(h.goalDirection||'build')!=='build' && h.id);
+  const load=typeof context.getGoalEventsForHabitAsync==='function'
+    ? context.getGoalEventsForHabitAsync
+    : context.getGoalEventsForHabit;
+  if(typeof load!=='function') return byHabit;
+  const results=await Promise.all(scopedHabits.map(async habit=>({
+    id:habit.id,
+    events:await load(habit.id)
+  })));
+  for(const result of results){
     const eventsByDate=new Map();
-    const rawEvents=context.getGoalEventsForHabit(habit.id);
-    for(const event of (Array.isArray(rawEvents)?rawEvents:[])){
+    for(const event of (Array.isArray(result.events)?result.events:[])){
       if(!event || !event.date) continue;
       const list=eventsByDate.get(event.date) || [];
       list.push(event);
       eventsByDate.set(event.date,list);
     }
-    byHabit.set(habit.id,eventsByDate);
+    byHabit.set(result.id,eventsByDate);
   }
   return byHabit;
 }
@@ -2238,12 +2243,28 @@ export function renderSreReliabilityOverview(view,habits,today,context){
   const dashboardBody=el('div',{class:'grafana-dashboard-body'});
   section.appendChild(dashboardBody);
 
-  const goalLookup=buildGoalEventLookup(habits,context);
+  const goalLookupPromise=buildGoalEventLookup(habits,context);
+  let dashboardRenderGeneration=0;
 
-  function renderDashboardBody(){
+  async function renderDashboardBody(){
+    const generation=++dashboardRenderGeneration;
     const windowDays=filters.windowDays;
-    const allEntries=habits.map(habit=>{
-      const metrics=getSreReliabilityMetrics(habit,today,{windowDays});
+    clearNode(dashboardBody);
+    dashboardBody.appendChild(el('p',{class:'grafana-dashboard-loading','role':'status'},'Loading habit history…'));
+    try{
+      const goalLookup=await goalLookupPromise;
+      const metricsByHabit=await Promise.all(habits.map(async habit=>{
+        const events=goalLookup.get(habit.id);
+        const rawEvents=events ? [...events.values()].flat() : [];
+        const metrics=typeof context.getSreReliabilityMetricsAsync==='function'
+          ? await context.getSreReliabilityMetricsAsync(habit,today,{windowDays,events:rawEvents})
+          : getSreReliabilityMetrics(habit,today,{windowDays});
+        return [habit.id,metrics];
+      }));
+      if(generation!==dashboardRenderGeneration) return;
+      const metricsLookup=new Map(metricsByHabit);
+      const allEntries=habits.map(habit=>{
+      const metrics=metricsLookup.get(habit.id);
       const direction=metrics.direction || habit.goalDirection || 'build';
       const streak=direction==='build' ? computeStreaks(habit,today) : null;
       const status=classifySreEntry(metrics);
@@ -2618,28 +2639,34 @@ export function renderSreReliabilityOverview(view,habits,today,context){
       }
     }
     dashboardBody.appendChild(rows);
+    }catch(error){
+      if(generation!==dashboardRenderGeneration) return;
+      clearNode(dashboardBody);
+      dashboardBody.appendChild(el('p',{class:'sre-filter-empty','role':'status'},
+        'Could not load habit history. Please try again.'));
+    }
   }
 
   windowSelect.onchange=event=>{
     const val=Number(event && event.target ? event.target.value : windowSelect.value);
     filters.windowDays=[7,14,30,90].includes(val) ? val : 7;
-    renderDashboardBody();
+    void renderDashboardBody();
   };
   directionSelect.onchange=event=>{
     filters.direction=event && event.target ? event.target.value : directionSelect.value;
-    renderDashboardBody();
+    void renderDashboardBody();
   };
   categorySelect.onchange=event=>{
     filters.category=event && event.target ? event.target.value : categorySelect.value;
-    renderDashboardBody();
+    void renderDashboardBody();
   };
   statusSelect.onchange=event=>{
     filters.status=event && event.target ? event.target.value : statusSelect.value;
-    renderDashboardBody();
+    void renderDashboardBody();
   };
   serviceSelect.onchange=event=>{
     filters.habitId=event && event.target ? event.target.value : serviceSelect.value;
-    renderDashboardBody();
+    void renderDashboardBody();
   };
   resetBtn.onclick=()=>{
     filters.windowDays=7;
@@ -2648,7 +2675,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
     filters.status='all';
     filters.habitId='all';
     windowSelect.value='7';
-    renderDashboardBody();
+    void renderDashboardBody();
   };
 
   renderDashboardBody();
