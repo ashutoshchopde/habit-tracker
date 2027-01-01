@@ -193,8 +193,8 @@ export function createTodayController(dependencies){
       month:viewDate.getMonth(),
       renderHabitRow,
       renderTaskRow:task=>isActive()?renderTodayReminderRow(task):null,
-      onCarouselStateChange:(_index,key)=>{
-        if(isActive()) state.setCarouselSlotKey(key);
+      onCarouselStateChange:(_index,key,meta)=>{
+        if(isActive() && !(meta && meta.initial)) state.setCarouselSlotKey(key);
       },
       onCarouselEmpty:()=>{
         if(isActive()) state.resetCarouselSlot();
