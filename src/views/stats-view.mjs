@@ -2654,19 +2654,19 @@ export function renderSreReliabilityOverview(view,habits,today,context){
   };
   directionSelect.onchange=event=>{
     filters.direction=event && event.target ? event.target.value : directionSelect.value;
-    void renderDashboardBody();
+    return renderDashboardBody();
   };
   categorySelect.onchange=event=>{
     filters.category=event && event.target ? event.target.value : categorySelect.value;
-    void renderDashboardBody();
+    return renderDashboardBody();
   };
   statusSelect.onchange=event=>{
     filters.status=event && event.target ? event.target.value : statusSelect.value;
-    void renderDashboardBody();
+    return renderDashboardBody();
   };
   serviceSelect.onchange=event=>{
     filters.habitId=event && event.target ? event.target.value : serviceSelect.value;
-    void renderDashboardBody();
+    return renderDashboardBody();
   };
   resetBtn.onclick=()=>{
     filters.windowDays=7;
@@ -2675,7 +2675,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
     filters.status='all';
     filters.habitId='all';
     windowSelect.value='7';
-    void renderDashboardBody();
+    return renderDashboardBody();
   };
 
   renderDashboardBody();
