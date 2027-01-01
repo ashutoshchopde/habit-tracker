@@ -732,9 +732,11 @@ async function main(){
         request.onsuccess=()=>resolve(request.result);
         request.onerror=()=>reject(request.error);
       });
+      const tamperedEnvelope=JSON.parse(record.value);
+      tamperedEnvelope.data=(tamperedEnvelope.data[0]==='A'?'B':'A')+tamperedEnvelope.data.slice(1);
       await new Promise((resolve,reject)=>{
         const transaction=db.transaction('records','readwrite');
-        transaction.objectStore('records').put({...record,value:record.value+'x'});
+        transaction.objectStore('records').put({...record,value:JSON.stringify(tamperedEnvelope)});
         transaction.oncomplete=resolve;
         transaction.onerror=()=>reject(transaction.error);
         transaction.onabort=()=>reject(transaction.error);
