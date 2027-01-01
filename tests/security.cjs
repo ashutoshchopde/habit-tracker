@@ -1348,10 +1348,19 @@ test('Required CI gate is reproducible, parallel, least-privilege and immutable'
   assert.match(workflow, /run: npm run lint/);
   assert.match(workflow, /run: npm ci --no-audit --no-fund --no-progress/);
   assert.doesNotMatch(workflow,/run: npm install|npm install --no-save/);
-  assert.match(workflow,/browser: \[chromium, firefox, webkit\]/);
+  assert.match(workflow,/name: browser-compatibility/);
+  assert.match(workflow,/Install Chromium, Firefox, WebKit and shared OS dependencies once/);
+  assert.match(workflow,/run: npx playwright install --with-deps chromium firefox webkit/);
+  assert.doesNotMatch(workflow,/matrix\.browser/);
+  for (const browser of ['chromium', 'firefox', 'webkit']) {
+    assert.match(workflow,new RegExp('PLAYWRIGHT_BROWSER: ' + browser));
+    assert.match(workflow,new RegExp('Run full UI and PWA smoke suite \\(main branch, ' + browser + '\\)'));
+    assert.match(workflow,new RegExp('Verify Scriptable setup download \\(pull request, ' + browser + '\\)'));
+  }
   assert.match(workflow,/run: npm run test:smoke/);
   assert.match(workflow,/run: npm run test:unit-browser/);
-  assert.match(workflow,/if: \$\{\{ matrix\.browser == 'chromium' \}\}/);
+  assert.match(workflow,/run: npm run test:storage/);
+  assert.match(workflow,/run: npm run test:a11y/);
   assert.doesNotMatch(workflow,/Verify critical functions exist|for fn in "function /);
   assert.match(workflow,/needs: \[quality, browser-compatibility\]/);
   assert.match(workflow,/name: lint/);
