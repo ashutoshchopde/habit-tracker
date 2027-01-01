@@ -552,6 +552,54 @@ async function main(){
     await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await page.evaluate(()=>window.HabitAppReady);
 
+    // The encrypted index is itself authenticated and must fail closed when tampered.
+    const originalIndex=await page.evaluate(async()=>{
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('habit-tracker-data');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      const record=await new Promise((resolve,reject)=>{
+        const request=db.transaction('records','readonly').objectStore('records').get('ht:__vault_index:v1');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      await new Promise((resolve,reject)=>{
+        const transaction=db.transaction('records','readwrite');
+        transaction.objectStore('records').put({...record,value:record.value+'x'});
+        transaction.oncomplete=resolve;
+        transaction.onerror=()=>reject(transaction.error);
+        transaction.onabort=()=>reject(transaction.error);
+      });
+      db.close();
+      return record;
+    });
+    await page.reload({waitUntil:'networkidle'});
+    await page.locator('#vault-unlock').waitFor({state:'visible'});
+    await page.locator('#vault-unlock-passphrase').fill('another strong vault passphrase');
+    await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
+    await page.locator('#view[role="alert"]').filter({hasText:'integrity check'}).waitFor();
+    await page.evaluate(async(record)=>{
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('habit-tracker-data');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      await new Promise((resolve,reject)=>{
+        const transaction=db.transaction('records','readwrite');
+        transaction.objectStore('records').put(record);
+        transaction.oncomplete=resolve;
+        transaction.onerror=()=>reject(transaction.error);
+        transaction.onabort=()=>reject(transaction.error);
+      });
+      db.close();
+    },originalIndex);
+    await page.reload({waitUntil:'networkidle'});
+    await page.locator('#vault-unlock').waitFor({state:'visible'});
+    await page.locator('#vault-unlock-passphrase').fill('another strong vault passphrase');
+    await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
+    await page.evaluate(()=>window.HabitAppReady);
+
     // Explicit disable is tested here; auto-lock and locked-vault recovery use an isolated profile below.\n\n// Disabling the vault while unlocked writes plaintext deliberately, removes the marker and needs no unlock on reload.
     await page.evaluate(async()=>{
       await window.__HT_TEST_API__.storage.disableEncryption();
