@@ -1002,7 +1002,7 @@ test('Weekly review exposes direct editing and data-backed changes that require 
 });
 
 
-test('Stats reliability overview explains paused Build trends instead of showing a zero-rate chart',()=>{
+test('Stats reliability overview explains paused Build trends instead of showing a zero-rate chart',async()=>{
   const node=(tag,attributes={})=>({
     tag,attributes,children:[],
     appendChild(child){this.children.push(child);return child;}
@@ -1028,6 +1028,7 @@ test('Stats reliability overview explains paused Build trends instead of showing
     getHabitConsistencyTrend:()=>({status:'paused',sampledWeeks:0}),
     computeStreaks:()=>({current:0,best:0})
   });
+  await new Promise(resolve=>setImmediate(resolve));
   const rendered=textOf(mount);
   assert.match(rendered,/Paused · resume this habit to collect new trend data/);
   assert.equal(rendered.includes('sre-consistency-bars'),false);
