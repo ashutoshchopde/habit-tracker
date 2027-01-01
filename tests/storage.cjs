@@ -373,14 +373,26 @@ async function main(){
     await peer.locator('#vault-unlock-passphrase').fill(LONG_VAULT_PASSPHRASE);
     await peer.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await peer.evaluate(()=>window.HabitAppReady);
-    await page.evaluate(async()=>{
-      window.__HT_TEST_API__.storage.setItem('ht:test:cross-tab','cross-tab protected note');
+    const crossTabEntries=Array.from({length:40},(_,index)=>[
+      'ht:test:cross-tab:'+index,'cross-tab protected note '+index
+    ]);
+    const crossTabKeys=crossTabEntries.map(([key])=>key);
+    await page.evaluate(async entries=>{
+      await window.__HT_TEST_API__.storage.applyBatch({setEntries:entries,removeKeys:[]});
       await window.__HT_TEST_API__.storage.flush();
-    });
-    await peer.waitForFunction(()=>
-      window.__HT_TEST_API__.storage.getItem('ht:test:cross-tab')==='cross-tab protected note'
-    );
-    assert.equal(await peer.evaluate(()=>window.__HT_TEST_API__.storage.isVaultEnabled),true);
+    },crossTabEntries);
+    await peer.waitForFunction(keys=>keys.every((key,index)=>
+      window.__HT_TEST_API__.storage.getItem(key)==='cross-tab protected note '+index
+    ),crossTabKeys);
+    assert.equal(await peer.evaluate(()=>window.__HT_TEST_API__.storage.isVaultEnabled),true,
+      'the peer tab must independently decrypt the protected remote batch');
+    await page.evaluate(async keys=>{
+      await window.__HT_TEST_API__.storage.applyBatch({setEntries:[],removeKeys:keys});
+      await window.__HT_TEST_API__.storage.flush();
+    },crossTabKeys);
+    await peer.waitForFunction(keys=>keys.every(key=>
+      window.__HT_TEST_API__.storage.getItem(key)===null
+    ),crossTabKeys);
 
     // A remote clear must be ignored when authoritative vault metadata no longer
     // matches the session that originally populated the in-memory cache.
