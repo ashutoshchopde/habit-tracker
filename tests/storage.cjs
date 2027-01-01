@@ -203,6 +203,32 @@ async function main(){
     assert.equal(migration.metadataHasTodos,false,
       'the legacy embedded task array must be removed after its separate record is committed');
 
+    // Startup migration resolves legacy start dates through the async per-habit history query.
+    const asyncStartDate=await page.evaluate(async()=>{
+      const storage=window.__HT_TEST_API__.storage;
+      const meta=JSON.parse(storage.getItem('ht:meta:v1') || '{}');
+      const habits=Array.isArray(meta.habits)?meta.habits.slice():[];
+      habits.push({
+        id:'async-start-date-habit',
+        name:'Legacy start date',
+        type:'daily',
+        order:habits.length
+      });
+      const legacyMask=(1<<6)>>>0;
+      await storage.applyBatch({
+        setEntries:[
+          ['ht:meta:v1',JSON.stringify({...meta,habits})],
+          ['ht:d:async-start-date-habit:2026-11',legacyMask.toString(36)]
+        ],
+        removeKeys:[]
+      });
+      await window.__HT_TEST_API__.loadMeta();
+      const habit=window.__HT_TEST_API__.getState().habits.find(item=>item.id==='async-start-date-habit');
+      return habit && habit.startDate;
+    });
+    assert.equal(asyncStartDate,'2026-11-07',
+      'legacy start-date migration must query only that habit history asynchronously and preserve its earliest completion');
+
     // Encrypt current IndexedDB records with a user passphrase and verify raw persisted values are ciphertext.
     const encrypted=await page.evaluate(async passphrase=>{
       const storage=window.__HT_TEST_API__.storage;
