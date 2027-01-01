@@ -509,7 +509,7 @@ const storageFactories = (() => {
           transaction=database.transaction(RECORDS_STORE,'readonly');
           const store=transaction.objectStore(RECORDS_STORE);
           const range=global.IDBKeyRange && typeof global.IDBKeyRange.bound==='function'
-            ?global.IDBKeyRange.bound(prefix,prefix+'\\uffff')
+            ?global.IDBKeyRange.bound(prefix,prefix+'\uffff')
             :null;
           const request=range?store.openCursor(range):store.openCursor();
           request.onsuccess=()=>{
@@ -519,7 +519,7 @@ const storageFactories = (() => {
             if(record && typeof record.key==='string' && record.key.startsWith(prefix)){
               records.push(record);
             }
-            if(!range && record && typeof record.key==='string' && record.key>prefix+'\\uffff'){
+            if(!range && record && typeof record.key==='string' && record.key>prefix+'\uffff'){
               return;
             }
             cursor.continue();
