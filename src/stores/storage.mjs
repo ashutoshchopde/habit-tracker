@@ -1484,9 +1484,7 @@ const storageFactories = (() => {
 
     function keys(){
       ensureReady();
-      return vaultEnabled && backend==='indexeddb'
-        ?Array.from(vaultRecordKeys).sort()
-        :Array.from(cache.keys()).sort();
+      return Array.from(cache.keys()).sort();
     }
 
     async function settlePendingWrites(){
@@ -1840,7 +1838,7 @@ const storageFactories = (() => {
     const api = Object.freeze({
       // Domain stores validate the Storage interface while app.js is loading,
       // before IndexedDB hydration begins. The cache size is safe to inspect early.
-      get length(){ return vaultEnabled && backend==='indexeddb' ? vaultRecordKeys.size : cache.size; },
+      get length(){ return cache.size; },
       get backend(){ return backend; },
       get revision(){ return mutationSequence; },
       revisionForPrefixes,
