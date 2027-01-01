@@ -197,11 +197,13 @@ test('architecture guide version-sensitive facts stay aligned with runtime confi
 
   const runner=capture(workflow,/runs-on: (ubuntu-[0-9.]+)/,'CI runner image').replace('ubuntu-','Ubuntu ');
   const nodeVersion=capture(workflow,/node-version: '([^']+)'/,'CI Node version');
-  const browserMatrix=capture(workflow,/browser: \[([^\]]+)\]/,'CI browser matrix')
-    .split(',').map(value=>value.trim());
+  const browserSet=capture(workflow,/run: npx playwright install --with-deps ([^\n]+)/,'CI Playwright browser set')
+    .split(/\s+/).map(value=>value.trim()).filter(Boolean);
+  assert.deepEqual(browserSet,['chromium','firefox','webkit'],
+    'CI must provision all supported browser engines through one shared install');
   assert.ok(architecture.includes(runner),'Guide must match the CI runner image');
   assert.ok(architecture.includes('Node.js '+nodeVersion),'Guide must match the CI Node version');
-  for(const browser of browserMatrix){
+  for(const browser of browserSet){
     const documented=browser==='webkit' ? 'WebKit' : browser[0].toUpperCase()+browser.slice(1);
     assert.ok(architecture.includes(documented),'Guide must document the '+browser+' CI browser');
   }
