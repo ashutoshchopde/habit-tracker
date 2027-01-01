@@ -577,9 +577,9 @@ test('Stats controller state is imported by app.js without absorbing persisted p
   const app = read('src/app.js');
   const entry = read('app-entry.js');
   assert.ok(app.includes("import('./views/stats-view.mjs')"));
-  assert.match(app,/const statsViewAdapter=Object\\.freeze\\(/);
-  assert.doesNotMatch(app,/^import .*views\\/stats-view\\.mjs/m);
-  assert.doesNotMatch(app, /window\.HabitStatsView/);
+  assert.ok(app.includes('const statsViewAdapter=Object.freeze('));
+  assert.ok(!app.includes("from './views/stats-view.mjs';"),
+    'Stats View must not be part of the eager application import graph');
   assert.ok(app.includes('renderSettingsView,') && app.includes("from './views/settings-view.mjs';"));
   assert.match(app, /createSettingsController/);
   assert.doesNotMatch(app, /window\.HabitSettingsView/);

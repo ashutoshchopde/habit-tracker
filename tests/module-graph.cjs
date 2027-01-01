@@ -123,7 +123,7 @@ test('literal dynamic imports stay deferred at runtime and are included in the o
     const build=buildPwa({rootDir:root,outputDir:output});
     assert.ok(build.assets.includes('./src/lazy.js'));
     const worker=fs.readFileSync(path.join(output,'sw.js'),'utf8');
-    assert.match(worker,/\\.\\/src\\/lazy\\.js/);
+    assert.ok(worker.includes('./src/lazy.js'));
     assert.ok(fs.existsSync(path.join(output,'src','lazy.js')));
 
     fs.writeFileSync(path.join(root,'src','app-entry.js'),"const load = path => import(path);\n");
