@@ -767,42 +767,74 @@ const storageFactories = (() => {
       });
     }
 
-    async function persistAndBroadcast(operations){
-      if(!operations.length) return;
-      const nextKeys=new Set(vaultRecordKeys);
-      let indexChanged=false;
-      if(vaultEnabled && backend==='indexeddb'){
-        for(const operation of operations){
-          if(!operation) continue;
-          if(operation.type==='clear'){
-            if(nextKeys.size) indexChanged=true;
-            nextKeys.clear();
-          }else if(typeof operation.key==='string' && operation.key!==VAULT_META_KEY &&
-              operation.key!==VAULT_INDEX_KEY){
-            if(operation.type==='delete'){
-              if(nextKeys.delete(operation.key)) indexChanged=true;
-            }else if(operation.type==='put' && !nextKeys.has(operation.key)){
-              nextKeys.add(operation.key);
-              indexChanged=true;
+    function persistAndBroadcast(operations){
+      if(!operations.length) return Promise.resolve();
+      const execute=async()=>{
+        const indexedVault=vaultEnabled && backend==='indexeddb';
+        if(!indexedVault){
+          const persistedOperations=await encodePersistedOperations(operations);
+          if(locked) throw vaultError('VAULT_LOCKED','Protected device data was locked before the write could commit.');
+          await persistOperations(persistedOperations);
+          if(broadcastChannel){
+            try { broadcastChannel.postMessage({type:'mutations',operations:persistedOperations}); }
+            catch (_error) { /* Cross-tab notifications are optional after persistence commits. */ }
+          }
+          return;
+        }
+
+        for(let attempt=0;attempt<4;attempt++){
+          const expectedIndexValue=vaultIndexCiphertext;
+          const nextKeys=new Set(vaultRecordKeys);
+          let indexChanged=false;
+          for(const operation of operations){
+            if(!operation) continue;
+            if(operation.type==='clear'){
+              if(nextKeys.size) indexChanged=true;
+              nextKeys.clear();
+            }else if(typeof operation.key==='string' && operation.key!==VAULT_META_KEY &&
+                operation.key!==VAULT_INDEX_KEY){
+              if(operation.type==='delete'){
+                if(nextKeys.delete(operation.key)) indexChanged=true;
+              }else if(operation.type==='put' && !nextKeys.has(operation.key)){
+                nextKeys.add(operation.key);
+                indexChanged=true;
+              }
             }
           }
+          const sourceOperations=operations.slice();
+          let nextIndexValue=expectedIndexValue;
+          if(indexChanged){
+            nextIndexValue=await encryptVaultValue(JSON.stringify({
+              version:VAULT_INDEX_VERSION,keys:Array.from(nextKeys).sort()
+            }),vaultKey,VAULT_INDEX_KEY);
+            sourceOperations.push({type:'put',key:VAULT_INDEX_KEY,value:nextIndexValue});
+          }
+          const persistedOperations=await encodePersistedOperations(sourceOperations);
+          if(locked) throw vaultError('VAULT_LOCKED','Protected device data was locked before the write could commit.');
+          try{
+            // The compare-and-swap runs in the same IndexedDB transaction as
+            // the mutation, so concurrent tabs cannot overwrite each other's
+            // authenticated key inventory.
+            await persistOperations(persistedOperations,expectedIndexValue);
+          }catch(error){
+            if(!error || error.code!=='VAULT_INDEX_CONFLICT' || attempt===3) throw error;
+            const latest=await readAuthenticatedVaultIndex();
+            vaultRecordKeys=latest.keys;
+            vaultIndexCiphertext=latest.value;
+            continue;
+          }
+          vaultRecordKeys=nextKeys;
+          vaultIndexCiphertext=nextIndexValue;
+          if(broadcastChannel){
+            try { broadcastChannel.postMessage({type:'mutations',operations:persistedOperations}); }
+            catch (_error) { /* Cross-tab notifications are optional after persistence commits. */ }
+          }
+          return;
         }
-      }
-      const sourceOperations=operations.slice();
-      if(indexChanged){
-        const indexValue=await encryptVaultValue(JSON.stringify({
-          version:VAULT_INDEX_VERSION,keys:Array.from(nextKeys).sort()
-        }),vaultKey,VAULT_INDEX_KEY);
-        sourceOperations.push({type:'put',key:VAULT_INDEX_KEY,value:indexValue});
-      }
-      const persistedOperations=await encodePersistedOperations(sourceOperations);
-      if(locked) throw vaultError('VAULT_LOCKED','Protected device data was locked before the write could commit.');
-      await persistOperations(persistedOperations);
-      if(vaultEnabled && backend==='indexeddb') vaultRecordKeys=nextKeys;
-      if (broadcastChannel){
-        try { broadcastChannel.postMessage({type:'mutations',operations:persistedOperations}); }
-        catch (_error) { /* Cross-tab notifications are optional after persistence commits. */ }
-      }
+      };
+      const queued=persistQueue.then(execute,execute);
+      persistQueue=queued.catch(()=>{});
+      return queued;
     }
 
     function closeCrossTabSync(){
