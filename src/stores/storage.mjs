@@ -543,6 +543,11 @@ const storageFactories = (() => {
         throw vaultError('VAULT_LOCKED','Protected device data is locked.');
       }
       const sessionKey=vaultKey;
+      const metadataRecord=await readRecord(VAULT_META_KEY);
+      const currentMetadata=parseVaultMetadata(metadataRecord && metadataRecord.value);
+      if(!isCurrentVaultMetadata(currentMetadata)){
+        throw vaultError('VAULT_SESSION_STALE','The device-vault session changed in another tab. Reload and unlock before continuing.');
+      }
       const record=await readRecord(VAULT_INDEX_KEY);
       if(!record || typeof record.value!=='string'){
         throw vaultError('VAULT_CORRUPT','The protected record index is missing.');
@@ -1135,6 +1140,7 @@ const storageFactories = (() => {
       vaultKey=unlocked.key;
       vaultMetadata=unlocked.metadata;
       vaultRecordKeys=new Set(unlocked.recordKeys);
+      vaultIndexCiphertext=null;
       for(const [key,value] of unlocked.decrypted) cache.set(key,value);
       locked=false;
       await migrateVaultKdf(passphrase);
@@ -1165,6 +1171,7 @@ const storageFactories = (() => {
               vaultKey=unlocked.key;
               vaultMetadata=unlocked.metadata;
               vaultRecordKeys=new Set(unlocked.recordKeys);
+              vaultIndexCiphertext=unlocked.indexValue;
               for(const [key,value] of unlocked.decrypted) cache.set(key,value);
               backend='indexeddb';
               locked=false;
@@ -1174,6 +1181,7 @@ const storageFactories = (() => {
                 }),vaultKey,VAULT_INDEX_KEY);
                 try{
                   await persistOperations([{type:'put',key:VAULT_INDEX_KEY,value:indexValue}]);
+                  vaultIndexCiphertext=indexValue;
                 }catch(_error){
                   vaultEnabled=false;
                   vaultKey=null;
@@ -1194,6 +1202,7 @@ const storageFactories = (() => {
                 try { fallback.removeItem(VAULT_META_KEY); }
                 catch (_error) { recordLocalDiagnostic('vault-marker-cleanup-failed'); }
                 vaultRecordKeys=new Set();
+                vaultIndexCiphertext=null;
                 for(const record of records){
                   if(record && typeof record.key==='string' && typeof record.value==='string' &&
                       record.key!==VAULT_META_KEY && record.key!==VAULT_INDEX_KEY){
@@ -1208,6 +1217,7 @@ const storageFactories = (() => {
               }
             }else{
               vaultRecordKeys=new Set();
+              vaultIndexCiphertext=null;
               for(const record of records){
                 if(record && typeof record.key==='string' && typeof record.value==='string' &&
                     record.key!==VAULT_META_KEY && record.key!==VAULT_INDEX_KEY){
@@ -1379,6 +1389,7 @@ const storageFactories = (() => {
       for(const key of cache.keys()) nextVersion(key);
       cache.clear();
       vaultRecordKeys.clear();
+      vaultIndexCiphertext=null;
       vaultKey=null;
       initialized=false;
       initializationPromise=null;
@@ -1516,6 +1527,7 @@ const storageFactories = (() => {
       for(const key of cache.keys()) nextVersion(key);
       cache.clear();
       vaultRecordKeys.clear();
+      vaultIndexCiphertext=null;
       vaultEnabled=false;
       vaultKey=null;
       vaultMetadata=null;
@@ -1640,6 +1652,7 @@ const storageFactories = (() => {
       vaultKey=null;
       vaultMetadata=null;
       vaultRecordKeys.clear();
+      vaultIndexCiphertext=null;
       locked=false;
       if(backend==='indexeddb' && fallback && previousMarker!==null){
         // Clear the marker only after the unencrypted transaction commits.
