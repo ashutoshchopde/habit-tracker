@@ -8,6 +8,7 @@ const storageFactories = (() => {
   const DATABASE_VERSION = 1;
   const RECORDS_STORE = 'records';
   const VAULT_META_KEY = 'ht:__vault_meta:v1';
+  const VAULT_INDEX_KEY = 'ht:__vault_index:v1';
   const VAULT_VERSION = 1;
   const VAULT_KDF = 'PBKDF2-HMAC-SHA-256';
   const VAULT_ITERATIONS = 600000;
@@ -74,6 +75,7 @@ const storageFactories = (() => {
     let vaultEnabled = false;
     let vaultKey = null;
     let vaultMetadata = null;
+    let vaultRecordKeys = new Set();
     let locked = false;
 
     function ensureReady(){
@@ -390,8 +392,11 @@ const storageFactories = (() => {
         if(new TextDecoder('utf-8',{fatal:true}).decode(check)!==VAULT_CHECK_TEXT+':'+metadata.backend){
           throw new Error('Vault verification failed');
         }
+        const indexRecord=metadata.backend==='indexeddb'
+          ?records.find(record=>record && record.key===VAULT_INDEX_KEY) : null;
         const protectedRecords=records.filter(record=>
-          record && typeof record.key==='string' && record.key!==VAULT_META_KEY &&
+          record && typeof record.key==='string' &&
+          record.key!==VAULT_META_KEY && record.key!==VAULT_INDEX_KEY &&
           !(metadata.backend==='localstorage' &&
             (!record.key.startsWith('ht:') || record.key==='ht:theme:v1'))
         );
@@ -405,7 +410,25 @@ const storageFactories = (() => {
           }
         });
         const decrypted=new Map(decryptedEntries);
-        return {key,metadata,decrypted};
+        const recordKeys=Array.from(decrypted.keys()).sort();
+        if(indexRecord){
+          let indexedKeys;
+          try{
+            indexedKeys=JSON.parse(await decryptVaultValue(indexRecord.value,key,VAULT_INDEX_KEY));
+          }catch(error){
+            if(error && error.code==='VAULT_CORRUPT') error.recordKey=VAULT_INDEX_KEY;
+            throw error;
+          }
+          if(!Array.isArray(indexedKeys) ||
+              indexedKeys.some(item=>typeof item!=='string' || !item || item===VAULT_META_KEY || item===VAULT_INDEX_KEY) ||
+              new Set(indexedKeys).size!==indexedKeys.length ||
+              indexedKeys.some((item,index)=>index>0 && indexedKeys[index-1]>=item) ||
+              indexedKeys.length!==recordKeys.length ||
+              indexedKeys.some((item,index)=>item!==recordKeys[index])){
+            throw vaultError('VAULT_CORRUPT','The protected record index failed its integrity check.');
+          }
+        }
+        return {key,metadata,decrypted,recordKeys,indexMissing:metadata.backend==='indexeddb' && !indexRecord};
       } catch (error) {
         if(error && error.code==='VAULT_CORRUPT') throw error;
         throw vaultError('VAULT_UNLOCK_FAILED','That passphrase could not unlock this device’s protected data. Your saved data has not been changed.');
@@ -539,7 +562,7 @@ const storageFactories = (() => {
     async function getItemAsync(key){
       ensureReady();
       const name=String(key);
-      if(name===VAULT_META_KEY) return null;
+      if(name===VAULT_META_KEY || name===VAULT_INDEX_KEY) return null;
       if(cache.has(name)) return cache.get(name);
       let record=null;
       if(backend==='indexeddb' && database){
@@ -579,7 +602,7 @@ const storageFactories = (() => {
         records=Array.from(cache,([key,value])=>({key,value})).filter(record=>record.key.startsWith(prefix));
       }
       const sessionKey=vaultEnabled?vaultKey:null;
-      const values=await mapInChunks(records.filter(record=>record.key!==VAULT_META_KEY),async record=>[
+      const values=await mapInChunks(records.filter(record=>record.key!==VAULT_META_KEY && record.key!==VAULT_INDEX_KEY),async record=>[
         record.key,
         vaultEnabled?await decryptVaultValue(record.value,sessionKey,record.key):record.value
       ]);
@@ -629,12 +652,23 @@ const storageFactories = (() => {
             ? await mapInChunks(message.operations,async operation=>{
               if(locked || !operation || operation.type!=='put' ||
                   typeof operation.key!=='string' || operation.key===VAULT_META_KEY ||
-                  typeof operation.value!=='string') return operation;
+                  operation.key===VAULT_INDEX_KEY || typeof operation.value!=='string') return operation;
               const value=await decryptVaultValue(operation.value,vaultKey,operation.key);
               return {...operation,value};
             })
             : message.operations;
           if(locked) return;
+          // Keep the authenticated key inventory in step with the same committed
+          // mutation batch. The encrypted index record itself is never cached.
+          for(const operation of message.operations){
+            if(!operation) continue;
+            if(operation.type==='clear') vaultRecordKeys.clear();
+            else if(typeof operation.key==='string' &&
+                operation.key!==VAULT_META_KEY && operation.key!==VAULT_INDEX_KEY){
+              if(operation.type==='delete') vaultRecordKeys.delete(operation.key);
+              else if(operation.type==='put') vaultRecordKeys.add(operation.key);
+            }
+          }
           // Apply mutations in the sender's original order after decryption.
           // Chunked parallel crypto reduces a large batch's sequential wait
           // without changing delete/put ordering for repeated keys.
@@ -646,7 +680,7 @@ const storageFactories = (() => {
               }
               continue;
             }
-            if(operation.key===VAULT_META_KEY){
+            if(operation.key===VAULT_META_KEY || operation.key===VAULT_INDEX_KEY){
               nextVersion(operation.key);
               continue;
             }
@@ -678,7 +712,7 @@ const storageFactories = (() => {
       const encryptionKey=vaultKey;
       if(!encryptionKey) throw vaultError('VAULT_LOCKED','Protected device data is locked.');
       return mapInChunks(operations,async operation=>{
-        if(operation.type==='put' && operation.key!==VAULT_META_KEY &&
+        if(operation.type==='put' && operation.key!==VAULT_META_KEY && operation.key!==VAULT_INDEX_KEY &&
             (backend==='indexeddb' || (operation.key.startsWith('ht:') && operation.key!=='ht:theme:v1'))){
           return {...operation,value:await encryptVaultValue(operation.value,encryptionKey,operation.key)};
         }
@@ -687,9 +721,27 @@ const storageFactories = (() => {
     }
 
     async function persistAndBroadcast(operations){
-      const persistedOperations=await encodePersistedOperations(operations);
+      const nextKeys=new Set(vaultRecordKeys);
+      if(vaultEnabled && backend==='indexeddb'){
+        for(const operation of operations){
+          if(!operation) continue;
+          if(operation.type==='clear') nextKeys.clear();
+          else if(typeof operation.key==='string' && operation.key!==VAULT_META_KEY &&
+              operation.key!==VAULT_INDEX_KEY){
+            if(operation.type==='delete') nextKeys.delete(operation.key);
+            else if(operation.type==='put') nextKeys.add(operation.key);
+          }
+        }
+      }
+      const sourceOperations=operations.slice();
+      if(vaultEnabled && backend==='indexeddb'){
+        const indexValue=await encryptVaultValue(JSON.stringify(Array.from(nextKeys).sort()),vaultKey,VAULT_INDEX_KEY);
+        sourceOperations.push({type:'put',key:VAULT_INDEX_KEY,value:indexValue});
+      }
+      const persistedOperations=await encodePersistedOperations(sourceOperations);
       if(locked) throw vaultError('VAULT_LOCKED','Protected device data was locked before the write could commit.');
       await persistOperations(persistedOperations);
+      if(vaultEnabled && backend==='indexeddb') vaultRecordKeys=nextKeys;
       if (broadcastChannel){
         try { broadcastChannel.postMessage({type:'mutations',operations:persistedOperations}); }
         catch (_error) { /* Cross-tab notifications are optional after persistence commits. */ }
@@ -967,6 +1019,7 @@ const storageFactories = (() => {
       vaultEnabled=true;
       vaultKey=unlocked.key;
       vaultMetadata=unlocked.metadata;
+      vaultRecordKeys=new Set(unlocked.recordKeys);
       for(const [key,value] of unlocked.decrypted) cache.set(key,value);
       locked=false;
       await migrateVaultKdf(passphrase);
@@ -996,9 +1049,14 @@ const storageFactories = (() => {
               vaultEnabled=true;
               vaultKey=unlocked.key;
               vaultMetadata=unlocked.metadata;
+              vaultRecordKeys=new Set(unlocked.recordKeys);
               for(const [key,value] of unlocked.decrypted) cache.set(key,value);
               backend='indexeddb';
               locked=false;
+              if(unlocked.indexMissing){
+                const indexValue=await encryptVaultValue(JSON.stringify(unlocked.recordKeys),vaultKey,VAULT_INDEX_KEY);
+                await persistOperations([{type:'put',key:VAULT_INDEX_KEY,value:indexValue}]);
+              }
               await migrateVaultKdf(config.passphrase);
             }else if(markerRaw){
               if(!localMarker) throw vaultError('VAULT_METADATA_INVALID','The browser vault marker is invalid. Data was not opened.');
@@ -1007,9 +1065,13 @@ const storageFactories = (() => {
                 // plaintext disable transaction committed before marker cleanup.
                 try { fallback.removeItem(VAULT_META_KEY); }
                 catch (_error) { recordLocalDiagnostic('vault-marker-cleanup-failed'); }
+                vaultRecordKeys=new Set();
                 for(const record of records){
                   if(record && typeof record.key==='string' && typeof record.value==='string' &&
-                      record.key!==VAULT_META_KEY) cache.set(record.key,record.value);
+                      record.key!==VAULT_META_KEY && record.key!==VAULT_INDEX_KEY){
+                    cache.set(record.key,record.value);
+                    vaultRecordKeys.add(record.key);
+                  }
                 }
                 backend='indexeddb';
               }else{
@@ -1017,9 +1079,13 @@ const storageFactories = (() => {
                 await hydrateEncryptedLocalStorage(config.passphrase);
               }
             }else{
+              vaultRecordKeys=new Set();
               for(const record of records){
                 if(record && typeof record.key==='string' && typeof record.value==='string' &&
-                    record.key!==VAULT_META_KEY) cache.set(record.key,record.value);
+                    record.key!==VAULT_META_KEY && record.key!==VAULT_INDEX_KEY){
+                  cache.set(record.key,record.value);
+                  vaultRecordKeys.add(record.key);
+                }
               }
               backend='indexeddb';
             }
@@ -1090,7 +1156,7 @@ const storageFactories = (() => {
     function setItem(key,value){
       ensureReady();
       const name = String(key), next = String(value);
-      if(name===VAULT_META_KEY) throw new Error('The reserved device-vault metadata key cannot be changed through the app storage API.');
+      if(name===VAULT_META_KEY || name===VAULT_INDEX_KEY) throw new Error('The reserved device-vault metadata key cannot be changed through the app storage API.');
       const hadPrevious = cache.has(name);
       const previous = cache.get(name);
       const version = nextVersion(name);
@@ -1107,7 +1173,7 @@ const storageFactories = (() => {
     function removeItem(key){
       ensureReady();
       const name = String(key);
-      if(name===VAULT_META_KEY) throw new Error('The reserved device-vault metadata key cannot be removed through the app storage API.');
+      if(name===VAULT_META_KEY || name===VAULT_INDEX_KEY) throw new Error('The reserved device-vault metadata key cannot be removed through the app storage API.');
       if (!cache.has(name)) return;
       const previous = cache.get(name);
       const version = nextVersion(name);
@@ -1235,7 +1301,7 @@ const storageFactories = (() => {
         setMap.set(key,String(entry[1]));
       }
       const removeSet = new Set(removeKeys.map(String));
-      if(removeSet.has(VAULT_META_KEY)) throw new Error('The reserved device-vault metadata key cannot be removed through the app storage API.');
+      if(removeSet.has(VAULT_META_KEY) || removeSet.has(VAULT_INDEX_KEY)) throw new Error('The reserved device-vault metadata key cannot be removed through the app storage API.');
       for (const key of removeSet){
         if (!setMap.has(key)) operations.push({type:'delete',key});
       }
@@ -1351,6 +1417,12 @@ const storageFactories = (() => {
           operations.push({type:'put',key,value:await encryptVaultValue(value,created.key,key)});
         }
       }
+      if(backend==='indexeddb'){
+        const recordKeys=Array.from(cache.keys()).sort();
+        operations.push({type:'put',key:VAULT_INDEX_KEY,
+          value:await encryptVaultValue(JSON.stringify(recordKeys),created.key,VAULT_INDEX_KEY)});
+        vaultRecordKeys=new Set(recordKeys);
+      }
       operations.push({type:'put',key:VAULT_META_KEY,value:metadataValue});
       // Commit ciphertext and the vault metadata atomically in IndexedDB
       // before writing the fail-closed sentinel to the fallback store.
@@ -1387,6 +1459,12 @@ const storageFactories = (() => {
           operations.push({type:'put',key,value:await encryptVaultValue(value,created.key,key)});
         }
       }
+      if(backend==='indexeddb'){
+        const recordKeys=Array.from(cache.keys()).sort();
+        operations.push({type:'put',key:VAULT_INDEX_KEY,
+          value:await encryptVaultValue(JSON.stringify(recordKeys),created.key,VAULT_INDEX_KEY)});
+        vaultRecordKeys=new Set(recordKeys);
+      }
       operations.push({type:'put',key:VAULT_META_KEY,value:metadataValue});
       // Re-encrypt all records and rotate metadata in the same IDB
       // transaction. Update the fallback sentinel only after that commits.
@@ -1417,6 +1495,7 @@ const storageFactories = (() => {
           operations.push({type:'put',key,value});
         }
       }
+      if(backend==='indexeddb') operations.push({type:'delete',key:VAULT_INDEX_KEY});
       operations.push({type:'delete',key:VAULT_META_KEY});
       let previousMarker=null;
       if(backend==='indexeddb' && fallback){
@@ -1426,6 +1505,7 @@ const storageFactories = (() => {
       vaultEnabled=false;
       vaultKey=null;
       vaultMetadata=null;
+      vaultRecordKeys.clear();
       locked=false;
       if(backend==='indexeddb' && fallback && previousMarker!==null){
         // Clear the marker only after the unencrypted transaction commits.
