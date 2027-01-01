@@ -693,9 +693,13 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
   renderSreReliabilityOverview(mount,habits,today,{
     el,
     viewState,
-    getSreReliabilityMetrics:(habit,_,opts={})=>{
+    getSreReliabilityMetrics:()=>{throw new Error('synchronous metrics must not be used');},
+    getSreReliabilityMetricsAsync:(habit,_,opts={})=>{
       windowCalls.push({id:habit.id,windowDays:opts.windowDays});
-      return metricsById[habit.id];
+      if(habit.goalDirection!=='build'){
+        assert.ok(Array.isArray(opts.events),'scoped goal events should be reused for metrics');
+      }
+      return Promise.resolve(metricsById[habit.id]);
     },
     computeStreaks:habit=>habit.id==='h-build-ok'?{current:7,best:14}:{current:0,best:3},
     getHabitConsistencyTrend:habit=>({
@@ -716,9 +720,10 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
     isScheduledOn:()=>true,
     isRestDay:()=>false,
     isCompletedOnDate:(_habit,date)=>date.getDate()%2===0,
-    getGoalEventsForHabit:habitId=>habitId==='h-reduce'
+    getGoalEventsForHabit:()=>{throw new Error('synchronous goal history must not be used');},
+    getGoalEventsForHabitAsync:habitId=>Promise.resolve(habitId==='h-reduce'
       ? [{kind:'measurement',date:'2026-06-14',value:3,durationSeconds:null}]
-      : [],
+      : []),
     formatLocalDate:date=>date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0'),
     formatDate:date=>date.getDate()+' Jun',
     openCalendar:id=>opened.push(id)
@@ -797,7 +802,7 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
 
   // Switching Type to break leaves only Mind category, so Health resets to 'all'
   dirSel.value='break';
-  dirSel.onchange({target:dirSel});
+  await dirSel.onchange({target:dirSel});
   assert.equal(catSel.value,'all');
   assert.deepEqual(catSel.children.map(o=>o.attributes.value),['all','Mind']);
   assert.deepEqual(svcSel.children.map(o=>o.attributes.value),['all','h-break']);
@@ -818,6 +823,8 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
   assert.equal(viewState.sreFilters.direction,'all');
   assert.equal(walk(mount,n=>n.attributes.class==='stats-sre-row').length,4);
   assert.equal(resetBtn.hidden,true);
+  assert.ok(windowCalls.some(call=>call.windowDays===30));
+  assert.ok(windowCalls.some(call=>call.id==='h-reduce'));
 
   const firstTitleBtn=walk(mount,node=>node.attributes.class==='sre-row-title-btn')[0];
   firstTitleBtn.onclick();
