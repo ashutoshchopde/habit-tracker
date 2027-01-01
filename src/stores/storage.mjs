@@ -815,6 +815,7 @@ const storageFactories = (() => {
           const containsClear=message.operations.some(operation=>operation && operation.type==='clear');
           if(containsClear && !await hasCurrentVaultSessionForRemoteClear()) return;
           const sessionKey=vaultEnabled?vaultKey:null;
+          const knownKeysBeforeRemote=new Set(vaultEnabled?vaultRecordKeys:cache.keys());
           const remoteIndex=message.operations.find(operation=>
             operation && operation.type==='put' && operation.key===VAULT_INDEX_KEY &&
             typeof operation.value==='string'
@@ -845,7 +846,8 @@ const storageFactories = (() => {
             for (const operation of operations){
               if (!operation || typeof operation.key !== 'string'){
                 if (operation && operation.type === 'clear'){
-                  for (const key of cache.keys()) nextVersion(key);
+                  const keysToInvalidate=new Set([...knownKeysBeforeRemote,...cache.keys()]);
+                  for(const key of keysToInvalidate) nextVersion(key);
                   cache.clear();
                 }
                 continue;
@@ -1468,7 +1470,10 @@ const storageFactories = (() => {
         );
         operations=keysToClear.map(key=>({type:'delete',key}));
       }else{
-        keysToClear=Array.from(cache.keys());
+        keysToClear=Array.from(new Set([
+          ...cache.keys(),
+          ...(vaultEnabled && backend==='indexeddb'?vaultRecordKeys:[])
+        ]));
         operations=[{type:'clear'}];
         if(vaultEnabled && vaultMetadata){
           operations.push({type:'put',key:VAULT_META_KEY,value:JSON.stringify(vaultMetadata)});
