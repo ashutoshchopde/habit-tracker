@@ -173,6 +173,61 @@ function computeBounceBackRate(opportunities){
   });
 }
 
+function computeHabitCoOccurrence(opportunities,minimumSampleSize){
+  const byDate=new Map();
+  const names=new Map();
+  for(const item of Array.isArray(opportunities)?opportunities:[]){
+    if(!item||!validDate(item.date)||typeof item.habitId!=='string'||
+        !item.habitId.trim()||
+        !['completed','partial','missed','skipped'].includes(item.status)) continue;
+    if(typeof item.habitName==='string'&&item.habitName.trim()&&!names.has(item.habitId)){
+      names.set(item.habitId,item.habitName.trim());
+    }
+    if(!byDate.has(item.date)) byDate.set(item.date,new Map());
+    const day=byDate.get(item.date);
+    if(day.has(item.habitId)) day.set(item.habitId,null);
+    else day.set(item.habitId,item.status);
+  }
+  const pairs=new Map();
+  for(const day of byDate.values()){
+    const entries=[...day.entries()].filter(([,status])=>status!==null)
+      .sort((a,b)=>a[0].localeCompare(b[0]));
+    for(let i=0;i<entries.length;i++){
+      for(let j=i+1;j<entries.length;j++){
+        const [aId,aStatus]=entries[i];
+        const [bId,bStatus]=entries[j];
+        const key=aId+'\u0000'+bId;
+        if(!pairs.has(key)) pairs.set(key,{
+          habitAId:aId,habitAName:names.get(aId)||aId,
+          habitBId:bId,habitBName:names.get(bId)||bId,
+          overlapDays:0,bothProgressDays:0
+        });
+        const pair=pairs.get(key);
+        pair.overlapDays++;
+        if(['completed','partial'].includes(aStatus)&&
+            ['completed','partial'].includes(bStatus)) pair.bothProgressDays++;
+      }
+    }
+  }
+  const minimum=Number.isInteger(minimumSampleSize)&&minimumSampleSize>0
+    ?minimumSampleSize:8;
+  const sampled=[...pairs.values()]
+    .filter(pair=>pair.overlapDays>=minimum)
+    .map(pair=>Object.freeze({
+      ...pair,
+      coOccurrenceRate:Math.round(pair.bothProgressDays/pair.overlapDays*100)
+    }))
+    .sort((a,b)=>b.coOccurrenceRate-a.coOccurrenceRate||
+      b.overlapDays-a.overlapDays||
+      a.habitAName.localeCompare(b.habitAName)||
+      a.habitBName.localeCompare(b.habitBName));
+  return Object.freeze({
+    topPair:sampled[0]||null,
+    pairs:Object.freeze(sampled),
+    minimumSampleSize:minimum
+  });
+}
+
 const TIME_WINDOWS=['morning','afternoon','evening','anytime'];
 function computePatternSummary(opportunities,options){
   const config=options&&typeof options==='object'?options:{};
@@ -223,7 +278,8 @@ function computePatternSummary(opportunities,options){
     frictionWeekday:friction(dayStats),
     peakWindow:best(timeStats),
     frictionWindow:friction(timeStats),
-    minimumSampleSize:minimum
+    minimumSampleSize:minimum,
+    coOccurrence:computeHabitCoOccurrence(opportunities,minimum)
   });
 }
 

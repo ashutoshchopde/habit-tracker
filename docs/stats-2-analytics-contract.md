@@ -69,3 +69,10 @@ Health tiers use the existing classifyHabitHealth contract and a minimum of five
 Bounce-back is computed per habit from eligible scheduled opportunities in chronological order. A miss enters the denominator only when the next eligible scheduled opportunity is observed. The next completed or partial opportunity counts as recovery; a next miss does not. The latest miss remains pending and is excluded. Rest days, vacation and unscheduled dates are omitted before calling the analytics helper. The Overview aggregates the per-habit numerators and denominators without merging opportunity sequences across habits.
 
 The All / Core / category scope is shared by Consistency Pulse, Rhythm & Patterns and Habit Health & Recovery. Per-habit rows retain a calendar-history drill-down. No guilt-based language, score, streak pressure, telemetry or network dependency is added.
+
+
+## Personal Insights — Stage 5 implementation
+
+The Overview surfaces at most two observations from the same filtered 12-week opportunity set used by Rhythm & Patterns. Weekday and configured time-window comparisons are emitted only when each compared group meets the eight-opportunity minimum. Within-user habit co-occurrence compares only dates on which both habits had an eligible scheduled opportunity. Partial progress counts as progress; missed and non-excused skipped opportunities remain zero-credit. Rest/vacation and unscheduled dates are omitted before analysis.
+
+Duplicate records for the same habit/date are discarded from pairwise co-occurrence rather than selected arbitrarily. A pair is shown only after at least eight overlapping eligible dates; the observation reports both-progress days over overlapping scheduled days. The wording explicitly labels this as a descriptive association and states that it does not establish causation. At most two observations are shown; insufficient sample sizes produce an explanatory empty state rather than weak or speculative claims.

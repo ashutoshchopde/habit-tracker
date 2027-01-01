@@ -1165,6 +1165,19 @@ button:focus-visible, [role="button"]:focus-visible, [tabindex="0"]:focus-visibl
   .habit-health-recovery{align-items:flex-start}
 }
 
+
+/* ---------- Stats 2.0 personal insights ---------- */
+.personal-insights-card{
+  margin-top:16px;padding:16px;min-width:0;background:var(--card);
+  border:1px solid var(--sep);border-radius:var(--radius);contain:layout paint;
+}
+.personal-insights-list{display:grid;gap:8px;margin-top:12px}
+.personal-insight-item{padding:12px;border:1px solid var(--sep);border-radius:12px;background:var(--surface,var(--fill))}
+.personal-insight-item>strong{display:block;font-size:var(--type-footnote)}
+.personal-insight-item>p{margin:5px 0 0;font-size:var(--type-caption-1);line-height:1.45;color:var(--text)}
+.personal-insights-empty,.personal-insights-note{margin:10px 0 0;color:var(--muted);font-size:var(--type-caption-1);line-height:1.45}
+@media(max-width:420px){.personal-insights-card{padding:12px}}
+
 /* ---------- habit categories ---------- */
 .habit-row-meta{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
 .habit-category{

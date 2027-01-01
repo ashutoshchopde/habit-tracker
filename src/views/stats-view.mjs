@@ -728,6 +728,77 @@ function renderRhythmPatterns(view,active,today){
   card.appendChild(el('p',{class:'rhythm-pattern-note'},
     'Patterns use scheduled, non-excused Build opportunities. Full completions earn 1, partial progress earns proportional credit, and non-excused skips count as misses. Callouts are hidden until each group has enough history.'));
   view.appendChild(card);
+  return summary;
+}
+
+function renderPersonalInsights(view,rhythmSummary){
+  const patterns=rhythmSummary&&rhythmSummary.patterns;
+  const insights=[];
+  if(patterns){
+    const pair=patterns.coOccurrence&&patterns.coOccurrence.topPair;
+    if(pair){
+      insights.push({
+        title:'Shared progress pattern',
+        detail:pair.habitAName+' and '+pair.habitBName+' both showed progress on '+
+          pair.bothProgressDays+' of '+pair.overlapDays+
+          ' overlapping eligible scheduled days ('+pair.coOccurrenceRate+
+          '%). This is an observed association, not evidence that one habit causes the other.'
+      });
+    }
+    const weekdays=getWeekdayLabels(0,'long');
+    const peakDay=patterns.peakWeekday,frictionDay=patterns.frictionWeekday;
+    if(peakDay&&frictionDay&&peakDay.weekday!==frictionDay.weekday){
+      insights.push({
+        title:'Weekday pattern',
+        detail:'Observed consistency was higher on '+(weekdays[peakDay.weekday]||'one weekday')+
+          ' ('+peakDay.completionRate+'%, '+peakDay.opportunities+' opportunities) than on '+
+          (weekdays[frictionDay.weekday]||'another weekday')+' ('+frictionDay.completionRate+
+          '%, '+frictionDay.opportunities+' opportunities). This describes a pattern, not a cause.'
+      });
+    }else if(peakDay){
+      insights.push({
+        title:'Weekday pattern',
+        detail:'The highest observed weekday was '+(weekdays[peakDay.weekday]||'one weekday')+
+          ' ('+peakDay.completionRate+'%, '+peakDay.opportunities+' eligible opportunities).'
+      });
+    }
+    const peakWindow=patterns.peakWindow,frictionWindow=patterns.frictionWindow;
+    const windowName=item=>({morning:'Morning',afternoon:'Afternoon',evening:'Evening',anytime:'Any time'}[item.timeWindow]||'Any time');
+    if(peakWindow&&frictionWindow&&peakWindow.timeWindow!==frictionWindow.timeWindow){
+      insights.push({
+        title:'Time-window pattern',
+        detail:'Observed consistency was higher in the '+windowName(peakWindow)+' window ('+
+          peakWindow.completionRate+'%, '+peakWindow.opportunities+' opportunities) than in the '+
+          windowName(frictionWindow)+' window ('+frictionWindow.completionRate+'%, '+
+          frictionWindow.opportunities+' opportunities). This is descriptive, not causal.'
+      });
+    }else if(peakWindow){
+      insights.push({
+        title:'Time-window pattern',
+        detail:'The highest observed time window was '+windowName(peakWindow)+' ('+
+          peakWindow.completionRate+'%, '+peakWindow.opportunities+' eligible opportunities).'
+      });
+    }
+  }
+  const card=el('section',{class:'personal-insights-card','aria-labelledby':'personal-insights-title'});
+  card.appendChild(el('div',{class:'stats-overview-section-heading'},
+    el('h2',{id:'personal-insights-title'},'Personal Insights'),
+    el('p',{},'Evidence-backed observations · 12-week activity')));
+  if(!insights.length){
+    card.appendChild(el('p',{class:'personal-insights-empty'},
+      'No personal pattern meets the minimum sample yet. Weekday, time-window and shared-progress observations appear only when there are at least '+
+      (patterns?patterns.minimumSampleSize:8)+' eligible opportunities in the relevant group.'));
+  }else{
+    const list=el('div',{class:'personal-insights-list'});
+    for(const insight of insights.slice(0,2)){
+      list.appendChild(el('article',{class:'personal-insight-item'},
+        el('strong',{},insight.title),el('p',{},insight.detail)));
+    }
+    card.appendChild(list);
+  }
+  card.appendChild(el('p',{class:'personal-insights-note'},
+    'These observations describe patterns in your own recorded activity. Association does not imply causation; excused and unscheduled opportunities are excluded.'));
+  view.appendChild(card);
 }
 
 function renderHabitHealth(view,active,today){
@@ -803,8 +874,9 @@ function renderStatsOverview(view,active,today){
     return;
   }
   renderConsistencyPulse(view,active,today);
-  renderRhythmPatterns(view,active,today);
+  const rhythmSummary=renderRhythmPatterns(view,active,today);
   renderHabitHealth(view,active,today);
+  renderPersonalInsights(view,rhythmSummary);
   const buildHabits = active.filter(h => !h.goalDirection || h.goalDirection === 'build');
   const review = statsWeekReview(buildHabits,today);
   const scheduledToday = buildHabits.filter(h => isScheduledOn(h,today) && !isRestDay(h,today));

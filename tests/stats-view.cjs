@@ -149,7 +149,8 @@ function createHarness(initialTab = 'habits') {
         peakWeekday:{weekday:1,opportunities:12,completionRate:90},
         frictionWeekday:{weekday:5,opportunities:10,completionRate:40},
         peakWindow:{timeWindow:'morning',opportunities:15,completionRate:80},
-        frictionWindow:{timeWindow:'evening',opportunities:9,completionRate:45}
+        frictionWindow:{timeWindow:'evening',opportunities:9,completionRate:45},
+        coOccurrence:{topPair:{habitAId:'h1',habitAName:'Read',habitBId:'h2',habitBName:'Journal',overlapDays:12,bothProgressDays:10,coOccurrenceRate:83},pairs:[],minimumSampleSize:8}
       }
     }),
     computeMostConsistent: fn,
@@ -1178,4 +1179,34 @@ test('Stats Overview renders habit health tiers, bounce-back denominator and his
   const history=(function find(node){if(node.tag==='button'&&node.textContent==='View history')return node;for(const child of node.children||[]){if(child&&typeof child==='object'){const hit=find(child);if(hit)return hit;}}return null;})(harness.view);
   assert.ok(history);history.click();
   assert.deepEqual(harness.calls.openCalendar,[['h1']]);
+});
+
+test('Personal Insights surfaces at most two evidence-backed observations and labels association as non-causal',()=>{
+  const harness=createHarness('overview');
+  harness.context.state.habits=[{id:'h1',name:'Read',category:'Learning',goalDirection:'build',startDate:'2026-01-01',archived:false,order:0}];
+  harness.context.computeWeekReview=()=>({totalExpected:5,totalCompleted:3,activeDays:3,habits:[]});
+  harness.context.computeConsistencyPulse=()=>({current:{consistencyRate:70,earned:35,eligible:50},changePoints:2,graceBufferUsed:1,windowStart:'2026-05-17',windowEnd:'2026-06-15'});
+  assert.equal(harness.render(),true);
+  assert.match(harness.view.textContent,/Personal Insights/);
+  assert.match(harness.view.textContent,/Read and Journal both showed progress on 10 of 12 overlapping eligible scheduled days/);
+  assert.match(harness.view.textContent,/observed association, not evidence that one habit causes the other/);
+  const insightItems=[];
+  const visit=node=>{if(!node||typeof node!=='object')return;if(node.attributes?.class==='personal-insight-item')insightItems.push(node);for(const child of node.children||[])if(typeof child==='object')visit(child);};
+  visit(harness.view);
+  assert.equal(insightItems.length,2);
+});
+
+test('Personal Insights suppresses weak weekday, time-window and co-occurrence samples',()=>{
+  const harness=createHarness('overview');
+  harness.context.state.habits=[{id:'h1',name:'Read',category:'Learning',goalDirection:'build',startDate:'2026-01-01',archived:false,order:0}];
+  harness.context.computeWeekReview=()=>({totalExpected:5,totalCompleted:3,activeDays:3,habits:[]});
+  harness.context.computeConsistencyPulse=()=>({current:{consistencyRate:70,earned:35,eligible:50},changePoints:2,graceBufferUsed:1,windowStart:'2026-05-17',windowEnd:'2026-06-15'});
+  harness.context.computeRhythmPatterns=()=>({
+    days:[],opportunities:[],totalScheduled:0,totalEligible:0,totalExcused:0,totalEarned:0,
+    completionRate:null,habitCount:1,windowStart:'2026-04-22',windowEnd:'2026-07-14',
+    patterns:{minimumSampleSize:8,peakWeekday:null,frictionWeekday:null,peakWindow:null,frictionWindow:null,coOccurrence:{topPair:null}}
+  });
+  assert.equal(harness.render(),true);
+  assert.match(harness.view.textContent,/No personal pattern meets the minimum sample yet/);
+  assert.doesNotMatch(harness.view.textContent,/Shared progress pattern/);
 });

@@ -184,7 +184,7 @@ function summarizeRhythmRange(habits,startDate,endDate,today,selectors){
         earned+=credit;
         const preferred=validWindows.has(habit.timeOfDay)?habit.timeOfDay:'anytime';
         const timeWindow=preferred;
-        opportunities.push(Object.freeze({date:dateKey,status,credit,timeWindow,habitId:habit.id}));
+        opportunities.push(Object.freeze({date:dateKey,status,credit,timeWindow,habitId:habit.id,habitName:habit.name||'Habit'}));
         entries.push(Object.freeze({habitId:habit.id,habitName:habit.name||'Habit',status,credit,timeWindow}));
       }
     }
