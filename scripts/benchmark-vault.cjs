@@ -108,37 +108,43 @@ function summarize(values){
   };
 }
 
-async function seedEncryptedVault(page,recordCount,payloadBytes){
-  await page.goto(page.url().replace(/\\/$/,'')+'/',{waitUntil:'domcontentloaded'}).catch(()=>{});
-  await page.waitForFunction(()=>globalThis.HabitAppReady && typeof globalThis.HabitAppReady.then==='function',{timeout:45000});
-  await page.evaluate(()=>globalThis.HabitAppReady);
-  await page.evaluate(async({count,size,passphrase})=>{
-    const storage=globalThis.__HT_TEST_API__?.storage;
-    if(!storage || storage.backend!=='indexeddb') throw new Error('Benchmark requires the production IndexedDB backend');
-    const payload='x'.repeat(size);
-    for(let index=0;index<count;index++){
-      const key='ht:benchmark:vault:'+String(index).padStart(8,'0');
-      storage.setItem(key,JSON.stringify({fixture:'synthetic-only',index,payload}));
-    }
-    await storage.flush();
-    await storage.enableEncryption(passphrase);
-    await storage.flush();
-  },{count:recordCount,size:payloadBytes,passphrase:PASSPHRASE});
-}
-
-async function measureUnlock(browser,origin,recordCount,payloadBytes){
+async function measureSample(browser,origin,recordCount,payloadBytes){
   const context=await browser.newContext({serviceWorkers:'block'});
   const page=await context.newPage();
   page.setDefaultTimeout(60000);
+  await context.addInitScript(()=>{
+    window.__HT_TEST__=true;
+    window.__HT_TEST_USE_INDEXEDDB__=true;
+  });
   await installInstrumentation(context);
   try{
     await page.goto(origin,{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>globalThis.HabitAppReady && typeof globalThis.HabitAppReady.then==='function',null,{timeout:45000});
+    await page.evaluate(()=>globalThis.HabitAppReady);
+    await page.evaluate(async({count,size,passphrase})=>{
+      const storage=globalThis.__HT_TEST_API__?.storage;
+      if(!storage || storage.backend!=='indexeddb') throw new Error('Benchmark requires the production IndexedDB backend');
+      const payload='x'.repeat(size);
+      for(let index=0;index<count;index++){
+        storage.setItem('ht:benchmark:vault:'+String(index).padStart(8,'0'),
+          JSON.stringify({fixture:'synthetic-only',index,payload}));
+      }
+      await storage.flush();
+      await storage.enableEncryption(passphrase);
+      await storage.flush();
+      const metrics=globalThis.__HT_VAULT_BENCHMARK__;
+      metrics.getAllMs.length=0;
+      metrics.deriveKeyMs.length=0;
+      metrics.decryptMs.length=0;
+      metrics.encryptMs.length=0;
+    },{count:recordCount,size:payloadBytes,passphrase:PASSPHRASE});
+    await page.reload({waitUntil:'domcontentloaded'});
     await page.waitForSelector('#vault-unlock',{state:'visible',timeout:45000});
     const started=await page.evaluate(()=>performance.now());
     await page.locator('#vault-unlock-passphrase').fill(PASSPHRASE);
     await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
     await page.evaluate(()=>globalThis.HabitAppReady);
-    const result=await page.evaluate(start=>{
+    return await page.evaluate(start=>{
       const metrics=globalThis.__HT_VAULT_BENCHMARK__;
       return {
         unlockToReadyMs:performance.now()-start,
@@ -159,7 +165,6 @@ async function measureUnlock(browser,origin,recordCount,payloadBytes){
         };
       }
     },started);
-    return result;
   }finally{
     await context.close();
   }
@@ -177,26 +182,7 @@ async function runBenchmark(config=readConfig()){
     for(const recordCount of config.recordCounts){
       const samples=[];
       for(let sample=0;sample<config.samples;sample++){
-        const context=await browser.newContext({serviceWorkers:'block'});
-        const page=await context.newPage();
-        try{
-          await page.goto(origin,{waitUntil:'domcontentloaded'});
-          await page.waitForFunction(()=>globalThis.HabitAppReady && typeof globalThis.HabitAppReady.then==='function',{timeout:45000});
-          await page.evaluate(()=>globalThis.HabitAppReady);
-          await page.evaluate(async({count,size,passphrase})=>{
-            const storage=globalThis.__HT_TEST_API__?.storage;
-            if(!storage || storage.backend!=='indexeddb') throw new Error('Benchmark requires the production IndexedDB backend');
-            const payload='x'.repeat(size);
-            for(let index=0;index<count;index++){
-              storage.setItem('ht:benchmark:vault:'+String(index).padStart(8,'0'),
-                JSON.stringify({fixture:'synthetic-only',index,payload}));
-            }
-            await storage.flush();
-            await storage.enableEncryption(passphrase);
-            await storage.flush();
-          },{count:recordCount,size:config.payloadBytes,passphrase:PASSPHRASE});
-        }finally{await context.close();}
-        samples.push(await measureUnlock(browser,origin,recordCount,config.payloadBytes));
+        samples.push(await measureSample(browser,origin,recordCount,config.payloadBytes));
       }
       results.push({
         records:recordCount,
