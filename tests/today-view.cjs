@@ -469,6 +469,23 @@ test('Today carousel preserves the selected time slot and keeps inactive slides 
   assert.equal(slides[1].inert,true);
 });
 
+test('Today carousel disconnects observers created by earlier pending animation frames',()=>{
+  const {view,context,observers,flushFrames}=createCarouselHarness();
+  const rootNode=createNode('main');
+  const definitions=[{key:'morning',rows:[]}];
+  view.renderCarousel(rootNode,definitions,context);
+  view.renderCarousel(rootNode,definitions,context);
+  assert.equal(observers.length,0,
+    'observers are installed only when the queued animation frames execute');
+  flushFrames();
+  assert.equal(observers.length,2);
+  assert.equal(observers[0].disconnected,true,
+    'a later render frame must disconnect the observer created by an earlier pending frame');
+  assert.equal(observers[1].disconnected,false);
+  assert.equal(todayViewModule.cleanupCarousel(rootNode),true);
+  assert.equal(observers[1].disconnected,true);
+});
+
 test('Today carousel disconnects its previous observer on rerender and explicit cleanup',()=>{
   const {view,context,observers,flushFrames}=createCarouselHarness();
   const rootNode=createNode('main');
