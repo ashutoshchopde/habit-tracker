@@ -71,8 +71,8 @@ async function waitForServer(url,server){
 async function installInstrumentation(context){
   await context.addInitScript(()=>{
     const metrics={getAllMs:[],deriveKeyMs:[],decryptMs:[],encryptMs:[]};
-    Object.defineProperty(window,'__HT_VAULT_BENCHMARK__',{value:metrics,configurable:false});
-    const storePrototype=IDBObjectStore.prototype;
+    Object.defineProperty(globalThis,'__HT_VAULT_BENCHMARK__',{value:metrics,configurable:false});
+    const storePrototype=globalThis.IDBObjectStore.prototype;
     const originalGetAll=storePrototype.getAll;
     storePrototype.getAll=function(...args){
       const started=performance.now();
@@ -113,8 +113,8 @@ async function measureSample(browser,origin,recordCount,payloadBytes){
   const page=await context.newPage();
   page.setDefaultTimeout(60000);
   await context.addInitScript(()=>{
-    window.__HT_TEST__=true;
-    window.__HT_TEST_USE_INDEXEDDB__=true;
+    globalThis.__HT_TEST__=true;
+    globalThis.__HT_TEST_USE_INDEXEDDB__=true;
   });
   await installInstrumentation(context);
   try{
