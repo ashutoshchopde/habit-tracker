@@ -414,14 +414,20 @@ const storageFactories = (() => {
         const recordKeys=Array.from(decrypted.keys()).sort();
         if(indexRecord){
           let indexedKeys;
+          let indexPlaintext;
           try{
-            const indexPayload=JSON.parse(await decryptVaultValue(indexRecord.value,key,VAULT_INDEX_KEY));
-            indexedKeys=indexPayload && indexPayload.version===VAULT_INDEX_VERSION
-              ?indexPayload.keys:null;
+            indexPlaintext=await decryptVaultValue(indexRecord.value,key,VAULT_INDEX_KEY);
           }catch(error){
             if(error && error.code==='VAULT_CORRUPT') error.recordKey=VAULT_INDEX_KEY;
             throw error;
           }
+          let indexPayload;
+          try { indexPayload=JSON.parse(indexPlaintext); }
+          catch(_error){
+            throw vaultError('VAULT_CORRUPT','The protected record index is malformed.');
+          }
+          indexedKeys=indexPayload && indexPayload.version===VAULT_INDEX_VERSION
+            ?indexPayload.keys:null;
           if(!Array.isArray(indexedKeys) ||
               indexedKeys.some(item=>typeof item!=='string' || !item || item===VAULT_META_KEY || item===VAULT_INDEX_KEY) ||
               new Set(indexedKeys).size!==indexedKeys.length ||
