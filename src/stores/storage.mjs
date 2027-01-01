@@ -70,6 +70,7 @@ const storageFactories = (() => {
     let quotaLimit = null;
     /* HT_TEST_ONLY_END */
     let mutationSequence = 0;
+    const prefixRevisions = new Map();
     let vaultEnabled = false;
     let vaultKey = null;
     let vaultMetadata = null;
@@ -80,9 +81,37 @@ const storageFactories = (() => {
       if (!initialized) throw new Error('Habit storage has not been initialized');
     }
 
+    function revisionForPrefixes(prefixes){
+      if(!Array.isArray(prefixes)){
+        throw new TypeError('Storage revision prefixes must be an array');
+      }
+      const normalized=Array.from(new Set(prefixes.map(prefix=>{
+        if(typeof prefix!=='string' || !prefix || prefix.length>128){
+          throw new TypeError('Storage revision prefixes must be non-empty strings up to 128 characters');
+        }
+        return prefix;
+      }))).sort();
+      for(const prefix of normalized){
+        if(!prefixRevisions.has(prefix)){
+          if(prefixRevisions.size>=32){
+            throw new RangeError('Storage revision prefix limit exceeded');
+          }
+          // Registration establishes the current revision as the baseline.
+          // Future mutations to matching keys advance this scoped token.
+          prefixRevisions.set(prefix,mutationSequence);
+        }
+      }
+      return normalized.map(prefix=>prefix+':'+prefixRevisions.get(prefix)).join('|');
+    }
+
     function nextVersion(key){
       mutationSequence += 1;
       versions.set(key,mutationSequence);
+      for(const prefix of prefixRevisions.keys()){
+        if(key===prefix || key.startsWith(prefix)){
+          prefixRevisions.set(prefix,mutationSequence);
+        }
+      }
       return mutationSequence;
     }
 
@@ -1342,6 +1371,7 @@ const storageFactories = (() => {
       get length(){ return cache.size; },
       get backend(){ return backend; },
       get revision(){ return mutationSequence; },
+      revisionForPrefixes,
       get persistenceError(){ return lastWriteError; },
       get initializationError(){ return initializationError; },
       key(index){
