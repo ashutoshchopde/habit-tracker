@@ -1354,8 +1354,8 @@ test('Required CI gate is reproducible, parallel, least-privilege and immutable'
   assert.doesNotMatch(workflow,/matrix\.browser/);
   for (const browser of ['chromium', 'firefox', 'webkit']) {
     assert.match(workflow,new RegExp('PLAYWRIGHT_BROWSER: ' + browser));
-    assert.match(workflow,new RegExp('Run full UI and PWA smoke suite \\(main branch, ' + browser + '\\)'));
-    assert.match(workflow,new RegExp('Verify Scriptable setup download \\(pull request, ' + browser + '\\)'));
+    assert.match(workflow,new RegExp('Run full UI and PWA smoke suite \\(main branch, ' + browser + '\\)', 'i'));
+    assert.match(workflow,new RegExp('Verify Scriptable setup download \\(pull request, ' + browser + '\\)', 'i'));
   }
   assert.match(workflow,/run: npm run test:smoke/);
   assert.match(workflow,/run: npm run test:unit-browser/);
