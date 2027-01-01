@@ -88,7 +88,6 @@ import {
 } from './views/settings-view.mjs';
 import { createSettingsController } from './controllers/settings-controller.mjs';
 import { createStatsController } from './controllers/stats-controller.mjs';
-import { createVaultUnlockView } from './views/vault-unlock-view.mjs';
 import { createProtectedStorageController } from './controllers/protected-storage-controller.mjs';
 import { createApplicationStartupController } from './controllers/application-startup-controller.mjs';
 import { downloadScriptableSetup } from './utils/scriptable-installer.mjs';
@@ -3719,9 +3718,40 @@ function openDeviceDataProtection(){
   showModal('#device-vault-passphrase');
 }
 
-const vaultUnlockView=createVaultUnlockView({
-  documentRef:document,
-  windowRef:window
+let vaultUnlockViewInstance=null;
+let vaultUnlockViewPromise=null;
+let vaultUnlockEraseHandler=null;
+function loadVaultUnlockView(){
+  if(!vaultUnlockViewPromise){
+    vaultUnlockViewPromise=import('./views/vault-unlock-view.mjs')
+      .then(module=>{
+        vaultUnlockViewInstance=module.createVaultUnlockView({
+          documentRef:document,
+          windowRef:window
+        });
+        if(typeof vaultUnlockEraseHandler==='function'){
+          vaultUnlockViewInstance.setEraseHandler(vaultUnlockEraseHandler);
+        }
+        return vaultUnlockViewInstance;
+      })
+      .catch(error=>{vaultUnlockViewPromise=null;throw error;});
+  }
+  return vaultUnlockViewPromise;
+}
+const vaultUnlockView=Object.freeze({
+  requestPassphrase:(...args)=>loadVaultUnlockView().then(view=>view.requestPassphrase(...args)),
+  showError:(...args)=>{
+    if(vaultUnlockViewInstance) return vaultUnlockViewInstance.showError(...args);
+    void loadVaultUnlockView().then(view=>view.showError(...args)).catch(()=>{});
+    return true;
+  },
+  closeUnlockScreen:()=>vaultUnlockViewInstance
+    ?vaultUnlockViewInstance.closeUnlockScreen():false,
+  setEraseHandler:handler=>{
+    vaultUnlockEraseHandler=handler;
+    if(vaultUnlockViewInstance) return vaultUnlockViewInstance.setEraseHandler(handler);
+    return true;
+  }
 });
 const protectedStorageController=createProtectedStorageController({
   getStorage:()=>HabitStorage,

@@ -281,7 +281,7 @@ const storageFactories = (() => {
     }
 
     async function decryptVaultValue(value,key,recordKey){
-      const cryptoApi=vaultCrypto();
+      const cryptoApi=await vaultCrypto();
       let envelope;
       try { envelope=JSON.parse(value); }
       catch (_error) {
@@ -311,7 +311,7 @@ const storageFactories = (() => {
     }
 
     async function createVaultMetadata(passphrase,storageBackend){
-      const cryptoApi=vaultCrypto();
+      const cryptoApi=await vaultCrypto();
       const salt=global.crypto.getRandomValues(new Uint8Array(16));
       const key=await deriveVaultKey(passphrase,salt,VAULT_CURRENT_KDF_VERSION);
       const iv=global.crypto.getRandomValues(new Uint8Array(12));
@@ -338,7 +338,7 @@ const storageFactories = (() => {
     }
 
     async function unlockVaultRecords(records,passphrase){
-      const cryptoApi=vaultCrypto();
+      const cryptoApi=await vaultCrypto();
       const metadataRecord=records.find(record=>record && record.key===VAULT_META_KEY);
       const metadata=parseVaultMetadata(metadataRecord && metadataRecord.value);
       if(!metadata) throw vaultError('VAULT_METADATA_INVALID','The device-vault metadata is missing or invalid.');

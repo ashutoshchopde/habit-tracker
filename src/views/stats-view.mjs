@@ -57,7 +57,12 @@ function renderInsights(view, active, today){
   }).filter(Number.isFinite);
   const daysOfHistory = historyDays.length ? Math.max(...historyDays) : 0;
   if (daysOfHistory < 14) return;
-  const highlights=computeHistoryHighlights(active,today);
+  const highlights=typeof computeHistoryHighlights==='function'
+    ?computeHistoryHighlights(active,today)
+    :{
+      bestDayOfWeek:computeBestDayOfWeek(active,today),
+      mostConsistent:computeMostConsistent(active,today)
+    };
   const bestDay=highlights.bestDayOfWeek;
   const mostCons=highlights.mostConsistent;
   if (!bestDay && !mostCons) return;
