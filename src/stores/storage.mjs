@@ -530,7 +530,20 @@ const storageFactories = (() => {
           if(locked) return;
           const containsClear=message.operations.some(operation=>operation && operation.type==='clear');
           if(containsClear && !await hasCurrentVaultSessionForRemoteClear()) return;
-          for (const operation of message.operations){
+          const operations=vaultEnabled
+            ? await mapInChunks(message.operations,async operation=>{
+              if(locked || !operation || operation.type!=='put' ||
+                  typeof operation.key!=='string' || operation.key===VAULT_META_KEY ||
+                  typeof operation.value!=='string') return operation;
+              const value=await decryptVaultValue(operation.value,vaultKey,operation.key);
+              return {...operation,value};
+            })
+            : message.operations;
+          if(locked) return;
+          // Apply mutations in the sender's original order after decryption.
+          // Chunked parallel crypto reduces a large batch's sequential wait
+          // without changing delete/put ordering for repeated keys.
+          for (const operation of operations){
             if (!operation || typeof operation.key !== 'string'){
               if (operation && operation.type === 'clear'){
                 for (const key of cache.keys()) nextVersion(key);
@@ -544,11 +557,7 @@ const storageFactories = (() => {
             }
             if (operation.type === 'delete') cache.delete(operation.key);
             else if (operation.type === 'put' && typeof operation.value === 'string'){
-              const value=vaultEnabled
-                ? await decryptVaultValue(operation.value,vaultKey,operation.key)
-                : operation.value;
-              if(locked) return;
-              cache.set(operation.key,value);
+              cache.set(operation.key,operation.value);
             }
             nextVersion(operation.key);
           }

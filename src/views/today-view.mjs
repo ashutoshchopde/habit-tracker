@@ -352,6 +352,7 @@ function cleanupCarousel(view){
       alignActiveSlide();
       carouselReady = true;
       if (typeof context.ResizeObserver === 'function'){
+        cleanupCarousel(view);
         const resizeObserver=new context.ResizeObserver(()=>{
           if(!carouselReady || !carousel.isConnected ||
               carouselResizeObservers.get(view)!==resizeObserver) return;

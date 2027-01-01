@@ -131,14 +131,18 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     for (const habit of (Array.isArray(active) ? active : [])){
       const perDaySchedule = ['daily','weekdays','weekend','specific_days'].includes(habit.type);
       let expected = 0;
+      let completed = 0;
       if (perDaySchedule){
-        // One bounded pass calculates scheduled opportunities and distinct
-        // completed days together. Date objects and local date keys are shared
-        // across habits rather than rebuilt for every pass.
+        // One bounded pass calculates scheduled opportunities, completed
+        // opportunities and distinct active days together. Date objects and
+        // local date keys are shared across habits rather than rebuilt.
         for(const entry of dayEntries){
           if(!selectors.isScheduledOn(habit,entry.date) || isExcusedDay(habit,entry.date)) continue;
           expected++;
-          if(selectors.isCompletedOnDate(habit,entry.date)) dayKeys.add(entry.key);
+          if(selectors.isCompletedOnDate(habit,entry.date)){
+            completed++;
+            dayKeys.add(entry.key);
+          }
         }
       }else{
         const habitStart = isValidCalendarDateKey(habit.startDate)
@@ -157,8 +161,10 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
           }
         }
       }
-      const rawCompleted = selectors.countDoneInRange(habit,start,cutoff);
-      const completed = expected > 0 && Number.isFinite(rawCompleted)
+      const rawCompleted = perDaySchedule
+        ? completed
+        : selectors.countDoneInRange(habit,start,cutoff);
+      completed = expected > 0 && Number.isFinite(rawCompleted)
         ? Math.min(expected,Math.max(0,Math.floor(rawCompleted))) : 0;
       totalExpected += expected;
       totalCompleted += completed;
@@ -313,6 +319,7 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     const isExcusedDay=getExcusedDaySelector(selectors);
     const weekdayStats=Array.from({length:7},()=>({scheduled:0,done:0}));
     const habitSamples=new Map(list.map(habit=>[habit.id,0]));
+    const habitDone=new Map(list.map(habit=>[habit.id,0]));
 
     // Share one date × habit schedule scan between both insights. This avoids
     // two independent lookbackDays × active.length loops and reuses each
@@ -322,9 +329,11 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
         if(!selectors.isScheduledOn(habit,entry.date) || isExcusedDay(habit,entry.date)) continue;
         habitSamples.set(habit.id,(habitSamples.get(habit.id)||0)+1);
         weekdayStats[entry.weekday].scheduled++;
-        if(typeof selectors.isCompletedOnDate==='function' &&
-            selectors.isCompletedOnDate(habit,entry.date)){
+        const done=typeof selectors.isCompletedOnDate==='function' &&
+          selectors.isCompletedOnDate(habit,entry.date);
+        if(done){
           weekdayStats[entry.weekday].done++;
+          habitDone.set(habit.id,(habitDone.get(habit.id)||0)+1);
         }
       }
     }
@@ -347,12 +356,18 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     }
 
     let mostConsistent=null;
-    if(typeof selectors.countDoneInRange==='function' && list.length>=2){
+    if((typeof selectors.isCompletedOnDate==='function' ||
+        typeof selectors.countDoneInRange==='function') && list.length>=2){
       let best=null;
       for(const habit of list){
         const scheduled=habitSamples.get(habit.id)||0;
         if(scheduled<minimumSamples) continue;
-        const rawCompleted=selectors.countDoneInRange(habit,start,currentDate);
+        // The primary Stats path already counted these completions in the
+        // shared schedule scan. Keep the range selector as a compatibility
+        // fallback for older callers that do not supply date-level completion.
+        const rawCompleted=typeof selectors.isCompletedOnDate==='function'
+          ?(habitDone.get(habit.id)||0)
+          :selectors.countDoneInRange(habit,start,currentDate);
         const completed=Number.isFinite(rawCompleted)
           ?Math.min(scheduled,Math.max(0,rawCompleted)):0;
         const rate=completed/scheduled;
@@ -378,8 +393,12 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
   }
 
   function computeMostConsistent(active,today,selectors,options){
-    requireSelectors(selectors,['isScheduledOn','countDoneInRange'],
-      'Most-consistent insight requires schedule and completion-count selectors');
+    requireSelectors(selectors,['isScheduledOn'],
+      'Most-consistent insight requires schedule and completion selectors');
+    if(typeof selectors.isCompletedOnDate!=='function' &&
+        typeof selectors.countDoneInRange!=='function'){
+      throw new TypeError('Most-consistent insight requires schedule and completion selectors');
+    }
     return computeHistoryHighlights(active,today,selectors,options).mostConsistent;
   }
 
