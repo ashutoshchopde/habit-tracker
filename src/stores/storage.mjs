@@ -1,4 +1,3 @@
-import { BackupCrypto } from '../utils/backup-crypto.mjs';
 import { LocalDiagnostics } from '../utils/local-diagnostics.mjs';
 
 const storageFactories = (() => {
@@ -164,6 +163,18 @@ const storageFactories = (() => {
           fail(error);
         }
       });
+    }
+
+    async function mapInChunks(items,mapper,chunkSize=16){
+      const source=Array.from(items||[]);
+      const size=Number.isInteger(chunkSize)?Math.max(1,Math.min(32,chunkSize)):16;
+      const output=[];
+      for(let offset=0;offset<source.length;offset+=size){
+        const chunk=source.slice(offset,offset+size);
+        const mapped=await Promise.all(chunk.map(mapper));
+        output.push(...mapped);
+      }
+      return output;
     }
 
     function vaultError(code,message){
@@ -341,19 +352,21 @@ const storageFactories = (() => {
         if(new TextDecoder('utf-8',{fatal:true}).decode(check)!==VAULT_CHECK_TEXT+':'+metadata.backend){
           throw new Error('Vault verification failed');
         }
-        const decrypted=new Map();
-        for(const record of records){
-          if(!record || typeof record.key!=='string' || record.key===VAULT_META_KEY) continue;
-          if(metadata.backend==='localstorage' && (!record.key.startsWith('ht:') || record.key==='ht:theme:v1')) continue;
-          try {
-            decrypted.set(record.key,await decryptVaultValue(record.value,key,record.key));
-          } catch(error) {
-            // Retain the offending key for the storage integration test and
-            // internal diagnostics; never include protected values.
+        const protectedRecords=records.filter(record=>
+          record && typeof record.key==='string' && record.key!==VAULT_META_KEY &&
+          !(metadata.backend==='localstorage' &&
+            (!record.key.startsWith('ht:') || record.key==='ht:theme:v1'))
+        );
+        const decryptedEntries=await mapInChunks(protectedRecords,async record=>{
+          try{
+            return [record.key,await decryptVaultValue(record.value,key,record.key)];
+          }catch(error){
+            // Retain the offending key for diagnostics without exposing values.
             if(error && error.code==='VAULT_CORRUPT') error.recordKey=record.key;
             throw error;
           }
-        }
+        });
+        const decrypted=new Map(decryptedEntries);
         return {key,metadata,decrypted};
       } catch (error) {
         if(error && error.code==='VAULT_CORRUPT') throw error;
@@ -376,11 +389,13 @@ const storageFactories = (() => {
           const created=await createVaultMetadata(passphrase,backend);
           nextKey=created.key;
           nextMetadata=created.metadata;
-          for(const [key,value] of cache.entries()){
-            if(backend==='indexeddb' || (key.startsWith('ht:') && key!=='ht:theme:v1')){
-              operations.push({type:'put',key,value:await encryptVaultValue(value,nextKey,key)});
-            }
-          }
+          const entries=[...cache.entries()].filter(([key])=>
+            backend==='indexeddb' || (key.startsWith('ht:') && key!=='ht:theme:v1')
+          );
+          const reencrypted=await mapInChunks(entries,async([key,value])=>({
+            type:'put',key,value:await encryptVaultValue(value,nextKey,key)
+          }));
+          operations.push(...reencrypted);
         }else{
           // Version 0 and 1 intentionally share the same work factor today;
           // upgrade only metadata, preserving all existing ciphertext bytes.
@@ -520,16 +535,13 @@ const storageFactories = (() => {
       if(!vaultEnabled) return operations;
       const encryptionKey=vaultKey;
       if(!encryptionKey) throw vaultError('VAULT_LOCKED','Protected device data is locked.');
-      const encoded=[];
-      for(const operation of operations){
+      return mapInChunks(operations,async operation=>{
         if(operation.type==='put' && operation.key!==VAULT_META_KEY &&
             (backend==='indexeddb' || (operation.key.startsWith('ht:') && operation.key!=='ht:theme:v1'))){
-          encoded.push({...operation,value:await encryptVaultValue(operation.value,encryptionKey,operation.key)});
-        }else{
-          encoded.push(operation);
+          return {...operation,value:await encryptVaultValue(operation.value,encryptionKey,operation.key)};
         }
-      }
-      return encoded;
+        return operation;
+      });
     }
 
     async function persistAndBroadcast(operations){

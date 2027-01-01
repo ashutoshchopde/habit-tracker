@@ -140,8 +140,9 @@ function createCarouselHarness(overrides = {}){
       return frames.length;
     },
     ResizeObserver:class {
-      constructor(callback){ this.callback = callback; observers.push(this); }
+      constructor(callback){ this.callback = callback; observers.push(this); this.disconnected=false; }
       observe(element){ this.element = element; }
+      disconnect(){ this.disconnected=true; }
     },
     matchMedia:() => ({matches:true}),
     ...overrides
@@ -466,6 +467,27 @@ test('Today carousel preserves the selected time slot and keeps inactive slides 
   assert.equal(state.key,'morning');
   assert.equal(slides[0].inert,false);
   assert.equal(slides[1].inert,true);
+});
+
+test('Today carousel disconnects its previous observer on rerender and explicit cleanup',()=>{
+  const {view,context,observers,flushFrames}=createCarouselHarness();
+  const rootNode=createNode('main');
+  const definitions=[{key:'morning',rows:[]}];
+  view.renderCarousel(rootNode,definitions,context);
+  flushFrames();
+  assert.equal(observers.length,1);
+  assert.equal(observers[0].disconnected,false);
+
+  view.renderCarousel(rootNode,definitions,context);
+  assert.equal(observers[0].disconnected,true,
+    'rerendering the same Today mount must disconnect its previous observer');
+  flushFrames();
+  assert.equal(observers.length,2);
+  assert.equal(todayViewModule.cleanupCarousel(rootNode),true);
+  assert.equal(observers[1].disconnected,true,
+    'route teardown must disconnect the active observer explicitly');
+  assert.equal(todayViewModule.cleanupCarousel(rootNode),false,
+    'cleanup must be idempotent');
 });
 
 test('Today carousel falls back to the next populated time slot and supports smooth scrolling',()=>{
