@@ -17,9 +17,10 @@ function parseLegacyMask(raw){
 }
 
 export function createActivityHistorySnapshotStore(storage,activityStore,options={}){
-  if(!storage || typeof storage.revisionForPrefixes!=='function'){
-    throw new TypeError('Activity history snapshots require scoped storage revisions');
+  if(!storage || typeof storage!=='object'){
+    throw new TypeError('Activity history snapshots require a Storage adapter');
   }
+  const supportsScopedRevisions=typeof storage.revisionForPrefixes==='function';
   if(!activityStore || (typeof activityStore.listForHabitAsync!=='function'&&
       typeof activityStore.listForHabit!=='function')){
     throw new TypeError('Activity history snapshots require an ActivityStore');
@@ -33,7 +34,7 @@ export function createActivityHistorySnapshotStore(storage,activityStore,options
   let loadGeneration=0;
 
   function readRevision(){
-    return storage.revisionForPrefixes(revisionPrefixes);
+    return supportsScopedRevisions ? storage.revisionForPrefixes(revisionPrefixes) : null;
   }
 
   function currentSnapshot(){
@@ -95,6 +96,10 @@ export function createActivityHistorySnapshotStore(storage,activityStore,options
   async function loadForHabits(habits){
     const ids=normalizeHabits(habits);
     const generation=++loadGeneration;
+    if(!supportsScopedRevisions){
+      snapshot=null;
+      return Object.freeze({loaded:false,unsupported:true,revision:null});
+    }
     let existing=currentSnapshot();
     const initialRevision=readRevision();
     if(existing&&existing.revision===initialRevision&&ids.every(id=>existing.histories.has(id))){
