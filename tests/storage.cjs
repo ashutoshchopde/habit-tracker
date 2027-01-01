@@ -270,7 +270,7 @@ async function main(){
     assert.equal(asyncStartDate,'2026-11-07',
       'legacy start-date migration must query only that habit history asynchronously and preserve its earliest completion');
     const csvHistory=await page.evaluate(()=>window.__HT_TEST_API__.buildCSVContent());
-    assert.match(csvHistory,/2026-11-07,Legacy start date,Done/,
+    assert.match(csvHistory,/\"2026-11-07\",\"Legacy start date\",\"Done\"/,
       'CSV export must read legacy month history asynchronously rather than relying on a fully hydrated cache');
 
     // Encrypt current IndexedDB records with a user passphrase and verify raw persisted values are ciphertext.
