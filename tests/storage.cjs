@@ -206,6 +206,46 @@ async function main(){
       'The vault must not claim to protect the profile while older plaintext app records remain outside IndexedDB');
     await page.evaluate(()=>localStorage.removeItem('ht:meta:v1'));
 
+    const missingIndexedRecord=await page.evaluate(async()=>{
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('habit-tracker-data');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      const record=await new Promise((resolve,reject)=>{
+        const request=db.transaction('records','readonly').objectStore('records').get('integration:protected');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      await new Promise((resolve,reject)=>{
+        const transaction=db.transaction('records','readwrite');
+        transaction.objectStore('records').delete('integration:protected');
+        transaction.oncomplete=resolve;
+        transaction.onerror=()=>reject(transaction.error);
+        transaction.onabort=()=>reject(transaction.error);
+      });
+      db.close();
+      let code='';
+      try{await window.__HT_TEST_API__.storage.getItemsByPrefixAsync('integration:');}
+      catch(error){code=error.code||error.name;}
+      const restoreDb=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('habit-tracker-data');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      await new Promise((resolve,reject)=>{
+        const transaction=restoreDb.transaction('records','readwrite');
+        transaction.objectStore('records').put(record);
+        transaction.oncomplete=resolve;
+        transaction.onerror=()=>reject(transaction.error);
+        transaction.onabort=()=>reject(transaction.error);
+      });
+      restoreDb.close();
+      return code;
+    });
+    assert.equal(missingIndexedRecord,'VAULT_CORRUPT',
+      'an indexed encrypted record missing from IndexedDB must fail closed instead of looking like an empty history result');
+
     // A database created by the previous schema can contain tasks in ht:meta:v1.
     // Migration moves that list into ht:todo:v1 and removes it from metadata in
     // one transaction, preserving the list if the migration commit fails.
