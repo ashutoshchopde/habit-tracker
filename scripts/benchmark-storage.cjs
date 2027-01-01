@@ -45,12 +45,6 @@ function median(values){
     : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
-function roundMilliseconds(value){
-  return value === null || !Number.isFinite(value)
-    ? null
-    : Math.round(value * 10) / 10;
-}
-
 function readConfig(environment = process.env){
   return {
     recordCounts:parseRecordCounts(environment.BENCHMARK_RECORD_COUNTS),
@@ -92,7 +86,7 @@ async function seedIndexedDb(page,recordCount,payloadBytes){
     await new Promise((resolve,reject)=>{
       let request;
       try{
-        request=indexedDB.open('habit-tracker-data',1);
+        request=globalThis.indexedDB.open('habit-tracker-data',1);
       }catch(error){
         reject(error);
         return;
@@ -163,18 +157,18 @@ async function measureStartup(browser,origin,recordCount,payloadBytes){
     await seedIndexedDb(page,recordCount,payloadBytes);
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     await page.waitForFunction(
-      ()=>window.HabitAppReady && typeof window.HabitAppReady.then==='function',
+      ()=>globalThis.HabitAppReady && typeof globalThis.HabitAppReady.then==='function',
       null,{timeout:45000}
     );
-    await page.evaluate(()=>window.HabitAppReady);
+    await page.evaluate(()=>globalThis.HabitAppReady);
     return await page.evaluate(()=>{
-      const navigation=performance.getEntriesByType('navigation')[0];
-      const paint=performance.getEntriesByName('first-contentful-paint')[0];
+      const navigation=globalThis.performance.getEntriesByType('navigation')[0];
+      const paint=globalThis.performance.getEntriesByName('first-contentful-paint')[0];
       return {
         firstContentfulPaintMs:paint ? paint.startTime : null,
         domContentLoadedMs:navigation ? navigation.domContentLoadedEventEnd : null,
         loadEventEndMs:navigation ? navigation.loadEventEnd : null,
-        appReadyMs:performance.now()
+        appReadyMs:globalThis.performance.now()
       };
     });
   }finally{
