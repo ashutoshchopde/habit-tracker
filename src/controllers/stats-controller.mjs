@@ -406,6 +406,18 @@ export function createStatsController(dependencies){
     );
   }
 
+  async function getReduceUsageAsync(habit,date){
+    if(!habit || typeof habit!=='object' || typeof habit.id!=='string' || !habit.id){
+      throw new TypeError('Reduce usage requires a valid habit');
+    }
+    const state=getAppState();
+    const store=requireGoalStore();
+    const events=typeof store.listForHabitAsync==='function'
+      ?await store.listForHabitAsync(habit.id)
+      :store.listForHabit(habit.id);
+    return model.summarizeReduceUsage(habit,date,events,state.weekStart);
+  }
+
   function getHabitConsistencyTrend(habit,today,options){
     if(!ensureActive()) return false;
     if(!habit || typeof habit!=='object' || typeof habit.id!=='string' || !habit.id){
@@ -440,6 +452,30 @@ export function createStatsController(dependencies){
       model.computeReliabilityMetrics(habit,today,context),
       JSON.stringify({direction,weekStart:state.weekStart,options:options||{}})
     );
+  }
+
+  async function getSreReliabilityMetricsAsync(habit,today,options){
+    if(!habit || typeof habit!=='object' || typeof habit.id!=='string' || !habit.id){
+      throw new TypeError('Reliability metrics require a valid habit');
+    }
+    const state=getAppState();
+    const direction=habit.goalDirection || 'build';
+    const context={
+      weekStart:state.weekStart,
+      isScheduledOn,
+      isRestDay,
+      isCompletedOnDate,
+      expectedForWeek,
+      getWeekStart
+    };
+    if(options && Number.isInteger(options.windowDays)) context.windowDays=options.windowDays;
+    if(direction==='break' || direction==='reduce'){
+      const store=requireGoalStore();
+      context.events=typeof store.listForHabitAsync==='function'
+        ?await store.listForHabitAsync(habit.id)
+        :store.listForHabit(habit.id);
+    }
+    return model.computeReliabilityMetrics(habit,today,context);
   }
 
   function renderSreReliabilityOverview(mount,habits,today){
@@ -552,7 +588,9 @@ export function createStatsController(dependencies){
     computeHabitAdjustmentSuggestions,
     getReducePeriodStart,
     getReduceUsage,
+    getReduceUsageAsync,
     getSreReliabilityMetrics,
+    getSreReliabilityMetricsAsync,
     getHabitConsistencyTrend,
     renderSreReliabilityOverview,
     dispose,
