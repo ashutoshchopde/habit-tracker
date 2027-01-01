@@ -404,45 +404,7 @@ async function main(){
     assert.equal(encrypted.todoCiphertextChanged,true,
       'Editing a task must update its dedicated encrypted record');
 
-    const missingIndexedRecord=await page.evaluate(async()=>{
-      const db=await new Promise((resolve,reject)=>{
-        const request=indexedDB.open('habit-tracker-data');
-        request.onsuccess=()=>resolve(request.result);
-        request.onerror=()=>reject(request.error);
-      });
-      const record=await new Promise((resolve,reject)=>{
-        const request=db.transaction('records','readonly').objectStore('records').get('integration:protected');
-        request.onsuccess=()=>resolve(request.result);
-        request.onerror=()=>reject(request.error);
-      });
-      await new Promise((resolve,reject)=>{
-        const transaction=db.transaction('records','readwrite');
-        transaction.objectStore('records').delete('integration:protected');
-        transaction.oncomplete=resolve;
-        transaction.onerror=()=>reject(transaction.error);
-        transaction.onabort=()=>reject(transaction.error);
-      });
-      db.close();
-      let code='';
-      try{await window.__HT_TEST_API__.storage.getItemsByPrefixAsync('integration:');}
-      catch(error){code=error.code||error.name;}
-      const restoreDb=await new Promise((resolve,reject)=>{
-        const request=indexedDB.open('habit-tracker-data');
-        request.onsuccess=()=>resolve(request.result);
-        request.onerror=()=>reject(request.error);
-      });
-      await new Promise((resolve,reject)=>{
-        const transaction=restoreDb.transaction('records','readwrite');
-        transaction.objectStore('records').put(record);
-        transaction.oncomplete=resolve;
-        transaction.onerror=()=>reject(transaction.error);
-        transaction.onabort=()=>reject(transaction.error);
-      });
-      restoreDb.close();
-      return code;
-    });
-    assert.equal(missingIndexedRecord,'VAULT_CORRUPT',
-      'an indexed encrypted record missing from IndexedDB must fail closed instead of looking like an empty history result');
+
 
     // The app must remain locked on a wrong passphrase, then decrypt records only after a valid unlock.
     await page.reload({waitUntil:'networkidle'});
@@ -507,6 +469,46 @@ async function main(){
       'The separate To-Do record must round-trip after the device vault is unlocked');
     assert.equal(unlocked.metadataHasTodos,false,
       'The app metadata record must remain independent of To-Do data');
+
+    const missingIndexedRecord=await page.evaluate(async()=>{
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('habit-tracker-data');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      const record=await new Promise((resolve,reject)=>{
+        const request=db.transaction('records','readonly').objectStore('records').get('integration:protected');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      await new Promise((resolve,reject)=>{
+        const transaction=db.transaction('records','readwrite');
+        transaction.objectStore('records').delete('integration:protected');
+        transaction.oncomplete=resolve;
+        transaction.onerror=()=>reject(transaction.error);
+        transaction.onabort=()=>reject(transaction.error);
+      });
+      db.close();
+      let code='';
+      try{await window.__HT_TEST_API__.storage.getItemsByPrefixAsync('integration:');}
+      catch(error){code=error.code||error.name;}
+      const restoreDb=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('habit-tracker-data');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      await new Promise((resolve,reject)=>{
+        const transaction=restoreDb.transaction('records','readwrite');
+        transaction.objectStore('records').put(record);
+        transaction.oncomplete=resolve;
+        transaction.onerror=()=>reject(transaction.error);
+        transaction.onabort=()=>reject(transaction.error);
+      });
+      restoreDb.close();
+      return code;
+    });
+    assert.equal(missingIndexedRecord,'VAULT_CORRUPT',
+      'an indexed encrypted record missing from IndexedDB must fail closed instead of looking like an empty history result');
 
     const locked=await page.evaluate(async()=>{
       const storage=window.__HT_TEST_API__.storage;
