@@ -1851,6 +1851,16 @@ const storageFactories = (() => {
         }
         return result;
       },
+      async getKeysByPrefixAsync(prefix){
+        if(typeof prefix!=='string' || !prefix || prefix.length>128){
+          throw new TypeError('Storage query prefix must be a non-empty string up to 128 characters');
+        }
+        return api.keys().filter(key=>key.startsWith(prefix) &&
+          key!=='ht:__vault_meta:v1' && key!=='ht:__vault_index:v1');
+      },
+      async keysAsync(){
+        return api.keys().filter(key=>key!=='ht:__vault_meta:v1' && key!=='ht:__vault_index:v1');
+      },
       setItem(key,value){ storage.setItem(String(key),String(value)); },
       removeItem(key){ storage.removeItem(String(key)); },
       clear(){ storage.clear(); },
