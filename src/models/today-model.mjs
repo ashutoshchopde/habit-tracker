@@ -49,7 +49,7 @@ function getViewDate(today,offset){
   return date;
 }
 
-function buildCarouselSlides(bySlot,isPending,completedInSlotFor,slotOptions,dueTasks = []){
+function buildCarouselSlides(bySlot,isPending,completedInSlotFor,_slotOptions,dueTasks = []){
   const slots = bySlot && typeof bySlot === 'object' ? bySlot : {};
   const tasks = Array.isArray(dueTasks) ? dueTasks.filter(task =>
     task && typeof task.id === 'string' && task.id &&
@@ -63,13 +63,6 @@ function buildCarouselSlides(bySlot,isPending,completedInSlotFor,slotOptions,due
   const completionSlot = typeof completedInSlotFor === 'function'
     ? completedInSlotFor
     : () => null;
-  const labels = slotOptions && typeof slotOptions === 'object' ? slotOptions : {};
-  const labelFor = key => {
-    const configured = labels[key];
-    return configured && typeof configured.label === 'string' && configured.label
-      ? configured.label
-      : DEFAULT_SLOT_LABELS[key] || key;
-  };
   const sortPendingFirst = rows => rows
     .map((row,index) => ({
       row,index,
@@ -77,11 +70,8 @@ function buildCarouselSlides(bySlot,isPending,completedInSlotFor,slotOptions,due
     }))
     .sort((a,b) => Number(b.pending)-Number(a.pending) || a.index-b.index)
     .map(entry => entry.row);
-  const slideRows = (habits,carryovers = []) => [
-    ...sortPendingFirst([
-      ...habits.map(habit => ({habit})),
-      ...carryovers.map(item => ({habit:item.habit,carryoverLabel:item.label}))
-    ]),
+  const slideRows = habits => [
+    ...sortPendingFirst(habits.map(habit => ({habit}))),
     ...tasks.map(task => ({task}))
   ];
 
