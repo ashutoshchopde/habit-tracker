@@ -116,47 +116,52 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     const end = new Date(start);
     end.setDate(end.getDate()+6);
     const cutoff = currentDate < end ? new Date(currentDate) : new Date(end);
+    const dayEntries=[];
+    const dayCursor=new Date(start);
+    while(dayCursor<=cutoff){
+      dayEntries.push({date:new Date(dayCursor),key:formatLocalDate(dayCursor)});
+      dayCursor.setDate(dayCursor.getDate()+1);
+    }
     let totalExpected = 0;
     let totalCompleted = 0;
     const dayKeys = new Set();
     const habits = [];
-
     const isExcusedDay = getExcusedDaySelector(selectors);
 
     for (const habit of (Array.isArray(active) ? active : [])){
       const perDaySchedule = ['daily','weekdays','weekend','specific_days'].includes(habit.type);
       let expected = 0;
       if (perDaySchedule){
-        const cursor = new Date(start);
-        while (cursor <= cutoff){
-          if (selectors.isScheduledOn(habit,cursor) && !isExcusedDay(habit,cursor)) expected++;
-          cursor.setDate(cursor.getDate()+1);
+        // One bounded pass calculates scheduled opportunities and distinct
+        // completed days together. Date objects and local date keys are shared
+        // across habits rather than rebuilt for every pass.
+        for(const entry of dayEntries){
+          if(!selectors.isScheduledOn(habit,entry.date) || isExcusedDay(habit,entry.date)) continue;
+          expected++;
+          if(selectors.isCompletedOnDate(habit,entry.date)) dayKeys.add(entry.key);
         }
-      } else {
+      }else{
         const habitStart = isValidCalendarDateKey(habit.startDate)
           ? new Date(habit.startDate+'T00:00:00') : null;
         const rawExpected = !habit.paused && habitStart && habitStart<=cutoff
           ? selectors.expectedForWeek(habit,start) : 0;
         expected = Number.isFinite(rawExpected)
           ? Math.max(0,Math.min(7,Math.floor(rawExpected))) : 0;
+        if(expected>0){
+          for(const entry of dayEntries){
+            if(selectors.isScheduledOn(habit,entry.date) &&
+                !isExcusedDay(habit,entry.date) &&
+                selectors.isCompletedOnDate(habit,entry.date)){
+              dayKeys.add(entry.key);
+            }
+          }
+        }
       }
       const rawCompleted = selectors.countDoneInRange(habit,start,cutoff);
       const completed = expected > 0 && Number.isFinite(rawCompleted)
         ? Math.min(expected,Math.max(0,Math.floor(rawCompleted))) : 0;
       totalExpected += expected;
       totalCompleted += completed;
-
-      if (expected > 0){
-        const cursor = new Date(start);
-        while (cursor <= cutoff){
-          if (selectors.isScheduledOn(habit,cursor) &&
-              !isExcusedDay(habit,cursor) &&
-              selectors.isCompletedOnDate(habit,cursor)){
-            dayKeys.add(formatLocalDate(cursor));
-          }
-          cursor.setDate(cursor.getDate()+1);
-        }
-      }
       habits.push({
         id:habit.id,
         name:habit.name,
@@ -181,7 +186,6 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
       habits
     };
   }
-
 
 
   function computeHabitAdjustmentSuggestions(active,reviewStart,selectors){
@@ -288,83 +292,95 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
     return suggestions;
   }
 
-  function computeBestDayOfWeek(active,today,selectors,options){
-    requireSelectors(selectors,['isScheduledOn','isCompletedOnDate'],
-      'Best-day insight requires scheduling and completion selectors');
-    const settings = options && typeof options === 'object' ? options : {};
-    const lookbackDays = Number.isInteger(settings.lookbackDays) && settings.lookbackDays >= 0
-      ? Math.min(settings.lookbackDays,3660) : 90;
-    const minimumSamples = Number.isInteger(settings.minimumSamples) && settings.minimumSamples >= 1
-      ? settings.minimumSamples : 8;
-    const currentDate = cloneLocalDate(today,'Today');
-    const start = new Date(currentDate);
+  function computeHistoryHighlights(active,today,selectors,options){
+    requireSelectors(selectors,['isScheduledOn'],
+      'History highlights require a schedule selector');
+    const list=Array.isArray(active)?active:[];
+    const settings=options&&typeof options==='object'?options:{};
+    const lookbackDays=Number.isInteger(settings.lookbackDays)&&settings.lookbackDays>=0
+      ?Math.min(settings.lookbackDays,3660):90;
+    const minimumSamples=Number.isInteger(settings.minimumSamples)&&settings.minimumSamples>=1
+      ?settings.minimumSamples:8;
+    const currentDate=cloneLocalDate(today,'Today');
+    const start=new Date(currentDate);
     start.setDate(start.getDate()-lookbackDays);
-    const isExcusedDay = getExcusedDaySelector(selectors);
-    const dayStats = Array.from({length:7},()=>({scheduled:0,done:0}));
-    const cursor = new Date(start);
-    const list = Array.isArray(active) ? active : [];
+    const dateEntries=[];
+    const cursor=new Date(start);
     while(cursor<=currentDate){
-      const weekday = cursor.getDay();
-      for(const habit of list){
-        if(!selectors.isScheduledOn(habit,cursor)) continue;
-        if(isExcusedDay(habit,cursor)) continue;
-        dayStats[weekday].scheduled++;
-        if(selectors.isCompletedOnDate(habit,cursor)) dayStats[weekday].done++;
-      }
+      dateEntries.push({date:new Date(cursor),weekday:cursor.getDay()});
       cursor.setDate(cursor.getDate()+1);
     }
-    let bestDayIndex = -1;
-    let bestRate = -1;
-    for(let weekday=0;weekday<7;weekday++){
-      if(dayStats[weekday].scheduled<minimumSamples) continue;
-      const rate=dayStats[weekday].done/dayStats[weekday].scheduled;
-      if(rate>bestRate){
-        bestRate=rate;
-        bestDayIndex=weekday;
+    const isExcusedDay=getExcusedDaySelector(selectors);
+    const weekdayStats=Array.from({length:7},()=>({scheduled:0,done:0}));
+    const habitSamples=new Map(list.map(habit=>[habit.id,0]));
+
+    // Share one date × habit schedule scan between both insights. This avoids
+    // two independent lookbackDays × active.length loops and reuses each
+    // date object for every habit in that calendar day.
+    for(const entry of dateEntries){
+      for(const habit of list){
+        if(!selectors.isScheduledOn(habit,entry.date) || isExcusedDay(habit,entry.date)) continue;
+        habitSamples.set(habit.id,(habitSamples.get(habit.id)||0)+1);
+        weekdayStats[entry.weekday].scheduled++;
+        if(typeof selectors.isCompletedOnDate==='function' &&
+            selectors.isCompletedOnDate(habit,entry.date)){
+          weekdayStats[entry.weekday].done++;
+        }
       }
     }
-    return bestDayIndex<0 ? null : {
-      dayIndex:bestDayIndex,
-      rate:Math.round(bestRate*100)
-    };
+
+    let bestDayOfWeek=null;
+    if(typeof selectors.isCompletedOnDate==='function'){
+      let bestDayIndex=-1;
+      let bestRate=-1;
+      for(let weekday=0;weekday<7;weekday++){
+        if(weekdayStats[weekday].scheduled<minimumSamples) continue;
+        const rate=weekdayStats[weekday].done/weekdayStats[weekday].scheduled;
+        if(rate>bestRate){
+          bestRate=rate;
+          bestDayIndex=weekday;
+        }
+      }
+      if(bestDayIndex>=0){
+        bestDayOfWeek={dayIndex:bestDayIndex,rate:Math.round(bestRate*100)};
+      }
+    }
+
+    let mostConsistent=null;
+    if(typeof selectors.countDoneInRange==='function' && list.length>=2){
+      let best=null;
+      for(const habit of list){
+        const scheduled=habitSamples.get(habit.id)||0;
+        if(scheduled<minimumSamples) continue;
+        const rawCompleted=selectors.countDoneInRange(habit,start,currentDate);
+        const completed=Number.isFinite(rawCompleted)
+          ?Math.min(scheduled,Math.max(0,rawCompleted)):0;
+        const rate=completed/scheduled;
+        if(!best||rate>best.rate) best={habit,rate,completed,scheduled};
+      }
+      if(best){
+        mostConsistent={
+          habitId:best.habit.id,
+          name:best.habit.name,
+          pct:Math.round(best.rate*100),
+          c:best.completed,
+          s:best.scheduled
+        };
+      }
+    }
+    return {bestDayOfWeek,mostConsistent};
+  }
+
+  function computeBestDayOfWeek(active,today,selectors,options){
+    requireSelectors(selectors,['isScheduledOn','isCompletedOnDate'],
+      'Best-day insight requires schedule and completion selectors');
+    return computeHistoryHighlights(active,today,selectors,options).bestDayOfWeek;
   }
 
   function computeMostConsistent(active,today,selectors,options){
     requireSelectors(selectors,['isScheduledOn','countDoneInRange'],
-      'Most-consistent insight requires scheduling and completion-count selectors');
-    const list = Array.isArray(active) ? active : [];
-    if(list.length<2) return null;
-    const settings = options && typeof options === 'object' ? options : {};
-    const lookbackDays = Number.isInteger(settings.lookbackDays) && settings.lookbackDays >= 0
-      ? Math.min(settings.lookbackDays,3660) : 90;
-    const minimumSamples = Number.isInteger(settings.minimumSamples) && settings.minimumSamples >= 1
-      ? settings.minimumSamples : 8;
-    const currentDate = cloneLocalDate(today,'Today');
-    const start = new Date(currentDate);
-    start.setDate(start.getDate()-lookbackDays);
-    const isExcusedDay = getExcusedDaySelector(selectors);
-    let best = null;
-    for(const habit of list){
-      const rawCompleted = selectors.countDoneInRange(habit,start,currentDate);
-      let scheduled = 0;
-      const cursor = new Date(start);
-      while(cursor<=currentDate){
-        if(selectors.isScheduledOn(habit,cursor) && !isExcusedDay(habit,cursor)) scheduled++;
-        cursor.setDate(cursor.getDate()+1);
-      }
-      if(scheduled<minimumSamples) continue;
-      const completed=Number.isFinite(rawCompleted)
-        ? Math.min(scheduled,Math.max(0,rawCompleted)) : 0;
-      const rate=completed/scheduled;
-      if(!best || rate>best.rate) best={habit,rate,completed,scheduled};
-    }
-    return best ? {
-      habitId:best.habit.id,
-      name:best.habit.name,
-      pct:Math.round(best.rate*100),
-      c:best.completed,
-      s:best.scheduled
-    } : null;
+      'Most-consistent insight requires schedule and completion-count selectors');
+    return computeHistoryHighlights(active,today,selectors,options).mostConsistent;
   }
 
   function rankHabits(active,review,sort,selectors){
@@ -702,6 +718,7 @@ export const StatsModel = Object.freeze({
   computeHabitAdjustmentSuggestions,
   computeBestDayOfWeek,
   computeMostConsistent,
+  computeHistoryHighlights,
   rankHabits,
   getReducePeriodStart,
   summarizeReduceUsage,

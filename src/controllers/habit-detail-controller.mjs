@@ -52,7 +52,7 @@ export function createHabitDetailController(dependencies){
     formatLocalDate,captureModalFocusRestore,showModal,hideModal,render,showToast,
     haptic,recordTrackedProgress,isScheduledOn,isCompletedOnDate,isRestDay,
     loadMonth,saveMonth,syncActivityCompletion,getBit,setBit,checkMilestone,
-    fireConfetti,recordDiagnostic
+    fireConfetti,recordDiagnostic,updateTodayCompletion
   }=dependencies;
   let disposed=false;
   let favoriteMutationQueue=Promise.resolve();
@@ -268,7 +268,12 @@ export function createHabitDetailController(dependencies){
       const allDone=scheduled.length>0&&scheduled.every(item=>isCompletedOnDate(item,date));
       if(allDone) fireConfetti();
     }
-    render();
+    let patchedToday=false;
+    if(typeof updateTodayCompletion==='function'){
+      try{patchedToday=updateTodayCompletion(habitId,date,completionSlot)===true;}
+      catch{patchedToday=false;}
+    }
+    if(!patchedToday) render();
     return true;
   }
 

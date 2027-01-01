@@ -1,5 +1,16 @@
 import { isHexColor,setHexColorStyle,setPercentageStyle } from '../utils/view-style.mjs';
 import { HabitTaxonomyModel } from '../models/habit-taxonomy-model.mjs';
+
+const carouselResizeObservers=new WeakMap();
+
+function cleanupCarousel(view){
+  if(!view || (typeof view!=='object' && typeof view!=='function')) return false;
+  const observer=carouselResizeObservers.get(view);
+  if(!observer) return false;
+  observer.disconnect();
+  carouselResizeObservers.delete(view);
+  return true;
+}
   'use strict';
 
   function requireContext(context,required){
@@ -200,6 +211,7 @@ import { HabitTaxonomyModel } from '../models/habit-taxonomy-model.mjs';
       'el','currentTimeSlot','renderHabitRow','renderTaskRow',
       'onCarouselStateChange','onCarouselEmpty','requestAnimationFrame','matchMedia'
     ]);
+    cleanupCarousel(view);
     const definitions = Array.isArray(slideDefs) ? slideDefs : [];
     const el = context.el;
     if (!definitions.length){
@@ -266,14 +278,15 @@ import { HabitTaxonomyModel } from '../models/habit-taxonomy-model.mjs';
       if (!slide) return;
       activeIndex = index;
       context.onCarouselStateChange(index,definitions[index].key);
-      const left = carousel.scrollLeft +
-        slide.getBoundingClientRect().left - carousel.getBoundingClientRect().left;
-      const reducedMotion = context.matchMedia('(prefers-reduced-motion: reduce)');
-      const shouldReduceMotion = !!(reducedMotion && reducedMotion.matches);
-      const previousScrollBehavior = carousel.style.scrollBehavior;
-      if (shouldReduceMotion) carousel.style.scrollBehavior = 'auto';
-      carousel.scrollTo({left,behavior:shouldReduceMotion ? 'auto' : 'smooth'});
-      carousel.style.scrollBehavior = previousScrollBehavior;
+      // Batch all geometry reads before the scroll write. Do not toggle the
+      // inline scroll-behavior style around scrollTo; the behavior option is
+      // sufficient and avoids an unnecessary style/layout invalidation.
+      const carouselRect=carousel.getBoundingClientRect();
+      const slideRect=slide.getBoundingClientRect();
+      const left=carousel.scrollLeft+slideRect.left-carouselRect.left;
+      const reducedMotion=context.matchMedia('(prefers-reduced-motion: reduce)');
+      const shouldReduceMotion=!!(reducedMotion && reducedMotion.matches);
+      carousel.scrollTo({left,behavior:shouldReduceMotion?'auto':'smooth'});
       setActiveDot(index);
     };
 
@@ -329,11 +342,9 @@ import { HabitTaxonomyModel } from '../models/habit-taxonomy-model.mjs';
     const currentSlideIndex = () => Math.max(0,Math.min(slideElements.length-1,activeIndex));
     const alignActiveSlide = () => {
       if (!carousel.isConnected || !carousel.clientWidth) return;
-      const index = currentSlideIndex();
-      const previousScrollBehavior = carousel.style.scrollBehavior;
-      carousel.style.scrollBehavior = 'auto';
-      carousel.scrollLeft = index * carousel.clientWidth;
-      carousel.style.scrollBehavior = previousScrollBehavior;
+      const index=currentSlideIndex();
+      const width=carousel.clientWidth;
+      carousel.scrollLeft=index*width;
       setActiveDot(index);
     };
     context.requestAnimationFrame(() => {
@@ -341,10 +352,12 @@ import { HabitTaxonomyModel } from '../models/habit-taxonomy-model.mjs';
       alignActiveSlide();
       carouselReady = true;
       if (typeof context.ResizeObserver === 'function'){
-        const resizeObserver = new context.ResizeObserver(() => {
-          if (!carouselReady || !carousel.isConnected) return;
+        const resizeObserver=new context.ResizeObserver(()=>{
+          if(!carouselReady || !carousel.isConnected ||
+              carouselResizeObservers.get(view)!==resizeObserver) return;
           context.requestAnimationFrame(alignActiveSlide);
         });
+        carouselResizeObservers.set(view,resizeObserver);
         resizeObserver.observe(carousel);
       }
     });
@@ -892,6 +905,7 @@ export {
   renderProgress,
   renderFilters,
   renderCarousel,
+  cleanupCarousel,
   renderBackupBanner,
   renderVacationBanner,
   renderEmptyState,

@@ -484,11 +484,19 @@ test('Stats View is composed through StatsController and preserves Settings View
   const controller=read('src/controllers/stats-controller.mjs');
   assert.ok(app.includes('renderSettingsView,') && app.includes("from './views/settings-view.mjs';"));
   assert.match(app,/createSettingsController/);
-  assert.match(app,/renderStatsView,[\s\S]*renderSreReliabilityOverview as renderStatsViewReliabilityOverview[\s\S]*from '\.\/views\/stats-view\.mjs';/);
+  assert.ok(app.includes("import('./views/stats-view.mjs')"),
+    'Stats View must be loaded only when the Stats route is opened');
+  assert.match(app,/const statsViewAdapter=Object\.freeze\(/);
+  assert.match(app,/statsViewModule\.renderStatsView\(\.\.\.args\)/);
+  assert.match(app,/statsViewModule\.renderSreReliabilityOverview\(\.\.\.args\)/);
+  assert.doesNotMatch(app,/^import .*views\/stats-view\.mjs/m,
+    'Stats View must not be part of the eager application import graph');
   assert.match(app,/^import \{ createStatsController \} from '\.\/controllers\/stats-controller\.mjs';/m);
   assert.match(app,/const statsController=createStatsController\(\{/);
   assert.doesNotMatch(app,/window\.HabitSettingsView|window\.HabitStatsView/);
-  assert.match(app,/function renderStats\(view\)\s*\{\s*return statsController\.render\(view\);\s*\}/);
+  assert.ok(app.includes('async function renderStats(view,generation){'));
+  assert.ok(app.includes('await loadStatsViewModule();'));
+  assert.ok(app.includes('return statsController.render(view);'));
   assert.doesNotMatch(entry,/stats-view\.js|stats-view\.mjs|stats-controller\.mjs/,
     'Stats modules must be reached through the app static import graph');
   assert.doesNotMatch(entry,/settings-view\.js|settings-view\.mjs/);
@@ -568,8 +576,10 @@ test('Stats controller state normalizes invalid tabs, month values and future re
 test('Stats controller state is imported by app.js without absorbing persisted preferences', () => {
   const app = read('src/app.js');
   const entry = read('app-entry.js');
-  assert.match(app,/renderStatsView,[\s\S]*renderSreReliabilityOverview as renderStatsViewReliabilityOverview[\s\S]*from '\.\/views\/stats-view\.mjs';/);
-  assert.doesNotMatch(app, /window\.HabitStatsView/);
+  assert.ok(app.includes("import('./views/stats-view.mjs')"));
+  assert.ok(app.includes('const statsViewAdapter=Object.freeze('));
+  assert.ok(!app.includes("from './views/stats-view.mjs';"),
+    'Stats View must not be part of the eager application import graph');
   assert.ok(app.includes('renderSettingsView,') && app.includes("from './views/settings-view.mjs';"));
   assert.match(app, /createSettingsController/);
   assert.doesNotMatch(app, /window\.HabitSettingsView/);

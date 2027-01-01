@@ -1,6 +1,5 @@
 import { toLocalDateKey,toUtcDayNumber } from './utils/date-key.mjs';
 import { HabitStorage, setStorageAdapterForTests, createIndexedDBStorage } from './stores/storage.mjs';
-import { BackupCrypto } from './utils/backup-crypto.mjs';
 import { createBackupStore } from './stores/backup-store.mjs';
 import { createBackupInspector } from './utils/backup-inspector.mjs';
 import { LocalDiagnostics } from './utils/local-diagnostics.mjs';
@@ -53,10 +52,6 @@ import {
 import { HabitForgivingAnalytics } from './utils/forgiving-analytics.mjs';
 import { HabitGoalStore } from './stores/goal-store.mjs';
 import { HabitActivityStore } from './stores/activity-store.mjs';
-import {
-  renderExportSheet as renderBackupExportSheet,
-  renderRestoreCenter as renderBackupRestoreCenter
-} from './views/backup-view.mjs';
 import { createBackupController } from './controllers/backup-controller.mjs';
 import { TodayModel } from './models/today-model.mjs';
 import { WidgetSnapshotModel, parseWidgetDeepLink } from './models/widget-snapshot-model.mjs';
@@ -67,6 +62,7 @@ import {
   renderProgress as renderTodayViewProgress,
   renderFilters as renderTodayViewFilters,
   renderCarousel as renderTodayViewCarousel,
+  cleanupCarousel as cleanupTodayViewCarousel,
   renderBackupBanner as renderTodayViewBackupBanner,
   renderVacationBanner as renderTodayViewVacationBanner,
   renderEmptyState as renderTodayViewEmptyState,
@@ -91,17 +87,45 @@ import {
   renderVacationSheet as renderSettingsVacationSheet
 } from './views/settings-view.mjs';
 import { createSettingsController } from './controllers/settings-controller.mjs';
-import {
-  renderStatsView,
-  renderSreReliabilityOverview as renderStatsViewReliabilityOverview
-} from './views/stats-view.mjs';
 import { createStatsController } from './controllers/stats-controller.mjs';
-import { createVaultUnlockView } from './views/vault-unlock-view.mjs';
 import { createProtectedStorageController } from './controllers/protected-storage-controller.mjs';
 import { createApplicationStartupController } from './controllers/application-startup-controller.mjs';
 import { downloadScriptableSetup } from './utils/scriptable-installer.mjs';
 
 const SCRIPTABLE_WIDGET_INSTALL_URL = 'https://open.scriptable.app/run/InstallWidgets?target=habit-tracker';
+let statsViewModule=null;
+let statsViewModulePromise=null;
+function loadStatsViewModule(){
+  if(!statsViewModulePromise){
+    statsViewModulePromise=import('./views/stats-view.mjs')
+      .then(module=>(statsViewModule=module))
+      .catch(error=>{statsViewModulePromise=null;throw error;});
+  }
+  return statsViewModulePromise;
+}
+const statsViewAdapter=Object.freeze({
+  renderStatsView:(...args)=>{
+    if(!statsViewModule) throw new Error('Stats view has not been loaded yet');
+    return statsViewModule.renderStatsView(...args);
+  },
+  renderSreReliabilityOverview:(...args)=>{
+    if(!statsViewModule) throw new Error('Stats view has not been loaded yet');
+    return statsViewModule.renderSreReliabilityOverview(...args);
+  }
+});
+const loadBackupViewModule=()=>import('./views/backup-view.mjs');
+let backupCryptoPromise=null;
+function loadBackupCrypto(){
+  if(!backupCryptoPromise){
+    backupCryptoPromise=import('./utils/backup-crypto.mjs')
+      .then(module=>module.BackupCrypto)
+      .catch(error=>{backupCryptoPromise=null;throw error;});
+  }
+  return backupCryptoPromise;
+}
+async function encryptData(...args){return (await loadBackupCrypto()).encryptData(...args);}
+async function decryptData(...args){return (await loadBackupCrypto()).decryptData(...args);}
+
 const META_KEY = 'ht:meta:v1';
 const DATA_PREFIX = 'ht:d:';
 const NOTE_PREFIX = 'ht:n:';
@@ -297,8 +321,8 @@ const backupController = createBackupController({
   storage:HabitStorage,
   keys:{latestKey:AUTOBACKUP_1,previousKey:AUTOBACKUP_2,failedKey:BACKUP_FAILED_FLAG},
   view:Object.freeze({
-    renderExportSheet:renderBackupExportSheet,
-    renderRestoreCenter:renderBackupRestoreCenter
+    renderExportSheet:async(...args)=>(await loadBackupViewModule()).renderExportSheet(...args),
+    renderRestoreCenter:async(...args)=>(await loadBackupViewModule()).renderRestoreCenter(...args)
   }),
   el,
   getHabits:()=>state.habits,
@@ -348,11 +372,6 @@ const pwaInstallController = createPwaInstallController({
   }
 });
 pwaInstallController.start();
-
-/* ---------- crypto ---------- */
-const {
-  u8ToB64,b64ToU8,deriveKey,encryptData,decryptData
-} = BackupCrypto;
 
 /* ---------- helpers ---------- */
 function sanitizeColor(c) { return (typeof c === 'string' && /^#[0-9A-Fa-f]{6}$/.test(c)) ? c : COLORS[0]; }
@@ -491,6 +510,8 @@ const habitDetailController = createHabitDetailController({
   showModal,
   hideModal,
   render,
+  updateTodayCompletion:(...args)=>currentView==='today'
+    ?todayController.updateCompletion(...args):false,
   showToast,
   haptic,
   recordTrackedProgress,
@@ -738,10 +759,7 @@ const statsController=createStatsController({
   model:StatsModel,
   calendarHistoryModel:CalendarHistoryModel,
   settingsModel:SettingsModel,
-  view:Object.freeze({
-    renderStatsView,
-    renderSreReliabilityOverview:renderStatsViewReliabilityOverview
-  }),
+  view:statsViewAdapter,
   getAppState:()=>state,
   getStorage:()=>HabitStorage,
   getGoalStore:()=>goalStore,
@@ -2853,10 +2871,13 @@ function updateDockAddAction(){
 }
 
 /* ---------- main render dispatcher ---------- */
+let renderGeneration=0;
 function render(){
+  const generation=++renderGeneration;
   _monthCache = new Map();
   applicationStartupController.markRendered();
   const view = document.getElementById('view');
+  cleanupTodayViewCarousel(view);
   view.innerHTML = '';
   if(firstRunPending){
     renderLargeTitle(view,'Welcome');
@@ -2869,8 +2890,16 @@ function render(){
   renderLargeTitle(view,title);
   if (currentView === 'today') todayController.render(view);
   else if (currentView === 'todo') todoController.render(view);
-  else if (currentView === 'stats') renderStats(view);
-  else renderSettings(view);
+  else if (currentView === 'stats'){
+    view.appendChild(el('p',{class:'stats-loading','role':'status'},'Loading insights…'));
+    void renderStats(view,generation).catch(()=>{
+      if(generation!==renderGeneration || currentView!=='stats' || !view.isConnected) return;
+      view.replaceChildren(el('p',{class:'stats-load-error',role:'alert'},
+        'Stats could not be loaded. Return to Today and try again.'));
+      recordAppDiagnostic('stats-view-load-failed');
+      console.warn('Stats view could not be loaded.');
+    });
+  }else renderSettings(view);
   view.querySelectorAll('.inline-add-action-slot').forEach(slot => slot.remove());
   updateDockAddAction();
   const navigationTabs = [...document.querySelectorAll('#tabs .tab[data-view]')];
@@ -2932,7 +2961,10 @@ function computeWeekReview(active,weekStart,today){
 function loadStatsPreferences(){
   return statsController.loadPreferences();
 }
-function renderStats(view){
+async function renderStats(view,generation){
+  await loadStatsViewModule();
+  if(generation!==renderGeneration || currentView!=='stats' || !view.isConnected) return false;
+  view.querySelector('.stats-loading')?.remove();
   return statsController.render(view);
 }
 
@@ -3562,7 +3594,7 @@ if (window.__HT_TEST__ === true) {
       AUTOBACKUP_2, AUTOBACKUP_TIME, BACKUP_FAILED_FLAG,
       COLORS, COLOR_NAMES, HABIT_CATEGORIES, TYPES, SLOT_ORDER, STARTER_TEMPLATES
     },
-    u8ToB64, b64ToU8, deriveKey, encryptData, decryptData,
+    encryptData, decryptData,
     backupController,
     habitDetailController,
     applyInlineStyleProperties,
@@ -3686,9 +3718,40 @@ function openDeviceDataProtection(){
   showModal('#device-vault-passphrase');
 }
 
-const vaultUnlockView=createVaultUnlockView({
-  documentRef:document,
-  windowRef:window
+let vaultUnlockViewInstance=null;
+let vaultUnlockViewPromise=null;
+let vaultUnlockEraseHandler=null;
+function loadVaultUnlockView(){
+  if(!vaultUnlockViewPromise){
+    vaultUnlockViewPromise=import('./views/vault-unlock-view.mjs')
+      .then(module=>{
+        vaultUnlockViewInstance=module.createVaultUnlockView({
+          documentRef:document,
+          windowRef:window
+        });
+        if(typeof vaultUnlockEraseHandler==='function'){
+          vaultUnlockViewInstance.setEraseHandler(vaultUnlockEraseHandler);
+        }
+        return vaultUnlockViewInstance;
+      })
+      .catch(error=>{vaultUnlockViewPromise=null;throw error;});
+  }
+  return vaultUnlockViewPromise;
+}
+const vaultUnlockView=Object.freeze({
+  requestPassphrase:(...args)=>loadVaultUnlockView().then(view=>view.requestPassphrase(...args)),
+  showError:(...args)=>{
+    if(vaultUnlockViewInstance) return vaultUnlockViewInstance.showError(...args);
+    void loadVaultUnlockView().then(view=>view.showError(...args)).catch(()=>{});
+    return true;
+  },
+  closeUnlockScreen:()=>vaultUnlockViewInstance
+    ?vaultUnlockViewInstance.closeUnlockScreen():false,
+  setEraseHandler:handler=>{
+    vaultUnlockEraseHandler=handler;
+    if(vaultUnlockViewInstance) return vaultUnlockViewInstance.setEraseHandler(handler);
+    return true;
+  }
 });
 const protectedStorageController=createProtectedStorageController({
   getStorage:()=>HabitStorage,

@@ -156,6 +156,24 @@ test('most-consistent insight ranks habits by actual scheduled completion rate',
   });
 });
 
+test('combined history highlights share one scheduled-history traversal',()=>{
+  const today=new Date(2026,11,17);
+  const active=[{id:'high',name:'High'},{id:'low',name:'Low'}];
+  let scheduleCalls=0;
+  const result=model.computeHistoryHighlights(active,today,{
+    isScheduledOn:(_habit,date)=>{scheduleCalls++;return date.getDay()===4;},
+    isCompletedOnDate:()=>true,
+    countDoneInRange:habit=>habit.id==='high'?13:8,
+    isExcusedDay:()=>false
+  });
+  assert.deepEqual(plain(result.bestDayOfWeek),{dayIndex:4,rate:100});
+  assert.deepEqual(plain(result.mostConsistent),{
+    habitId:'high',name:'High',pct:100,c:13,s:13
+  });
+  assert.equal(scheduleCalls,182,
+    'two habits should share one 91-day date pass rather than performing two full scans');
+});
+
 test('stats ranking keeps original habits untouched and handles missing weekly metrics',()=>{
   const active=[
     {id:'b',name:'Bravo'},

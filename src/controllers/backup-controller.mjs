@@ -234,7 +234,7 @@ export function createBackupController(dependencies){
     await writeSnapshot();
     if(!active()) return false;
     captureModalFocusRestore();
-    view.renderExportSheet(getModalHost(),{
+    await view.renderExportSheet(getModalHost(),{
       el,
       onCancel:()=>{if(active()) hideModal();},
       onSavePlain:savePlain,
@@ -349,20 +349,21 @@ export function createBackupController(dependencies){
     return await applyImport(snapshot.clean)===true;
   }
 
-  function openRestoreCenter(){
+  async function openRestoreCenter(){
     if(!active()) return false;
     captureModalFocusRestore();
     const slots=[
       inspectSlot(keys.latestKey,'Latest snapshot'),
       inspectSlot(keys.previousKey,'Previous snapshot')
     ];
-    view.renderRestoreCenter(getModalHost(),{
+    await view.renderRestoreCenter(getModalHost(),{
       el,
       slots,
       formatSize:bytes=>formatBackupSize(bytes),
       onCancel:()=>{if(active()) hideModal();},
       onRestore:(key,label)=>restoreSnapshot(key,label)
     });
+    if(!active()) return false;
     showModal();
     return true;
   }

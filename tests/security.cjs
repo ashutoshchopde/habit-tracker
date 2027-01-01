@@ -418,7 +418,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
   for(const dependency of [
     "import { LocalDiagnostics } from './utils/local-diagnostics.mjs';",
     "import { HabitStorage, setStorageAdapterForTests, createIndexedDBStorage } from './stores/storage.mjs';",
-    "import { BackupCrypto } from './utils/backup-crypto.mjs';",
     "import { createBackupStore } from './stores/backup-store.mjs';",
     "import { createBackupInspector } from './utils/backup-inspector.mjs';",
     "import { HabitTrackerBuild } from '../release-version.mjs';"
@@ -600,7 +599,14 @@ test('StatsController and StatsControllerState are named ESM dependencies in PWA
   assert.ok(generatedSw.includes('./src/controllers/stats-controller.mjs'));
   assert.ok(generatedSw.includes('./src/controllers/stats-controller-state.mjs'));
   assert.doesNotMatch(appEntry,/stats-controller-state\.js|stats-controller-state\.mjs|stats-controller\.mjs/);
-  assert.match(app,/function renderStats\(view\)\s*\{\s*return statsController\.render\(view\);\s*\}/);
+  assert.ok(app.includes("import('./views/stats-view.mjs')"));
+  assert.ok(app.includes('const statsViewAdapter=Object.freeze('));
+  assert.doesNotMatch(app,/^import .*views\/stats-view\.mjs/m);
+  assert.ok(generatedSw.includes('./src/views/stats-view.mjs'),
+    'the lazily loaded Stats View must remain available offline');
+  assert.ok(app.includes('async function renderStats(view,generation){'));
+  assert.ok(app.includes('await loadStatsViewModule();'));
+  assert.ok(app.includes('return statsController.render(view);'));
   assert.doesNotMatch(app,/let statsPreferences\s*=/);
   assert.match(statsController,/let statsPreferences=settingsModel\.defaultStatsPreferences\(\)/);
   assert.match(statsController,/get statsPreferences\(\)\{return statsPreferences;\}/);
@@ -669,11 +675,16 @@ test('Local Diagnostics is a named ESM dependency with no browser global facade'
 });
 
 test('Backup Controller and View are named ESM dependencies and are transitively precached',()=>{
-  assert.match(app,/^import \{ BackupCrypto \} from '\.\/utils\/backup-crypto\.mjs';/m);
-  assert.match(storage,/^import \{ BackupCrypto \} from '\.\.\/utils\/backup-crypto\.mjs';/m);
+  assert.ok(app.includes("import('./utils/backup-crypto.mjs')"));
+  assert.ok(storage.includes("import('../utils/backup-crypto.mjs')"));
+  assert.doesNotMatch(app,/^import .*backup-crypto\.mjs/m);
+  assert.doesNotMatch(storage,/^import .*backup-crypto\.mjs/m);
   assert.match(app,/^import \{ createBackupController \} from '\.\/controllers\/backup-controller\.mjs';/m);
   assert.match(app,/const backupController = createBackupController\(\{/);
-  assert.match(app,/view:Object\.freeze\(\{\s*renderExportSheet:renderBackupExportSheet,\s*renderRestoreCenter:renderBackupRestoreCenter\s*\}\)/);
+  assert.ok(app.includes("import('./views/backup-view.mjs')"));
+  assert.ok(app.includes('renderExportSheet:async(...args)'));
+  assert.match(backupController,/await view\.renderExportSheet\(/);
+  assert.match(backupController,/await view\.renderRestoreCenter\(/);
   assert.match(backupController,/^export function createBackupController\(/m);
   assert.doesNotMatch(backupController,/window\.HabitBackupController|globalThis\.HabitBackupController/);
   assert.doesNotMatch(app,/window\.HabitBackupController|window\.HabitBackupCrypto/);
@@ -681,7 +692,7 @@ test('Backup Controller and View are named ESM dependencies and are transitively
   assert.ok(generatedSw.includes('./src/controllers/backup-controller.mjs'));
   assert.ok(generatedSw.includes('./src/utils/backup-crypto.mjs'));
   assert.doesNotMatch(generatedSw,/\.\/backup-controller\.js|\.\/backup-crypto\.js/);
-  assert.match(app,/^import \{\s*renderExportSheet as renderBackupExportSheet,\s*renderRestoreCenter as renderBackupRestoreCenter\s*\} from '\.\/views\/backup-view\.mjs';/m);
+  assert.ok(app.includes("import('./views/backup-view.mjs')"));
   assert.match(backupView,/^export function renderExportSheet\(/m);
   assert.match(backupView,/^export function renderRestoreCenter\(/m);
   assert.doesNotMatch(backupView,/window\.HabitBackupView|globalThis\.HabitBackupView/);
@@ -930,11 +941,12 @@ test('Habit Detail Controller is a named ESM dependency and is transitively prec
   assert.doesNotMatch(generatedSw,/\.\/habit-detail-controller\.js/);
 });
 
-test('Stats Controller and Stats View are named ESM dependencies and are included in PWA precache',()=>{
-  assert.ok(app.includes('renderStatsView,'));
-  assert.ok(app.includes('renderSreReliabilityOverview as renderStatsViewReliabilityOverview'));
-  assert.ok(app.includes("from './views/stats-view.mjs';"));
+test('Stats Controller is eager but the large Stats View is lazy-loaded and precached',()=>{
   assert.ok(app.includes("import { createStatsController } from './controllers/stats-controller.mjs';"));
+  assert.ok(app.includes("import('./views/stats-view.mjs')"));
+  assert.ok(app.includes('const statsViewAdapter=Object.freeze({'));
+  assert.ok(app.includes('statsViewModule.renderStatsView(...args)'));
+  assert.doesNotMatch(app,/^import .*views\/stats-view\.mjs/m);
   assert.ok(app.includes('const statsController=createStatsController({'));
   assert.doesNotMatch(app,/window\.HabitStatsView/);
   assert.ok(statsController.includes('export function createStatsController('));
@@ -980,7 +992,7 @@ test('Application imports IndexedDB storage directly; localStorage is limited to
 
 test('IndexedDB storage and ActivityStore are named ESM dependencies and precached offline', () => {
   assert.match(app,/^import \{ HabitStorage, setStorageAdapterForTests, createIndexedDBStorage \} from '\.\/stores\/storage\.mjs';/m);
-  assert.match(storage,/^import \{ BackupCrypto \} from '\.\.\/utils\/backup-crypto\.mjs';/m);
+  assert.ok(storage.includes("import('../utils/backup-crypto.mjs')"));
   assert.match(storage,/^import \{ LocalDiagnostics \} from '\.\.\/utils\/local-diagnostics\.mjs';/m);
   assert.match(storage,/^export const \{createIndexedDBStorage,createLocalStorageTestAdapter\} = storageFactories;/m);
   assert.match(storage,/^export let HabitStorage = storageGlobal\.__HT_TEST__ === true/m);
@@ -1026,9 +1038,10 @@ test('Backup Store and Inspector are named ESM dependencies and precached offlin
 
 
 
-test('Backup crypto is a named ESM dependency and precached offline', () => {
-  assert.match(app,/^import \{ BackupCrypto \} from '\.\/utils\/backup-crypto\.mjs';/m);
-  assert.match(storage,/^import \{ BackupCrypto \} from '\.\.\/utils\/backup-crypto\.mjs';/m);
+test('Backup crypto is lazily imported and precached offline', () => {
+  assert.ok(app.includes("import('./utils/backup-crypto.mjs')"));
+  assert.ok(storage.includes("import('../utils/backup-crypto.mjs')"));
+  assert.doesNotMatch(storage,/^import .*backup-crypto\.mjs/m);
   assert.match(backupCrypto,/^export const BackupCrypto = Object\.freeze\(/m);
   assert.doesNotMatch(app,/window\.HabitBackupCrypto/);
   assert.ok(generatedSw.includes('./src/utils/backup-crypto.mjs'));
@@ -1064,7 +1077,8 @@ test('HabitForgivingAnalytics is a named ESM dependency and is included in PWA p
 test('Startup and protected-storage lifecycle are composed through named ESM modules and precached',()=>{
   assert.ok(app.includes("import { createApplicationStartupController } from './controllers/application-startup-controller.mjs';"));
   assert.ok(app.includes("import { createProtectedStorageController } from './controllers/protected-storage-controller.mjs';"));
-  assert.ok(app.includes("import { createVaultUnlockView } from './views/vault-unlock-view.mjs';"));
+  assert.ok(app.includes("import('./views/vault-unlock-view.mjs')"));
+  assert.doesNotMatch(app,/^import .*vault-unlock-view\.mjs/m);
   assert.ok(app.includes('const applicationStartupController=createApplicationStartupController({'));
   assert.ok(app.includes('const protectedStorageController=createProtectedStorageController({'));
   assert.match(app,/function bootApplication\(\)\s*\{\s*window\.HabitAppReady=applicationStartupController\.start\(\);\s*\}/);
@@ -1085,7 +1099,8 @@ test('Startup and protected-storage lifecycle are composed through named ESM mod
 test('Application startup and protected-storage lifecycle controllers are statically imported and precached',()=>{
   assert.ok(app.includes("import { createApplicationStartupController } from './controllers/application-startup-controller.mjs';"));
   assert.ok(app.includes("import { createProtectedStorageController } from './controllers/protected-storage-controller.mjs';"));
-  assert.ok(app.includes("import { createVaultUnlockView } from './views/vault-unlock-view.mjs';"));
+  assert.ok(app.includes("import('./views/vault-unlock-view.mjs')"));
+  assert.doesNotMatch(app,/^import .*vault-unlock-view\.mjs/m);
   assert.ok(generatedSw.includes('./src/controllers/application-startup-controller.mjs'));
   assert.ok(generatedSw.includes('./src/controllers/protected-storage-controller.mjs'));
   assert.ok(generatedSw.includes('./src/views/vault-unlock-view.mjs'));
@@ -1098,10 +1113,13 @@ test('Locked-vault recovery requires an explicit second action and erases only a
   assert.match(html,/id="vault-reset-trigger"/);
   assert.match(html,/id="vault-reset-confirm"/);
   assert.match(html,/id="vault-reset-confirm-button"/);
-  assert.ok(app.includes("import { createVaultUnlockView } from './views/vault-unlock-view.mjs';"));
+  assert.ok(app.includes("import('./views/vault-unlock-view.mjs')"));
+  assert.doesNotMatch(app,/^import .*vault-unlock-view\.mjs/m);
   assert.ok(app.includes("import { createProtectedStorageController } from './controllers/protected-storage-controller.mjs';"));
   assert.ok(app.includes('vaultUnlockView.setEraseHandler(()=>protectedStorageController.eraseLockedData());'));
   assert.ok(vaultUnlockView.includes("trigger.addEventListener('click',openRecovery)"));
+  assert.ok(vaultUnlockView.includes('Unlocking protected data…'));
+  assert.ok(vaultUnlockView.includes("form.setAttribute('aria-busy','true')"));
   assert.ok(vaultUnlockView.includes("confirm.addEventListener('click',erase)"));
   assert.ok(protectedStorageController.includes('discardLockedVaultData()'));
   assert.match(storage,/async function discardLockedVaultData\(/);

@@ -1303,7 +1303,7 @@ test('JSON import is cancelled without changing user data when the safety snapsh
   });
 
   try {
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
       const original = Storage.prototype.setItem;
       window.__safetyCopyOriginalSetItem = original;
       Storage.prototype.setItem = function(key,value){
@@ -1423,7 +1423,7 @@ test('automatic restore is cancelled without changing user data when the safety 
   });
 
   try {
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
       const original = Storage.prototype.setItem;
       window.__safetyCopyOriginalSetItem = original;
       Storage.prototype.setItem = function(key,value){
@@ -1432,7 +1432,7 @@ test('automatic restore is cancelled without changing user data when the safety 
         }
         return original.call(this,key,value);
       };
-      window.__HT_TEST_API__.restoreAutoBackup();
+      await window.__HT_TEST_API__.restoreAutoBackup();
       window.__pendingSafetyRestore = window.__HT_TEST_API__.restoreAutoBackupSlot(
         window.__HT_TEST_API__.constants.AUTOBACKUP_1,'Latest snapshot'
       );
@@ -2387,9 +2387,9 @@ test('verified restore can be retried successfully after quota pressure is relea
 
   try {
     await installLocalStorageQuota(fixture.usedBytes + 40);
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
       const api = window.__HT_TEST_API__;
-      api.restoreAutoBackup();
+      await api.restoreAutoBackup();
       window.__pendingQuotaRestore = api.restoreAutoBackupSlot(
         api.constants.AUTOBACKUP_1,'Latest snapshot'
       );
@@ -2542,7 +2542,7 @@ test('Backup Center guides users to the previous verified snapshot when latest i
     notes:{},
     activities:{}
   };
-  const result = await page.evaluate(validSnapshot => {
+  const result = await page.evaluate(async validSnapshot => {
     const api = window.__HT_TEST_API__;
     const constants = api.constants;
     const originalState = JSON.parse(JSON.stringify(api.getState()));
@@ -2553,7 +2553,7 @@ test('Backup Center guides users to the previous verified snapshot when latest i
       localStorage.clear();
       localStorage.setItem(constants.AUTOBACKUP_1, '{damaged json');
       localStorage.setItem(constants.AUTOBACKUP_2, JSON.stringify(validSnapshot));
-      api.restoreAutoBackup();
+      await api.restoreAutoBackup();
       const cards = [...document.querySelectorAll('#modal-content .backup-snapshot-card')];
       const latest = cards.find(card => card.querySelector('.backup-snapshot-title')?.textContent === 'Latest snapshot');
       const previous = cards.find(card => card.querySelector('.backup-snapshot-title')?.textContent === 'Previous snapshot');

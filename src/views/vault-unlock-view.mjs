@@ -22,9 +22,12 @@ export function createVaultUnlockView(dependencies){
   let recoveryHandlers=null;
 
   function getNodes(){
+    const form=documentRef.getElementById('vault-unlock-form');
     return {
       screen:documentRef.getElementById('vault-unlock'),
-      form:documentRef.getElementById('vault-unlock-form'),
+      form,
+      submit:form&&typeof form.querySelector==='function'
+        ?form.querySelector('[type="submit"]'):null,
       input:documentRef.getElementById('vault-unlock-passphrase'),
       error:documentRef.getElementById('vault-unlock-error'),
       trigger:documentRef.getElementById('vault-reset-trigger'),
@@ -55,9 +58,11 @@ export function createVaultUnlockView(dependencies){
   }
 
   function closeUnlockScreen(){
-    const {screen,input}=getNodes();
+    const {screen,input,form,submit}=getNodes();
     if(screen) screen.hidden=true;
     if(input) input.value='';
+    if(form) form.setAttribute('aria-busy','false');
+    if(submit) submit.disabled=false;
     setBackgroundInert(false);
   }
 
@@ -108,7 +113,7 @@ export function createVaultUnlockView(dependencies){
       return Promise.reject(new Error('A vault unlock request is already active.'));
     }
     const nodes=getNodes();
-    const {screen,form,input,error}=nodes;
+    const {screen,form,input,error,submit}=nodes;
     if(!screen || !form || !input || !error){
       return Promise.reject(new Error('The device-vault unlock interface is unavailable.'));
     }
@@ -117,6 +122,8 @@ export function createVaultUnlockView(dependencies){
     setBackgroundInert(true);
     error.textContent=String(errorMessage || '');
     input.value='';
+    form.setAttribute('aria-busy','false');
+    if(submit) submit.disabled=false;
 
     const promise=new Promise((resolve,reject)=>{
       const onSubmit=event=>{
@@ -128,7 +135,11 @@ export function createVaultUnlockView(dependencies){
           return;
         }
         input.value='';
-        closeUnlockScreen();
+        error.textContent='Unlocking protected data…';
+        form.setAttribute('aria-busy','true');
+        if(submit) submit.disabled=true;
+        // Keep the unlock surface visible while PBKDF2 and record authentication
+        // run. The protected-storage controller closes it only after success.
         settlePending(null,passphrase);
       };
       pending={form,onSubmit,resolve,reject};
@@ -142,11 +153,14 @@ export function createVaultUnlockView(dependencies){
 
   function showError(message){
     if(disposed) return false;
-    const {screen,error}=getNodes();
+    const {screen,form,input,error,submit}=getNodes();
     if(!screen || !error) return false;
     screen.hidden=false;
     setBackgroundInert(true);
+    if(form) form.setAttribute('aria-busy','false');
+    if(submit) submit.disabled=false;
     error.textContent=String(message || 'Protected data could not be unlocked.');
+    if(input) input.focus();
     return true;
   }
 

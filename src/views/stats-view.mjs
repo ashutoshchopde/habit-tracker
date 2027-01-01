@@ -7,7 +7,7 @@ export function renderStatsView(view, context) {
     const {
       state, document, el, icon, HABIT_CATEGORIES, todayDate, rerender, computeStreaks,
       CalendarHistoryModel, StatsModel, statsDisclosureKeys,
-      viewState, computeBestDayOfWeek, computeForgivingSummary,
+      viewState, computeBestDayOfWeek, computeForgivingSummary, computeHistoryHighlights,
       computeMostConsistent, computeWeekReview, computeConsistencyPulse, computeRhythmPatterns, computeHabitHealth, computeHabitAdjustmentSuggestions, computeYearActivity,
       completedInMonth, daysInMonth, expectedForMonth, filterTodayHabits,
       formatDate, formatForgivingUnits, formatLocalDate, getTrackingProgress,
@@ -57,8 +57,14 @@ function renderInsights(view, active, today){
   }).filter(Number.isFinite);
   const daysOfHistory = historyDays.length ? Math.max(...historyDays) : 0;
   if (daysOfHistory < 14) return;
-  const bestDay = computeBestDayOfWeek(active, today);
-  const mostCons = computeMostConsistent(active, today);
+  const highlights=typeof computeHistoryHighlights==='function'
+    ?computeHistoryHighlights(active,today)
+    :{
+      bestDayOfWeek:computeBestDayOfWeek(active,today),
+      mostConsistent:computeMostConsistent(active,today)
+    };
+  const bestDay=highlights.bestDayOfWeek;
+  const mostCons=highlights.mostConsistent;
   if (!bestDay && !mostCons) return;
   const wrap = el('div', { class: 'insights' });
   if (bestDay){
