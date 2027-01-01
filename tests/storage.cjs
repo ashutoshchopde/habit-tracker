@@ -110,6 +110,37 @@ async function main(){
     assert.deepEqual(asyncReads.prefixKeys,['integration:durable','integration:second'],
       'key-only prefix reads must return the matching record names without reading values');
 
+    const asyncExactCache=await page.evaluate(async()=>{
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('habit-tracker-data');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      await new Promise((resolve,reject)=>{
+        const transaction=db.transaction('records','readwrite');
+        transaction.objectStore('records').put({
+          key:'integration:async-only',
+          value:'loaded through the async storage path'
+        });
+        transaction.oncomplete=resolve;
+        transaction.onerror=()=>reject(transaction.error);
+        transaction.onabort=()=>reject(transaction.error);
+      });
+      db.close();
+      const storage=window.__HT_TEST_API__.storage;
+      const value=await storage.getItemAsync('integration:async-only');
+      return {value,synchronous:storage.getItem('integration:async-only')};
+    });
+    assert.equal(asyncExactCache.value,'loaded through the async storage path');
+    assert.equal(asyncExactCache.synchronous,asyncExactCache.value,
+      'an authenticated async exact read must populate the compatibility cache');
+    await page.evaluate(async()=>{
+      await window.__HT_TEST_API__.storage.applyBatch({
+        setEntries:[],removeKeys:['integration:async-only']
+      });
+      await window.__HT_TEST_API__.storage.flush();
+    });
+
     const revisionBehavior=await page.evaluate(async()=>{
       const storage=window.__HT_TEST_API__.storage;
       const prefixes=['ht:meta:v1','ht:a:','ht:g:','ht:d:'];
