@@ -228,7 +228,10 @@ import { HabitTaxonomyModel } from '../models/habit-taxonomy-model.mjs';
     }
 
     let activeIndex = defaultSlide;
-    context.onCarouselStateChange(defaultSlide,definitions[defaultSlide].key);
+    // Initial selection is derived from the current time. Do not persist this
+    // automatic choice as a user preference; otherwise a stale slot can win
+    // on the next fresh Today render.
+    context.onCarouselStateChange(defaultSlide,definitions[defaultSlide].key,{initial:true});
     const paginationEnabled = definitions.length > 1;
     const dotsWrap = paginationEnabled ? el('div',{
       class:'carousel-dots','role':'group','aria-label':'Time of day views'

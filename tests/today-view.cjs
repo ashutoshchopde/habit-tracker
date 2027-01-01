@@ -413,8 +413,7 @@ test('Today carousel preserves the selected time slot and keeps inactive slides 
     {
       key:'morning',
       rows:[{
-        habit:{id:'morning-1',name:'Morning habit'},
-        carryoverLabel:'Morning carryover'
+        habit:{id:'morning-1',name:'Morning habit'}
       }]
     },
     {key:'evening',rows:[]}
@@ -424,7 +423,7 @@ test('Today carousel preserves the selected time slot and keeps inactive slides 
   const dots = walk(rootNode,node => node.classList?.contains('carousel-dot'));
 
   assert.equal(state.index,0);
-  assert.equal(state.key,'morning','The remembered slot must take precedence over current time');
+  assert.equal(state.key,'morning','The selected slot is reflected in the view callback');
   assert.equal(slides.length,2);
   assert.equal(Boolean(slides[0].inert),false);
   assert.equal(slides[0].getAttribute('aria-hidden'),null);
@@ -438,7 +437,8 @@ test('Today carousel preserves the selected time slot and keeps inactive slides 
   assert.equal(renderedHabit.options.disableSwipe,true);
   assert.equal(renderedHabit.options.showWeekDots,true);
   assert.equal(renderedHabit.options.completionSlot,'morning');
-  assert.equal(renderedHabit.options.carryoverLabel,'Morning carryover');
+  assert.equal(renderedHabit.options.carryoverLabel,undefined,
+    'scheduled habits must not carry into another time-of-day slide');
 
   flushFrames();
   assert.equal(carousel.scrollLeft,0);

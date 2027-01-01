@@ -2873,15 +2873,24 @@ function render(){
   else renderSettings(view);
   view.querySelectorAll('.inline-add-action-slot').forEach(slot => slot.remove());
   updateDockAddAction();
-  document.querySelectorAll('#tabs .tab[data-view]').forEach(t => {
-    const active = t.dataset.view === currentView;
-    t.classList.toggle('active', active);
-    if (active) t.setAttribute('aria-current', 'page');
-    else t.removeAttribute('aria-current');
-    const symbol = t.dataset.icon;
-    const existingIcon = t.querySelector('svg');
+  const navigationTabs = [...document.querySelectorAll('#tabs .tab[data-view]')];
+  // Clear every tab first so stale focus/active state can never leave two
+  // destinations visually selected after a navigation transition.
+  for (const tab of navigationTabs){
+    tab.classList.remove('active');
+    tab.removeAttribute('aria-current');
+  }
+  const activeTab = navigationTabs.find(tab => tab.dataset.view === currentView);
+  if (activeTab){
+    activeTab.classList.add('active');
+    activeTab.setAttribute('aria-current','page');
+  }
+  for (const tab of navigationTabs){
+    const active = tab === activeTab;
+    const symbol = tab.dataset.icon;
+    const existingIcon = tab.querySelector('svg');
     if (symbol && existingIcon) existingIcon.replaceWith(icon(symbol,{filled:active}));
-  });
+  }
   backupController.showPendingFailureNotice();
 }
 

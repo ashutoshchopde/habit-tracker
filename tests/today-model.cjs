@@ -88,7 +88,7 @@ test('carousel contains only populated fixed time slots and keeps Anytime-only s
   })),[]);
 });
 
-test('carousel preserves carryovers, configured labels, and pending-first stable order',()=>{
+test('carousel keeps each scheduled habit in its own slot and sorts Anytime pending-first',()=>{
   const morning = habit('morning','Morning routine');
   const evening = habit('evening','Evening routine');
   const water = habit('water','Drink water');
@@ -107,10 +107,13 @@ test('carousel preserves carryovers, configured labels, and pending-first stable
     rows:[
       {habit:evening},
       {habit:read},
-      {habit:morning,carryoverLabel:'AM'},
       {habit:water}
     ]
   });
+  const occurrences = result.flatMap(slide=>slide.rows)
+    .filter(row=>row.habit && row.habit.id==='morning').length;
+  assert.equal(occurrences,1,
+    'a pending Morning habit must not be rendered again in the Evening slide');
 });
 
 test('completed Anytime habits remain through their completion slot and disappear afterwards',()=>{

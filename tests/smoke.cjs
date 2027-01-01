@@ -308,6 +308,21 @@ async function main() {
     assert.equal(await todoTab.innerText(),'To-Do');
     await todoTab.click();
     await page.getByRole('heading',{name:'To-Do',exact:true}).waitFor();
+    const activeNavigationViews = async () => page.locator('#tabs .tab[data-view].active')
+      .evaluateAll(tabs=>tabs.map(tab=>tab.dataset.view));
+    assert.deepEqual(await activeNavigationViews(),['todo'],
+      'exactly one primary destination must be active after opening To-Do');
+    const settingsTab = page.locator('#tabs [data-view="settings"]');
+    await settingsTab.click();
+    await page.getByRole('heading',{name:'Settings',exact:true}).waitFor();
+    assert.deepEqual(await activeNavigationViews(),['settings'],
+      'switching to Settings must clear Today and every other active tab');
+    await page.locator('#tabs [data-view="today"]').click();
+    await page.getByRole('heading',{name:'Today',exact:true}).waitFor();
+    assert.deepEqual(await activeNavigationViews(),['today']);
+    await todoTab.click();
+    await page.getByRole('heading',{name:'To-Do',exact:true}).waitFor();
+    assert.deepEqual(await activeNavigationViews(),['todo']);
     assert.equal(await page.getByRole('button',{name:'Add task',exact:true}).count(),1,
       'The To-Do page must own its inline Add Task action');
     assert.equal(await page.getByRole('button',{name:'Previous month'}).count(),1);
@@ -3008,7 +3023,7 @@ async function main() {
     await waitForHabitAppReady(timePage);
     assert.equal(await storedTime(), 'evening', 'Edited time of day should survive a reload');
 
-    // A pending Morning habit carries into the next populated time window.
+    // A scheduled Morning habit stays in Morning; it must not carry into Evening.
     // With no Afternoon habits, only Morning and Evening pages should exist.
     await timePage.evaluate(() => {
       const api = window.__HT_TEST_API__;
@@ -3063,15 +3078,21 @@ async function main() {
       'The offscreen Morning page must be inert for keyboard and screen-reader navigation');
     await timePage.setViewportSize({width:360,height:800});
     await waitForActiveTodayWindow(timePage,1);
-    const carriedRow = timePage.locator('.today-slide.active [data-habit-id]').filter({
+    const scheduledMorningRowInEvening = timePage.locator('.today-slide.active [data-habit-id]').filter({
       has:timePage.getByText('Time control QA',{exact:true})
     });
-    await carriedRow.waitFor();
-    await carriedRow.locator('.slot-pill').getByText('Morning',{exact:true}).waitFor();
-    assert.equal(await carriedRow.locator('.habit-dot').count(),7,
+    assert.equal(await scheduledMorningRowInEvening.count(),0,
+      'A scheduled Morning habit must not be duplicated into the Evening page');
+    await activateTodayWindow(timePage,'Morning',0);
+    const scheduledMorningRow = timePage.locator('.today-slide.active [data-habit-id]').filter({
+      has:timePage.getByText('Time control QA',{exact:true})
+    });
+    await scheduledMorningRow.waitFor();
+    assert.equal(await scheduledMorningRow.locator('.slot-pill').count(),0,
+      'A habit in its configured slot does not need a carryover slot badge');
+    assert.equal(await scheduledMorningRow.locator('.habit-dot').count(),7,
       'Habit rows should show the previous seven calendar days');
-    assert.ok(await carriedRow.locator('.habit-dot').first().getAttribute('aria-label'));
-    assert.equal(await timePage.locator('.today-slide.active').getAttribute('data-slide-index'),'1');
+    assert.ok(await scheduledMorningRow.locator('.habit-dot').first().getAttribute('aria-label'));
 
     // Completing an Anytime habit in Morning keeps it checked on that page,
     // then removes it from the later Evening page.
@@ -3165,21 +3186,19 @@ async function main() {
       'Completed task B','Pending task C','Pending morning carryover','Pending task A','Completed task D'
     ],'Unmarking a completed habit should move it back above completed habits');
 
-    // Carryover habits are part of the same visible Today list, so pending
-    // carryovers must not be pushed below completed habits from this time slot.
+    // Scheduled habits stay in their configured time slot; a Morning habit
+    // must not be carried into the Afternoon page.
     assert.equal(await timePage.getByRole('button', { name:'View Evening habits' }).count(),0,
       'No Evening page should be created when the current fixture has no Evening habits');
     await activateTodayWindow(timePage,'Afternoon',1);
     const afternoonSlide = timePage.locator('.today-slide.active');
     assert.deepEqual(
       await afternoonSlide.locator('[data-habit-id] .habit-name').allTextContents(),
-      ['Completed task B','Pending task C','Pending morning carryover','Completed afternoon task'],
-      'Pending carryovers should appear before completed habits in the Afternoon slide'
+      ['Completed afternoon task'],
+      'The Afternoon slide should contain only habits scheduled for Afternoon'
     );
-    const carryoverRow = afternoonSlide.locator('[data-habit-id]').filter({
-      has:timePage.getByText('Pending morning carryover',{exact:true})
-    });
-    await carryoverRow.locator('.slot-pill').getByText('Morning',{exact:true}).waitFor();
+    assert.equal(await afternoonSlide.getByText('Pending morning carryover',{exact:true}).count(),0,
+      'A pending Morning habit must not be duplicated into the Afternoon slide');
 
     assert.deepEqual(timeErrors, [], `Unexpected time-of-day browser errors: ${timeErrors.join('; ')}`);
     await timeContext.close();

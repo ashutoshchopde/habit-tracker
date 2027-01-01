@@ -236,6 +236,11 @@ test('Today controller composes active habits, archived habits, filters, progres
   assert.deepEqual(harness.calls.archived[0].archived.map(habit=>habit.id),['archived']);
   assert.equal(harness.calls.backup[0].show,true);
   assert.ok(harness.calls.carousels.length>0);
+  assert.equal(harness.state.carouselSlotKey,null,
+    'automatic initial carousel selection must not become a remembered user choice');
+  harness.calls.carousels[0].context.onCarouselStateChange(1,'evening');
+  assert.equal(harness.state.carouselSlotKey,'evening',
+    'explicit carousel navigation must remain selected across rerenders');
   assert.ok(harness.calls.row.length>0);
   assert.deepEqual(harness.calls.inlineActions,['habit']);
   assert.deepEqual(harness.habits.map(habit=>habit.id),originalOrder,
