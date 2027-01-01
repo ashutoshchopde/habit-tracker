@@ -548,7 +548,14 @@ const storageFactories = (() => {
         record=value===null?null:{key:name,value};
       }
       if(!record || typeof record.value!=='string') return null;
-      return vaultEnabled?decryptVaultValue(record.value,vaultKey,name):record.value;
+      const sessionKey=vaultEnabled?vaultKey:null;
+      const value=vaultEnabled
+        ?await decryptVaultValue(record.value,sessionKey,name)
+        :record.value;
+      if(locked || (vaultEnabled && vaultKey!==sessionKey)){
+        throw vaultError('VAULT_LOCKED','Protected device data was locked while the read was in progress.');
+      }
+      return value;
     }
 
     async function getItemsByPrefixAsync(prefix){
@@ -570,10 +577,14 @@ const storageFactories = (() => {
       }else{
         records=Array.from(cache,([key,value])=>({key,value})).filter(record=>record.key.startsWith(prefix));
       }
+      const sessionKey=vaultEnabled?vaultKey:null;
       const values=await mapInChunks(records,async record=>[
         record.key,
-        vaultEnabled?await decryptVaultValue(record.value,vaultKey,record.key):record.value
+        vaultEnabled?await decryptVaultValue(record.value,sessionKey,record.key):record.value
       ]);
+      if(locked || (vaultEnabled && vaultKey!==sessionKey)){
+        throw vaultError('VAULT_LOCKED','Protected device data was locked while the read was in progress.');
+      }
       return new Map(values);
     }
 
