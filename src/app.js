@@ -2288,7 +2288,8 @@ async function collectExportSnapshot(snapshotState = state, options = {}){
         ?await HabitStorage.getItemAsync(QUICK_LOG_FAVORITES_KEY)
         :HabitStorage.getItem(QUICK_LOG_FAVORITES_KEY);
       quickLogFavorites=raw?JSON.parse(raw):{};
-    }catch{
+    }catch(error){
+      if(error && error.code==='VAULT_CORRUPT') throw error;
       recordAppDiagnostic('app-preferences-read-failed');
     }
     preferences={
