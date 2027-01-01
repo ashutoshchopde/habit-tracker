@@ -161,6 +161,28 @@ function createActivityStore(storage, options) {
     return records.sort((a, b) => a.date.localeCompare(b.date));
   }
 
+  async function listForMonthAsync(habitId,yearMonth) {
+    if(typeof habitId!=='string' || !HABIT_ID_PATTERN.test(habitId)) return [];
+    if(typeof yearMonth!=='string' || !/^\\d{4}-(?:0[1-9]|1[0-2])$/.test(yearMonth)){
+      throw new TypeError('Invalid activity month');
+    }
+    const key=prefix+habitId+':'+yearMonth;
+    const raw=typeof storage.getItemAsync==='function'
+      ?await storage.getItemAsync(key):storage.getItem(key);
+    if(raw===null) return [];
+    if(typeof raw!=='string') throw new Error('Activity bucket contains an invalid value');
+    let parsed;
+    try{parsed=JSON.parse(raw);}
+    catch{throw new Error('Activity bucket contains invalid JSON');}
+    const bucket=sanitizeBucket(parsed,yearMonth);
+    if(!bucket) throw new Error('Activity bucket failed schema validation');
+    return Object.entries(bucket.days).map(([day,entry])=>({
+      habitId,
+      date:yearMonth+'-'+day.padStart(2,'0'),
+      ...entry
+    })).sort((left,right)=>left.date.localeCompare(right.date));
+  }
+
   async function listForHabitAsync(habitId) {
     if (typeof habitId !== 'string' || !HABIT_ID_PATTERN.test(habitId)) return [];
     if (typeof storage.getItemsByPrefixAsync !== 'function') return listForHabit(habitId);
@@ -282,6 +304,7 @@ function createActivityStore(storage, options) {
     remove: remove,
     listForHabit: listForHabit,
     listForHabitAsync: listForHabitAsync,
+    listForMonthAsync: listForMonthAsync,
     sanitizeBucketString: sanitizeBucketString,
     migrateLegacyCompletions: migrateLegacyCompletions
   });
