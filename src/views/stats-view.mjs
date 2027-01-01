@@ -2650,7 +2650,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
   windowSelect.onchange=event=>{
     const val=Number(event && event.target ? event.target.value : windowSelect.value);
     filters.windowDays=[7,14,30,90].includes(val) ? val : 7;
-    void renderDashboardBody();
+    return renderDashboardBody();
   };
   directionSelect.onchange=event=>{
     filters.direction=event && event.target ? event.target.value : directionSelect.value;
