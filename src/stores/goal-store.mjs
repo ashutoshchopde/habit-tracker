@@ -126,6 +126,26 @@ function createGoalStore(storage, options) {
     return events.sort((a, b) => a.date.localeCompare(b.date) ||
       String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || a.id.localeCompare(b.id));
   }
+  async function listForHabitAsync(habitId) {
+    if (typeof habitId !== 'string' || !HABIT_ID.test(habitId)) return [];
+    if (typeof storage.getItemsByPrefixAsync !== 'function') return listForHabit(habitId);
+    const start = prefix + habitId + ':';
+    const buckets = await storage.getItemsByPrefixAsync(start);
+    const events = [];
+    for (const [key, raw] of buckets) {
+      if (typeof key !== 'string' || !key.startsWith(start) || typeof raw !== 'string') continue;
+      const month = key.slice(start.length);
+      if (!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(month)) continue;
+      let parsed;
+      try { parsed = JSON.parse(raw); }
+      catch (_) { throw new Error('Goal event bucket contains invalid JSON'); }
+      const clean = sanitizeBucket(parsed, habitId, month);
+      if (!clean) throw new Error('Goal event bucket failed schema validation');
+      events.push(...clean.events);
+    }
+    return events.sort((a, b) => a.date.localeCompare(b.date) ||
+      String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || a.id.localeCompare(b.id));
+  }
   function add(event) {
     if (!isObject(event) || typeof event.habitId !== 'string' || !validDate(event.date)) {
       throw new TypeError('Goal event requires habitId and date');
@@ -162,7 +182,7 @@ function createGoalStore(storage, options) {
       return clean ? JSON.stringify(clean) : null;
     } catch (_) { return null; }
   }
-  return Object.freeze({ add: add, remove: remove, listForHabit: listForHabit, sanitizeBucketString: sanitizeBucketString });
+  return Object.freeze({ add: add, remove: remove, listForHabit: listForHabit, listForHabitAsync: listForHabitAsync, sanitizeBucketString: sanitizeBucketString });
 }
 export const HabitGoalStore = Object.freeze({
   SCHEMA_VERSION: SCHEMA_VERSION, PREFIX: PREFIX,
