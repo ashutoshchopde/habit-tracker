@@ -460,6 +460,36 @@ async function main(){
     ),crossTabKeys);
     assert.equal(await peer.evaluate(()=>window.__HT_TEST_API__.storage.isVaultEnabled),true,
       'the peer tab must independently decrypt the protected remote batch');
+
+    // Concurrent writers in separate tabs must not lose each other's key-index updates.
+    const concurrentKeys=['ht:test:concurrent:page','ht:test:concurrent:peer'];
+    await Promise.all([
+      page.evaluate(async()=>{
+        await window.__HT_TEST_API__.storage.applyBatch({
+          setEntries:[['ht:test:concurrent:page','written by first tab']],removeKeys:[]
+        });
+        await window.__HT_TEST_API__.storage.flush();
+      }),
+      peer.evaluate(async()=>{
+        await window.__HT_TEST_API__.storage.applyBatch({
+          setEntries:[['ht:test:concurrent:peer','written by second tab']],removeKeys:[]
+        });
+        await window.__HT_TEST_API__.storage.flush();
+      })
+    ]);
+    const concurrentValues=await page.evaluate(keys=>keys.map(key=>
+      window.__HT_TEST_API__.storage.getItem(key)
+    ),concurrentKeys);
+    assert.deepEqual(concurrentValues,['written by first tab','written by second tab'],
+      'concurrent tabs must preserve both records and their authenticated key-index entries');
+    await page.evaluate(async keys=>{
+      await window.__HT_TEST_API__.storage.applyBatch({setEntries:[],removeKeys:keys});
+      await window.__HT_TEST_API__.storage.flush();
+    },concurrentKeys);
+    await peer.waitForFunction(keys=>keys.every(key=>
+      window.__HT_TEST_API__.storage.getItem(key)===null
+    ),concurrentKeys);
+
     await page.evaluate(async keys=>{
       await window.__HT_TEST_API__.storage.applyBatch({setEntries:[],removeKeys:keys});
       await window.__HT_TEST_API__.storage.flush();
