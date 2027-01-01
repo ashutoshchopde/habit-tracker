@@ -66,6 +66,20 @@ test('snapshot loader validates dependencies and habit identifiers',async()=>{
   assert.deepEqual(activityStore.calls,['valid-habit']);
 });
 
+test('snapshot loader disables caching when an adapter cannot report scoped revisions',async()=>{
+  await ready;
+  const storage=createStorage();
+  delete storage.revisionForPrefixes;
+  const activityStore=createActivityAdapter(new Map([
+    ['legacy_adapter',[createActivity('legacy_adapter','2026-12-01')]]
+  ]));
+  const loader=createActivityHistorySnapshotStore(storage,activityStore);
+  const result=await loader.loadForHabits([{id:'legacy_adapter'}]);
+  assert.deepEqual(result,{loaded:false,unsupported:true,revision:null});
+  assert.equal(loader.getActivityRecord('legacy_adapter','2026-12-01'),undefined);
+  assert.equal(loader.revision,null);
+});
+
 test('snapshot loader batches scoped activity and legacy reads and exposes indexed lookups',async()=>{
   await ready;
   const records=new Map([
