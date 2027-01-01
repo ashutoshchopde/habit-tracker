@@ -2461,14 +2461,14 @@ export function renderSreReliabilityOverview(view,habits,today,context){
       filters.category='all';
       filters.status='all';
       filters.habitId='all';
-      renderDashboardBody();
+      return renderDashboardBody();
     };
     const showBuildRisks=()=>{
       filters.direction='build';
       filters.category='all';
       filters.status='at-risk';
       filters.habitId='all';
-      renderDashboardBody();
+      return renderDashboardBody();
     };
     addKpi(
       'Missed leeway left',
