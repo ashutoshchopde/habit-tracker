@@ -724,7 +724,10 @@ test('Habit Form View is a named ESM dependency and is included in PWA precache'
 test('Habit Form Controller owns the form workflow and is included in PWA precache',()=>{
   assert.match(app,/^import \{ createHabitFormController \} from '\.\/controllers\/habit-form-controller\.mjs';/m);
   assert.match(app,/const habitFormController = createHabitFormController\(\{/);
-  assert.match(app,/function openHabitForm\(habit\)\s*\{\s*return habitFormController\.open\(habit\);\s*\}/);
+  assert.match(app,/async function openHabitForm\(habit\)/,
+    'opening an existing habit must await history locks before handing off to the form controller');
+  assert.match(app,/await getHabitFormHistoryLocksAsync\(habit\.id\)/);
+  assert.match(app,/habitFormController\.open\(habit,historyLocks\)/);
   assert.match(habitFormController,/^export function createHabitFormController\(/m);
   assert.doesNotMatch(habitFormController,/window\.HabitFormController|globalThis\.HabitFormController/);
   assert.ok(generatedSw.includes('./src/controllers/habit-form-controller.mjs'));

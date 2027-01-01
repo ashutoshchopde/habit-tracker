@@ -21,8 +21,7 @@ export function createTodoStore(storage, sanitizeTasks){
     return tasks;
   }
 
-  function read(legacyTasks){
-    const raw=storage.getItem(TODO_STORAGE_KEY);
+  function snapshot(raw,legacyTasks){
     if(raw===null){
       const tasks=normalize(legacyTasks);
       const hasLegacyTasks=tasks.length>0;
@@ -53,11 +52,22 @@ export function createTodoStore(storage, sanitizeTasks){
     });
   }
 
+  function read(legacyTasks){
+    return snapshot(storage.getItem(TODO_STORAGE_KEY),legacyTasks);
+  }
+
+  async function readAsync(legacyTasks){
+    const raw=typeof storage.getItemAsync==='function'
+      ?await storage.getItemAsync(TODO_STORAGE_KEY)
+      :storage.getItem(TODO_STORAGE_KEY);
+    return snapshot(raw,legacyTasks);
+  }
+
   function save(tasks){
     const clean=normalize(tasks);
     setStorageItem(storage,TODO_STORAGE_KEY,JSON.stringify(clean),'To-Do list');
     return clean;
   }
 
-  return Object.freeze({read,save});
+  return Object.freeze({read,readAsync,save});
 }

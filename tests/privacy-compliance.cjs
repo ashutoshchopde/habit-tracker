@@ -114,8 +114,9 @@ test('GDPR access and portability backup includes every personal dataset and sav
     'the portable JSON snapshot must include user-created quick-log favourites');
   const exportBlock=app.slice(app.indexOf('function collectExportSnapshot'),app.indexOf('function listLegacyLocalAppKeys'));
   for(const prefix of ['DATA_PREFIX','NOTE_PREFIX','ACTIVITY_PREFIX','GOAL_PREFIX']){
-    assert.ok(exportBlock.includes('startsWith('+prefix+')'),
-      'the portable snapshot must include '+prefix+' records');
+    assert.ok(exportBlock.includes('readPrefix('+prefix+')') ||
+      exportBlock.includes('startsWith('+prefix+')'),
+      'the portable snapshot must include '+prefix+' records through an async prefix read or legacy fallback');
   }
   assert.match(app,/clean\.preferences\.stats/);
   assert.match(app,/clean\.preferences\.quickLogFavorites/);

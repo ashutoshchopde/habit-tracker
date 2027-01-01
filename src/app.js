@@ -233,10 +233,14 @@ const todoStore = createTodoStore({
   // Resolve the active adapter on each operation so browser tests can swap
   // storage implementations without leaving this store bound to an old one.
   getItem:key=>HabitStorage.getItem(key),
+  getItemAsync:key=>typeof HabitStorage.getItemAsync==='function'
+    ?HabitStorage.getItemAsync(key):Promise.resolve(HabitStorage.getItem(key)),
   setItem:(key,value)=>HabitStorage.setItem(key,value)
 },sanitizeStoredTodos);
 const customListStore = createCustomListStore({
   getItem:key=>HabitStorage.getItem(key),
+  getItemAsync:key=>typeof HabitStorage.getItemAsync==='function'
+    ?HabitStorage.getItemAsync(key):Promise.resolve(HabitStorage.getItem(key)),
   setItem:(key,value)=>HabitStorage.setItem(key,value)
 },CustomListModel);
 const activityStore = HabitActivityStore.createActivityStore(HabitStorage);
@@ -822,7 +826,8 @@ function currentTimeSlot(){
 /* ---------- storage ---------- */
 async function loadMeta(){
   let parsed=null;
-  const raw=HabitStorage.getItem(META_KEY);
+  const raw=typeof HabitStorage.getItemAsync==='function'
+    ?await HabitStorage.getItemAsync(META_KEY):HabitStorage.getItem(META_KEY);
   if(raw){
     try { parsed=JSON.parse(raw); }
     catch {
@@ -834,8 +839,11 @@ async function loadMeta(){
   const hasMetadata=Boolean(parsed && Array.isArray(parsed.habits));
   // The dedicated record takes precedence. When it is absent, TodoStore uses
   // the old meta.todos array as a one-time migration source.
-  const todoSnapshot=todoStore.read(hasMetadata ? parsed.todos : undefined);
-  const customListSnapshot=customListStore.read();
+  const todoSnapshot=typeof todoStore.readAsync==='function'
+    ?await todoStore.readAsync(hasMetadata ? parsed.todos : undefined)
+    :todoStore.read(hasMetadata ? parsed.todos : undefined);
+  const customListSnapshot=typeof customListStore.readAsync==='function'
+    ?await customListStore.readAsync():customListStore.read();
   customListData=customListSnapshot.data;
   let metaChanged=false;
   if(hasMetadata){
@@ -848,7 +856,9 @@ async function loadMeta(){
     const preferences=SettingsModel.sanitizeAppPreferences(
       parsed,themeSettings,sanitizeName
     );
-    const habits=parsed.habits.map((habit,index)=>migrateHabit(habit,index,categoryOptions)).filter(Boolean);
+    const habits=(await Promise.all(parsed.habits.map((habit,index)=>
+      migrateHabit(habit,index,categoryOptions)
+    ))).filter(Boolean);
     const validHabitIds=new Set(habits.map(habit=>habit.id));
     const reconciledVacation=SettingsModel.reconcileExpiredVacation(
       parsed.vacation,formatLocalDate(todayDate()),validHabitIds
@@ -900,7 +910,7 @@ function sanitizeTrackingConfig(h){
   if (targetValue === null || !unit) return { trackingType:'binary', targetValue:null, unit:'' };
   return { trackingType:trackingType, targetValue:targetValue, unit:unit };
 }
-function migrateHabit(h, i, categoryOptions=getHabitCategories()){
+async function migrateHabit(h, i, categoryOptions=getHabitCategories()){
   if (!h || typeof h !== 'object') return null;
   if (!h.id || !/^[A-Za-z0-9_-]{1,64}$/.test(h.id)) h.id = 'h' + i + Date.now().toString(36);
   if (typeof h.order !== 'number') h.order = i;
@@ -918,20 +928,22 @@ function migrateHabit(h, i, categoryOptions=getHabitCategories()){
   if (!['morning','afternoon','evening','anytime'].includes(h.timeOfDay)) h.timeOfDay = 'anytime';
   if (!h.startDate) {
     let earliest = null;
-    for (const k of HabitStorage.keys()) {
-      if (k.startsWith(`${DATA_PREFIX}${h.id}:`)) {
-        const match = k.match(/:(\d{4})-(\d{2})$/);
-        if (match) {
-          const y = parseInt(match[1], 10), m = parseInt(match[2], 10) - 1;
-          const mask = parseInt(HabitStorage.getItem(k), 36);
-          if (Number.isFinite(mask)) {
-            for (let d = 1; d <= daysInMonth(y, m); d++) {
-              if (getBit(mask, d - 1) === 1) {
-                const date = new Date(y, m, d);
-                if (!earliest || date < earliest) earliest = date;
-              }
-            }
-          }
+    const prefix=`${DATA_PREFIX}${h.id}:`;
+    const history=typeof HabitStorage.getItemsByPrefixAsync==='function'
+      ?await HabitStorage.getItemsByPrefixAsync(prefix)
+      :new Map(HabitStorage.keys().filter(key=>key.startsWith(prefix)).map(key=>[
+        key,HabitStorage.getItem(key)
+      ]));
+    for(const [key,raw] of history){
+      const match=key.match(/:(\d{4})-(\d{2})$/);
+      if(!match) continue;
+      const y=parseInt(match[1],10),m=parseInt(match[2],10)-1;
+      const mask=parseInt(raw,36);
+      if(!Number.isFinite(mask)) continue;
+      for(let d=1;d<=daysInMonth(y,m);d++){
+        if(getBit(mask,d-1)===1){
+          const date=new Date(y,m,d);
+          if(!earliest || date<earliest) earliest=date;
         }
       }
     }
@@ -2221,7 +2233,9 @@ async function applyImport(clean){
   const isAppDataKey = key => key === META_KEY || key === TODO_STORAGE_KEY || key === CUSTOM_LIST_STORAGE_KEY || key === STATS_PREFERENCES_KEY ||
     key === QUICK_LOG_FAVORITES_KEY || key.startsWith(DATA_PREFIX) ||
     key.startsWith(NOTE_PREFIX) || key.startsWith(ACTIVITY_PREFIX) || key.startsWith(GOAL_PREFIX);
-  const removeKeys = HabitStorage.keys().filter(isAppDataKey);
+  const existingKeys=typeof HabitStorage.keysAsync==='function'
+    ?await HabitStorage.keysAsync():HabitStorage.keys();
+  const removeKeys=existingKeys.filter(isAppDataKey);
   const setEntries = [
     [META_KEY,serializeMetaRecord(clean.meta)],
     [TODO_STORAGE_KEY,JSON.stringify(sanitizeStoredTodos(clean.meta.todos))],
@@ -2265,11 +2279,26 @@ async function applyImport(clean){
 }
 
 /* ---------- export / import ---------- */
-function collectExportSnapshot(snapshotState = state, options = {}){
-  const preferences = options.preferences || {
-    stats:statsController.getPreferences(),
-    quickLogFavorites:habitDetailController.sanitizeQuickLogFavorites(habitDetailController.readQuickLogFavorites(),snapshotState.habits)
-  };
+async function collectExportSnapshot(snapshotState = state, options = {}){
+  let preferences=options.preferences;
+  if(!preferences){
+    let quickLogFavorites={};
+    try{
+      const raw=typeof HabitStorage.getItemAsync==='function'
+        ?await HabitStorage.getItemAsync(QUICK_LOG_FAVORITES_KEY)
+        :HabitStorage.getItem(QUICK_LOG_FAVORITES_KEY);
+      quickLogFavorites=raw?JSON.parse(raw):{};
+    }catch(error){
+      if(error && error.code==='VAULT_CORRUPT') throw error;
+      recordAppDiagnostic('app-preferences-read-failed');
+    }
+    preferences={
+      stats:statsController.getPreferences(),
+      quickLogFavorites:habitDetailController.sanitizeQuickLogFavorites(
+        quickLogFavorites,snapshotState.habits
+      )
+    };
+  }
   const data = {
     app:'habit-tracker',
     version:APP_DATA_SCHEMA_VERSION,
@@ -2288,24 +2317,39 @@ function collectExportSnapshot(snapshotState = state, options = {}){
     data.customLists=CustomListModel.sanitizeData(customListData);
   }
   const excludedHabitId=typeof options.excludeHabitId==='string' ? options.excludeHabitId : '';
-  const validSnapshotIds=new Set(
-    (Array.isArray(snapshotState.habits) ? snapshotState.habits : [])
-      .filter(habit=>habit && habit.id && habit.id!==excludedHabitId)
-      .map(habit=>habit.id)
-  );
-  data.meta.vacation=SettingsModel.sanitizeVacation(snapshotState.vacation,validSnapshotIds);
   const belongsToExcludedHabit = key => excludedHabitId && (
     key.startsWith(DATA_PREFIX + excludedHabitId + ':') ||
     key.startsWith(NOTE_PREFIX + excludedHabitId + ':') ||
     key.startsWith(ACTIVITY_PREFIX + excludedHabitId + ':') ||
     key.startsWith(GOAL_PREFIX + excludedHabitId + ':')
   );
-  for (const k of HabitStorage.keys()){
-    if(belongsToExcludedHabit(k)) continue;
-    if (k.startsWith(DATA_PREFIX)) data.data[k] = HabitStorage.getItem(k);
-    if (k.startsWith(NOTE_PREFIX)) data.notes[k] = HabitStorage.getItem(k);
-    if (k.startsWith(ACTIVITY_PREFIX)) data.activities[k] = HabitStorage.getItem(k);
-    if (k.startsWith(GOAL_PREFIX)) data.goalEvents[k] = HabitStorage.getItem(k);
+  const readPrefix=async prefix=>{
+    if(typeof HabitStorage.getItemsByPrefixAsync==='function'){
+      return HabitStorage.getItemsByPrefixAsync(prefix);
+    }
+    const entries=new Map();
+    for(const key of HabitStorage.keys()){
+      if(key.startsWith(prefix)) entries.set(key,HabitStorage.getItem(key));
+    }
+    return entries;
+  };
+  const [legacyData,notes,activities,goalEvents]=await Promise.all([
+    readPrefix(DATA_PREFIX),
+    readPrefix(NOTE_PREFIX),
+    readPrefix(ACTIVITY_PREFIX),
+    readPrefix(GOAL_PREFIX)
+  ]);
+  for(const [key,value] of legacyData){
+    if(!belongsToExcludedHabit(key)) data.data[key]=value;
+  }
+  for(const [key,value] of notes){
+    if(!belongsToExcludedHabit(key)) data.notes[key]=value;
+  }
+  for(const [key,value] of activities){
+    if(!belongsToExcludedHabit(key)) data.activities[key]=value;
+  }
+  for(const [key,value] of goalEvents){
+    if(!belongsToExcludedHabit(key)) data.goalEvents[key]=value;
   }
   return data;
 }
@@ -2351,14 +2395,17 @@ async function deleteHabitAndHistory(habitId){
     };
     const nextStatsPreferences=statsController.getPreferences();
     const nextFavorites=habitDetailController.sanitizeQuickLogFavorites(habitDetailController.readQuickLogFavorites(),nextState.habits);
-    const keys=HabitStorage.keys();
-    const matchesDeletedHabit = key =>
-      key.startsWith(DATA_PREFIX + habitId + ':') ||
-      key.startsWith(NOTE_PREFIX + habitId + ':') ||
-      key.startsWith(ACTIVITY_PREFIX + habitId + ':') ||
-      key.startsWith(GOAL_PREFIX + habitId + ':');
+    const historyPrefixes=[
+      DATA_PREFIX + habitId + ':',
+      NOTE_PREFIX + habitId + ':',
+      ACTIVITY_PREFIX + habitId + ':',
+      GOAL_PREFIX + habitId + ':'
+    ];
+    const historyKeys=typeof HabitStorage.getKeysByPrefixAsync==='function'
+      ?(await Promise.all(historyPrefixes.map(prefix=>HabitStorage.getKeysByPrefixAsync(prefix)))).flat()
+      :HabitStorage.keys().filter(key=>historyPrefixes.some(prefix=>key.startsWith(prefix)));
     const removeKeys=[
-      ...keys.filter(matchesDeletedHabit),
+      ...new Set(historyKeys),
       AUTOBACKUP_1,AUTOBACKUP_2,AUTOBACKUP_TIME,BACKUP_FAILED_FLAG
     ];
     // Commit the deletion and clear both old restore points atomically; old
@@ -2374,6 +2421,9 @@ async function deleteHabitAndHistory(habitId){
     state=nextState;
     statsController.setPreferences(nextStatsPreferences);
     _monthCache=new Map();
+    const matchesDeletedHabit=key=>historyPrefixes.some(prefix=>key.startsWith(prefix)) ||
+      key===AUTOBACKUP_1 || key===AUTOBACKUP_2 ||
+      key===AUTOBACKUP_TIME || key===BACKUP_FAILED_FLAG;
     const legacyRemoved=removeLegacyLocalAppKeys(matchesDeletedHabit);
     if(!legacyRemoved){
       return {deleted:true,backupSaved:false,legacyCleanupFailed:true};
@@ -2399,7 +2449,9 @@ async function eraseAllAppData(){
   try{
     // Restrict deletion to this app's namespace. Cache Storage and browser
     // storage are origin-shared; never clear unrelated same-origin apps.
-    const appKeys=HabitStorage.keys().filter(key=>key.startsWith('ht:'));
+    const listStorageKeys=async()=>typeof HabitStorage.keysAsync==='function'
+      ?await HabitStorage.keysAsync():HabitStorage.keys();
+    const appKeys=(await listStorageKeys()).filter(key=>key.startsWith('ht:'));
     await HabitStorage.applyBatch({setEntries:[],removeKeys:appKeys});
     if(HabitStorage.isVaultEnabled){
       await HabitStorage.disableEncryption();
@@ -2420,14 +2472,14 @@ async function eraseAllAppData(){
     // Resetting theme and rendering may write fresh default bootstrap/meta
     // values. Remove those as the final operation so a completed erasure
     // leaves no app-owned records in either active or legacy browser storage.
-    const postRenderKeys=HabitStorage.keys().filter(key=>key.startsWith('ht:'));
+    const postRenderKeys=(await listStorageKeys()).filter(key=>key.startsWith('ht:'));
     if(postRenderKeys.length){
       await HabitStorage.applyBatch({setEntries:[],removeKeys:postRenderKeys});
     }
     if(!removeLegacyLocalAppKeys(()=>true)) return false;
     window.localStorage.removeItem(THEME_CACHE_KEY);
     await HabitStorage.flush();
-    return HabitStorage.keys().every(key=>!key.startsWith('ht:')) &&
+    return (await listStorageKeys()).every(key=>!key.startsWith('ht:')) &&
       listLegacyLocalAppKeys()?.length===0;
   }catch{
     recordAppDiagnostic('app-erasure-failed');
@@ -2451,65 +2503,97 @@ function saveExportFile(json){
 }
 
 /* ---------- CSV ---------- */
-function buildCSVContent(){
+async function buildCSVContent(){
   let csv = 'Date,Habit,Status,Actual,Target,Unit,Note,TimeOfDay\n';
-  for (const h of state.habits){
-    const dates = new Set();
-    try {
-      activityStore.listForHabit(h.id).forEach(record => dates.add(record.date));
-    } catch {
+  const readPrefix=async prefix=>{
+    if(typeof HabitStorage.getItemsByPrefixAsync==='function'){
+      return HabitStorage.getItemsByPrefixAsync(prefix);
+    }
+    const entries=new Map();
+    for(const key of HabitStorage.keys()){
+      if(key.startsWith(prefix)) entries.set(key,HabitStorage.getItem(key));
+    }
+    return entries;
+  };
+  for(const h of state.habits){
+    let activityRecords=[];
+    try{
+      activityRecords=typeof activityStore.listForHabitAsync==='function'
+        ?await activityStore.listForHabitAsync(h.id):activityStore.listForHabit(h.id);
+    }catch(error){
+      if(error && error.code==='VAULT_CORRUPT') throw error;
       recordAppDiagnostic('storage-read-failed');
       console.warn('Activity records could not be read for CSV export.');
     }
-    const legacyPrefix = DATA_PREFIX + h.id + ':';
-    for (const key of HabitStorage.keys()){
-      if (!key.startsWith(legacyPrefix)) continue;
-      const match = key.slice(legacyPrefix.length).match(/^(\d{4})-(\d{2})$/);
-      if (!match) continue;
-      const year = Number(match[1]), month = Number(match[2]) - 1;
-      const mask = parseInt(HabitStorage.getItem(key),36);
-      if (!Number.isFinite(mask)) continue;
-      for (let day=1;day<=daysInMonth(year,month);day++){
-        if (getBit(mask,day-1) === 1) dates.add(formatLocalDate(new Date(year,month,day)));
+    const [legacyHistory,notes]=await Promise.all([
+      readPrefix(DATA_PREFIX+h.id+':'),
+      readPrefix(NOTE_PREFIX+h.id+':')
+    ]);
+    const activityByDate=new Map(activityRecords.map(record=>[record.date,record]));
+    const dates=new Set(activityByDate.keys());
+    for(const [key,raw] of legacyHistory){
+      const match=key.slice((DATA_PREFIX+h.id+':').length).match(/^(\d{4})-(\d{2})$/);
+      if(!match) continue;
+      const year=Number(match[1]),month=Number(match[2])-1;
+      const mask=parseInt(raw,36);
+      if(!Number.isFinite(mask)) continue;
+      for(let day=1;day<=daysInMonth(year,month);day++){
+        if(getBit(mask,day-1)===1){
+          dates.add(formatLocalDate(new Date(year,month,day)));
+        }
       }
     }
-    for (const dateString of Array.from(dates).sort()){
-      const date = new Date(dateString + 'T00:00:00');
-      const record = getActivityRecordForDate(h,date);
-      const legacyDone = getBit(loadMonth(h.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
-      let status = '', actual = '', target = '', unit = '';
-      if (record && record.status === 'skipped'){
-        status = getSkippedActivityLabel(record);
-      } else if (['quantitative','timer'].includes(h.trackingType)){
-        const progress = getTrackingProgress(h,date);
-        if (!record && !legacyDone) continue;
-        actual = h.trackingType === 'timer'
-          ? (record && Number.isFinite(record.durationSeconds) ? record.durationSeconds : progress.current)
-          : (record && Number.isFinite(record.value) ? record.value : progress.current);
-        target = h.targetValue;
-        unit = h.unit;
-        status = progress.complete ? 'Completed' : Number(actual) > 0 ? 'Partial' : 'Not completed';
-      } else if (record && record.status === 'partial'){
-        status = 'Partial';
-      } else if ((record && record.status === 'completed') || legacyDone){
-        status = 'Done';
-      } else {
+    for(const dateString of Array.from(dates).sort()){
+      const date=new Date(dateString+'T00:00:00');
+      const record=activityByDate.get(dateString)||null;
+      const rawMask=legacyHistory.get(monthKey(h.id,date.getFullYear(),date.getMonth()));
+      const parsedMask=rawMask===undefined?0:parseInt(rawMask,36);
+      const mask=Number.isFinite(parsedMask)?parsedMask>>>0:0;
+      const legacyDone=getBit(mask,date.getDate()-1)===1;
+      let status='',actual='',target='',unit='';
+      if(record && record.status==='skipped'){
+        status=getSkippedActivityLabel(record);
+      }else if(['quantitative','timer'].includes(h.trackingType)){
+        const targetValue=Number.isFinite(h.targetValue)&&h.targetValue>0?h.targetValue:0;
+        const field=h.trackingType==='timer'?'durationSeconds':'value';
+        const measured=record && Number.isFinite(record[field])?record[field]:null;
+        const current=measured!==null?measured:
+          (record && record.status==='completed' || legacyDone?targetValue:0);
+        const complete=targetValue>0 && current>=targetValue;
+        if(!record && !legacyDone) continue;
+        actual=h.trackingType==='timer'
+          ?(record && Number.isFinite(record.durationSeconds)?record.durationSeconds:current)
+          :(record && Number.isFinite(record.value)?record.value:current);
+        target=h.targetValue;
+        unit=h.unit;
+        status=complete?'Completed':Number(actual)>0?'Partial':'Not completed';
+      }else if(record && record.status==='partial'){
+        status='Partial';
+      }else if((record && record.status==='completed') || legacyDone){
+        status='Done';
+      }else{
         continue;
       }
-      const note = HabitStorage.getItem(noteKey(h.id,dateString)) || '';
+      const note=notes.get(noteKey(h.id,dateString))||'';
       csv += [
         csvCell(dateString),csvCell(h.name),csvCell(status),
         csvCell(actual),csvCell(target),csvCell(unit),csvCell(note),
         csvCell(h.timeOfDay || 'anytime')
-      ].join(',') + '\n';
+      ].join(',')+'\n';
     }
   }
   return csv;
 }
-function exportCSV(){
-  const csv = buildCSVContent();
-  downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'habits-' + formatLocalDate(new Date()) + '.csv');
-  showToast('CSV exported');
+async function exportCSV(){
+  try{
+    const csv=await buildCSVContent();
+    downloadBlob(new Blob([csv],{type:'text/csv;charset=utf-8'}),
+      'habits-'+formatLocalDate(new Date())+'.csv');
+    showToast('CSV exported');
+  }catch{
+    recordAppDiagnostic('storage-read-failed');
+    showToast('Could not export CSV. Existing data is unchanged.');
+  }
 }
 
 /* ---------- ICS ---------- */
@@ -2958,8 +3042,10 @@ function computeYearActivity(active,year,today){
 function computeWeekReview(active,weekStart,today){
   return statsController.computeWeekReview(active,weekStart,today);
 }
-function loadStatsPreferences(){
-  return statsController.loadPreferences();
+async function loadStatsPreferences(){
+  return typeof statsController.loadPreferencesAsync==='function'
+    ?await statsController.loadPreferencesAsync()
+    :statsController.loadPreferences();
 }
 async function renderStats(view,generation){
   await loadStatsViewModule();
@@ -3071,8 +3157,13 @@ async function logBreakOccurrence(habit){
 /* ---------- calendar ---------- */
 
 /* ---------- habit form ---------- */
-function openHabitForm(habit){
-  return habitFormController.open(habit);
+let habitFormOpenGeneration=0;
+async function openHabitForm(habit){
+  const generation=++habitFormOpenGeneration;
+  if(!habit) return habitFormController.open(habit);
+  const historyLocks=await getHabitFormHistoryLocksAsync(habit.id);
+  if(generation!==habitFormOpenGeneration) return false;
+  return habitFormController.open(habit,historyLocks);
 }
 function moveHabit(id, dir){
   const sorted = state.habits.slice().sort((a, b) => a.order - b.order);
@@ -3108,6 +3199,37 @@ function getHabitFormHistoryLocks(habitId){
     trackingHistoryLocked = true;
   }
   return {goalHistoryLocked,trackingHistoryLocked};
+}
+
+async function getHabitFormHistoryLocksAsync(habitId){
+  if(typeof habitId!=='string' || !/^[A-Za-z0-9_-]{1,64}$/.test(habitId)){
+    return {goalHistoryLocked:true,trackingHistoryLocked:true};
+  }
+  try{
+    const [goalEvents,activityRecords,legacyHistory]=await Promise.all([
+      typeof goalStore.listForHabitAsync==='function'
+        ?goalStore.listForHabitAsync(habitId):goalStore.listForHabit(habitId),
+      typeof activityStore.listForHabitAsync==='function'
+        ?activityStore.listForHabitAsync(habitId):activityStore.listForHabit(habitId),
+      typeof HabitStorage.getItemsByPrefixAsync==='function'
+        ?HabitStorage.getItemsByPrefixAsync(DATA_PREFIX+habitId+':')
+        :new Map(HabitStorage.keys().filter(key=>key.startsWith(DATA_PREFIX+habitId+':')).map(key=>[
+          key,HabitStorage.getItem(key)
+        ]))
+    ]);
+    const goalHistoryLocked=goalEvents.length>0;
+    const hasLegacyCompletions=Array.from(legacyHistory.values()).some(raw=>{
+      const mask=parseInt(raw,36);
+      return Number.isFinite(mask) && mask!==0;
+    });
+    return {
+      goalHistoryLocked,
+      trackingHistoryLocked:activityRecords.length>0 || hasLegacyCompletions || goalHistoryLocked
+    };
+  }catch{
+    // Unknown history must conservatively prevent changing tracked settings.
+    return {goalHistoryLocked:true,trackingHistoryLocked:true};
+  }
 }
 
 function commitHabitDraft(draft,isEdit){
@@ -3409,10 +3531,19 @@ function runSelfTest(){
 async function init(){
   console.log(`Habit Tracker v${HabitTrackerBuild.version} loaded`);
   await loadMeta();
-  firstRunPending = state.habits.length === 0 &&
-    !HabitStorage.getItem(FIRST_RUN_COMPLETED_KEY);
+  if(typeof HabitStorage.getItemAsync==='function'){
+    await Promise.all([
+      HabitStorage.getItemAsync(FIRST_RUN_COMPLETED_KEY),
+      HabitStorage.getItemAsync(AUTOBACKUP_TIME),
+      HabitStorage.getItemAsync(BACKUP_FAILED_FLAG)
+    ]);
+  }
+  const firstRunCompleted=typeof HabitStorage.getItemAsync==='function'
+    ?await HabitStorage.getItemAsync(FIRST_RUN_COMPLETED_KEY)
+    :HabitStorage.getItem(FIRST_RUN_COMPLETED_KEY);
+  firstRunPending = state.habits.length === 0 && !firstRunCompleted;
   loadThemeBootstrapSettings();
-  loadStatsPreferences();
+  await loadStatsPreferences();
   applyTextSize(state.textSize || 'standard');
   applyTheme(state.theme || 'system');
   applyAccent(state.accentColor);

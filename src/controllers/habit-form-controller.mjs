@@ -75,7 +75,7 @@ export function createHabitFormController(dependencies){
     if(currentSession === session) currentSession = null;
   }
 
-  function open(habit){
+  function open(habit,providedHistoryLocks){
     if(disposed) return false;
     const currentHabits = getHabits();
     if(!Array.isArray(currentHabits)) throw new TypeError('Habit source must return an array');
@@ -95,7 +95,7 @@ export function createHabitFormController(dependencies){
     let historyLocks = {goalHistoryLocked:false,trackingHistoryLocked:false};
     if(isEdit){
       try{
-        const result = getHistoryLocks(draft.id);
+        const result = providedHistoryLocks || getHistoryLocks(draft.id);
         historyLocks = {
           goalHistoryLocked:result?.goalHistoryLocked !== false,
           trackingHistoryLocked:result?.trackingHistoryLocked !== false

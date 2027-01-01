@@ -18,8 +18,7 @@ export function createCustomListStore(storage,model){
     }
     return clean;
   }
-  function read(){
-    const raw=storage.getItem(CUSTOM_LIST_STORAGE_KEY);
+  function snapshot(raw){
     if(raw===null){
       const data=normalize({});
       // Built-in presets are an in-memory default. Persist only user-customized
@@ -36,10 +35,19 @@ export function createCustomListStore(storage,model){
     const serialized=JSON.stringify(data);
     return Object.freeze({data,serialized,needsPersist:serialized!==raw,migrated:false});
   }
+  function read(){
+    return snapshot(storage.getItem(CUSTOM_LIST_STORAGE_KEY));
+  }
+  async function readAsync(){
+    const raw=typeof storage.getItemAsync==='function'
+      ?await storage.getItemAsync(CUSTOM_LIST_STORAGE_KEY)
+      :storage.getItem(CUSTOM_LIST_STORAGE_KEY);
+    return snapshot(raw);
+  }
   function save(value){
     const data=normalize(value);
     setStorageItem(storage,CUSTOM_LIST_STORAGE_KEY,JSON.stringify(data),'Custom lists');
     return data;
   }
-  return Object.freeze({read,save});
+  return Object.freeze({read,readAsync,save});
 }

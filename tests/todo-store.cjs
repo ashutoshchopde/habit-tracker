@@ -102,6 +102,29 @@ test('saving a To-Do list changes only ht:todo:v1',async()=>{
   assert.equal(storage.getItem(TODO_STORAGE_KEY),JSON.stringify(saved));
   assert.equal(storage.getItem('ht:meta:v1'),meta);
 });
+test('async startup read prefers the asynchronous storage API',async()=>{
+  await moduleReady;
+  const expected=[{id:'async-task',title:'Read encrypted To-Dos'}];
+  const adapter=createMemoryStorage({[TODO_STORAGE_KEY]:JSON.stringify(expected)});
+  let asyncReads=0;
+  adapter.getItem=()=>{throw new Error('sync read must not be used');};
+  adapter.getItemAsync=async key=>{
+    asyncReads++;
+    return adapter.records.has(String(key))?adapter.records.get(String(key)):null;
+  };
+  const result=await createTodoStore(adapter,sanitizeTasks).readAsync();
+  assert.equal(asyncReads,1);
+  assert.deepEqual(result.tasks,expected);
+  assert.equal(result.needsPersist,false);
+});
+
+test('async To-Do read falls back for legacy synchronous adapters',async()=>{
+  await moduleReady;
+  const expected=[{id:'legacy-async-fallback',title:'Fallback task'}];
+  const adapter=createMemoryStorage({[TODO_STORAGE_KEY]:JSON.stringify(expected)});
+  const result=await createTodoStore(adapter,sanitizeTasks).readAsync();
+  assert.deepEqual(result.tasks,expected);
+});
 
 test('store rejects incompatible dependencies',async()=>{
   await moduleReady;

@@ -2241,7 +2241,9 @@ async function main() {
     const csvPath = '/tmp/habit-tracker-e2e.csv';
     await csvDownload.saveAs(csvPath);
     const csvText = require('node:fs').readFileSync(csvPath, 'utf8');
-    assert.ok(csvText.startsWith('Date,Habit,Status,Actual,Target,Unit,Note,TimeOfDay\n'), 'CSV should include measured value, target, and unit columns');
+    const csvHeader=csvText.replace(/^\uFEFF/,'').split(/\r?\n/,1)[0];
+    assert.equal(csvHeader,'Date,Habit,Status,Actual,Target,Unit,Note,TimeOfDay',
+      'CSV should include measured value, target, and unit columns');
     assert.match(csvText, /"Evening journaling","Done"/);
 
     // Habit management: edit a habit, persist the change, then delete it with confirmation.
@@ -3672,8 +3674,8 @@ async function main() {
         'untrusted-habit::quantity-ml':[999]
       }));
       await storage.flush();
-      api.loadStatsPreferences();
-      const snapshot=api.collectExportSnapshot();
+      await api.loadStatsPreferences();
+      const snapshot=await api.collectExportSnapshot();
       const clean=api.sanitizeImport(snapshot);
       // Applying an imported snapshot must replace stale local preferences.
       storage.setItem('ht:stats_preferences:v1',JSON.stringify({sort:'attention'}));
@@ -3684,7 +3686,7 @@ async function main() {
       storage.setItem('ht:autobackup_1',safetySnapshot);
       await storage.flush();
       await api.applyImport(clean);
-      api.loadStatsPreferences();
+      await api.loadStatsPreferences();
       const safetyBackupPreserved=storage.getItem('ht:autobackup_1')===safetySnapshot;
       const automaticBackupSaved=await api.autoBackup();
       const automaticSnapshot=JSON.parse(storage.getItem('ht:autobackup_1'));

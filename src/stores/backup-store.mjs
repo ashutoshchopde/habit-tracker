@@ -32,7 +32,9 @@ export function createBackupStore(storage, keys, options){
           throw new TypeError('Backup snapshot must be JSON serializable');
         }
 
-        const previousLatest = storage.getItem(config.latestKey);
+        const previousLatest = typeof storage.getItemAsync==='function'
+          ?await storage.getItemAsync(config.latestKey)
+          :storage.getItem(config.latestKey);
 
         // This first commit is the safety boundary. Never evict an existing
         // verified slot to make room for a new backup.

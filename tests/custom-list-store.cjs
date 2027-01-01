@@ -42,6 +42,27 @@ test('custom-list persistence normalizes browser quota failures',()=>{
   assert.throws(()=>store.save({lists:[],quantityPresets:[]}),
     error=>error.name==='StorageQuotaError'&&error.code==='STORAGE_QUOTA_EXCEEDED');
 });
+test('async startup read prefers the asynchronous storage API',async()=>{
+  const expected={lists:[{id:'async-list',name:'Async list',items:[]}],quantityPresets:[]};
+  const adapter=storage([[CUSTOM_LIST_STORAGE_KEY,JSON.stringify(expected)]]);
+  let asyncReads=0;
+  adapter.getItem=()=>{throw new Error('sync read must not be used');};
+  adapter.getItemAsync=async key=>{
+    asyncReads++;
+    return adapter.values.has(key)?adapter.values.get(key):null;
+  };
+  const result=await createCustomListStore(adapter,CustomListModel).readAsync();
+  assert.equal(asyncReads,1);
+  assert.deepEqual(result.data,CustomListModel.sanitizeData(expected));
+  assert.equal(result.needsPersist,false);
+});
+
+test('async custom-list read falls back for legacy synchronous adapters',async()=>{
+  const expected={lists:[],quantityPresets:[]};
+  const adapter=storage([[CUSTOM_LIST_STORAGE_KEY,JSON.stringify(expected)]]);
+  const result=await createCustomListStore(adapter,CustomListModel).readAsync();
+  assert.deepEqual(result.data,CustomListModel.sanitizeData(expected));
+});
 
 test('store validates its required dependencies',()=>{
   assert.throws(()=>createCustomListStore(null,CustomListModel),/storage adapter/);

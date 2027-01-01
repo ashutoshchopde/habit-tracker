@@ -131,6 +131,35 @@ test('StatsController validates model, view and dependency contracts',async()=>{
   assert.throws(()=>createStatsController({...h.dependencies,calendarHistoryModel:{}}),/Calendar History model/);
 });
 
+test('Stats preferences load through the asynchronous storage API when available',async()=>{
+  await modulesReady;
+  const h=createHarness();
+  const preferences=SettingsModel.defaultStatsPreferences();
+  preferences.sort='name';
+  h.values.set('ht:stats_preferences:v1',JSON.stringify(preferences));
+  let asyncReads=0;
+  h.storage.getItem=()=>{throw new Error('synchronous read must not be used');};
+  h.storage.getItemAsync=async key=>{
+    asyncReads++;
+    return h.values.get(key)??null;
+  };
+  const loaded=await h.controller.loadPreferencesAsync();
+  assert.equal(asyncReads,1);
+  assert.equal(loaded.sort,'name');
+});
+
+test('Stats preference loading does not hide encrypted-vault integrity failures',async()=>{
+  await modulesReady;
+  const h=createHarness();
+  const error=new Error('authenticated preference record is corrupt');
+  error.code='VAULT_CORRUPT';
+  h.storage.getItemAsync=async()=>{throw error;};
+  await assert.rejects(
+    h.controller.loadPreferencesAsync(),
+    caught=>caught===error
+  );
+});
+
 test('Stats preferences load, sanitize, save and reset without leaking mutable references',async()=>{
   await modulesReady;
   const h=createHarness();

@@ -83,13 +83,18 @@ async function main(){
       const storage=window.__HT_TEST_API__.storage;
       const exact=await storage.getItemAsync('integration:durable');
       const grouped=await storage.getItemsByPrefixAsync('integration:');
+      const allKeys=await storage.keysAsync();
+      const prefixKeys=await storage.getKeysByPrefixAsync('integration:');
       let invalidPrefixRejected=false;
+      let invalidKeyPrefixRejected=false;
       try { await storage.getItemsByPrefixAsync(''); }
       catch(error){ invalidPrefixRejected=error instanceof TypeError; }
+      try { await storage.getKeysByPrefixAsync(''); }
+      catch(error){ invalidKeyPrefixRejected=error instanceof TypeError; }
       return {
         exact,
         entries:Array.from(grouped.entries()).sort((a,b)=>a[0].localeCompare(b[0])),
-        invalidPrefixRejected
+        allKeys,prefixKeys,invalidPrefixRejected,invalidKeyPrefixRejected
       };
     });
     assert.equal(asyncReads.exact,'persisted across reload');
@@ -99,6 +104,42 @@ async function main(){
     ]);
     assert.equal(asyncReads.invalidPrefixRejected,true,
       'prefix reads must reject empty or malformed selectors');
+    assert.equal(asyncReads.invalidKeyPrefixRejected,true,
+      'key-only prefix reads must reject empty or malformed selectors');
+    assert.ok(asyncReads.allKeys.includes('integration:durable'));
+    assert.deepEqual(asyncReads.prefixKeys,['integration:durable','integration:second'],
+      'key-only prefix reads must return the matching record names without reading values');
+
+    const asyncExactCache=await page.evaluate(async()=>{
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('habit-tracker-data');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      await new Promise((resolve,reject)=>{
+        const transaction=db.transaction('records','readwrite');
+        transaction.objectStore('records').put({
+          key:'integration:async-only',
+          value:'loaded through the async storage path'
+        });
+        transaction.oncomplete=resolve;
+        transaction.onerror=()=>reject(transaction.error);
+        transaction.onabort=()=>reject(transaction.error);
+      });
+      db.close();
+      const storage=window.__HT_TEST_API__.storage;
+      const value=await storage.getItemAsync('integration:async-only');
+      return {value,synchronous:storage.getItem('integration:async-only')};
+    });
+    assert.equal(asyncExactCache.value,'loaded through the async storage path');
+    assert.equal(asyncExactCache.synchronous,asyncExactCache.value,
+      'an authenticated async exact read must populate the compatibility cache');
+    await page.evaluate(async()=>{
+      await window.__HT_TEST_API__.storage.applyBatch({
+        setEntries:[],removeKeys:['integration:async-only']
+      });
+      await window.__HT_TEST_API__.storage.flush();
+    });
 
     const revisionBehavior=await page.evaluate(async()=>{
       const storage=window.__HT_TEST_API__.storage;
@@ -203,6 +244,35 @@ async function main(){
     assert.equal(migration.metadataHasTodos,false,
       'the legacy embedded task array must be removed after its separate record is committed');
 
+    // Startup migration resolves legacy start dates through the async per-habit history query.
+    const asyncStartDate=await page.evaluate(async()=>{
+      const storage=window.__HT_TEST_API__.storage;
+      const meta=JSON.parse(storage.getItem('ht:meta:v1') || '{}');
+      const habits=Array.isArray(meta.habits)?meta.habits.slice():[];
+      habits.push({
+        id:'async-start-date-habit',
+        name:'Legacy start date',
+        type:'daily',
+        order:habits.length
+      });
+      const legacyMask=(1<<6)>>>0;
+      await storage.applyBatch({
+        setEntries:[
+          ['ht:meta:v1',JSON.stringify({...meta,habits})],
+          ['ht:d:async-start-date-habit:2026-11',legacyMask.toString(36)]
+        ],
+        removeKeys:[]
+      });
+      await window.__HT_TEST_API__.loadMeta();
+      const habit=window.__HT_TEST_API__.getState().habits.find(item=>item.id==='async-start-date-habit');
+      return habit && habit.startDate;
+    });
+    assert.equal(asyncStartDate,'2026-11-07',
+      'legacy start-date migration must query only that habit history asynchronously and preserve its earliest completion');
+    const csvHistory=await page.evaluate(()=>window.__HT_TEST_API__.buildCSVContent());
+    assert.match(csvHistory,/\"2026-11-07\",\"Legacy start date\",\"Done\"/,
+      'CSV export must read legacy month history asynchronously rather than relying on a fully hydrated cache');
+
     // Encrypt current IndexedDB records with a user passphrase and verify raw persisted values are ciphertext.
     const encrypted=await page.evaluate(async passphrase=>{
       const storage=window.__HT_TEST_API__.storage;
@@ -231,11 +301,12 @@ async function main(){
           request.onsuccess=()=>resolve(request.result);
           request.onerror=()=>reject(request.error);
         });
-        const [raw,rawMeta,rawTodo,rawVaultMeta,rawNote]=await Promise.all([
-          get('integration:protected'),get('ht:meta:v1'),get('ht:todo:v1'),get('ht:__vault_meta:v1'),get('ht:test:protected-record')
+        const [raw,rawMeta,rawTodo,rawVaultMeta,rawNote,rawVaultIndex]=await Promise.all([
+          get('integration:protected'),get('ht:meta:v1'),get('ht:todo:v1'),get('ht:__vault_meta:v1'),
+          get('ht:test:protected-record'),get('ht:__vault_index:v1')
         ]);
         db.close();
-        return {raw,rawMeta,rawTodo,rawVaultMeta,rawNote};
+        return {raw,rawMeta,rawTodo,rawVaultMeta,rawNote,rawVaultIndex};
       };
 
       const beforeUpdate=await readRecords();
@@ -247,6 +318,15 @@ async function main(){
       window.__HT_TEST_API__.saveTodos(changedTodos);
       await storage.flush();
       const afterUpdate=await readRecords();
+      // Value-only changes do not alter the key inventory and should not rewrite its ciphertext.
+      storage.setItem('integration:index-membership','index entry');
+      await storage.flush();
+      const afterIndexAdd=await readRecords();
+      const indexedKeys=await storage.keysAsync();
+      const indexedPrefixKeys=await storage.getKeysByPrefixAsync('integration:');
+      storage.removeItem('integration:index-membership');
+      await storage.flush();
+      const afterIndexDelete=await readRecords();
       const legacyVaultMetadata=JSON.parse(afterUpdate.rawVaultMeta.value);
       delete legacyVaultMetadata.kdfVersion;
       const migrationDb=await new Promise((resolve,reject)=>{
@@ -259,6 +339,8 @@ async function main(){
         transaction.objectStore('records').put({
           ...afterUpdate.rawVaultMeta,value:JSON.stringify(legacyVaultMetadata)
         });
+        // Simulate a vault created before the authenticated index was introduced.
+        transaction.objectStore('records').delete('ht:__vault_index:v1');
         transaction.oncomplete=resolve;
         transaction.onerror=()=>reject(transaction.error);
         transaction.onabort=()=>reject(transaction.error);
@@ -277,12 +359,32 @@ async function main(){
         todoCiphertextChanged:afterUpdate.rawTodo.value!==beforeUpdate.rawTodo.value,
         protectedCiphertextBeforeMigration:afterUpdate.raw.value,
         noteCiphertextBeforeMigration:afterUpdate.rawNote.value,
+        vaultIndexPersisted:beforeUpdate.rawVaultIndex && beforeUpdate.rawVaultIndex.value,
+        vaultIndexStableForValueUpdate:afterUpdate.rawVaultIndex && afterUpdate.rawVaultIndex.value===beforeUpdate.rawVaultIndex.value,
+        vaultIndexChangedOnAdd:afterIndexAdd.rawVaultIndex && afterIndexAdd.rawVaultIndex.value!==afterUpdate.rawVaultIndex.value,
+        vaultIndexChangedOnDelete:afterIndexDelete.rawVaultIndex && afterIndexDelete.rawVaultIndex.value!==afterIndexAdd.rawVaultIndex.value,
+        indexedKeys,
+        indexedPrefixKeys
       };
     },LONG_VAULT_PASSPHRASE);
     assert.equal(encrypted.enabled,true);
     assert.equal(encrypted.legacyMetadataMissingKdfVersion,true,
       'the integration test must emulate the metadata format used before KDF versioning');
     assert.equal(encrypted.visible,'private habit data should not be visible in IndexedDB');
+    assert.match(encrypted.vaultIndexPersisted,/"__htVaultRecord":1/,
+      'IndexedDB vaults must persist an authenticated encrypted record-key index');
+    assert.equal(encrypted.vaultIndexPersisted.includes('integration:protected'),false,
+      'The persisted key index must not expose record names in plaintext');
+    assert.equal(encrypted.vaultIndexStableForValueUpdate,true,
+      'Updating a value under an existing key must not rewrite a key-only index');
+    assert.equal(encrypted.vaultIndexChangedOnAdd,true,
+      'Adding a record must update the encrypted index atomically');
+    assert.equal(encrypted.vaultIndexChangedOnDelete,true,
+      'Deleting a record must update the encrypted index atomically');
+    assert.ok(encrypted.indexedKeys.includes('integration:protected'),
+      'authenticated key enumeration must include protected records without decrypting them again');
+    assert.ok(encrypted.indexedPrefixKeys.includes('integration:protected'),
+      'authenticated prefix enumeration must use the encrypted index');
     assert.match(encrypted.persisted,/"__htVaultRecord":1/);
     assert.equal(encrypted.persisted.includes('private habit data'),false,
       'Raw IndexedDB values must contain authenticated ciphertext, not habit contents');
@@ -301,6 +403,8 @@ async function main(){
       'Editing a task must not re-encrypt the habits and settings metadata record');
     assert.equal(encrypted.todoCiphertextChanged,true,
       'Editing a task must update its dedicated encrypted record');
+
+
 
     // The app must remain locked on a wrong passphrase, then decrypt records only after a valid unlock.
     await page.reload({waitUntil:'networkidle'});
@@ -322,8 +426,8 @@ async function main(){
         request.onsuccess=()=>resolve(request.result);
         request.onerror=()=>reject(request.error);
       });
-      const [vaultMeta,protectedRecord,noteRecord]=await Promise.all([
-        'ht:__vault_meta:v1','integration:protected','ht:test:protected-record'
+      const [vaultMeta,protectedRecord,noteRecord,vaultIndex]=await Promise.all([
+        'ht:__vault_meta:v1','integration:protected','ht:test:protected-record','ht:__vault_index:v1'
       ].map(key=>new Promise((resolve,reject)=>{
         const request=db.transaction('records','readonly').objectStore('records').get(key);
         request.onsuccess=()=>resolve(request.result);
@@ -334,12 +438,15 @@ async function main(){
         metadata:JSON.parse(vaultMeta.value),
         protectedCiphertext:protectedRecord.value,
         noteCiphertext:noteRecord.value,
+        vaultIndexCiphertext:vaultIndex && vaultIndex.value,
         fallbackMarker:JSON.parse(localStorage.getItem('ht:__vault_meta:v1')||'null')
       };
     });
     assert.equal(kdfMigration.metadata.kdfVersion,1,
       'legacy metadata without a KDF version must be upgraded after a successful unlock');
     assert.equal(kdfMigration.metadata.iterations,600000);
+    assert.match(kdfMigration.vaultIndexCiphertext,/"__htVaultRecord":1/,
+      'A legacy vault must receive its authenticated encrypted index only after all old records decrypt successfully');
     assert.equal(kdfMigration.protectedCiphertext,encrypted.protectedCiphertextBeforeMigration,
       'a metadata-only KDF version upgrade must not rewrite protected ciphertext');
     assert.equal(kdfMigration.noteCiphertext,encrypted.noteCiphertextBeforeMigration,
@@ -362,6 +469,46 @@ async function main(){
       'The separate To-Do record must round-trip after the device vault is unlocked');
     assert.equal(unlocked.metadataHasTodos,false,
       'The app metadata record must remain independent of To-Do data');
+
+    const missingIndexedRecord=await page.evaluate(async()=>{
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('habit-tracker-data');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      const record=await new Promise((resolve,reject)=>{
+        const request=db.transaction('records','readonly').objectStore('records').get('integration:protected');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      await new Promise((resolve,reject)=>{
+        const transaction=db.transaction('records','readwrite');
+        transaction.objectStore('records').delete('integration:protected');
+        transaction.oncomplete=resolve;
+        transaction.onerror=()=>reject(transaction.error);
+        transaction.onabort=()=>reject(transaction.error);
+      });
+      db.close();
+      let code='';
+      try{await window.__HT_TEST_API__.storage.getItemsByPrefixAsync('integration:');}
+      catch(error){code=error.code||error.name;}
+      const restoreDb=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('habit-tracker-data');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      await new Promise((resolve,reject)=>{
+        const transaction=restoreDb.transaction('records','readwrite');
+        transaction.objectStore('records').put(record);
+        transaction.oncomplete=resolve;
+        transaction.onerror=()=>reject(transaction.error);
+        transaction.onabort=()=>reject(transaction.error);
+      });
+      restoreDb.close();
+      return code;
+    });
+    assert.equal(missingIndexedRecord,'VAULT_CORRUPT',
+      'an indexed encrypted record missing from IndexedDB must fail closed instead of looking like an empty history result');
 
     const locked=await page.evaluate(async()=>{
       const storage=window.__HT_TEST_API__.storage;
@@ -407,6 +554,42 @@ async function main(){
     ),crossTabKeys);
     assert.equal(await peer.evaluate(()=>window.__HT_TEST_API__.storage.isVaultEnabled),true,
       'the peer tab must independently decrypt the protected remote batch');
+
+    // Concurrent writers in separate tabs must not lose each other's key-index updates.
+    const concurrentKeys=['ht:test:concurrent:page','ht:test:concurrent:peer'];
+    await Promise.all([
+      page.evaluate(async()=>{
+        await window.__HT_TEST_API__.storage.applyBatch({
+          setEntries:[['ht:test:concurrent:page','written by first tab']],removeKeys:[]
+        });
+        await window.__HT_TEST_API__.storage.flush();
+      }),
+      peer.evaluate(async()=>{
+        await window.__HT_TEST_API__.storage.applyBatch({
+          setEntries:[['ht:test:concurrent:peer','written by second tab']],removeKeys:[]
+        });
+        await window.__HT_TEST_API__.storage.flush();
+      })
+    ]);
+    const indexedPresence=await page.evaluate(async keys=>{
+      const inventory=await window.__HT_TEST_API__.storage.keysAsync();
+      return keys.map(key=>inventory.includes(key));
+    },concurrentKeys);
+    assert.deepEqual(indexedPresence,[true,true],
+      'the authenticated index must retain both concurrent cross-tab key additions');
+    const concurrentValues=await page.evaluate(async keys=>
+      Promise.all(keys.map(key=>window.__HT_TEST_API__.storage.getItemAsync(key)))
+    ,concurrentKeys);
+    assert.deepEqual(concurrentValues,['written by first tab','written by second tab'],
+      'both concurrent cross-tab records must remain readable from IndexedDB');
+    await page.evaluate(async keys=>{
+      await window.__HT_TEST_API__.storage.applyBatch({setEntries:[],removeKeys:keys});
+      await window.__HT_TEST_API__.storage.flush();
+    },concurrentKeys);
+    await peer.waitForFunction(keys=>keys.every(key=>
+      window.__HT_TEST_API__.storage.getItem(key)===null
+    ),concurrentKeys);
+
     await page.evaluate(async keys=>{
       await window.__HT_TEST_API__.storage.applyBatch({setEntries:[],removeKeys:keys});
       await window.__HT_TEST_API__.storage.flush();
@@ -516,7 +699,7 @@ async function main(){
     await page.locator('#vault-unlock').waitFor({state:'visible'});
     await page.locator('#vault-unlock-passphrase').fill('another strong vault passphrase');
     await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
-    await page.locator('#view[role="alert"]').filter({hasText:'integrity check'}).waitFor();
+    await page.locator('#vault-unlock-error').filter({hasText:'integrity check'}).waitFor();
     const integrityDiagnostics=await page.evaluate(()=>window.__HT_TEST_API__.diagnostics.snapshot());
     assert.ok(integrityDiagnostics.some(entry=>entry.code==='vault-integrity-failed'));
     assert.ok(integrityDiagnostics.every(entry=>Object.keys(entry).length===2));
@@ -537,6 +720,56 @@ async function main(){
       });
       db.close();
     },originalRecord);
+    await page.reload({waitUntil:'networkidle'});
+    await page.locator('#vault-unlock').waitFor({state:'visible'});
+    await page.locator('#vault-unlock-passphrase').fill('another strong vault passphrase');
+    await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
+    await page.evaluate(()=>window.HabitAppReady);
+
+    // The encrypted index is itself authenticated and must fail closed when tampered.
+    const originalIndex=await page.evaluate(async()=>{
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('habit-tracker-data');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      const record=await new Promise((resolve,reject)=>{
+        const request=db.transaction('records','readonly').objectStore('records').get('ht:__vault_index:v1');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      const tamperedEnvelope=JSON.parse(record.value);
+      tamperedEnvelope.data=(tamperedEnvelope.data[0]==='A'?'B':'A')+tamperedEnvelope.data.slice(1);
+      await new Promise((resolve,reject)=>{
+        const transaction=db.transaction('records','readwrite');
+        transaction.objectStore('records').put({...record,value:JSON.stringify(tamperedEnvelope)});
+        transaction.oncomplete=resolve;
+        transaction.onerror=()=>reject(transaction.error);
+        transaction.onabort=()=>reject(transaction.error);
+      });
+      db.close();
+      return record;
+    });
+    await page.reload({waitUntil:'networkidle'});
+    await page.locator('#vault-unlock').waitFor({state:'visible'});
+    await page.locator('#vault-unlock-passphrase').fill('another strong vault passphrase');
+    await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
+    await page.locator('#view[role="alert"]').filter({hasText:'integrity check'}).waitFor();
+    await page.evaluate(async(record)=>{
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('habit-tracker-data');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      await new Promise((resolve,reject)=>{
+        const transaction=db.transaction('records','readwrite');
+        transaction.objectStore('records').put(record);
+        transaction.oncomplete=resolve;
+        transaction.onerror=()=>reject(transaction.error);
+        transaction.onabort=()=>reject(transaction.error);
+      });
+      db.close();
+    },originalIndex);
     await page.reload({waitUntil:'networkidle'});
     await page.locator('#vault-unlock').waitFor({state:'visible'});
     await page.locator('#vault-unlock-passphrase').fill('another strong vault passphrase');
