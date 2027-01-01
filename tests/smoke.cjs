@@ -3023,7 +3023,7 @@ async function main() {
     await waitForHabitAppReady(timePage);
     assert.equal(await storedTime(), 'evening', 'Edited time of day should survive a reload');
 
-    // A pending Morning habit carries into the next populated time window.
+    // A scheduled Morning habit stays in Morning; it must not carry into Evening.
     // With no Afternoon habits, only Morning and Evening pages should exist.
     await timePage.evaluate(() => {
       const api = window.__HT_TEST_API__;
@@ -3078,15 +3078,20 @@ async function main() {
       'The offscreen Morning page must be inert for keyboard and screen-reader navigation');
     await timePage.setViewportSize({width:360,height:800});
     await waitForActiveTodayWindow(timePage,1);
-    const carriedRow = timePage.locator('.today-slide.active [data-habit-id]').filter({
+    const scheduledMorningRowInEvening = timePage.locator('.today-slide.active [data-habit-id]').filter({
       has:timePage.getByText('Time control QA',{exact:true})
     });
-    await carriedRow.waitFor();
-    await carriedRow.locator('.slot-pill').getByText('Morning',{exact:true}).waitFor();
-    assert.equal(await carriedRow.locator('.habit-dot').count(),7,
+    assert.equal(await scheduledMorningRowInEvening.count(),0,
+      'A scheduled Morning habit must not be duplicated into the Evening page');
+    await activateTodayWindow(timePage,'Morning',0);
+    const scheduledMorningRow = timePage.locator('.today-slide.active [data-habit-id]').filter({
+      has:timePage.getByText('Time control QA',{exact:true})
+    });
+    await scheduledMorningRow.waitFor();
+    await scheduledMorningRow.locator('.slot-pill').getByText('Morning',{exact:true}).waitFor();
+    assert.equal(await scheduledMorningRow.locator('.habit-dot').count(),7,
       'Habit rows should show the previous seven calendar days');
-    assert.ok(await carriedRow.locator('.habit-dot').first().getAttribute('aria-label'));
-    assert.equal(await timePage.locator('.today-slide.active').getAttribute('data-slide-index'),'1');
+    assert.ok(await scheduledMorningRow.locator('.habit-dot').first().getAttribute('aria-label'));
 
     // Completing an Anytime habit in Morning keeps it checked on that page,
     // then removes it from the later Evening page.
