@@ -2233,7 +2233,9 @@ async function applyImport(clean){
   const isAppDataKey = key => key === META_KEY || key === TODO_STORAGE_KEY || key === CUSTOM_LIST_STORAGE_KEY || key === STATS_PREFERENCES_KEY ||
     key === QUICK_LOG_FAVORITES_KEY || key.startsWith(DATA_PREFIX) ||
     key.startsWith(NOTE_PREFIX) || key.startsWith(ACTIVITY_PREFIX) || key.startsWith(GOAL_PREFIX);
-  const removeKeys = HabitStorage.keys().filter(isAppDataKey);
+  const existingKeys=typeof HabitStorage.keysAsync==='function'
+    ?await HabitStorage.keysAsync():HabitStorage.keys();
+  const removeKeys=existingKeys.filter(isAppDataKey);
   const setEntries = [
     [META_KEY,serializeMetaRecord(clean.meta)],
     [TODO_STORAGE_KEY,JSON.stringify(sanitizeStoredTodos(clean.meta.todos))],
