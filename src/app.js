@@ -2798,6 +2798,41 @@ function createInlineAddAction(action){
   return host;
 }
 
+function updateConnectivityStatus(){
+  const indicator=document.getElementById('connectivity-status');
+  if(!indicator) return;
+  if(navigator.onLine===false){
+    indicator.hidden=false;
+    indicator.dataset.state='offline';
+    indicator.textContent='Offline · changes stay on this device';
+    return;
+  }
+  if(offlineAssetsReady){
+    indicator.hidden=false;
+    indicator.dataset.state='ready';
+    indicator.textContent='Offline ready';
+    return;
+  }
+  indicator.hidden=true;
+  indicator.removeAttribute('data-state');
+}
+
+let offlineAssetsReady=false;
+function initializeConnectivityStatus(){
+  window.addEventListener('online',updateConnectivityStatus);
+  window.addEventListener('offline',updateConnectivityStatus);
+  if(navigator.serviceWorker){
+    navigator.serviceWorker.addEventListener('controllerchange',updateConnectivityStatus);
+    navigator.serviceWorker.ready.then(registration=>{
+      // The active worker is only reached after its install event (including
+      // the generated precache) has completed successfully.
+      offlineAssetsReady=Boolean(registration && registration.active);
+      updateConnectivityStatus();
+    }).catch(()=>{});
+  }
+  updateConnectivityStatus();
+}
+
 function updateDockAddAction(){
   const button = document.querySelector('#tabs .tab-add');
   if (!button) return;
@@ -3385,6 +3420,7 @@ async function init(){
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { /* Persistent-storage grants are browser-controlled and optional. */ });
 
   render();
+  initializeConnectivityStatus();
 
   if (widgetTarget) {
     setTimeout(() => {

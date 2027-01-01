@@ -303,8 +303,10 @@ export function createTodayController(dependencies){
     view.renderBackupBanner(container,{
       el,
       icon,
-      show:active.length>0&&(!lastBackupAt||
-        (now.getTime()-lastBackupAt>7*86400000)),
+      // Do not treat a missing backup timestamp as an overdue backup. New
+      // installs and sample-data demos have nothing overdue to remind about.
+      show:active.length>0&&Number.isFinite(lastBackupAt)&&lastBackupAt>0&&
+        (now.getTime()-lastBackupAt>7*86400000),
       onExport:()=>{if(isActive()) openExportSheet();}
     });
 

@@ -135,7 +135,9 @@ function createHarness(options={}){
     view,
     getHabits:()=>habits,
     getUserName:()=> 'Ash',
-    getLastBackupAt:()=>new Date(2026,11,1).getTime(),
+    getLastBackupAt:()=>options.lastBackupAt===undefined
+      ?new Date(2026,11,1).getTime()
+      :options.lastBackupAt,
     todayDate:()=>new Date(today),
     getNow:()=>new Date(now),
     formatLocalDate:date=>{
@@ -241,6 +243,13 @@ test('Today controller composes active habits, archived habits, filters, progres
   assert.ok(container.children.some(child=>child.tag==='today-header'));
   assert.ok(container.children.some(child=>child.tag==='today-progress'));
   assert.ok(container.children.some(child=>child.tag==='today-carousel'));
+});
+
+test('Today does not show an overdue-backup prompt before a user has a backup history',()=>{
+  const harness=createHarness({lastBackupAt:0});
+  harness.controller.render(createNode('main'));
+  assert.equal(harness.calls.backup[0].show,false,
+    'a missing backup timestamp is not evidence that a new or sample-data user is overdue');
 });
 
 test('Today controller keeps date navigation clamped and re-renders through the application callback',()=>{

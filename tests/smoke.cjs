@@ -2095,10 +2095,10 @@ async function main() {
     await autoRestoredHabit.waitFor();
     assert.equal(await autoRestoredHabit.getAttribute('aria-pressed'), 'true');
 
-    // Encrypted export must clear the overdue warning and persist that backup status.
+    // Exercise the overdue warning only with a real, older backup timestamp.
     await page.evaluate(() => {
       const metadata = JSON.parse(localStorage.getItem('ht:meta:v1'));
-      metadata.lastBackupAt = null;
+      metadata.lastBackupAt = Date.now() - 8 * 86400000;
       localStorage.setItem('ht:meta:v1', JSON.stringify(metadata));
     });
     await page.reload({ waitUntil: 'networkidle' });

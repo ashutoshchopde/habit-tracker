@@ -113,6 +113,11 @@ test('Android install metadata declares stable identity, locale, categories and 
   }
 });
 
+test('index metadata includes Android and Apple standalone web-app capabilities',()=>{
+  assert.ok(html.includes('<meta name="apple-mobile-web-app-capable" content="yes">'));
+  assert.ok(html.includes('<meta name="mobile-web-app-capable" content="yes">'));
+});
+
 test('index metadata includes a concise description and Open Graph preview fields',()=>{
   assert.ok(html.includes('<meta name="description"'));
   assert.ok(html.includes('property="og:title"'));
@@ -120,6 +125,17 @@ test('index metadata includes a concise description and Open Graph preview field
   assert.ok(html.includes('property="og:url"'));
   assert.ok(html.includes('property="og:image"'));
   assert.ok(html.includes('name="twitter:card"'));
+});
+
+test('connectivity indicator reports offline immediately and offline-ready only after worker activation',()=>{
+  const appSource=read('src/app.js');
+  assert.match(html,/id="connectivity-status"[^>]*role="status"/);
+  assert.match(appSource,/addEventListener\('online',updateConnectivityStatus\)/);
+  assert.match(appSource,/addEventListener\('offline',updateConnectivityStatus\)/);
+  assert.match(appSource,/navigator\.serviceWorker\.ready\.then/);
+  assert.match(appSource,/offlineAssetsReady=Boolean\(registration && registration\.active\)/);
+  assert.match(appSource,/Offline · changes stay on this device/);
+  assert.match(appSource,/Offline ready/);
 });
 
 test('PWA manifest declares opaque 192/512 PNG icons and a maskable safe-area icon', () => {
