@@ -181,7 +181,10 @@ function createHarness(options = {}) {
       ? (date.getMonth() === 4 ? 'May 2026' :
         date.getMonth() === 5 ? 'June 2026' : 'Month ' + (date.getMonth() + 1) + ' ' + date.getFullYear())
       : new Intl.DateTimeFormat('en-US', display).format(date),
-    getActivityRecordForDate: (_habit, date) => records.get(localDateKey(date)) || null,
+    getActivityRecordForDate: (_habit, date) => {
+      if(options.throwOnSyncActivityReads) throw new Error('synchronous activity lookup must not be used');
+      return records.get(localDateKey(date)) || null;
+    },
     getTrackingProgress: () => null,
     formatTrackingAmount: amount => String(amount),
     isCompletedOnDate: () => false,
@@ -191,6 +194,15 @@ function createHarness(options = {}) {
     isHabitOnVacation: options.isHabitOnVacation,
     HabitStorage: {
       getItem: key => storage.get(key) || null,
+      getItemAsync: options.asyncMonthHistory
+        ?async key=>{calls.asyncExactReads=(calls.asyncExactReads||[]).concat(key);return storage.get(key)??null;}
+        :undefined,
+      getItemsByPrefixAsync: options.asyncMonthHistory
+        ?async prefix=>{
+          calls.asyncPrefixReads=(calls.asyncPrefixReads||[]).concat(prefix);
+          return new Map([...storage.entries()].filter(([key])=>key.startsWith(prefix)));
+        }
+        :undefined,
       setItem: (key, value) => {
         calls.storageWrites.push([key, value]);
         storage.set(key, value);
@@ -205,6 +217,14 @@ function createHarness(options = {}) {
     toggleDay: (habitId, date) => calls.toggles.push([habitId, localDateKey(date)]),
     openTrackingEntry: (habitId, date) => calls.modal.push(['tracking', habitId, localDateKey(date)]),
     activityStore: {
+      listForMonthAsync: options.asyncMonthHistory
+        ?async (habitId,yearMonth)=>{
+          calls.asyncMonthReads=(calls.asyncMonthReads||[]).concat([[habitId,yearMonth]]);
+          return [...records.entries()]
+            .filter(([date])=>date.startsWith(yearMonth))
+            .map(([date,record])=>({habitId,date,...record}));
+        }
+        :undefined,
       set: value => calls.activityWrites.push(value),
       remove: (habitId, date) => calls.activityRemoves.push([habitId, date])
     },
@@ -251,6 +271,35 @@ test('opening a missing habit is a no-op and does not show the modal', () => {
   assert.equal(harness.open('not-present'), false);
   assert.equal(harness.calls.modal.length, 0);
   assert.equal(harness.calls.focus.length, 1);
+});
+
+test('Calendar loads only the visible month activity, legacy mask and notes asynchronously',async()=>{
+  const records=new Map([['2026-06-15',{
+    schemaVersion:1,status:'skipped',source:'app',value:null,durationSeconds:null,
+    completedAt:null,createdAt:'2026-06-15T08:00:00.000Z',
+    updatedAt:'2026-06-15T08:00:00.000Z',reason:'Rest day'
+  }]]);
+  const harness=createHarness({
+    records,
+    asyncMonthHistory:true,
+    throwOnSyncActivityReads:true
+  });
+  harness.storage.set('ht:d:habit-1:2026-06',((1<<14)>>>0).toString(36));
+  harness.storage.set('ht:n:habit-1:2026-06-15','A month-scoped async note');
+  assert.equal(harness.open(),true);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(harness.calls.asyncMonthReads,[['habit-1','2026-06']]);
+  assert.deepEqual(harness.calls.asyncExactReads,['ht:d:habit-1:2026-06']);
+  assert.deepEqual(harness.calls.asyncPrefixReads,['ht:n:habit-1:2026-06-']);
+  const textarea=findAll(harness.modalContent,node=>node.tag==='textarea')[0];
+  assert.equal(textarea.value,'A month-scoped async note');
+  const restCell=findAll(harness.modalContent,node=>
+    node.tag==='button'&&node.attributes['aria-label']&&
+    node.attributes['aria-label'].startsWith('Monday, June 15, 2026')
+  )[0];
+  assert.ok(restCell,'the calendar should render the month-scoped activity result');
+  assert.equal(String(restCell.attributes.class||'').split(/\\s+/).includes('done'),false,
+    'an explicit rest record must override a legacy completion bit');
 });
 
 test('Calendar view renders the month grid, streak summary and bounded daily note', () => {
