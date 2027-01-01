@@ -2976,6 +2976,14 @@ function updateDockAddAction(){
   button.onclick = isTodo ? () => todoController.openForm() : () => openHabitForm(null);
 }
 
+async function renderTodayWithHistory(view,generation){
+  await prepareActivityHistorySnapshot(state.habits);
+  if(generation!==renderGeneration || currentView!=='today' || !view.isConnected) return false;
+  view.querySelector('.today-history-loading')?.remove();
+  todayController.render(view);
+  return true;
+}
+
 /* ---------- main render dispatcher ---------- */
 let renderGeneration=0;
 function render(){
@@ -2994,8 +3002,22 @@ function render(){
   document.getElementById('tabs').hidden = false;
   const title = currentView === 'today' ? 'Today' : currentView === 'todo' ? 'To-Do' : currentView === 'stats' ? 'Stats' : 'Settings';
   renderLargeTitle(view,title);
-  if (currentView === 'today') todayController.render(view);
-  else if (currentView === 'todo') todoController.render(view);
+  if (currentView === 'today'){
+    const loading=el('p',{class:'today-history-loading',role:'status'},'Loading habit history…');
+    view.appendChild(loading);
+    void renderTodayWithHistory(view,generation).catch(error=>{
+      if(generation!==renderGeneration || currentView!=='today' || !view.isConnected) return;
+      const panel=el('div',{class:'today-history-error'},
+        el('p',{role:'alert'},'Habit history could not be loaded. Your saved data has not been changed.'));
+      const retry=el('button',{class:'btn secondary',type:'button'},'Retry');
+      retry.onclick=()=>{if(currentView==='today') render();};
+      panel.appendChild(retry);
+      loading.replaceWith(panel);
+      recordAppDiagnostic(error&&error.code==='VAULT_CORRUPT'
+        ?'vault-integrity-failed':'activity-history-read-failed');
+      console.warn('Today activity history could not be loaded.');
+    });
+  }else if (currentView === 'todo') todoController.render(view);
   else if (currentView === 'stats'){
     view.appendChild(el('p',{class:'stats-loading','role':'status'},'Loading insights…'));
     void renderStats(view,generation).catch(()=>{
