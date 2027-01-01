@@ -83,13 +83,18 @@ async function main(){
       const storage=window.__HT_TEST_API__.storage;
       const exact=await storage.getItemAsync('integration:durable');
       const grouped=await storage.getItemsByPrefixAsync('integration:');
+      const allKeys=await storage.keysAsync();
+      const prefixKeys=await storage.getKeysByPrefixAsync('integration:');
       let invalidPrefixRejected=false;
+      let invalidKeyPrefixRejected=false;
       try { await storage.getItemsByPrefixAsync(''); }
       catch(error){ invalidPrefixRejected=error instanceof TypeError; }
+      try { await storage.getKeysByPrefixAsync(''); }
+      catch(error){ invalidKeyPrefixRejected=error instanceof TypeError; }
       return {
         exact,
         entries:Array.from(grouped.entries()).sort((a,b)=>a[0].localeCompare(b[0])),
-        invalidPrefixRejected
+        allKeys,prefixKeys,invalidPrefixRejected,invalidKeyPrefixRejected
       };
     });
     assert.equal(asyncReads.exact,'persisted across reload');
@@ -99,6 +104,11 @@ async function main(){
     ]);
     assert.equal(asyncReads.invalidPrefixRejected,true,
       'prefix reads must reject empty or malformed selectors');
+    assert.equal(asyncReads.invalidKeyPrefixRejected,true,
+      'key-only prefix reads must reject empty or malformed selectors');
+    assert.ok(asyncReads.allKeys.includes('integration:durable'));
+    assert.deepEqual(asyncReads.prefixKeys,['integration:durable','integration:second'],
+      'key-only prefix reads must return the matching record names without reading values');
 
     const revisionBehavior=await page.evaluate(async()=>{
       const storage=window.__HT_TEST_API__.storage;
@@ -278,6 +288,8 @@ async function main(){
       storage.setItem('integration:index-membership','index entry');
       await storage.flush();
       const afterIndexAdd=await readRecords();
+      const indexedKeys=await storage.keysAsync();
+      const indexedPrefixKeys=await storage.getKeysByPrefixAsync('integration:');
       storage.removeItem('integration:index-membership');
       await storage.flush();
       const afterIndexDelete=await readRecords();
@@ -316,7 +328,9 @@ async function main(){
         vaultIndexPersisted:beforeUpdate.rawVaultIndex && beforeUpdate.rawVaultIndex.value,
         vaultIndexStableForValueUpdate:afterUpdate.rawVaultIndex && afterUpdate.rawVaultIndex.value===beforeUpdate.rawVaultIndex.value,
         vaultIndexChangedOnAdd:afterIndexAdd.rawVaultIndex && afterIndexAdd.rawVaultIndex.value!==afterUpdate.rawVaultIndex.value,
-        vaultIndexChangedOnDelete:afterIndexDelete.rawVaultIndex && afterIndexDelete.rawVaultIndex.value!==afterIndexAdd.rawVaultIndex.value
+        vaultIndexChangedOnDelete:afterIndexDelete.rawVaultIndex && afterIndexDelete.rawVaultIndex.value!==afterIndexAdd.rawVaultIndex.value,
+        indexedKeys,
+        indexedPrefixKeys
       };
     },LONG_VAULT_PASSPHRASE);
     assert.equal(encrypted.enabled,true);
@@ -333,6 +347,10 @@ async function main(){
       'Adding a record must update the encrypted index atomically');
     assert.equal(encrypted.vaultIndexChangedOnDelete,true,
       'Deleting a record must update the encrypted index atomically');
+    assert.ok(encrypted.indexedKeys.includes('integration:protected'),
+      'authenticated key enumeration must include protected records without decrypting them again');
+    assert.ok(encrypted.indexedPrefixKeys.includes('integration:protected'),
+      'authenticated prefix enumeration must use the encrypted index');
     assert.match(encrypted.persisted,/"__htVaultRecord":1/);
     assert.equal(encrypted.persisted.includes('private habit data'),false,
       'Raw IndexedDB values must contain authenticated ciphertext, not habit contents');
