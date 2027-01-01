@@ -487,7 +487,8 @@ const storageFactories = (() => {
           nextMetadata={...vaultMetadata,kdfVersion:VAULT_CURRENT_KDF_VERSION,updatedAt:new Date().toISOString()};
         }
         operations.push({type:'put',key:VAULT_META_KEY,value:JSON.stringify(nextMetadata)});
-        await persistOperations(operations);
+        await persistOperations(operations,requiresRekey && backend==='indexeddb'
+          ?vaultIndexCiphertext:undefined);
         if(backend==='indexeddb'){
           vaultRecordKeys=nextRecordKeys;
           vaultIndexCiphertext=nextIndexValue;
@@ -707,6 +708,10 @@ const storageFactories = (() => {
           if(locked) return;
           const containsClear=message.operations.some(operation=>operation && operation.type==='clear');
           if(containsClear && !await hasCurrentVaultSessionForRemoteClear()) return;
+          const remoteIndex=message.operations.find(operation=>
+            operation && operation.type==='put' && operation.key===VAULT_INDEX_KEY &&
+            typeof operation.value==='string'
+          );
           const operations=vaultEnabled
             ? await mapInChunks(message.operations,async operation=>{
               if(locked || !operation || operation.type!=='put' ||
@@ -717,6 +722,7 @@ const storageFactories = (() => {
             })
             : message.operations;
           if(locked) return;
+          if(remoteIndex) vaultIndexCiphertext=remoteIndex.value;
           // Keep the authenticated key inventory in step with the same committed
           // mutation batch. The encrypted index record itself is never cached.
           for(const operation of message.operations){
@@ -1579,7 +1585,7 @@ const storageFactories = (() => {
       operations.push({type:'put',key:VAULT_META_KEY,value:metadataValue});
       // Commit ciphertext and the vault metadata atomically in IndexedDB
       // before writing the fail-closed sentinel to the fallback store.
-      await persistOperations(operations);
+      await persistOperations(operations,backend==='indexeddb'?vaultIndexCiphertext:undefined);
       if(backend==='indexeddb'){
         vaultRecordKeys=nextRecordKeys;
         vaultIndexCiphertext=nextIndexValue;
@@ -1666,7 +1672,7 @@ const storageFactories = (() => {
       if(backend==='indexeddb' && fallback){
         previousMarker=fallback.getItem(VAULT_META_KEY);
       }
-      await persistOperations(operations);
+      await persistOperations(operations,backend==='indexeddb'?vaultIndexCiphertext:undefined);
       vaultEnabled=false;
       vaultKey=null;
       vaultMetadata=null;
