@@ -233,10 +233,14 @@ const todoStore = createTodoStore({
   // Resolve the active adapter on each operation so browser tests can swap
   // storage implementations without leaving this store bound to an old one.
   getItem:key=>HabitStorage.getItem(key),
+  getItemAsync:key=>typeof HabitStorage.getItemAsync==='function'
+    ?HabitStorage.getItemAsync(key):Promise.resolve(HabitStorage.getItem(key)),
   setItem:(key,value)=>HabitStorage.setItem(key,value)
 },sanitizeStoredTodos);
 const customListStore = createCustomListStore({
   getItem:key=>HabitStorage.getItem(key),
+  getItemAsync:key=>typeof HabitStorage.getItemAsync==='function'
+    ?HabitStorage.getItemAsync(key):Promise.resolve(HabitStorage.getItem(key)),
   setItem:(key,value)=>HabitStorage.setItem(key,value)
 },CustomListModel);
 const activityStore = HabitActivityStore.createActivityStore(HabitStorage);
@@ -822,7 +826,8 @@ function currentTimeSlot(){
 /* ---------- storage ---------- */
 async function loadMeta(){
   let parsed=null;
-  const raw=HabitStorage.getItem(META_KEY);
+  const raw=typeof HabitStorage.getItemAsync==='function'
+    ?await HabitStorage.getItemAsync(META_KEY):HabitStorage.getItem(META_KEY);
   if(raw){
     try { parsed=JSON.parse(raw); }
     catch {
@@ -834,8 +839,11 @@ async function loadMeta(){
   const hasMetadata=Boolean(parsed && Array.isArray(parsed.habits));
   // The dedicated record takes precedence. When it is absent, TodoStore uses
   // the old meta.todos array as a one-time migration source.
-  const todoSnapshot=todoStore.read(hasMetadata ? parsed.todos : undefined);
-  const customListSnapshot=customListStore.read();
+  const todoSnapshot=typeof todoStore.readAsync==='function'
+    ?await todoStore.readAsync(hasMetadata ? parsed.todos : undefined)
+    :todoStore.read(hasMetadata ? parsed.todos : undefined);
+  const customListSnapshot=typeof customListStore.readAsync==='function'
+    ?await customListStore.readAsync():customListStore.read();
   customListData=customListSnapshot.data;
   let metaChanged=false;
   if(hasMetadata){
@@ -848,7 +856,9 @@ async function loadMeta(){
     const preferences=SettingsModel.sanitizeAppPreferences(
       parsed,themeSettings,sanitizeName
     );
-    const habits=parsed.habits.map((habit,index)=>migrateHabit(habit,index,categoryOptions)).filter(Boolean);
+    const habits=(await Promise.all(parsed.habits.map((habit,index)=>
+      migrateHabit(habit,index,categoryOptions)
+    ))).filter(Boolean);
     const validHabitIds=new Set(habits.map(habit=>habit.id));
     const reconciledVacation=SettingsModel.reconcileExpiredVacation(
       parsed.vacation,formatLocalDate(todayDate()),validHabitIds
@@ -900,7 +910,7 @@ function sanitizeTrackingConfig(h){
   if (targetValue === null || !unit) return { trackingType:'binary', targetValue:null, unit:'' };
   return { trackingType:trackingType, targetValue:targetValue, unit:unit };
 }
-function migrateHabit(h, i, categoryOptions=getHabitCategories()){
+async function migrateHabit(h, i, categoryOptions=getHabitCategories()){
   if (!h || typeof h !== 'object') return null;
   if (!h.id || !/^[A-Za-z0-9_-]{1,64}$/.test(h.id)) h.id = 'h' + i + Date.now().toString(36);
   if (typeof h.order !== 'number') h.order = i;
@@ -918,20 +928,22 @@ function migrateHabit(h, i, categoryOptions=getHabitCategories()){
   if (!['morning','afternoon','evening','anytime'].includes(h.timeOfDay)) h.timeOfDay = 'anytime';
   if (!h.startDate) {
     let earliest = null;
-    for (const k of HabitStorage.keys()) {
-      if (k.startsWith(`${DATA_PREFIX}${h.id}:`)) {
-        const match = k.match(/:(\d{4})-(\d{2})$/);
-        if (match) {
-          const y = parseInt(match[1], 10), m = parseInt(match[2], 10) - 1;
-          const mask = parseInt(HabitStorage.getItem(k), 36);
-          if (Number.isFinite(mask)) {
-            for (let d = 1; d <= daysInMonth(y, m); d++) {
-              if (getBit(mask, d - 1) === 1) {
-                const date = new Date(y, m, d);
-                if (!earliest || date < earliest) earliest = date;
-              }
-            }
-          }
+    const prefix=`${DATA_PREFIX}${h.id}:`;
+    const history=typeof HabitStorage.getItemsByPrefixAsync==='function'
+      ?await HabitStorage.getItemsByPrefixAsync(prefix)
+      :new Map(HabitStorage.keys().filter(key=>key.startsWith(prefix)).map(key=>[
+        key,HabitStorage.getItem(key)
+      ]));
+    for(const [key,raw] of history){
+      const match=key.match(/:(\d{4})-(\d{2})$/);
+      if(!match) continue;
+      const y=parseInt(match[1],10),m=parseInt(match[2],10)-1;
+      const mask=parseInt(raw,36);
+      if(!Number.isFinite(mask)) continue;
+      for(let d=1;d<=daysInMonth(y,m);d++){
+        if(getBit(mask,d-1)===1){
+          const date=new Date(y,m,d);
+          if(!earliest || date<earliest) earliest=date;
         }
       }
     }
