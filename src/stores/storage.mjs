@@ -624,6 +624,7 @@ const storageFactories = (() => {
       const name=String(key);
       if(name===VAULT_META_KEY || name===VAULT_INDEX_KEY) return null;
       if(cache.has(name)) return cache.get(name);
+      if(vaultEnabled && backend==='indexeddb' && !vaultRecordKeys.has(name)) return null;
       const readVersion=versions.get(name)||0;
       let record=null;
       if(backend==='indexeddb' && database){
@@ -639,6 +640,11 @@ const storageFactories = (() => {
         }
         if((versions.get(name)||0)!==readVersion){
           return cache.has(name)?cache.get(name):null;
+        }
+        if(vaultEnabled && backend==='indexeddb' && vaultRecordKeys.has(name)){
+          const error=vaultError('VAULT_CORRUPT','A protected record listed in the authenticated index is missing.');
+          error.recordKey=name;
+          throw error;
         }
         return null;
       }
@@ -661,7 +667,23 @@ const storageFactories = (() => {
         throw new TypeError('Storage query prefix must be a non-empty string up to 128 characters');
       }
       let records=[];
-      if(backend==='indexeddb' && database){
+      if(vaultEnabled && backend==='indexeddb' && database){
+        const sessionKey=vaultKey;
+        const index=await readAuthenticatedVaultIndex();
+        if(locked || vaultKey!==sessionKey){
+          throw vaultError('VAULT_LOCKED','Protected browser data was locked while the index was being read.');
+        }
+        vaultRecordKeys=index.keys;
+        vaultIndexCiphertext=index.value;
+        records=await readRecordsByPrefix(prefix);
+        const indexedKeys=Array.from(index.keys).filter(key=>key.startsWith(prefix));
+        const actualKeys=new Set(records.filter(record=>record && typeof record.key==='string').map(record=>record.key));
+        if(indexedKeys.length!==actualKeys.size || indexedKeys.some(key=>!actualKeys.has(key))){
+          const error=vaultError('VAULT_CORRUPT','Protected history records do not match the authenticated index.');
+          error.recordKey=indexedKeys.find(key=>!actualKeys.has(key)) || null;
+          throw error;
+        }
+      }else if(backend==='indexeddb' && database){
         records=await readRecordsByPrefix(prefix);
       }else if(backend==='localstorage' && fallback){
         for(let index=0;index<fallback.length;index++){
