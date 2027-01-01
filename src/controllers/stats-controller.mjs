@@ -180,6 +180,23 @@ export function createStatsController(dependencies){
     return getPreferences();
   }
 
+  async function loadPreferencesAsync(){
+    if(!ensureActive()) return false;
+    try{
+      const storage=getStorage();
+      if(!storage) throw new TypeError('Stats preference storage is unavailable');
+      const raw=typeof storage.getItemAsync==='function'
+        ?await storage.getItemAsync(storageKey):storage.getItem(storageKey);
+      if(!ensureActive()) return false;
+      statsPreferences=settingsModel.sanitizeStatsPreferences(JSON.parse(raw || '{}'));
+    }catch{
+      if(!ensureActive()) return false;
+      recordDiagnostic('app-preferences-read-failed');
+      statsPreferences=settingsModel.defaultStatsPreferences();
+    }
+    return getPreferences();
+  }
+
   function savePreferences(){
     if(!ensureActive()) return false;
     try{
@@ -595,6 +612,7 @@ export function createStatsController(dependencies){
   return Object.freeze({
     render,
     loadPreferences,
+    loadPreferencesAsync,
     savePreferences,
     getPreferences,
     setPreferences,
