@@ -74,6 +74,47 @@ export function createStatsController(dependencies){
     storageKey
   }=dependencies;
 
+  const analyticsCache=new Map();
+  function cacheAnalytics(name,active,dates,compute,extra=''){
+    const storage=getStorage();
+    const revision=storage&&Number.isSafeInteger(storage.revision)?storage.revision:null;
+    if(revision===null) return compute();
+    const ids=(Array.isArray(active)?active:[])
+      .map(habit=>habit&&habit.id?String(habit.id):'')
+      .sort().join(',');
+    const dateTokens=(Array.isArray(dates)?dates:[])
+      .map(date=>date instanceof Date?formatLocalDate(date):String(date));
+    const key=[revision,name,ids,...dateTokens,extra].join('|');
+    if(analyticsCache.has(key)){
+      const cached=analyticsCache.get(key);
+      analyticsCache.delete(key);
+      analyticsCache.set(key,cached);
+      return cached;
+    }
+    const value=compute();
+    analyticsCache.set(key,value);
+    while(analyticsCache.size>48) analyticsCache.delete(analyticsCache.keys().next().value);
+    return value;
+  }
+
+  function computeCachedForgivingSummary(active,today){
+    return cacheAnalytics('forgiving-summary',active,[today],()=>
+      computeForgivingSummary(active,today)
+    );
+  }
+
+  function computeHistoryHighlights(active,today){
+    const result=cacheAnalytics('history-highlights',active,[today],()=>
+      model.computeHistoryHighlights(active,today,{
+        isScheduledOn,isCompletedOnDate,countDoneInRange,isExcusedDay:isRestDay
+      })
+    );
+    const bestDay=result.bestDayOfWeek
+      ?{...result.bestDayOfWeek,day:getWeekdayLabels(0,'long')[result.bestDayOfWeek.dayIndex]}
+      :null;
+    return {bestDayOfWeek:bestDay,mostConsistent:result.mostConsistent};
+  }
+
   const controllerState=createStatsControllerState();
   const viewState={
     get statsTab(){return controllerState.statsTab;},
@@ -211,15 +252,14 @@ export function createStatsController(dependencies){
   }
 
   function computeYearActivity(active,year,today){
-    const summary=calendarHistoryModel.summarizeHistoryRange(
-      active,
-      new Date(year,0,1),
-      new Date(year,11,31),
-      today,
-      {isScheduledOn,isCompletedOnDate,isExcusedDay:isRestDay},
-      {excludeFuture:true,levelThresholds:HISTORY_LEVEL_THRESHOLDS}
-    );
-    return {year,...summary};
+    return cacheAnalytics('year-activity',active,[today],()=>{
+      const summary=calendarHistoryModel.summarizeHistoryRange(
+        active,new Date(year,0,1),new Date(year,11,31),today,
+        {isScheduledOn,isCompletedOnDate,isExcusedDay:isRestDay},
+        {excludeFuture:true,levelThresholds:HISTORY_LEVEL_THRESHOLDS}
+      );
+      return {year,...summary};
+    },String(year));
   }
 
   function computeRhythmPatterns(active,today){
@@ -323,15 +363,12 @@ export function createStatsController(dependencies){
   }
 
   function computeWeekReview(active,weekStart,today){
-    return model.computeWeekReview(active,weekStart,today,{
-      isScheduledOn,
-      expectedForWeek,
-      countDoneInRange,
-      isCompletedOnDate,
-      sanitizeCategory,
-      getWeekStart,
-      isExcusedDay:isRestDay
-    });
+    return cacheAnalytics('week-review',active,[weekStart,today],()=>model.computeWeekReview(
+      active,weekStart,today,{
+        isScheduledOn,expectedForWeek,countDoneInRange,isCompletedOnDate,
+        sanitizeCategory,getWeekStart,isExcusedDay:isRestDay
+      }
+    ));
   }
 
   function getReducePeriodStart(date,period){
@@ -410,7 +447,7 @@ export function createStatsController(dependencies){
       getGoalEventsForHabit,
       formatLocalDate,
       formatDate,
-      computeForgivingSummary,
+      computeForgivingSummary:computeCachedForgivingSummary,
       openCalendar
     });
   }
@@ -438,7 +475,8 @@ export function createStatsController(dependencies){
       rerender,
       viewState,
       computeBestDayOfWeek,
-      computeForgivingSummary,
+      computeForgivingSummary:computeCachedForgivingSummary,
+      computeHistoryHighlights,
       computeConsistencyPulse,
       computeRhythmPatterns,
       computeHabitHealth,

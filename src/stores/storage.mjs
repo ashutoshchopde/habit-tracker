@@ -227,9 +227,18 @@ const storageFactories = (() => {
         metadata.check.data===vaultMetadata.check.data);
     }
 
-        function vaultCrypto(){
-      const cryptoApi=BackupCrypto;
-      if(!global.crypto?.subtle || !cryptoApi ||
+    let vaultCryptoPromise=null;
+    async function vaultCrypto(){
+      if(!global.crypto?.subtle){
+        throw vaultError('VAULT_UNSUPPORTED','This browser cannot provide the cryptography required for device data protection.');
+      }
+      if(!vaultCryptoPromise){
+        vaultCryptoPromise=import('../utils/backup-crypto.mjs')
+          .then(module=>module.BackupCrypto)
+          .catch(error=>{vaultCryptoPromise=null;throw error;});
+      }
+      const cryptoApi=await vaultCryptoPromise;
+      if(!cryptoApi ||
           typeof cryptoApi.deriveKey!=='function' ||
           typeof cryptoApi.u8ToB64!=='function' ||
           typeof cryptoApi.b64ToU8!=='function'){
@@ -251,7 +260,7 @@ const storageFactories = (() => {
           version>VAULT_CURRENT_KDF_VERSION){
         throw vaultError('VAULT_METADATA_INVALID','The device-vault KDF version is unsupported.');
       }
-      return vaultCrypto().deriveKey(passphrase,salt,VAULT_KDF_POLICIES[version].iterations);
+      return (await vaultCrypto()).deriveKey(passphrase,salt,VAULT_KDF_POLICIES[version].iterations);
     }
 
     function vaultAdditionalData(recordKey){
@@ -259,7 +268,7 @@ const storageFactories = (() => {
     }
 
     async function encryptVaultValue(value,key,recordKey){
-      const cryptoApi=vaultCrypto();
+      const cryptoApi=await vaultCrypto();
       const iv=global.crypto.getRandomValues(new Uint8Array(12));
       const encrypted=await global.crypto.subtle.encrypt({
         name:'AES-GCM',iv,additionalData:vaultAdditionalData(recordKey)
@@ -1332,6 +1341,7 @@ const storageFactories = (() => {
       // before IndexedDB hydration begins. The cache size is safe to inspect early.
       get length(){ return cache.size; },
       get backend(){ return backend; },
+      get revision(){ return mutationSequence; },
       get persistenceError(){ return lastWriteError; },
       get initializationError(){ return initializationError; },
       key(index){
