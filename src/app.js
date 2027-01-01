@@ -2393,10 +2393,10 @@ async function deleteHabitAndHistory(habitId){
     const nextStatsPreferences=statsController.getPreferences();
     const nextFavorites=habitDetailController.sanitizeQuickLogFavorites(habitDetailController.readQuickLogFavorites(),nextState.habits);
     const historyPrefixes=[
-      DATA_PREFIX+habitId+':',
-      NOTE_PREFIX+habitId+':',
-      ACTIVITY_PREFIX+habitId+':',
-      GOAL_PREFIX+habitId+':'
+      DATA_PREFIX + habitId + ':',
+      NOTE_PREFIX + habitId + ':',
+      ACTIVITY_PREFIX + habitId + ':',
+      GOAL_PREFIX + habitId + ':'
     ];
     const historyKeys=typeof HabitStorage.getKeysByPrefixAsync==='function'
       ?(await Promise.all(historyPrefixes.map(prefix=>HabitStorage.getKeysByPrefixAsync(prefix)))).flat()
