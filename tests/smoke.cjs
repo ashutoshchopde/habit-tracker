@@ -2241,7 +2241,9 @@ async function main() {
     const csvPath = '/tmp/habit-tracker-e2e.csv';
     await csvDownload.saveAs(csvPath);
     const csvText = require('node:fs').readFileSync(csvPath, 'utf8');
-    assert.ok(csvText.startsWith('Date,Habit,Status,Actual,Target,Unit,Note,TimeOfDay\n'), 'CSV should include measured value, target, and unit columns');
+    const csvHeader=csvText.replace(/^\uFEFF/,'').split(/\r?\n/,1)[0];
+    assert.equal(csvHeader,'Date,Habit,Status,Actual,Target,Unit,Note,TimeOfDay',
+      'CSV should include measured value, target, and unit columns');
     assert.match(csvText, /"Evening journaling","Done"/);
 
     // Habit management: edit a habit, persist the change, then delete it with confirmation.
