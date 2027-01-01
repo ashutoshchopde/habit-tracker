@@ -308,6 +308,21 @@ async function main() {
     assert.equal(await todoTab.innerText(),'To-Do');
     await todoTab.click();
     await page.getByRole('heading',{name:'To-Do',exact:true}).waitFor();
+    const activeNavigationViews = async () => page.locator('#tabs .tab[data-view].active')
+      .evaluateAll(tabs=>tabs.map(tab=>tab.dataset.view));
+    assert.deepEqual(await activeNavigationViews(),['todo'],
+      'exactly one primary destination must be active after opening To-Do');
+    const settingsTab = page.locator('#tabs [data-view="settings"]');
+    await settingsTab.click();
+    await page.getByRole('heading',{name:'Settings',exact:true}).waitFor();
+    assert.deepEqual(await activeNavigationViews(),['settings'],
+      'switching to Settings must clear Today and every other active tab');
+    await page.locator('#tabs [data-view="today"]').click();
+    await page.getByRole('heading',{name:'Today',exact:true}).waitFor();
+    assert.deepEqual(await activeNavigationViews(),['today']);
+    await todoTab.click();
+    await page.getByRole('heading',{name:'To-Do',exact:true}).waitFor();
+    assert.deepEqual(await activeNavigationViews(),['todo']);
     assert.equal(await page.getByRole('button',{name:'Add task',exact:true}).count(),1,
       'The To-Do page must own its inline Add Task action');
     assert.equal(await page.getByRole('button',{name:'Previous month'}).count(),1);
