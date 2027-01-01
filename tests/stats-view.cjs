@@ -674,6 +674,7 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
   const mount=makeNode('main');
   const opened=[];
   const windowCalls=[];
+  const goalHistoryReads=[];
   const viewState={
     sreFilters:{windowDays:7,direction:'all',category:'all',status:'all',habitId:'all'}
   };
@@ -721,9 +722,12 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
     isRestDay:()=>false,
     isCompletedOnDate:(_habit,date)=>date.getDate()%2===0,
     getGoalEventsForHabit:()=>{throw new Error('synchronous goal history must not be used');},
-    getGoalEventsForHabitAsync:habitId=>Promise.resolve(habitId==='h-reduce'
-      ? [{kind:'measurement',date:'2026-06-14',value:3,durationSeconds:null}]
-      : []),
+    getGoalEventsForHabitAsync:habitId=>{
+      goalHistoryReads.push(habitId);
+      return Promise.resolve(habitId==='h-reduce'
+        ? [{kind:'measurement',date:'2026-06-14',value:3,durationSeconds:null}]
+        : []);
+    },
     formatLocalDate:date=>date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0'),
     formatDate:date=>date.getDate()+' Jun',
     openCalendar:id=>opened.push(id)
@@ -731,6 +735,8 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
   await new Promise(resolve=>setImmediate(resolve));
 
   const initialText=textOf(mount);
+  assert.deepEqual(goalHistoryReads.sort(),['h-break','h-reduce'],
+    'scoped goal history should be loaded once per non-Build habit');
   assert.match(initialText,/Goal progress\s+7d mean/);
   assert.match(initialText,/79%/);
   assert.match(initialText,/Active habits\s+4/);
@@ -823,6 +829,8 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
   assert.equal(viewState.sreFilters.direction,'all');
   assert.equal(walk(mount,n=>n.attributes.class==='stats-sre-row').length,4);
   assert.equal(resetBtn.hidden,true);
+  assert.deepEqual(goalHistoryReads.sort(),['h-break','h-reduce'],
+    'filter changes should reuse the already-loaded scoped history');
   assert.ok(windowCalls.some(call=>call.windowDays===30));
   assert.ok(windowCalls.some(call=>call.id==='h-reduce'));
 
