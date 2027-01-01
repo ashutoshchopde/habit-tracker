@@ -74,6 +74,8 @@ jobs:
         run: sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list.d 2>/dev/null | sudo xargs -0 -r rm -f
       - name: Install Chromium, Firefox, WebKit and shared OS dependencies once
         run: npx playwright install --with-deps chromium firefox webkit
+      - name: Measure synthetic IndexedDB startup scaling
+        run: npm run benchmark:storage
 
       # On main, preserve the full smoke journey in all three engines.
       - name: Run full UI and PWA smoke suite (main branch, Chromium)

@@ -12,6 +12,17 @@ Production application modules use the shared adapter exported by `src/stores/st
 
 The adapter hydrates an in-memory cache during asynchronous initialization. The application retains a synchronous key/value-style interface for its existing call sites; writes are persisted asynchronously and can be awaited using `flush()`. Multi-key changes use `applyBatch()` so related puts/deletes can be committed transactionally. Pending writes, per-key versions, transaction tracking, and optional BroadcastChannel synchronization coordinate persistence across asynchronous operations and tabs.
 
+
+## Startup hydration and performance baseline
+
+The current adapter uses `getAll()` during IndexedDB initialization and hydrates the complete object store into its in-memory cache. This preserves the synchronous `getItem()` / `setItem()` interface used by existing application modules. With the optional device vault enabled, protected records are also authenticated and decrypted in bounded batches before the application becomes ready.
+
+Consequently, startup hydration cost and memory use grow with the total number and size of stored records, not only with the records visible on the Today screen. A targeted-read or read-through-cache redesign would require moving consumers to asynchronous storage APIs and defining migration, cross-tab, backup, and vault-lock semantics. It must not be implemented as a storage-format change without measurement and compatibility tests.
+
+Run `npm run benchmark:storage` in a browser-capable environment to measure cold application readiness with synthetic IndexedDB datasets (default: 0, 1,000, 5,000, and 10,000 records; three isolated browser profiles per size). The Chromium benchmark reports median First Contentful Paint, DOMContentLoaded, load-event completion, and `HabitAppReady` timings. It uses synthetic values only, sends no telemetry, and deliberately reports measurements without enforcing timing thresholds on variable CI runners.
+
+This benchmark measures the current unencrypted startup hydration path. It is a repeatable baseline, not a substitute for real-device testing or a decision threshold for a future encrypted-vault/storage migration. Add separate vault and physical-device measurements before changing the persistence architecture.
+
 ## Backend selection and fail-closed behavior
 
 IndexedDB is the normal production backend. If IndexedDB cannot be opened or initialized, the adapter uses the scoped localStorage compatibility backend when it is safe to do so. An in-memory fallback is available as a last resort when no persistent fallback is usable; it is not durable across reloads. The active backend is exposed by the storage adapter.
