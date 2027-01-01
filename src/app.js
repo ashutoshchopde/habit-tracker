@@ -250,6 +250,21 @@ const activityHistorySnapshotStore=createActivityHistorySnapshotStore(HabitStora
   legacyPrefix:DATA_PREFIX
 });
 const goalStore = HabitGoalStore.createGoalStore(HabitStorage);
+let appActivityHistoryRevision=null;
+
+async function prepareActivityHistorySnapshot(habits=state.habits){
+  const result=await activityHistorySnapshotStore.loadForHabits(habits);
+  if(result.loaded) appActivityHistoryRevision=activityHistorySnapshotStore.revision;
+  return result;
+}
+
+function synchronizeActivityHistoryRevision(){
+  const current=activityHistorySnapshotStore.revision;
+  if(current!==appActivityHistoryRevision){
+    appActivityHistoryRevision=current;
+    _monthCache=new Map();
+  }
+}
 const backupStore = createBackupStore(HabitStorage,{
   latestKey:AUTOBACKUP_1,
   previousKey:AUTOBACKUP_2,
@@ -1041,6 +1056,7 @@ function saveMeta(){
 function monthKey(id,y,m){ return `${DATA_PREFIX}${id}:${y}-${String(m+1).padStart(2,'0')}`; }
 function noteKey(id,dateStr){ return `${NOTE_PREFIX}${id}:${dateStr}`; }
 function loadMonth(id,y,m){
+  synchronizeActivityHistoryRevision();
   const k = monthKey(id,y,m);
   if (_monthCache.has(k)) return _monthCache.get(k);
   const preloaded=activityHistorySnapshotStore.getLegacyMask(
@@ -1259,6 +1275,7 @@ async function prepareActivityHistorySnapshot(habits=state.habits){
 }
 
 function getHabitActivityMap(h){
+  synchronizeActivityHistoryRevision();
   const snapshot=activityHistorySnapshotStore.getActivityMap(h.id);
   if(snapshot) return snapshot;
   try { return new Map(activityStore.listForHabit(h.id).map(record => [record.date,record])); }
@@ -1270,6 +1287,7 @@ function getHabitActivityMap(h){
   }
 }
 function getActivityRecordForDate(h,date){
+  synchronizeActivityHistoryRevision();
   const snapshot=activityHistorySnapshotStore.getActivityRecord(h.id,formatLocalDate(date));
   if(snapshot!==undefined) return snapshot;
   try { return activityStore.get(h.id,formatLocalDate(date)); }
@@ -3764,7 +3782,12 @@ if (window.__HT_TEST__ === true) {
     sanitizeStoredTodos,
     sanitizeImportedTodos,
     saveTodos,
-    setState: next => { state = next; _monthCache = new Map(); },
+    setState: next => {
+      state=next;
+      _monthCache=new Map();
+      activityHistorySnapshotStore.invalidate();
+      appActivityHistoryRevision=null;
+    },
     resetMonthCache: () => { _monthCache = new Map(); },
     constants: {
       APP_DATA_SCHEMA_VERSION, FIRST_RUN_COMPLETED_KEY, TOAST_DURATION_MS, MAX_IMPORT_ENTRIES, MAX_TODO_ENTRIES, MAX_NOTE_LENGTH, META_KEY, TODO_STORAGE_KEY, CUSTOM_LIST_STORAGE_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, GOAL_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
@@ -3780,6 +3803,10 @@ if (window.__HT_TEST__ === true) {
     supportsHaptics, haptic, checkMilestone,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, loadThemeBootstrapSettings, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
+    prepareActivityHistorySnapshot,
+    getHabitActivityMap,
+    getActivityRecordForDate,
+    activityHistorySnapshotStore,
     settingsController, isHabitOnVacation,
     loadStatsPreferences, readQuickLogFavorites:habitDetailController.readQuickLogFavorites, sanitizeQuickLogFavorites:habitDetailController.sanitizeQuickLogFavorites, deleteHabitAndHistory, eraseAllAppData,
     noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, goalStore, backupStore, backupInspector, sanitizeTrackingConfig, resolveTheme,
