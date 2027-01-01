@@ -161,7 +161,13 @@ function createHarness(options = {}) {
       total: 2, limit: 5, withinLimit: true, remaining: 3, percent: 40
     }),
     goalStore: {
-      listForHabit: () => options.goalEvents || []
+      listForHabit: () => options.goalEvents || [],
+      listForHabitAsync: options.asyncGoalEvents
+        ? async habitId => {
+          calls.asyncGoalReads = (calls.asyncGoalReads || []).concat(habitId);
+          return options.asyncGoalEvents;
+        }
+        : undefined
     },
     formatLocalDate: localDateKey,
     showAppConfirm: async () => false,
@@ -379,6 +385,25 @@ test('Measured and break-habit calendars do not render binary streak controls', 
   breaking.open();
   assert.doesNotMatch(breaking.modalContent.textContent, /Current streak:/);
   assert.ok(breaking.modalContent.textContent.includes('Recent occurrence history'));
+});
+
+test('Break-habit calendar prefers scoped async history and renders the returned events', async () => {
+  const events = [{
+    id: 'async-occurrence',
+    habitId: 'habit-1',
+    kind: 'occurrence',
+    date: '2026-06-12',
+    trigger: 'Stress'
+  }];
+  const harness = createHarness({ goalDirection: 'break', asyncGoalEvents: events });
+  harness.context.goalStore.listForHabit = () => {
+    throw new Error('Synchronous full-history read must not be used');
+  };
+  assert.equal(harness.open(), true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(harness.calls.asyncGoalReads, ['habit-1']);
+  assert.match(harness.modalContent.textContent, /2026-06-12 · Stress/);
+  assert.match(harness.modalContent.textContent, /Last occurrence: 2026-06-12/);
 });
 
 test('Calendar View is a named ESM dependency and removes the legacy global', () => {
