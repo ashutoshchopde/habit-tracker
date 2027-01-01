@@ -274,6 +274,9 @@ export function createTodayController(dependencies){
     if(rows.length!==1 || !progressCard) return false;
 
     const existingRow=rows[0];
+    const group=existingRow.parentElement;
+    if(!group || typeof group.insertBefore!=='function' ||
+        typeof group.querySelectorAll!=='function') return false;
     const oldToggle=existingRow.querySelector('.check');
     const restoreToggleFocus=Boolean(oldToggle && document.activeElement===oldToggle);
     const replacement=renderHabitRow(habit,viewDate,viewDate.getFullYear(),
@@ -283,6 +286,27 @@ export function createTodayController(dependencies){
         completionSlot:completionSlot||habit.timeOfDay
       });
     existingRow.replaceWith(replacement);
+
+    // Preserve Today’s pending-first order without rebuilding sibling rows.
+    // Keep stable order within the pending and completed groups, and leave
+    // task reminders after all habit rows.
+    const byId=new Map(active.map(item=>[item.id,item]));
+    const visibleRows=Array.from(group.querySelectorAll(
+      '.grouped-row[data-habit-id]'
+    ));
+    visibleRows.sort((first,second)=>{
+      const firstHabit=byId.get(first.dataset.habitId);
+      const secondHabit=byId.get(second.dataset.habitId);
+      const firstDone=firstHabit?isCompletedOnDate(firstHabit,viewDate):false;
+      const secondDone=secondHabit?isCompletedOnDate(secondHabit,viewDate):false;
+      return Number(firstDone)-Number(secondDone);
+    });
+    const firstNonHabit=Array.from(group.children||[]).find(child=>
+      !child || typeof child.matches!=='function' ||
+      !child.matches('.grouped-row[data-habit-id]')
+    )||null;
+    for(const row of visibleRows) group.insertBefore(row,firstNonHabit);
+
     if(restoreToggleFocus){
       const nextToggle=replacement.querySelector('.check');
       if(nextToggle && typeof nextToggle.focus==='function'){

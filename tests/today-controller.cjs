@@ -222,24 +222,68 @@ test('Today controller validates required dependencies and existing feature boun
   }),/Today view requires renderHeader/);
 });
 
-test('Today completion patches a fixed-slot habit row and progress without a full rerender',()=>{
-  const row={
-    dataset:{habitId:'walk'},
-    querySelector:()=>null,
-    replaceWith(replacement){this.replacement=replacement;}
+test('Today completion patches a fixed-slot habit row, keeps pending-first order and refreshes progress',()=>{
+  const makeRow=(habitId,group)=>{
+    const row={
+      tag:'habit-row',
+      dataset:{habitId},
+      parentElement:group,
+      matches:selector=>selector==='.grouped-row[data-habit-id]',
+      querySelector:()=>null,
+      replaceWith(replacement){
+        const index=group.children.indexOf(this);
+        group.children[index]=replacement;
+        replacement.parentElement=group;
+        this.replacement=replacement;
+      }
+    };
+    return row;
   };
+  const taskRow={tag:'task-row',matches:()=>false};
+  const group={
+    children:[],
+    querySelectorAll:selector=>selector==='.grouped-row[data-habit-id]'
+      ?group.children.filter(child=>child.matches?.(selector))
+      :[],
+    insertBefore(node,reference){
+      const current=group.children.indexOf(node);
+      if(current>=0) group.children.splice(current,1);
+      const index=reference?group.children.indexOf(reference):-1;
+      if(index<0) group.children.push(node);
+      else group.children.splice(index,0,node);
+      node.parentElement=group;
+      return node;
+    }
+  };
+  const habits=[
+    {id:'walk',name:'Walk',order:1,type:'daily',timeOfDay:'morning',completed:true},
+    {id:'stretch',name:'Stretch',order:2,type:'daily',timeOfDay:'morning',completed:false},
+    {id:'read',name:'Read',order:3,type:'daily',timeOfDay:'anytime',completed:true}
+  ];
+  const walkRow=makeRow('walk',group);
+  const stretchRow=makeRow('stretch',group);
+  const readRow=makeRow('read',group);
+  group.children.push(walkRow,stretchRow,readRow,taskRow);
   const progressCard={replaceWith(replacement){this.replacement=replacement;}};
   const root={
     isConnected:true,
-    querySelectorAll:()=>[row],
+    querySelectorAll:()=>[walkRow],
     querySelector:selector=>selector==='#today-progress-card'?progressCard:null
   };
-  const harness=createHarness({todayRoot:root});
+  const harness=createHarness({todayRoot:root,habits});
+  harness.view.renderHabitRow=habit=>{
+    const row=makeRow(habit.id,group);
+    row.tag='habit-row';
+    return row;
+  };
   const updated=harness.controller.updateCompletion(
     'walk',harness.dependencies.todayDate(),'morning'
   );
   assert.equal(updated,true);
-  assert.equal(row.replacement.tag,'habit-row');
+  assert.equal(walkRow.replacement.tag,'habit-row');
+  assert.deepEqual(group.children.map(row=>row.dataset?.habitId||row.tag),
+    ['stretch','walk','read','task-row'],
+    'the newly completed habit moves below pending habits while reminders stay last');
   assert.equal(progressCard.replacement.tag,'today-progress');
   assert.equal(harness.calls.progress.length,1,
     'the summary is refreshed without rebuilding the entire Today view');
