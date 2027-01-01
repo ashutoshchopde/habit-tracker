@@ -1189,15 +1189,23 @@ const storageFactories = (() => {
                   version:VAULT_INDEX_VERSION,keys:unlocked.recordKeys
                 }),vaultKey,VAULT_INDEX_KEY);
                 try{
-                  await persistOperations([{type:'put',key:VAULT_INDEX_KEY,value:indexValue}]);
+                  // Compare against an absent index in the same transaction.
+                  // If another tab completed migration first, fail closed and
+                  // require a reload rather than overwrite its newer inventory.
+                  await persistOperations([{type:'put',key:VAULT_INDEX_KEY,value:indexValue}],null);
                   vaultIndexCiphertext=indexValue;
-                }catch(_error){
+                }catch(error){
                   vaultEnabled=false;
                   vaultKey=null;
                   vaultMetadata=null;
                   vaultRecordKeys.clear();
+                  vaultIndexCiphertext=null;
                   cache.clear();
                   locked=true;
+                  if(error && error.code==='VAULT_INDEX_CONFLICT'){
+                    throw vaultError('VAULT_SESSION_STALE',
+                      'Another tab updated the protected storage index during migration. Reload and unlock again.');
+                  }
                   throw vaultError('VAULT_STORAGE_UNAVAILABLE',
                     'Could not commit the authenticated record index. Protected data remains unchanged; retry unlock after storage is available.');
                 }
