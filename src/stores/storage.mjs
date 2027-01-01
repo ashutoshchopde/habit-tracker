@@ -624,6 +624,8 @@ const storageFactories = (() => {
       const name=String(key);
       if(name===VAULT_META_KEY || name===VAULT_INDEX_KEY) return null;
       if(cache.has(name)) return cache.get(name);
+      await flush();
+      ensureReady();
       if(vaultEnabled && backend==='indexeddb' && !vaultRecordKeys.has(name)) return null;
       const readVersion=versions.get(name)||0;
       let record=null;
@@ -666,6 +668,8 @@ const storageFactories = (() => {
       if(typeof prefix!=='string' || !prefix || prefix.length>128){
         throw new TypeError('Storage query prefix must be a non-empty string up to 128 characters');
       }
+      await flush();
+      ensureReady();
       let records=[];
       if(vaultEnabled && backend==='indexeddb' && database){
         const sessionKey=vaultKey;
