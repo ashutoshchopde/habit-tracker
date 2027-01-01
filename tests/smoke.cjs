@@ -3088,7 +3088,8 @@ async function main() {
       has:timePage.getByText('Time control QA',{exact:true})
     });
     await scheduledMorningRow.waitFor();
-    await scheduledMorningRow.locator('.slot-pill').getByText('Morning',{exact:true}).waitFor();
+    assert.equal(await scheduledMorningRow.locator('.slot-pill').count(),0,
+      'A habit in its configured slot does not need a carryover slot badge');
     assert.equal(await scheduledMorningRow.locator('.habit-dot').count(),7,
       'Habit rows should show the previous seven calendar days');
     assert.ok(await scheduledMorningRow.locator('.habit-dot').first().getAttribute('aria-label'));
