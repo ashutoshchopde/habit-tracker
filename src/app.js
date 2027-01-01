@@ -2277,11 +2277,25 @@ async function applyImport(clean){
 }
 
 /* ---------- export / import ---------- */
-function collectExportSnapshot(snapshotState = state, options = {}){
-  const preferences = options.preferences || {
-    stats:statsController.getPreferences(),
-    quickLogFavorites:habitDetailController.sanitizeQuickLogFavorites(habitDetailController.readQuickLogFavorites(),snapshotState.habits)
-  };
+async function collectExportSnapshot(snapshotState = state, options = {}){
+  let preferences=options.preferences;
+  if(!preferences){
+    let quickLogFavorites={};
+    try{
+      const raw=typeof HabitStorage.getItemAsync==='function'
+        ?await HabitStorage.getItemAsync(QUICK_LOG_FAVORITES_KEY)
+        :HabitStorage.getItem(QUICK_LOG_FAVORITES_KEY);
+      quickLogFavorites=raw?JSON.parse(raw):{};
+    }catch{
+      recordAppDiagnostic('app-preferences-read-failed');
+    }
+    preferences={
+      stats:statsController.getPreferences(),
+      quickLogFavorites:habitDetailController.sanitizeQuickLogFavorites(
+        quickLogFavorites,snapshotState.habits
+      )
+    };
+  }
   const data = {
     app:'habit-tracker',
     version:APP_DATA_SCHEMA_VERSION,
@@ -2300,24 +2314,39 @@ function collectExportSnapshot(snapshotState = state, options = {}){
     data.customLists=CustomListModel.sanitizeData(customListData);
   }
   const excludedHabitId=typeof options.excludeHabitId==='string' ? options.excludeHabitId : '';
-  const validSnapshotIds=new Set(
-    (Array.isArray(snapshotState.habits) ? snapshotState.habits : [])
-      .filter(habit=>habit && habit.id && habit.id!==excludedHabitId)
-      .map(habit=>habit.id)
-  );
-  data.meta.vacation=SettingsModel.sanitizeVacation(snapshotState.vacation,validSnapshotIds);
   const belongsToExcludedHabit = key => excludedHabitId && (
     key.startsWith(DATA_PREFIX + excludedHabitId + ':') ||
     key.startsWith(NOTE_PREFIX + excludedHabitId + ':') ||
     key.startsWith(ACTIVITY_PREFIX + excludedHabitId + ':') ||
     key.startsWith(GOAL_PREFIX + excludedHabitId + ':')
   );
-  for (const k of HabitStorage.keys()){
-    if(belongsToExcludedHabit(k)) continue;
-    if (k.startsWith(DATA_PREFIX)) data.data[k] = HabitStorage.getItem(k);
-    if (k.startsWith(NOTE_PREFIX)) data.notes[k] = HabitStorage.getItem(k);
-    if (k.startsWith(ACTIVITY_PREFIX)) data.activities[k] = HabitStorage.getItem(k);
-    if (k.startsWith(GOAL_PREFIX)) data.goalEvents[k] = HabitStorage.getItem(k);
+  const readPrefix=async prefix=>{
+    if(typeof HabitStorage.getItemsByPrefixAsync==='function'){
+      return HabitStorage.getItemsByPrefixAsync(prefix);
+    }
+    const entries=new Map();
+    for(const key of HabitStorage.keys()){
+      if(key.startsWith(prefix)) entries.set(key,HabitStorage.getItem(key));
+    }
+    return entries;
+  };
+  const [legacyData,notes,activities,goalEvents]=await Promise.all([
+    readPrefix(DATA_PREFIX),
+    readPrefix(NOTE_PREFIX),
+    readPrefix(ACTIVITY_PREFIX),
+    readPrefix(GOAL_PREFIX)
+  ]);
+  for(const [key,value] of legacyData){
+    if(!belongsToExcludedHabit(key)) data.data[key]=value;
+  }
+  for(const [key,value] of notes){
+    if(!belongsToExcludedHabit(key)) data.notes[key]=value;
+  }
+  for(const [key,value] of activities){
+    if(!belongsToExcludedHabit(key)) data.activities[key]=value;
+  }
+  for(const [key,value] of goalEvents){
+    if(!belongsToExcludedHabit(key)) data.goalEvents[key]=value;
   }
   return data;
 }
@@ -2978,8 +3007,10 @@ function computeYearActivity(active,year,today){
 function computeWeekReview(active,weekStart,today){
   return statsController.computeWeekReview(active,weekStart,today);
 }
-function loadStatsPreferences(){
-  return statsController.loadPreferences();
+async function loadStatsPreferences(){
+  return typeof statsController.loadPreferencesAsync==='function'
+    ?await statsController.loadPreferencesAsync()
+    :statsController.loadPreferences();
 }
 async function renderStats(view,generation){
   await loadStatsViewModule();
@@ -3429,10 +3460,12 @@ function runSelfTest(){
 async function init(){
   console.log(`Habit Tracker v${HabitTrackerBuild.version} loaded`);
   await loadMeta();
-  firstRunPending = state.habits.length === 0 &&
-    !HabitStorage.getItem(FIRST_RUN_COMPLETED_KEY);
+  const firstRunCompleted=typeof HabitStorage.getItemAsync==='function'
+    ?await HabitStorage.getItemAsync(FIRST_RUN_COMPLETED_KEY)
+    :HabitStorage.getItem(FIRST_RUN_COMPLETED_KEY);
+  firstRunPending = state.habits.length === 0 && !firstRunCompleted;
   loadThemeBootstrapSettings();
-  loadStatsPreferences();
+  await loadStatsPreferences();
   applyTextSize(state.textSize || 'standard');
   applyTheme(state.theme || 'system');
   applyAccent(state.accentColor);
