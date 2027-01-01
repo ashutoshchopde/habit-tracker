@@ -1423,7 +1423,7 @@ test('automatic restore is cancelled without changing user data when the safety 
   });
 
   try {
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
       const original = Storage.prototype.setItem;
       window.__safetyCopyOriginalSetItem = original;
       Storage.prototype.setItem = function(key,value){
