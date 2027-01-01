@@ -1499,6 +1499,21 @@ const storageFactories = (() => {
         return keys;
       },
       getItem(key){ return storage.getItem(String(key)); },
+      async getItemAsync(key){ return storage.getItem(String(key)); },
+      async getItemsByPrefixAsync(prefix){
+        if(typeof prefix!=='string' || !prefix || prefix.length>128){
+          throw new TypeError('Storage query prefix must be a non-empty string up to 128 characters');
+        }
+        const result=new Map();
+        for(let index=0;index<storage.length;index++){
+          const key=storage.key(index);
+          if(typeof key==='string' && key.startsWith(prefix)){
+            const value=storage.getItem(key);
+            if(value!==null) result.set(key,value);
+          }
+        }
+        return result;
+      },
       setItem(key,value){ storage.setItem(String(key),String(value)); },
       removeItem(key){ storage.removeItem(String(key)); },
       clear(){ storage.clear(); },
