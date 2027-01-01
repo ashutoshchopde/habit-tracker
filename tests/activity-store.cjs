@@ -216,6 +216,43 @@ test('ActivityStore async history queries use scoped storage reads and preserve 
   assert.deepEqual(await store.listForHabitAsync('../invalid'),[]);
 });
 
+test('ActivityStore reads a single month through the async exact-key storage API',async()=>{
+  const storage=createMemoryStorage();
+  const store=HabitActivityStore.createActivityStore(storage);
+  store.set({habitId:'month_scope',date:'2026-12-18',...activity()});
+  store.set({habitId:'month_scope',date:'2026-11-03',...activity()});
+  const requested=[];
+  storage.getItemAsync=async key=>{
+    requested.push(key);
+    return storage.values.has(key)?storage.values.get(key):null;
+  };
+  storage.getItem=()=>{throw new Error('synchronous history read must not be used');};
+  const records=await store.listForMonthAsync('month_scope','2026-12');
+  assert.deepEqual(requested,['ht:a:month_scope:2026-12']);
+  assert.deepEqual(records.map(item=>item.date),['2026-12-18']);
+  assert.equal(records[0].status,'completed');
+});
+
+test('ActivityStore month-scoped async reads reject malformed months and corrupted buckets',async()=>{
+  const storage=createMemoryStorage();
+  const store=HabitActivityStore.createActivityStore(storage);
+  await assert.rejects(store.listForMonthAsync('month_scope','2026-13'),/Invalid activity month/);
+  storage.values.set('ht:a:month_scope:2026-12','not-json');
+  await assert.rejects(store.listForMonthAsync('month_scope','2026-12'),/invalid JSON/);
+  storage.values.set('ht:a:month_scope:2026-12',JSON.stringify({
+    schemaVersion:1,days:{31:activity()}
+  }));
+  await assert.rejects(store.listForMonthAsync('month_scope','2026-11'),/schema validation/);
+});
+
+test('ActivityStore month-scoped async reads fall back for legacy adapters',async()=>{
+  const storage=createMemoryStorage();
+  const store=HabitActivityStore.createActivityStore(storage);
+  store.set({habitId:'legacy_month',date:'2026-12-04',...activity()});
+  const records=await store.listForMonthAsync('legacy_month','2026-12');
+  assert.deepEqual(records.map(item=>item.date),['2026-12-04']);
+});
+
 test('ActivityStore async history query falls back for legacy Storage-compatible adapters',async()=>{
   const storage=createMemoryStorage();
   const store=HabitActivityStore.createActivityStore(storage);
