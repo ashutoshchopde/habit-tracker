@@ -479,6 +479,7 @@ export function createStatsController(dependencies){
           :store.listForHabit(habit.id);
       }
     }
+    if(!ensureActive()) throw new Error('Stats controller is no longer active');
     return model.computeReliabilityMetrics(habit,today,context);
   }
 
@@ -494,9 +495,11 @@ export function createStatsController(dependencies){
     const getGoalEventsForHabitAsync=async habitId=>{
       try{
         const store=requireGoalStore();
-        return typeof store.listForHabitAsync==='function'
+        const events=typeof store.listForHabitAsync==='function'
           ?await store.listForHabitAsync(habitId)
           :store.listForHabit(habitId);
+        if(!ensureActive()) throw new Error('Stats controller is no longer active');
+        return events;
       }catch{
         throw new Error('Could not load goal history');
       }
