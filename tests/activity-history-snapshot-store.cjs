@@ -56,7 +56,7 @@ function createActivityAdapter(recordsByHabit,options={}){
 
 test('snapshot loader validates dependencies and habit identifiers',async()=>{
   await ready;
-  assert.throws(()=>createActivityHistorySnapshotStore(null,{}),/storage revisions/);
+  assert.throws(()=>createActivityHistorySnapshotStore(null,{}),/Storage adapter/);
   assert.throws(()=>createActivityHistorySnapshotStore(createStorage(),{}),/ActivityStore/);
   const storage=createStorage();
   const activityStore=createActivityAdapter(new Map());
