@@ -457,6 +457,8 @@ const storageFactories = (() => {
           vaultMetadata.iterations!==currentPolicy.iterations;
         let nextKey=vaultKey;
         let nextMetadata;
+        let nextRecordKeys=vaultRecordKeys;
+        let nextIndexValue=vaultIndexCiphertext;
         const operations=[];
         if(requiresRekey){
           // Future work-factor increases get a fresh salt/key; every record
@@ -473,10 +475,11 @@ const storageFactories = (() => {
           operations.push(...reencrypted);
           if(backend==='indexeddb'){
             const recordKeys=entries.map(([key])=>key).sort();
-            operations.push({type:'put',key:VAULT_INDEX_KEY,value:await encryptVaultValue(
+            nextIndexValue=await encryptVaultValue(
               JSON.stringify({version:VAULT_INDEX_VERSION,keys:recordKeys}),nextKey,VAULT_INDEX_KEY
-            )});
-            vaultRecordKeys=new Set(recordKeys);
+            );
+            operations.push({type:'put',key:VAULT_INDEX_KEY,value:nextIndexValue});
+            nextRecordKeys=new Set(recordKeys);
           }
         }else{
           // Version 0 and 1 intentionally share the same work factor today;
@@ -485,6 +488,10 @@ const storageFactories = (() => {
         }
         operations.push({type:'put',key:VAULT_META_KEY,value:JSON.stringify(nextMetadata)});
         await persistOperations(operations);
+        if(backend==='indexeddb'){
+          vaultRecordKeys=nextRecordKeys;
+          vaultIndexCiphertext=nextIndexValue;
+        }
         if(backend==='indexeddb' && fallback){
           try { fallback.setItem(VAULT_META_KEY,JSON.stringify(nextMetadata)); }
           catch(_error){ recordLocalDiagnostic('vault-marker-write-failed'); }
@@ -1554,6 +1561,8 @@ const storageFactories = (() => {
       const created=await createVaultMetadata(passphrase,backend);
       const metadataValue=JSON.stringify(created.metadata);
       const operations=[];
+      let nextIndexValue=null;
+      let nextRecordKeys=new Set();
       for(const [key,value] of cache.entries()){
         if(backend==='indexeddb' || (key.startsWith('ht:') && key!=='ht:theme:v1')){
           operations.push({type:'put',key,value:await encryptVaultValue(value,created.key,key)});
@@ -1561,16 +1570,20 @@ const storageFactories = (() => {
       }
       if(backend==='indexeddb'){
         const recordKeys=Array.from(cache.keys()).sort();
-        operations.push({type:'put',key:VAULT_INDEX_KEY,
-          value:await encryptVaultValue(JSON.stringify({
-            version:VAULT_INDEX_VERSION,keys:recordKeys
-          }),created.key,VAULT_INDEX_KEY)});
-        vaultRecordKeys=new Set(recordKeys);
+        nextRecordKeys=new Set(recordKeys);
+        nextIndexValue=await encryptVaultValue(JSON.stringify({
+          version:VAULT_INDEX_VERSION,keys:recordKeys
+        }),created.key,VAULT_INDEX_KEY);
+        operations.push({type:'put',key:VAULT_INDEX_KEY,value:nextIndexValue});
       }
       operations.push({type:'put',key:VAULT_META_KEY,value:metadataValue});
       // Commit ciphertext and the vault metadata atomically in IndexedDB
       // before writing the fail-closed sentinel to the fallback store.
       await persistOperations(operations);
+      if(backend==='indexeddb'){
+        vaultRecordKeys=nextRecordKeys;
+        vaultIndexCiphertext=nextIndexValue;
+      }
       if(backend==='indexeddb' && fallback){
         try { fallback.setItem(VAULT_META_KEY,metadataValue); }
         catch(error){
@@ -1598,6 +1611,8 @@ const storageFactories = (() => {
       const created=await createVaultMetadata(passphrase,backend);
       const metadataValue=JSON.stringify(created.metadata);
       const operations=[];
+      let nextIndexValue=null;
+      let nextRecordKeys=new Set();
       for(const [key,value] of cache.entries()){
         if(backend==='indexeddb' || (key.startsWith('ht:') && key!=='ht:theme:v1')){
           operations.push({type:'put',key,value:await encryptVaultValue(value,created.key,key)});
@@ -1605,16 +1620,20 @@ const storageFactories = (() => {
       }
       if(backend==='indexeddb'){
         const recordKeys=Array.from(cache.keys()).sort();
-        operations.push({type:'put',key:VAULT_INDEX_KEY,
-          value:await encryptVaultValue(JSON.stringify({
-            version:VAULT_INDEX_VERSION,keys:recordKeys
-          }),created.key,VAULT_INDEX_KEY)});
-        vaultRecordKeys=new Set(recordKeys);
+        nextRecordKeys=new Set(recordKeys);
+        nextIndexValue=await encryptVaultValue(JSON.stringify({
+          version:VAULT_INDEX_VERSION,keys:recordKeys
+        }),created.key,VAULT_INDEX_KEY);
+        operations.push({type:'put',key:VAULT_INDEX_KEY,value:nextIndexValue});
       }
       operations.push({type:'put',key:VAULT_META_KEY,value:metadataValue});
       // Re-encrypt all records and rotate metadata in the same IDB
       // transaction. Update the fallback sentinel only after that commits.
       await persistOperations(operations);
+      if(backend==='indexeddb'){
+        vaultRecordKeys=nextRecordKeys;
+        vaultIndexCiphertext=nextIndexValue;
+      }
       if(backend==='indexeddb' && fallback){
         try { fallback.setItem(VAULT_META_KEY,metadataValue); }
         catch(error){
