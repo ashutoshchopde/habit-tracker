@@ -148,6 +148,18 @@ test('Stats preferences load through the asynchronous storage API when available
   assert.equal(loaded.sort,'name');
 });
 
+test('Stats preference loading does not hide encrypted-vault integrity failures',async()=>{
+  await modulesReady;
+  const h=createHarness();
+  const error=new Error('authenticated preference record is corrupt');
+  error.code='VAULT_CORRUPT';
+  h.storage.getItemAsync=async()=>{throw error;};
+  await assert.rejects(
+    h.controller.loadPreferencesAsync(),
+    caught=>caught===error
+  );
+});
+
 test('Stats preferences load, sanitize, save and reset without leaking mutable references',async()=>{
   await modulesReady;
   const h=createHarness();
