@@ -494,9 +494,9 @@ test('Stats View is composed through StatsController and preserves Settings View
   assert.match(app,/^import \{ createStatsController \} from '\.\/controllers\/stats-controller\.mjs';/m);
   assert.match(app,/const statsController=createStatsController\(\{/);
   assert.doesNotMatch(app,/window\.HabitSettingsView|window\.HabitStatsView/);
-  assert.match(app,/async function renderStats\\(view,generation\\)/);
-  assert.match(app,/await loadStatsViewModule\\(\\)/);
-  assert.match(app,/return statsController\\.render\\(view\\)/);
+  assert.ok(app.includes('async function renderStats(view,generation){'));
+  assert.ok(app.includes('await loadStatsViewModule();'));
+  assert.ok(app.includes('return statsController.render(view);'));
   assert.doesNotMatch(entry,/stats-view\.js|stats-view\.mjs|stats-controller\.mjs/,
     'Stats modules must be reached through the app static import graph');
   assert.doesNotMatch(entry,/settings-view\.js|settings-view\.mjs/);
