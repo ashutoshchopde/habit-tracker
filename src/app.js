@@ -52,6 +52,7 @@ import {
 import { HabitForgivingAnalytics } from './utils/forgiving-analytics.mjs';
 import { HabitGoalStore } from './stores/goal-store.mjs';
 import { HabitActivityStore } from './stores/activity-store.mjs';
+import { createActivityHistorySnapshotStore } from './stores/activity-history-snapshot-store.mjs';
 import { createBackupController } from './controllers/backup-controller.mjs';
 import { TodayModel } from './models/today-model.mjs';
 import { WidgetSnapshotModel, parseWidgetDeepLink } from './models/widget-snapshot-model.mjs';
@@ -244,6 +245,10 @@ const customListStore = createCustomListStore({
   setItem:(key,value)=>HabitStorage.setItem(key,value)
 },CustomListModel);
 const activityStore = HabitActivityStore.createActivityStore(HabitStorage);
+const activityHistorySnapshotStore=createActivityHistorySnapshotStore(HabitStorage,activityStore,{
+  activityPrefix:ACTIVITY_PREFIX,
+  legacyPrefix:DATA_PREFIX
+});
 const goalStore = HabitGoalStore.createGoalStore(HabitStorage);
 const backupStore = createBackupStore(HabitStorage,{
   latestKey:AUTOBACKUP_1,
@@ -1038,6 +1043,13 @@ function noteKey(id,dateStr){ return `${NOTE_PREFIX}${id}:${dateStr}`; }
 function loadMonth(id,y,m){
   const k = monthKey(id,y,m);
   if (_monthCache.has(k)) return _monthCache.get(k);
+  const preloaded=activityHistorySnapshotStore.getLegacyMask(
+    id,String(y)+'-'+String(m+1).padStart(2,'0')
+  );
+  if(preloaded!==null){
+    _monthCache.set(k,preloaded);
+    return preloaded;
+  }
   let v = 0;
   const raw = HabitStorage.getItem(k);
   if (raw) { const n = parseInt(raw, 36); if (Number.isFinite(n)) v = n >>> 0; }
@@ -1242,17 +1254,27 @@ function statusFor(c, e){
 }
 function pctFor(c, e){ if (e <= 0) return null; return Math.round(Math.min(100, (c / e) * 100)); }
 
+async function prepareActivityHistorySnapshot(habits=state.habits){
+  return activityHistorySnapshotStore.loadForHabits(habits);
+}
+
 function getHabitActivityMap(h){
+  const snapshot=activityHistorySnapshotStore.getActivityMap(h.id);
+  if(snapshot) return snapshot;
   try { return new Map(activityStore.listForHabit(h.id).map(record => [record.date,record])); }
-  catch {
+  catch(error) {
+    if(error&&error.code==='VAULT_CORRUPT') throw error;
     recordAppDiagnostic('storage-read-failed');
     console.warn('Activity records could not be read for forgiving analytics.');
     return new Map();
   }
 }
 function getActivityRecordForDate(h,date){
+  const snapshot=activityHistorySnapshotStore.getActivityRecord(h.id,formatLocalDate(date));
+  if(snapshot!==undefined) return snapshot;
   try { return activityStore.get(h.id,formatLocalDate(date)); }
-  catch {
+  catch(error) {
+    if(error&&error.code==='VAULT_CORRUPT') throw error;
     recordAppDiagnostic('storage-read-failed');
     console.warn('Activity record could not be read.');
     return null;
@@ -3048,6 +3070,8 @@ async function loadStatsPreferences(){
     :statsController.loadPreferences();
 }
 async function renderStats(view,generation){
+  await prepareActivityHistorySnapshot(state.habits);
+  if(generation!==renderGeneration || currentView!=='stats' || !view.isConnected) return false;
   await loadStatsViewModule();
   if(generation!==renderGeneration || currentView!=='stats' || !view.isConnected) return false;
   view.querySelector('.stats-loading')?.remove();
