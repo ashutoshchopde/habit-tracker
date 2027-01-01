@@ -231,11 +231,12 @@ async function main(){
           request.onsuccess=()=>resolve(request.result);
           request.onerror=()=>reject(request.error);
         });
-        const [raw,rawMeta,rawTodo,rawVaultMeta,rawNote]=await Promise.all([
-          get('integration:protected'),get('ht:meta:v1'),get('ht:todo:v1'),get('ht:__vault_meta:v1'),get('ht:test:protected-record')
+        const [raw,rawMeta,rawTodo,rawVaultMeta,rawNote,rawVaultIndex]=await Promise.all([
+          get('integration:protected'),get('ht:meta:v1'),get('ht:todo:v1'),get('ht:__vault_meta:v1'),
+          get('ht:test:protected-record'),get('ht:__vault_index:v1')
         ]);
         db.close();
-        return {raw,rawMeta,rawTodo,rawVaultMeta,rawNote};
+        return {raw,rawMeta,rawTodo,rawVaultMeta,rawNote,rawVaultIndex};
       };
 
       const beforeUpdate=await readRecords();
@@ -277,12 +278,20 @@ async function main(){
         todoCiphertextChanged:afterUpdate.rawTodo.value!==beforeUpdate.rawTodo.value,
         protectedCiphertextBeforeMigration:afterUpdate.raw.value,
         noteCiphertextBeforeMigration:afterUpdate.rawNote.value,
+        vaultIndexPersisted:beforeUpdate.rawVaultIndex && beforeUpdate.rawVaultIndex.value,
+        vaultIndexChanged:afterUpdate.rawVaultIndex && beforeUpdate.rawVaultIndex.value!==beforeUpdate.rawVaultIndex.value
       };
     },LONG_VAULT_PASSPHRASE);
     assert.equal(encrypted.enabled,true);
     assert.equal(encrypted.legacyMetadataMissingKdfVersion,true,
       'the integration test must emulate the metadata format used before KDF versioning');
     assert.equal(encrypted.visible,'private habit data should not be visible in IndexedDB');
+    assert.match(encrypted.vaultIndexPersisted,/"__htVaultRecord":1/,
+      'IndexedDB vaults must persist an authenticated encrypted record-key index');
+    assert.equal(encrypted.vaultIndexPersisted.includes('integration:protected'),false,
+      'The persisted key index must not expose record names in plaintext');
+    assert.equal(encrypted.vaultIndexChanged,true,
+      'Application mutations must update the encrypted index in the same storage write path');
     assert.match(encrypted.persisted,/"__htVaultRecord":1/);
     assert.equal(encrypted.persisted.includes('private habit data'),false,
       'Raw IndexedDB values must contain authenticated ciphertext, not habit contents');
