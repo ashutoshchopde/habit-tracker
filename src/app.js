@@ -2502,65 +2502,97 @@ function saveExportFile(json){
 }
 
 /* ---------- CSV ---------- */
-function buildCSVContent(){
-  let csv = 'Date,Habit,Status,Actual,Target,Unit,Note,TimeOfDay\n';
-  for (const h of state.habits){
-    const dates = new Set();
-    try {
-      activityStore.listForHabit(h.id).forEach(record => dates.add(record.date));
-    } catch {
+async function buildCSVContent(){
+  let csv = 'Date,Habit,Status,Actual,Target,Unit,Note,TimeOfDay\\n';
+  const readPrefix=async prefix=>{
+    if(typeof HabitStorage.getItemsByPrefixAsync==='function'){
+      return HabitStorage.getItemsByPrefixAsync(prefix);
+    }
+    const entries=new Map();
+    for(const key of HabitStorage.keys()){
+      if(key.startsWith(prefix)) entries.set(key,HabitStorage.getItem(key));
+    }
+    return entries;
+  };
+  for(const h of state.habits){
+    let activityRecords=[];
+    try{
+      activityRecords=typeof activityStore.listForHabitAsync==='function'
+        ?await activityStore.listForHabitAsync(h.id):activityStore.listForHabit(h.id);
+    }catch(error){
+      if(error && error.code==='VAULT_CORRUPT') throw error;
       recordAppDiagnostic('storage-read-failed');
       console.warn('Activity records could not be read for CSV export.');
     }
-    const legacyPrefix = DATA_PREFIX + h.id + ':';
-    for (const key of HabitStorage.keys()){
-      if (!key.startsWith(legacyPrefix)) continue;
-      const match = key.slice(legacyPrefix.length).match(/^(\d{4})-(\d{2})$/);
-      if (!match) continue;
-      const year = Number(match[1]), month = Number(match[2]) - 1;
-      const mask = parseInt(HabitStorage.getItem(key),36);
-      if (!Number.isFinite(mask)) continue;
-      for (let day=1;day<=daysInMonth(year,month);day++){
-        if (getBit(mask,day-1) === 1) dates.add(formatLocalDate(new Date(year,month,day)));
+    const [legacyHistory,notes]=await Promise.all([
+      readPrefix(DATA_PREFIX+h.id+':'),
+      readPrefix(NOTE_PREFIX+h.id+':')
+    ]);
+    const activityByDate=new Map(activityRecords.map(record=>[record.date,record]));
+    const dates=new Set(activityByDate.keys());
+    for(const [key,raw] of legacyHistory){
+      const match=key.slice((DATA_PREFIX+h.id+':').length).match(/^(\\d{4})-(\\d{2})$/);
+      if(!match) continue;
+      const year=Number(match[1]),month=Number(match[2])-1;
+      const mask=parseInt(raw,36);
+      if(!Number.isFinite(mask)) continue;
+      for(let day=1;day<=daysInMonth(year,month);day++){
+        if(getBit(mask,day-1)===1){
+          dates.add(formatLocalDate(new Date(year,month,day)));
+        }
       }
     }
-    for (const dateString of Array.from(dates).sort()){
-      const date = new Date(dateString + 'T00:00:00');
-      const record = getActivityRecordForDate(h,date);
-      const legacyDone = getBit(loadMonth(h.id,date.getFullYear(),date.getMonth()),date.getDate()-1) === 1;
-      let status = '', actual = '', target = '', unit = '';
-      if (record && record.status === 'skipped'){
-        status = getSkippedActivityLabel(record);
-      } else if (['quantitative','timer'].includes(h.trackingType)){
-        const progress = getTrackingProgress(h,date);
-        if (!record && !legacyDone) continue;
-        actual = h.trackingType === 'timer'
-          ? (record && Number.isFinite(record.durationSeconds) ? record.durationSeconds : progress.current)
-          : (record && Number.isFinite(record.value) ? record.value : progress.current);
-        target = h.targetValue;
-        unit = h.unit;
-        status = progress.complete ? 'Completed' : Number(actual) > 0 ? 'Partial' : 'Not completed';
-      } else if (record && record.status === 'partial'){
-        status = 'Partial';
-      } else if ((record && record.status === 'completed') || legacyDone){
-        status = 'Done';
-      } else {
+    for(const dateString of Array.from(dates).sort()){
+      const date=new Date(dateString+'T00:00:00');
+      const record=activityByDate.get(dateString)||null;
+      const rawMask=legacyHistory.get(monthKey(h.id,date.getFullYear(),date.getMonth()));
+      const parsedMask=rawMask===undefined?0:parseInt(rawMask,36);
+      const mask=Number.isFinite(parsedMask)?parsedMask>>>0:0;
+      const legacyDone=getBit(mask,date.getDate()-1)===1;
+      let status='',actual='',target='',unit='';
+      if(record && record.status==='skipped'){
+        status=getSkippedActivityLabel(record);
+      }else if(['quantitative','timer'].includes(h.trackingType)){
+        const targetValue=Number.isFinite(h.targetValue)&&h.targetValue>0?h.targetValue:0;
+        const field=h.trackingType==='timer'?'durationSeconds':'value';
+        const measured=record && Number.isFinite(record[field])?record[field]:null;
+        const current=measured!==null?measured:
+          (record && record.status==='completed' || legacyDone?targetValue:0);
+        const complete=targetValue>0 && current>=targetValue;
+        if(!record && !legacyDone) continue;
+        actual=h.trackingType==='timer'
+          ?(record && Number.isFinite(record.durationSeconds)?record.durationSeconds:current)
+          :(record && Number.isFinite(record.value)?record.value:current);
+        target=h.targetValue;
+        unit=h.unit;
+        status=complete?'Completed':Number(actual)>0?'Partial':'Not completed';
+      }else if(record && record.status==='partial'){
+        status='Partial';
+      }else if((record && record.status==='completed') || legacyDone){
+        status='Done';
+      }else{
         continue;
       }
-      const note = HabitStorage.getItem(noteKey(h.id,dateString)) || '';
+      const note=notes.get(noteKey(h.id,dateString))||'';
       csv += [
         csvCell(dateString),csvCell(h.name),csvCell(status),
         csvCell(actual),csvCell(target),csvCell(unit),csvCell(note),
         csvCell(h.timeOfDay || 'anytime')
-      ].join(',') + '\n';
+      ].join(',')+'\\n';
     }
   }
   return csv;
 }
-function exportCSV(){
-  const csv = buildCSVContent();
-  downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'habits-' + formatLocalDate(new Date()) + '.csv');
-  showToast('CSV exported');
+async function exportCSV(){
+  try{
+    const csv=await buildCSVContent();
+    downloadBlob(new Blob([csv],{type:'text/csv;charset=utf-8'}),
+      'habits-'+formatLocalDate(new Date())+'.csv');
+    showToast('CSV exported');
+  }catch{
+    recordAppDiagnostic('storage-read-failed');
+    showToast('Could not export CSV. Existing data is unchanged.');
+  }
 }
 
 /* ---------- ICS ---------- */
