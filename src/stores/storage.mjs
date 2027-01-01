@@ -66,6 +66,7 @@ const storageFactories = (() => {
     // Preserve BroadcastChannel delivery order even when a message needs an
     // asynchronous vault-metadata check before its cache mutation is applied.
     let crossTabMessageQueue = Promise.resolve();
+    let persistQueue = Promise.resolve();
     let lastWriteError = null;
     let initializationError = null;
     /* HT_TEST_ONLY_START */
@@ -77,6 +78,7 @@ const storageFactories = (() => {
     let vaultKey = null;
     let vaultMetadata = null;
     let vaultRecordKeys = new Set();
+    let vaultIndexCiphertext = null;
     let locked = false;
 
     function ensureReady(){
@@ -436,7 +438,11 @@ const storageFactories = (() => {
             throw vaultError('VAULT_CORRUPT','The protected record index failed its integrity check.');
           }
         }
-        return {key,metadata,decrypted,recordKeys,indexMissing:metadata.backend==='indexeddb' && !indexRecord};
+        return {
+          key,metadata,decrypted,recordKeys,
+          indexValue:indexRecord && indexRecord.value,
+          indexMissing:metadata.backend==='indexeddb' && !indexRecord
+        };
       } catch (error) {
         if(error && error.code==='VAULT_CORRUPT') throw error;
         throw vaultError('VAULT_UNLOCK_FAILED','That passphrase could not unlock this device’s protected data. Your saved data has not been changed.');
@@ -530,6 +536,32 @@ const storageFactories = (() => {
           fail(error);
         }
       });
+    }
+
+    async function readAuthenticatedVaultIndex(){
+      if(!vaultEnabled || backend!=='indexeddb' || !vaultKey){
+        throw vaultError('VAULT_LOCKED','Protected device data is locked.');
+      }
+      const sessionKey=vaultKey;
+      const record=await readRecord(VAULT_INDEX_KEY);
+      if(!record || typeof record.value!=='string'){
+        throw vaultError('VAULT_CORRUPT','The protected record index is missing.');
+      }
+      const plaintext=await decryptVaultValue(record.value,sessionKey,VAULT_INDEX_KEY);
+      if(locked || vaultKey!==sessionKey){
+        throw vaultError('VAULT_LOCKED','Protected browser data was locked while the index was being read.');
+      }
+      let payload;
+      try { payload=JSON.parse(plaintext); }
+      catch(_error){ throw vaultError('VAULT_CORRUPT','The protected record index is malformed.'); }
+      const keys=payload && payload.version===VAULT_INDEX_VERSION ? payload.keys : null;
+      if(!Array.isArray(keys) ||
+          keys.some(item=>typeof item!=='string' || !item || item===VAULT_META_KEY || item===VAULT_INDEX_KEY) ||
+          new Set(keys).size!==keys.length ||
+          keys.some((item,index)=>index>0 && keys[index-1]>=item)){
+        throw vaultError('VAULT_CORRUPT','The protected record index failed its integrity check.');
+      }
+      return {keys:new Set(keys),value:record.value};
     }
 
     function readRecordsByPrefix(prefix){
