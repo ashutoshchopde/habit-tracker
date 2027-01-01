@@ -372,10 +372,14 @@ import { toLocalDateKey } from '../utils/date-key.mjs';
   }
 
   function computeBestDayOfWeek(active,today,selectors,options){
+    requireSelectors(selectors,['isScheduledOn','isCompletedOnDate'],
+      'Best-day insight requires schedule and completion selectors');
     return computeHistoryHighlights(active,today,selectors,options).bestDayOfWeek;
   }
 
   function computeMostConsistent(active,today,selectors,options){
+    requireSelectors(selectors,['isScheduledOn','countDoneInRange'],
+      'Most-consistent insight requires schedule and completion-count selectors');
     return computeHistoryHighlights(active,today,selectors,options).mostConsistent;
   }
 
