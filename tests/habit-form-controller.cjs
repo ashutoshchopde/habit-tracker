@@ -317,6 +317,24 @@ test('edit flow clones the record, preserves the start date and applies history 
   assert.deepEqual(h.calls.toast,['Habit updated']);
 });
 
+test('edit flow accepts preloaded asynchronous history locks',async()=>{
+  await modulesReady;
+  const original={id:'existing-async',name:'Walk',type:'daily',startDate:'2025-10-01',trackingType:'quantitative',targetValue:100,unit:'steps',goalDirection:'build',archived:false,paused:false};
+  const h=createHarness({
+    habits:[original],
+    historyLocks:{goalHistoryLocked:false,trackingHistoryLocked:false}
+  });
+  h.controller.open(h.habits[0],{
+    goalHistoryLocked:true,
+    trackingHistoryLocked:true
+  });
+  assert.deepEqual({
+    goalHistoryLocked:h.contexts.tracking.props.goalHistoryLocked,
+    trackingHistoryLocked:h.contexts.tracking.props.trackingHistoryLocked
+  },{goalHistoryLocked:true,trackingHistoryLocked:true},
+  'the controller must use preloaded async history locks instead of its synchronous fallback');
+});
+
 test('multi-tags survive habit-form editing, summary updates and commit',async()=>{
   await modulesReady;
   const h=createHarness();
