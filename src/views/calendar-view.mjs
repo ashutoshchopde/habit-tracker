@@ -24,7 +24,26 @@ export function openCalendarView(habitId, context, initialDate) {
     showModal('.skip-reason-action');
   }
 
+  let drawGeneration = 0;
   function draw(){
+    const generation = ++drawGeneration;
+    const needsGoalHistory = h.goalDirection === 'break' || h.goalDirection === 'reduce';
+    if (needsGoalHistory && typeof goalStore.listForHabitAsync === 'function'){
+      Promise.resolve().then(() => goalStore.listForHabitAsync(h.id)).then(events => {
+        if (generation !== drawGeneration) return;
+        drawWithGoalEvents(Array.isArray(events) ? events : []);
+      }).catch(() => {
+        if (generation !== drawGeneration) return;
+        showToast('Could not load goal history');
+        drawWithGoalEvents([]);
+      });
+      return;
+    }
+    const events = needsGoalHistory ? goalStore.listForHabit(h.id) : [];
+    drawWithGoalEvents(Array.isArray(events) ? events : []);
+  }
+
+  function drawWithGoalEvents(goalEvents){
     const c = document.getElementById('modal-content'); c.innerHTML = '';
     const s = h.goalDirection === 'break' || h.goalDirection === 'reduce' ? {current:0,best:0} : computeStreaks(h, today);
     c.appendChild(el('div', { class: 'sheet-header' },
@@ -51,7 +70,7 @@ export function openCalendarView(habitId, context, initialDate) {
       const logOccurrence = el('button',{class:'btn primary',type:'button',style:'margin-top:0'},'＋ Log occurrence');
       logOccurrence.onclick = async () => { if (await logBreakOccurrence(h)) draw(); };
       acts.appendChild(logOccurrence);
-      const events = goalStore.listForHabit(h.id).filter(event => event.kind === 'occurrence');
+      const events = goalEvents.filter(event => event.kind === 'occurrence');
       const last = events.length ? events[events.length - 1] : null;
       const daysSince = last ? Math.max(0,Math.floor((Date.parse(formatLocalDate(todayDate())+'T00:00:00Z')-Date.parse(last.date+'T00:00:00Z'))/86400000)) : null;
       c.appendChild(el('div',{class:'habit-meta',style:'text-align:center;margin-top:10px'},
@@ -117,8 +136,7 @@ export function openCalendarView(habitId, context, initialDate) {
     for(let index=0;index<monthGrid.leadingEmptyCells;index++){
       grid.appendChild(el('div',{class:'day empty'}));
     }
-    const goalEventsForMonth = h.goalDirection === 'break' || h.goalDirection === 'reduce'
-      ? goalStore.listForHabit(h.id) : [];
+    const goalEventsForMonth = goalEvents;
     for (const monthDay of monthGrid.days){
       const d = monthDay.day;
       const date = monthDay.date;
