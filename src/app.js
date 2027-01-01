@@ -3530,6 +3530,13 @@ function runSelfTest(){
 async function init(){
   console.log(`Habit Tracker v${HabitTrackerBuild.version} loaded`);
   await loadMeta();
+  if(typeof HabitStorage.getItemAsync==='function'){
+    await Promise.all([
+      HabitStorage.getItemAsync(FIRST_RUN_COMPLETED_KEY),
+      HabitStorage.getItemAsync(AUTOBACKUP_TIME),
+      HabitStorage.getItemAsync(BACKUP_FAILED_FLAG)
+    ]);
+  }
   const firstRunCompleted=typeof HabitStorage.getItemAsync==='function'
     ?await HabitStorage.getItemAsync(FIRST_RUN_COMPLETED_KEY)
     :HabitStorage.getItem(FIRST_RUN_COMPLETED_KEY);
