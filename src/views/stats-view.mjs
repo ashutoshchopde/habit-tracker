@@ -2641,7 +2641,7 @@ export function renderSreReliabilityOverview(view,habits,today,context){
       }
     }
     dashboardBody.appendChild(rows);
-    }catch(error){
+    }catch{
       if(generation!==dashboardRenderGeneration) return;
       clearNode(dashboardBody);
       dashboardBody.appendChild(el('p',{class:'sre-filter-empty','role':'status'},
