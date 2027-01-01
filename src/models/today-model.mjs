@@ -100,14 +100,12 @@ function buildCarouselSlides(bySlot,isPending,completedInSlotFor,slotOptions,due
       // Legacy completions have no slot metadata; preserve their existing visibility.
       return completedIndex < 0 || slotIndex <= completedIndex;
     });
-    const carryovers = FIXED_SLOT_KEYS
-      .slice(0,slotIndex)
-      .flatMap(previousSlot => (Array.isArray(slots[previousSlot]) ? slots[previousSlot] : [])
-        .filter(pending)
-        .map(habit => ({habit,label:labelFor(previousSlot)})));
     return {
       key,
-      rows:slideRows([...(Array.isArray(slots[key]) ? slots[key] : []),...visibleAnytime],carryovers)
+      // A scheduled habit belongs to its configured time slot only. Repeating
+      // earlier pending habits as carryovers rendered the same habit in more
+      // than one slide and exposed duplicate interactive controls.
+      rows:slideRows([...(Array.isArray(slots[key]) ? slots[key] : []),...visibleAnytime])
     };
   });
 }
