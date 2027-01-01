@@ -484,7 +484,13 @@ test('Stats View is composed through StatsController and preserves Settings View
   const controller=read('src/controllers/stats-controller.mjs');
   assert.ok(app.includes('renderSettingsView,') && app.includes("from './views/settings-view.mjs';"));
   assert.match(app,/createSettingsController/);
-  assert.match(app,/renderStatsView,[\s\S]*renderSreReliabilityOverview as renderStatsViewReliabilityOverview[\s\S]*from '\.\/views\/stats-view\.mjs';/);
+  assert.ok(app.includes("import('./views/stats-view.mjs')"),
+    'Stats View must be loaded only when the Stats route is opened');
+  assert.match(app,/const statsViewAdapter=Object\.freeze\(/);
+  assert.match(app,/statsViewModule\.renderStatsView\(\.\.\.args\)/);
+  assert.match(app,/statsViewModule\.renderSreReliabilityOverview\(\.\.\.args\)/);
+  assert.doesNotMatch(app,/^import .*views\/stats-view\.mjs/m,
+    'Stats View must not be part of the eager application import graph');
   assert.match(app,/^import \{ createStatsController \} from '\.\/controllers\/stats-controller\.mjs';/m);
   assert.match(app,/const statsController=createStatsController\(\{/);
   assert.doesNotMatch(app,/window\.HabitSettingsView|window\.HabitStatsView/);
