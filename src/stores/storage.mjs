@@ -1281,6 +1281,7 @@ const storageFactories = (() => {
       closeCrossTabSync();
       for(const key of cache.keys()) nextVersion(key);
       cache.clear();
+      vaultRecordKeys.clear();
       vaultKey=null;
       initialized=false;
       initializationPromise=null;
@@ -1417,6 +1418,7 @@ const storageFactories = (() => {
       }
       for(const key of cache.keys()) nextVersion(key);
       cache.clear();
+      vaultRecordKeys.clear();
       vaultEnabled=false;
       vaultKey=null;
       vaultMetadata=null;
