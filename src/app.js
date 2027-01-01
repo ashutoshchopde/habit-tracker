@@ -2503,7 +2503,7 @@ function saveExportFile(json){
 
 /* ---------- CSV ---------- */
 async function buildCSVContent(){
-  let csv = 'Date,Habit,Status,Actual,Target,Unit,Note,TimeOfDay\\n';
+  let csv = 'Date,Habit,Status,Actual,Target,Unit,Note,TimeOfDay\n';
   const readPrefix=async prefix=>{
     if(typeof HabitStorage.getItemsByPrefixAsync==='function'){
       return HabitStorage.getItemsByPrefixAsync(prefix);
@@ -2531,7 +2531,7 @@ async function buildCSVContent(){
     const activityByDate=new Map(activityRecords.map(record=>[record.date,record]));
     const dates=new Set(activityByDate.keys());
     for(const [key,raw] of legacyHistory){
-      const match=key.slice((DATA_PREFIX+h.id+':').length).match(/^(\\d{4})-(\\d{2})$/);
+      const match=key.slice((DATA_PREFIX+h.id+':').length).match(/^(\d{4})-(\d{2})$/);
       if(!match) continue;
       const year=Number(match[1]),month=Number(match[2])-1;
       const mask=parseInt(raw,36);
@@ -2578,7 +2578,7 @@ async function buildCSVContent(){
         csvCell(dateString),csvCell(h.name),csvCell(status),
         csvCell(actual),csvCell(target),csvCell(unit),csvCell(note),
         csvCell(h.timeOfDay || 'anytime')
-      ].join(',')+'\\n';
+      ].join(',')+'\n';
     }
   }
   return csv;
