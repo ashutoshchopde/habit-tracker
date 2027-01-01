@@ -183,7 +183,13 @@ test('Vault Unlock View validates dependencies and bounds one pending request',a
   fixture.nodes.get('vault-unlock-form').dispatch('submit');
   assert.equal(await first,'correct device passphrase');
   assert.equal(fixture.nodes.get('vault-unlock-passphrase').value,'');
-  assert.equal(fixture.nodes.get('vault-unlock').hidden,true);
+  assert.equal(fixture.nodes.get('vault-unlock').hidden,false,
+    'the unlock view remains visible while the protected-storage controller authenticates the passphrase');
+  assert.equal(fixture.nodes.get('vault-unlock-form').getAttribute('aria-busy'),'true');
+  assert.equal(fixture.nodes.get('app').getAttribute('inert'),'');
+  fixture.view.closeUnlockScreen();
+  assert.equal(fixture.nodes.get('vault-unlock').hidden,true,
+    'successful authentication closes the unlock view through the controller');
   assert.equal(fixture.nodes.get('app').getAttribute('inert'),null);
   fixture.view.dispose();
 });

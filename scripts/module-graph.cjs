@@ -104,7 +104,15 @@ function collectStaticImports(ast,filename){
       continue;
     }
     if(node.type==='ImportExpression'){
-      fail(filename,node.loc,'dynamic import() is not supported until dynamic chunks have an explicit precache contract');
+      if(!node.source || node.source.type!=='Literal' || typeof node.source.value!=='string'){
+        fail(filename,node.loc,'dynamic imports must use a string-literal module specifier');
+      }
+      if(node.options){
+        fail(filename,node.loc,'dynamic imports with import options are not supported by the offline module graph');
+      }
+      // Literal dynamic imports stay deferred at runtime but are included in
+      // the generated precache graph, keeping these routes available offline.
+      specifiers.push({value:node.source.value,location:node.source.loc});
     }
     if(node.type==='ImportDeclaration'||
         node.type==='ExportNamedDeclaration'||

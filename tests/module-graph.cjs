@@ -104,13 +104,30 @@ test('module graph rejects remote, bare, absolute, query and fragment specifiers
   }
 });
 
-test('module graph rejects dynamic imports until their assets can be statically precached',()=>{
+test('literal dynamic imports stay deferred at runtime and are included in the offline precache graph',()=>{
   withFixture(root=>{
     fs.writeFileSync(path.join(root,'src','app-entry.js'),"const load = () => import('./lazy.js');\n");
-    assert.throws(
-      ()=>discoverStaticModuleGraph(root,['./src/app-entry.js']),
-      /dynamic import\(\) is not supported/
-    );
+    fs.writeFileSync(path.join(root,'src','lazy.js'),"import './shared.js';\nexport const lazyValue=true;\n");
+    const modules=discoverStaticModuleGraph(root,['./src/app-entry.js']);
+    assert.deepEqual(modules,[
+      './src/app-entry.js',
+      './src/features/feature.js',
+      './src/features/helper.mjs',
+      './src/lazy.js',
+      './src/shared.js'
+    ]);
+    const assets=discoverAssets(root);
+    assert.ok(assets.includes('./src/lazy.js'),
+      'the lazy module must be precached without being statically executed');
+    const output=path.join(root,'_site');
+    const build=buildPwa({rootDir:root,outputDir:output});
+    assert.ok(build.assets.includes('./src/lazy.js'));
+    const worker=fs.readFileSync(path.join(output,'sw.js'),'utf8');
+    assert.match(worker,/\\.\\/src\\/lazy\\.js/);
+    assert.ok(fs.existsSync(path.join(output,'src','lazy.js')));
+
+    fs.writeFileSync(path.join(root,'src','app-entry.js'),"const load = path => import(path);\n");
+    assert.throws(()=>discoverStaticModuleGraph(root,['./src/app-entry.js']),/string-literal module specifier/);
   });
 });
 
