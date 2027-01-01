@@ -1351,6 +1351,11 @@ test('Required CI gate is reproducible, parallel, least-privilege and immutable'
   assert.match(workflow,/name: browser-compatibility/);
   assert.match(workflow,/Install Chromium, Firefox, WebKit and shared OS dependencies once/);
   assert.match(workflow,/run: npx playwright install --with-deps chromium firefox webkit/);
+  const demoJob=yamlMappingBlock(workflow,'demo-assets');
+  assert.match(demoJob,/run: npx playwright install chromium/);
+  assert.doesNotMatch(demoJob,/playwright install --with-deps/);
+  assert.equal((workflow.match(/playwright install --with-deps/g)||[]).length,1,
+    'Ubuntu browser dependencies must be provisioned once by the shared browser job');
   assert.doesNotMatch(workflow,/matrix\.browser/);
   for (const browser of ['chromium', 'firefox', 'webkit']) {
     assert.match(workflow,new RegExp('PLAYWRIGHT_BROWSER: ' + browser));
