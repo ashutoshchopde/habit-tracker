@@ -198,3 +198,27 @@ test('ActivityStore validates adapters and corrupted buckets fail closed',()=>{
   assert.equal(store.sanitizeBucketString('not-json','2026-12'),null);
   assert.throws(()=>store.get('../outside','2026-12-17'),/Invalid habit ID or activity date/);
 });
+
+test('ActivityStore async history queries use scoped storage reads and preserve validation and ordering',async()=>{
+  const storage=createMemoryStorage();
+  const store=HabitActivityStore.createActivityStore(storage);
+  store.set({habitId:'async_habit',date:'2026-12-18',...activity()});
+  store.set({habitId:'async_habit',date:'2026-12-03',...activity()});
+  store.set({habitId:'other_habit',date:'2026-12-01',...activity()});
+  const requested=[];
+  storage.getItemsByPrefixAsync=async prefix=>{
+    requested.push(prefix);
+    return new Map([...storage.values].filter(([key])=>key.startsWith(prefix)));
+  };
+  const records=await store.listForHabitAsync('async_habit');
+  assert.deepEqual(requested,['ht:a:async_habit:']);
+  assert.deepEqual(records.map(item=>item.date),['2026-12-03','2026-12-18']);
+  assert.deepEqual(await store.listForHabitAsync('../invalid'),[]);
+});
+
+test('ActivityStore async history query falls back for legacy Storage-compatible adapters',async()=>{
+  const storage=createMemoryStorage();
+  const store=HabitActivityStore.createActivityStore(storage);
+  store.set({habitId:'legacy_adapter',date:'2026-12-04',...activity()});
+  assert.deepEqual((await store.listForHabitAsync('legacy_adapter')).map(item=>item.date),['2026-12-04']);
+});

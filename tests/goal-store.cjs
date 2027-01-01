@@ -145,3 +145,33 @@ test('goal store rejects invalid storage adapters and fails closed on corrupted 
   assert.throws(()=>store.listForHabit('habit1'),/invalid JSON/);
   assert.equal(store.sanitizeBucketString('not-json','habit1','2026-12'),null);
 });
+
+test('goal store async history queries use scoped storage reads and preserve event ordering',async()=>{
+  const storage=createMemoryStorage();
+  const store=HabitGoalStore.createGoalStore(storage);
+  store.add({
+    id:'async-later',habitId:'async_habit',date:'2026-12-17',kind:'occurrence',
+    createdAt:'2026-12-17T09:00:00.000Z'
+  });
+  store.add({
+    id:'async-earlier',habitId:'async_habit',date:'2026-12-17',kind:'occurrence',
+    createdAt:'2026-12-17T08:00:00.000Z'
+  });
+  store.add({id:'other-event',habitId:'other_habit',date:'2026-12-17',kind:'occurrence'});
+  const requested=[];
+  storage.getItemsByPrefixAsync=async prefix=>{
+    requested.push(prefix);
+    return new Map([...storage.values].filter(([key])=>key.startsWith(prefix)));
+  };
+  const events=await store.listForHabitAsync('async_habit');
+  assert.deepEqual(requested,['ht:g:async_habit:']);
+  assert.deepEqual(events.map(event=>event.id),['async-earlier','async-later']);
+  assert.deepEqual(await store.listForHabitAsync('../invalid'),[]);
+});
+
+test('goal store async history query falls back for legacy Storage-compatible adapters',async()=>{
+  const storage=createMemoryStorage();
+  const store=HabitGoalStore.createGoalStore(storage);
+  store.add({id:'legacy-event',habitId:'legacy_adapter',date:'2026-12-04',kind:'occurrence'});
+  assert.deepEqual((await store.listForHabitAsync('legacy_adapter')).map(event=>event.id),['legacy-event']);
+});
