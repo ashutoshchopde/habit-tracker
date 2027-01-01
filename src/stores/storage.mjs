@@ -1634,8 +1634,8 @@ const storageFactories = (() => {
       }
       operations.push({type:'put',key:VAULT_META_KEY,value:metadataValue});
       // Re-encrypt all records and rotate metadata in the same IDB
-      // transaction. Update the fallback sentinel only after that commits.
-      await persistOperations(operations);
+      // transaction. Compare the index to avoid dropping another tab's writes.
+      await persistOperations(operations,backend==='indexeddb'?vaultIndexCiphertext:undefined);
       if(backend==='indexeddb'){
         vaultRecordKeys=nextRecordKeys;
         vaultIndexCiphertext=nextIndexValue;
