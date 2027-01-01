@@ -99,7 +99,7 @@ export function openCalendarView(habitId, context, initialDate) {
     drawWithGoalEvents(Array.isArray(events) ? events : []);
   }
 
-  function trackedProgressFromHistory(date,record,legacyDone){
+  function trackedProgressFromHistory(_date,record,legacyDone){
     if(!['quantitative','timer'].includes(h.trackingType)) return null;
     const target=Number.isFinite(h.targetValue)&&h.targetValue>0?h.targetValue:0;
     const field=h.trackingType==='timer'?'durationSeconds':'value';
