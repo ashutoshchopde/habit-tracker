@@ -1,13 +1,6 @@
 'use strict';
 
 const FIXED_SLOT_KEYS = Object.freeze(['morning','afternoon','evening']);
-const DEFAULT_SLOT_LABELS = Object.freeze({
-  morning:'Morning',
-  afternoon:'Afternoon',
-  evening:'Evening',
-  anytime:'Anytime'
-});
-
 function filterHabits(habits,query,category,sanitizeCategory){
   const list = Array.isArray(habits) ? habits : [];
   const term = String(query || '').trim().toLowerCase();
