@@ -511,6 +511,8 @@ const habitDetailController = createHabitDetailController({
   showModal,
   hideModal,
   render,
+  updateTodayCompletion:(...args)=>currentView==='today'
+    ?todayController.updateCompletion(...args):false,
   showToast,
   haptic,
   recordTrackedProgress,

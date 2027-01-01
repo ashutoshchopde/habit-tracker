@@ -244,6 +244,59 @@ export function createTodayController(dependencies){
     });
   }
 
+  function updateCompletion(habitId,date,completionSlot){
+    if(!isActive()) return false;
+    const mount=document.getElementById('view');
+    if(!mount || typeof mount.querySelectorAll!=='function' ||
+        typeof mount.querySelector!=='function') return false;
+    const viewDate=getViewDate();
+    const targetDate=date instanceof Date?date:new Date(date);
+    if(!Number.isFinite(targetDate.getTime()) || !isSameDay(viewDate,targetDate)) return false;
+
+    const habits=getHabits();
+    if(!Array.isArray(habits)) return false;
+    const active=habits.filter(habit=>habit&&!habit.archived)
+      .sort((first,second)=>(Number.isFinite(first.order)?first.order:Infinity)-
+        (Number.isFinite(second.order)?second.order:Infinity));
+    const habit=active.find(item=>item.id===habitId);
+    if(!habit || habit.goalDirection&&habit.goalDirection!=='build' ||
+        ['quantitative','timer'].includes(habit.trackingType) ||
+        !['morning','afternoon','evening'].includes(habit.timeOfDay) ||
+        (completionSlot && completionSlot!==habit.timeOfDay) ||
+        !isScheduledOn(habit,viewDate) || isRestDay(habit,viewDate)) return false;
+
+    const rows=Array.from(mount.querySelectorAll(
+      '.today-carousel .grouped-row[data-habit-id]'
+    )).filter(row=>row.dataset && row.dataset.habitId===habitId);
+    const progressCard=mount.querySelector('#today-progress-card');
+    // A filtered-out row, or any unexpected duplicate, is safer to refresh
+    // through the normal renderer than to patch partially.
+    if(rows.length!==1 || !progressCard) return false;
+
+    const existingRow=rows[0];
+    const oldToggle=existingRow.querySelector('.check');
+    const restoreToggleFocus=Boolean(oldToggle && document.activeElement===oldToggle);
+    const replacement=renderHabitRow(habit,viewDate,viewDate.getFullYear(),
+      viewDate.getMonth(),{
+        disableSwipe:true,
+        showWeekDots:true,
+        completionSlot:completionSlot||habit.timeOfDay
+      });
+    existingRow.replaceWith(replacement);
+    if(restoreToggleFocus){
+      const nextToggle=replacement.querySelector('.check');
+      if(nextToggle && typeof nextToggle.focus==='function'){
+        nextToggle.focus({preventScroll:true});
+      }
+    }
+
+    const pausedOnViewDate=typeof isHabitOnVacation==='function'
+      ?active.filter(item=>isHabitOnVacation(item,viewDate)):[];
+    progressCard.replaceWith(renderProgress(active,viewDate,pausedOnViewDate.length));
+    if(state.dateOffset===0) syncBackfillButton(active,todayDate());
+    return true;
+  }
+
   function syncBackfillButton(active,today){
     if(!isActive()) return false;
     const scheduled=active.filter(habit=>
@@ -484,6 +537,7 @@ export function createTodayController(dependencies){
     filterHabits,
     buildCarouselSlides,
     syncBackfillButton,
+    updateCompletion,
     dispose,
     get isDisposed(){return disposed;}
   });

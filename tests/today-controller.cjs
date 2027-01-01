@@ -81,6 +81,7 @@ function createHarness(options={}){
     get lookups(){return documentLookups;},
     getElementById(id){
       documentLookups++;
+      if(id==='view') return options.todayRoot||null;
       if(id==='backfill-slot') return options.backfillSlot===false?null:backfillSlot;
       if(id==='today-habit-search'||id==='today-habit-category') return focusNode(id);
       return null;
@@ -219,6 +220,30 @@ test('Today controller validates required dependencies and existing feature boun
     ...harness.dependencies,
     view:{}
   }),/Today view requires renderHeader/);
+});
+
+test('Today completion patches a fixed-slot habit row and progress without a full rerender',()=>{
+  const row={
+    dataset:{habitId:'walk'},
+    querySelector:()=>null,
+    replaceWith(replacement){this.replacement=replacement;}
+  };
+  const progressCard={replaceWith(replacement){this.replacement=replacement;}};
+  const root={
+    isConnected:true,
+    querySelectorAll:()=>[row],
+    querySelector:selector=>selector==='#today-progress-card'?progressCard:null
+  };
+  const harness=createHarness({todayRoot:root});
+  const updated=harness.controller.updateCompletion(
+    'walk',harness.dependencies.todayDate(),'morning'
+  );
+  assert.equal(updated,true);
+  assert.equal(row.replacement.tag,'habit-row');
+  assert.equal(progressCard.replacement.tag,'today-progress');
+  assert.equal(harness.calls.progress.length,1,
+    'the summary is refreshed without rebuilding the entire Today view');
+  assert.equal(harness.calls.rerenders,0);
 });
 
 test('Today controller composes active habits, archived habits, filters, progress and task reminders',()=>{
