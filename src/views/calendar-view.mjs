@@ -65,6 +65,11 @@ export function openCalendarView(habitId, context, initialDate) {
       typeof HabitStorage.getItemAsync==='function' &&
       typeof HabitStorage.getItemsByPrefixAsync==='function';
     if(useAsyncHistory){
+      const content=document.getElementById('modal-content');
+      if(content){
+        content.innerHTML='';
+        content.appendChild(el('p',{role:'status',class:'habit-meta'},'Loading calendar history…'));
+      }
       const goalPromise=needsGoalHistory
         ?(typeof goalStore.listForHabitAsync==='function'
           ?goalStore.listForHabitAsync(h.id):Promise.resolve(goalStore.listForHabit(h.id)))
