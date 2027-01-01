@@ -413,7 +413,6 @@ const storageFactories = (() => {
         const decrypted=new Map(decryptedEntries);
         const recordKeys=Array.from(decrypted.keys()).sort();
         if(indexRecord){
-          let indexedKeys;
           let indexPlaintext;
           try{
             indexPlaintext=await decryptVaultValue(indexRecord.value,key,VAULT_INDEX_KEY);
