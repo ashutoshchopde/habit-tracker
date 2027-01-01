@@ -150,10 +150,10 @@ jobs:
         run: npm ci --no-audit --no-fund --no-progress
       - name: Verify lockfile consistency
         run: npm run test:lockfile
-      - name: Remove unavailable Microsoft apt feed
-        run: sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list.d 2>/dev/null | sudo xargs -0 -r rm -f
+      # The hosted Ubuntu image already has the shared Chromium runtime libraries.
+      # Download the pinned Playwright browser without repeating the apt provisioning.
       - name: Install Chromium for genuine product captures
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
       - name: Capture genuine product screenshots
         run: node tests/capture-demo.cjs
       - name: Build compact product tour GIF
