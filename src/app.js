@@ -2363,14 +2363,17 @@ async function deleteHabitAndHistory(habitId){
     };
     const nextStatsPreferences=statsController.getPreferences();
     const nextFavorites=habitDetailController.sanitizeQuickLogFavorites(habitDetailController.readQuickLogFavorites(),nextState.habits);
-    const keys=HabitStorage.keys();
-    const matchesDeletedHabit = key =>
-      key.startsWith(DATA_PREFIX + habitId + ':') ||
-      key.startsWith(NOTE_PREFIX + habitId + ':') ||
-      key.startsWith(ACTIVITY_PREFIX + habitId + ':') ||
-      key.startsWith(GOAL_PREFIX + habitId + ':');
+    const historyPrefixes=[
+      DATA_PREFIX+habitId+':',
+      NOTE_PREFIX+habitId+':',
+      ACTIVITY_PREFIX+habitId+':',
+      GOAL_PREFIX+habitId+':'
+    ];
+    const historyKeys=typeof HabitStorage.getKeysByPrefixAsync==='function'
+      ?(await Promise.all(historyPrefixes.map(prefix=>HabitStorage.getKeysByPrefixAsync(prefix)))).flat()
+      :HabitStorage.keys().filter(key=>historyPrefixes.some(prefix=>key.startsWith(prefix)));
     const removeKeys=[
-      ...keys.filter(matchesDeletedHabit),
+      ...new Set(historyKeys),
       AUTOBACKUP_1,AUTOBACKUP_2,AUTOBACKUP_TIME,BACKUP_FAILED_FLAG
     ];
     // Commit the deletion and clear both old restore points atomically; old
@@ -2411,7 +2414,9 @@ async function eraseAllAppData(){
   try{
     // Restrict deletion to this app's namespace. Cache Storage and browser
     // storage are origin-shared; never clear unrelated same-origin apps.
-    const appKeys=HabitStorage.keys().filter(key=>key.startsWith('ht:'));
+    const listStorageKeys=async()=>typeof HabitStorage.keysAsync==='function'
+      ?await HabitStorage.keysAsync():HabitStorage.keys();
+    const appKeys=(await listStorageKeys()).filter(key=>key.startsWith('ht:'));
     await HabitStorage.applyBatch({setEntries:[],removeKeys:appKeys});
     if(HabitStorage.isVaultEnabled){
       await HabitStorage.disableEncryption();
@@ -2432,14 +2437,14 @@ async function eraseAllAppData(){
     // Resetting theme and rendering may write fresh default bootstrap/meta
     // values. Remove those as the final operation so a completed erasure
     // leaves no app-owned records in either active or legacy browser storage.
-    const postRenderKeys=HabitStorage.keys().filter(key=>key.startsWith('ht:'));
+    const postRenderKeys=(await listStorageKeys()).filter(key=>key.startsWith('ht:'));
     if(postRenderKeys.length){
       await HabitStorage.applyBatch({setEntries:[],removeKeys:postRenderKeys});
     }
     if(!removeLegacyLocalAppKeys(()=>true)) return false;
     window.localStorage.removeItem(THEME_CACHE_KEY);
     await HabitStorage.flush();
-    return HabitStorage.keys().every(key=>!key.startsWith('ht:')) &&
+    return (await listStorageKeys()).every(key=>!key.startsWith('ht:')) &&
       listLegacyLocalAppKeys()?.length===0;
   }catch{
     recordAppDiagnostic('app-erasure-failed');
