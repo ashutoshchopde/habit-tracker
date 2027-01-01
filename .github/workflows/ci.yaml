@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-\${{ github.workflow }}-\${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -42,8 +42,8 @@ jobs:
       - name: Scan repository history and pull request changes for secrets
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
-          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
-          BASE_REF: \${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
           GITLEAKS_ENABLE_COMMENTS: "false"
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
       - name: Run deterministic unit, security and PWA regressions
@@ -77,17 +77,17 @@ jobs:
 
       # On main, preserve the full smoke journey in all three engines.
       - name: Run full UI and PWA smoke suite (main branch, Chromium)
-        if: \${{ github.event_name == 'push' }}
+        if: ${{ github.event_name == 'push' }}
         env:
           PLAYWRIGHT_BROWSER: chromium
         run: npm run test:smoke
       - name: Run full UI and PWA smoke suite (main branch, Firefox)
-        if: \${{ github.event_name == 'push' }}
+        if: ${{ github.event_name == 'push' }}
         env:
           PLAYWRIGHT_BROWSER: firefox
         run: npm run test:smoke
       - name: Run full UI and PWA smoke suite (main branch, WebKit)
-        if: \${{ github.event_name == 'push' }}
+        if: ${{ github.event_name == 'push' }}
         env:
           PLAYWRIGHT_BROWSER: webkit
         run: npm run test:smoke
@@ -95,22 +95,22 @@ jobs:
       # Pull requests keep the broad PWA journey on Chromium and run the
       # cross-engine Scriptable download regression in all three browsers.
       - name: Run full UI and PWA smoke suite (pull request, Chromium)
-        if: \${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' }}
         env:
           PLAYWRIGHT_BROWSER: chromium
         run: npm run test:smoke
       - name: Verify Scriptable setup download (pull request, Chromium)
-        if: \${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' }}
         env:
           PLAYWRIGHT_BROWSER: chromium
         run: npm run test:browser-compat
       - name: Verify Scriptable setup download (pull request, Firefox)
-        if: \${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' }}
         env:
           PLAYWRIGHT_BROWSER: firefox
         run: npm run test:browser-compat
       - name: Verify Scriptable setup download (pull request, WebKit)
-        if: \${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' }}
         env:
           PLAYWRIGHT_BROWSER: webkit
         run: npm run test:browser-compat
@@ -130,9 +130,9 @@ jobs:
   # capture remains non-blocking so a screenshot-only issue cannot mask green app CI.
   demo-assets:
     name: demo-assets
-    if: \${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request' }}
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request' }}
     needs: quality
-    continue-on-error: \${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    continue-on-error: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -175,14 +175,14 @@ jobs:
     # Quality and all three browser engines execute before this gate resolves.
     name: lint
     needs: [quality, browser-compatibility]
-    if: \${{ always() }}
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require quality and browser compatibility
         env:
-          QUALITY_RESULT: \${{ needs.quality.result }}
-          BROWSER_RESULT: \${{ needs.browser-compatibility.result }}
+          QUALITY_RESULT: ${{ needs.quality.result }}
+          BROWSER_RESULT: ${{ needs.browser-compatibility.result }}
         run: |
           if [[ "$QUALITY_RESULT" != "success" || "$BROWSER_RESULT" != "success" ]]; then
             echo "Required CI failed: quality=$QUALITY_RESULT browser-compatibility=$BROWSER_RESULT"
