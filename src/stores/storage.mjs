@@ -677,7 +677,8 @@ const storageFactories = (() => {
         vaultIndexCiphertext=index.value;
         records=await readRecordsByPrefix(prefix);
         const indexedKeys=Array.from(index.keys).filter(key=>key.startsWith(prefix));
-        const actualKeys=new Set(records.filter(record=>record && typeof record.key==='string').map(record=>record.key));
+        const actualKeys=new Set(records.filter(record=>record && typeof record.key==='string' &&
+          record.key!==VAULT_META_KEY && record.key!==VAULT_INDEX_KEY).map(record=>record.key));
         if(indexedKeys.length!==actualKeys.size || indexedKeys.some(key=>!actualKeys.has(key))){
           const error=vaultError('VAULT_CORRUPT','Protected history records do not match the authenticated index.');
           error.recordKey=indexedKeys.find(key=>!actualKeys.has(key)) || null;
