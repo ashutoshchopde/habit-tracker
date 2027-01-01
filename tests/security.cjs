@@ -599,7 +599,14 @@ test('StatsController and StatsControllerState are named ESM dependencies in PWA
   assert.ok(generatedSw.includes('./src/controllers/stats-controller.mjs'));
   assert.ok(generatedSw.includes('./src/controllers/stats-controller-state.mjs'));
   assert.doesNotMatch(appEntry,/stats-controller-state\.js|stats-controller-state\.mjs|stats-controller\.mjs/);
-  assert.match(app,/function renderStats\(view\)\s*\{\s*return statsController\.render\(view\);\s*\}/);
+  assert.ok(app.includes("import('./views/stats-view.mjs')"));
+  assert.ok(app.includes('const statsViewAdapter=Object.freeze('));
+  assert.doesNotMatch(app,/^import .*views\/stats-view\.mjs/m);
+  assert.ok(generatedSw.includes('./src/views/stats-view.mjs'),
+    'the lazily loaded Stats View must remain available offline');
+  assert.ok(app.includes('async function renderStats(view,generation){'));
+  assert.ok(app.includes('await loadStatsViewModule();'));
+  assert.ok(app.includes('return statsController.render(view);'));
   assert.doesNotMatch(app,/let statsPreferences\s*=/);
   assert.match(statsController,/let statsPreferences=settingsModel\.defaultStatsPreferences\(\)/);
   assert.match(statsController,/get statsPreferences\(\)\{return statsPreferences;\}/);
