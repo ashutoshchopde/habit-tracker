@@ -3186,21 +3186,19 @@ async function main() {
       'Completed task B','Pending task C','Pending morning carryover','Pending task A','Completed task D'
     ],'Unmarking a completed habit should move it back above completed habits');
 
-    // Carryover habits are part of the same visible Today list, so pending
-    // carryovers must not be pushed below completed habits from this time slot.
+    // Scheduled habits stay in their configured time slot; a Morning habit
+    // must not be carried into the Afternoon page.
     assert.equal(await timePage.getByRole('button', { name:'View Evening habits' }).count(),0,
       'No Evening page should be created when the current fixture has no Evening habits');
     await activateTodayWindow(timePage,'Afternoon',1);
     const afternoonSlide = timePage.locator('.today-slide.active');
     assert.deepEqual(
       await afternoonSlide.locator('[data-habit-id] .habit-name').allTextContents(),
-      ['Completed task B','Pending task C','Pending morning carryover','Completed afternoon task'],
-      'Pending carryovers should appear before completed habits in the Afternoon slide'
+      ['Completed afternoon task'],
+      'The Afternoon slide should contain only habits scheduled for Afternoon'
     );
-    const carryoverRow = afternoonSlide.locator('[data-habit-id]').filter({
-      has:timePage.getByText('Pending morning carryover',{exact:true})
-    });
-    await carryoverRow.locator('.slot-pill').getByText('Morning',{exact:true}).waitFor();
+    assert.equal(await afternoonSlide.getByText('Pending morning carryover',{exact:true}).count(),0,
+      'A pending Morning habit must not be duplicated into the Afternoon slide');
 
     assert.deepEqual(timeErrors, [], `Unexpected time-of-day browser errors: ${timeErrors.join('; ')}`);
     await timeContext.close();
