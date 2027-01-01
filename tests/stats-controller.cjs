@@ -324,6 +324,8 @@ test('SLO reliability markup is delegated to Stats View with injected metrics an
   assert.equal(result.mount,mount);
   assert.equal(result.habits,h.state.habits);
   assert.equal(typeof result.context.getSreReliabilityMetrics,'function');
+  assert.equal(typeof result.context.getSreReliabilityMetricsAsync,'function');
+  assert.equal(typeof result.context.getGoalEventsForHabitAsync,'function');
   assert.equal(typeof result.context.getHabitConsistencyTrend,'function');
   assert.equal(typeof result.context.computeStreaks,'function');
   assert.equal(typeof result.context.computeForgivingSummary,'function');

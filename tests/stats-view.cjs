@@ -597,7 +597,7 @@ test('Stats controller state is imported by app.js without absorbing persisted p
 });
 
 
-test('Stats SLO reliability overview is rendered by Stats View with injected metrics',()=>{
+test('Stats SLO reliability overview is rendered by Stats View with injected metrics',async()=>{
   const node=(tag,attributes={})=>({
     tag,
     attributes,
@@ -625,6 +625,7 @@ test('Stats SLO reliability overview is rendered by Stats View with injected met
     computeStreaks:()=>({current:3,best:5})
   });
   assert.equal(result,mount.children[0]);
+  await new Promise(resolve=>setImmediate(resolve));
   const rendered=textOf(mount);
   assert.match(rendered,/Habit progress overview/);
   assert.match(rendered,/Technical definitions/);
@@ -636,7 +637,7 @@ test('Stats SLO reliability overview is rendered by Stats View with injected met
   assert.match(rendered,/3 current · 5 best/);
 });
 
-test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multilayered cascading selects, and opens habit history',()=>{
+test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multilayered cascading selects, and opens habit history',async()=>{
   const styles=read('assets/css/styles.css');
   assert.match(styles,/\.stats-progress-action\{[^}]*grid-column:2;grid-row:auto;/,
     'weekly progress actions must occupy separate auto-placed grid rows instead of overlapping');
@@ -673,6 +674,7 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
   const mount=makeNode('main');
   const opened=[];
   const windowCalls=[];
+  const goalHistoryReads=[];
   const viewState={
     sreFilters:{windowDays:7,direction:'all',category:'all',status:'all',habitId:'all'}
   };
@@ -692,9 +694,13 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
   renderSreReliabilityOverview(mount,habits,today,{
     el,
     viewState,
-    getSreReliabilityMetrics:(habit,_,opts={})=>{
+    getSreReliabilityMetrics:()=>{throw new Error('synchronous metrics must not be used');},
+    getSreReliabilityMetricsAsync:(habit,_,opts={})=>{
       windowCalls.push({id:habit.id,windowDays:opts.windowDays});
-      return metricsById[habit.id];
+      if(habit.goalDirection!=='build'){
+        assert.ok(Array.isArray(opts.events),'scoped goal events should be reused for metrics');
+      }
+      return Promise.resolve(metricsById[habit.id]);
     },
     computeStreaks:habit=>habit.id==='h-build-ok'?{current:7,best:14}:{current:0,best:3},
     getHabitConsistencyTrend:habit=>({
@@ -715,15 +721,22 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
     isScheduledOn:()=>true,
     isRestDay:()=>false,
     isCompletedOnDate:(_habit,date)=>date.getDate()%2===0,
-    getGoalEventsForHabit:habitId=>habitId==='h-reduce'
-      ? [{kind:'measurement',date:'2026-06-14',value:3,durationSeconds:null}]
-      : [],
+    getGoalEventsForHabit:()=>{throw new Error('synchronous goal history must not be used');},
+    getGoalEventsForHabitAsync:habitId=>{
+      goalHistoryReads.push(habitId);
+      return Promise.resolve(habitId==='h-reduce'
+        ? [{kind:'measurement',date:'2026-06-14',value:3,durationSeconds:null}]
+        : []);
+    },
     formatLocalDate:date=>date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0'),
     formatDate:date=>date.getDate()+' Jun',
     openCalendar:id=>opened.push(id)
   });
+  await new Promise(resolve=>setImmediate(resolve));
 
   const initialText=textOf(mount);
+  assert.deepEqual(goalHistoryReads.sort(),['h-break','h-reduce'],
+    'scoped goal history should be loaded once per non-Build habit');
   assert.match(initialText,/Goal progress\s+7d mean/);
   assert.match(initialText,/79%/);
   assert.match(initialText,/Active habits\s+4/);
@@ -768,7 +781,7 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
 
   // Layer 2 -> Layer 3/4/5 cascade: select Type = build
   dirSel.value='build';
-  dirSel.onchange({target:dirSel});
+  await dirSel.onchange({target:dirSel});
   assert.equal(resetBtn.hidden,false);
   assert.deepEqual(
     catSel.children.map(o=>o.attributes.value),
@@ -782,7 +795,7 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
 
   // Layer 3 -> Layer 4/5 cascade: select Category = Health, then switch Type = break (resets invalid Health for break? Mind only!)
   catSel.value='Health';
-  catSel.onchange({target:catSel});
+  await catSel.onchange({target:catSel});
   assert.deepEqual(
     statusSel.children.map(o=>o.attributes.value),
     ['all','at-risk','breached']
@@ -795,7 +808,7 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
 
   // Switching Type to break leaves only Mind category, so Health resets to 'all'
   dirSel.value='break';
-  dirSel.onchange({target:dirSel});
+  await dirSel.onchange({target:dirSel});
   assert.equal(catSel.value,'all');
   assert.deepEqual(catSel.children.map(o=>o.attributes.value),['all','Mind']);
   assert.deepEqual(svcSel.children.map(o=>o.attributes.value),['all','h-break']);
@@ -805,17 +818,21 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
   // Window selector recalculates 30d metrics and renders 30 uptime bars
   windowCalls.length=0;
   windowSel.value='30';
-  windowSel.onchange({target:windowSel});
+  await windowSel.onchange({target:windowSel});
   assert.ok(windowCalls.some(c=>c.windowDays===30));
   const strips30=walk(mount,node=>node.attributes.class==='sre-uptime-strip');
   assert.equal(strips30[0].children.length,30);
 
   // Reset restores 7d and all 4 services
-  resetBtn.onclick();
+  await resetBtn.onclick();
   assert.equal(viewState.sreFilters.windowDays,7);
   assert.equal(viewState.sreFilters.direction,'all');
   assert.equal(walk(mount,n=>n.attributes.class==='stats-sre-row').length,4);
   assert.equal(resetBtn.hidden,true);
+  assert.deepEqual(goalHistoryReads.sort(),['h-break','h-reduce'],
+    'filter changes should reuse the already-loaded scoped history');
+  assert.ok(windowCalls.some(call=>call.windowDays===30));
+  assert.ok(windowCalls.some(call=>call.id==='h-reduce'));
 
   const firstTitleBtn=walk(mount,node=>node.attributes.class==='sre-row-title-btn')[0];
   firstTitleBtn.onclick();
@@ -831,7 +848,7 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
 
   const budgetKpi=walk(mount,node=>node.attributes.class==='sre-kpi is-interactive')[0];
   assert.ok(budgetKpi);
-  budgetKpi.onclick();
+  await budgetKpi.onclick();
   assert.equal(viewState.sreFilters.direction,'build');
   assert.equal(walk(mount,node=>node.attributes.class==='stats-sre-row').length,2);
 });
@@ -985,7 +1002,7 @@ test('Weekly review exposes direct editing and data-backed changes that require 
 });
 
 
-test('Stats reliability overview explains paused Build trends instead of showing a zero-rate chart',()=>{
+test('Stats reliability overview explains paused Build trends instead of showing a zero-rate chart',async()=>{
   const node=(tag,attributes={})=>({
     tag,attributes,children:[],
     appendChild(child){this.children.push(child);return child;}
@@ -1011,6 +1028,7 @@ test('Stats reliability overview explains paused Build trends instead of showing
     getHabitConsistencyTrend:()=>({status:'paused',sampledWeeks:0}),
     computeStreaks:()=>({current:0,best:0})
   });
+  await new Promise(resolve=>setImmediate(resolve));
   const rendered=textOf(mount);
   assert.match(rendered,/Paused · resume this habit to collect new trend data/);
   assert.equal(rendered.includes('sre-consistency-bars'),false);
