@@ -2911,9 +2911,13 @@ test('Today carousel builds only populated time-slot pages and filters completed
     'A missing Afternoon slot must not create an empty carousel page');
   assert.deepEqual(result.morningEvening[1].rows,[
     {name:'Evening routine',carryoverLabel:null},
-    {name:'Drink water',carryoverLabel:null},
-    {name:'Morning routine',carryoverLabel:'Morning'}
-  ]);
+    {name:'Drink water',carryoverLabel:null}
+  ],'The Evening page must not repeat a pending Morning habit');
+  const morningOccurrences=result.morningEvening
+    .flatMap(slide=>slide.rows)
+    .filter(row=>row.name==='Morning routine').length;
+  assert.equal(morningOccurrences,1,
+    'A scheduled Morning habit must appear exactly once across the carousel');
   assert.deepEqual(result.anytimeOnly.map(slide => slide.key),['anytime'],
     'An Anytime-only schedule must use one page instead of three duplicates');
   assert.deepEqual(result.anytimeOnly[0].rows.map(row => row.name),['Drink water','Read a book']);
