@@ -693,7 +693,7 @@ async function main(){
     await page.locator('#vault-unlock').waitFor({state:'visible'});
     await page.locator('#vault-unlock-passphrase').fill('another strong vault passphrase');
     await page.getByRole('button',{name:'Unlock Habit Tracker'}).click();
-    await page.locator('#view[role="alert"]').filter({hasText:'integrity check'}).waitFor();
+    await page.locator('#vault-unlock-error').filter({hasText:'integrity check'}).waitFor();
     const integrityDiagnostics=await page.evaluate(()=>window.__HT_TEST_API__.diagnostics.snapshot());
     assert.ok(integrityDiagnostics.some(entry=>entry.code==='vault-integrity-failed'));
     assert.ok(integrityDiagnostics.every(entry=>Object.keys(entry).length===2));
