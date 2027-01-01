@@ -418,7 +418,6 @@ test('only theme bootstrap remains synchronous; one native module entry preserve
   for(const dependency of [
     "import { LocalDiagnostics } from './utils/local-diagnostics.mjs';",
     "import { HabitStorage, setStorageAdapterForTests, createIndexedDBStorage } from './stores/storage.mjs';",
-    "import { BackupCrypto } from './utils/backup-crypto.mjs';",
     "import { createBackupStore } from './stores/backup-store.mjs';",
     "import { createBackupInspector } from './utils/backup-inspector.mjs';",
     "import { HabitTrackerBuild } from '../release-version.mjs';"
@@ -1032,9 +1031,10 @@ test('Backup Store and Inspector are named ESM dependencies and precached offlin
 
 
 
-test('Backup crypto is a named ESM dependency and precached offline', () => {
+test('Backup crypto is lazily imported and precached offline', () => {
   assert.ok(app.includes("import('./utils/backup-crypto.mjs')"));
-  assert.match(storage,/^import \{ BackupCrypto \} from '\.\.\/utils\/backup-crypto\.mjs';/m);
+  assert.ok(storage.includes("import('../utils/backup-crypto.mjs')"));
+  assert.doesNotMatch(storage,/^import .*backup-crypto\.mjs/m);
   assert.match(backupCrypto,/^export const BackupCrypto = Object\.freeze\(/m);
   assert.doesNotMatch(app,/window\.HabitBackupCrypto/);
   assert.ok(generatedSw.includes('./src/utils/backup-crypto.mjs'));
@@ -1092,7 +1092,8 @@ test('Startup and protected-storage lifecycle are composed through named ESM mod
 test('Application startup and protected-storage lifecycle controllers are statically imported and precached',()=>{
   assert.ok(app.includes("import { createApplicationStartupController } from './controllers/application-startup-controller.mjs';"));
   assert.ok(app.includes("import { createProtectedStorageController } from './controllers/protected-storage-controller.mjs';"));
-  assert.ok(app.includes("import { createVaultUnlockView } from './views/vault-unlock-view.mjs';"));
+  assert.ok(app.includes("import('./views/vault-unlock-view.mjs')"));
+  assert.doesNotMatch(app,/^import .*vault-unlock-view\.mjs/m);
   assert.ok(generatedSw.includes('./src/controllers/application-startup-controller.mjs'));
   assert.ok(generatedSw.includes('./src/controllers/protected-storage-controller.mjs'));
   assert.ok(generatedSw.includes('./src/views/vault-unlock-view.mjs'));
@@ -1105,7 +1106,8 @@ test('Locked-vault recovery requires an explicit second action and erases only a
   assert.match(html,/id="vault-reset-trigger"/);
   assert.match(html,/id="vault-reset-confirm"/);
   assert.match(html,/id="vault-reset-confirm-button"/);
-  assert.ok(app.includes("import { createVaultUnlockView } from './views/vault-unlock-view.mjs';"));
+  assert.ok(app.includes("import('./views/vault-unlock-view.mjs')"));
+  assert.doesNotMatch(app,/^import .*vault-unlock-view\.mjs/m);
   assert.ok(app.includes("import { createProtectedStorageController } from './controllers/protected-storage-controller.mjs';"));
   assert.ok(app.includes('vaultUnlockView.setEraseHandler(()=>protectedStorageController.eraseLockedData());'));
   assert.ok(vaultUnlockView.includes("trigger.addEventListener('click',openRecovery)"));
