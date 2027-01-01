@@ -161,6 +161,30 @@ function createActivityStore(storage, options) {
     return records.sort((a, b) => a.date.localeCompare(b.date));
   }
 
+  async function listForHabitAsync(habitId) {
+    if (typeof habitId !== 'string' || !HABIT_ID_PATTERN.test(habitId)) return [];
+    if (typeof storage.getItemsByPrefixAsync !== 'function') return listForHabit(habitId);
+    const prefixForHabit = prefix + habitId + ':';
+    const buckets = await storage.getItemsByPrefixAsync(prefixForHabit);
+    const records = [];
+    for (const [key, raw] of buckets) {
+      if (typeof key !== 'string' || !key.startsWith(prefixForHabit) || typeof raw !== 'string') continue;
+      const match = key.match(/^.*:(\d{4})-(\d{2})$/);
+      if (!match) continue;
+      let parsed;
+      try { parsed = JSON.parse(raw); }
+      catch { throw new Error('Activity bucket contains invalid JSON'); }
+      const month = match[1] + '-' + match[2];
+      const bucket = sanitizeBucket(parsed, month);
+      if (!bucket) throw new Error('Activity bucket failed schema validation');
+      for (const [day, entry] of Object.entries(bucket.days)) {
+        const date = month + '-' + day.padStart(2, '0');
+        if (isValidDate(date)) records.push(Object.assign({ habitId: habitId, date: date }, entry));
+      }
+    }
+    return records.sort((left, right) => left.date.localeCompare(right.date));
+  }
+
   function sanitizeBucketString(raw, yearMonth) {
     if (typeof raw !== 'string' || raw.length > 2000000) return null;
     try {
@@ -257,6 +281,7 @@ function createActivityStore(storage, options) {
     set: set,
     remove: remove,
     listForHabit: listForHabit,
+    listForHabitAsync: listForHabitAsync,
     sanitizeBucketString: sanitizeBucketString,
     migrateLegacyCompletions: migrateLegacyCompletions
   });
