@@ -672,6 +672,72 @@ const storageFactories = (() => {
       return new Map(values);
     }
 
+    async function getKeysByPrefixAsync(prefix){
+      ensureReady();
+      if(typeof prefix!=='string' || !prefix || prefix.length>128){
+        throw new TypeError('Storage query prefix must be a non-empty string up to 128 characters');
+      }
+      await flush();
+      if(vaultEnabled && backend==='indexeddb'){
+        const sessionKey=vaultKey;
+        const index=await readAuthenticatedVaultIndex();
+        if(locked || vaultKey!==sessionKey){
+          throw vaultError('VAULT_LOCKED','Protected browser data was locked while the key index was being read.');
+        }
+        vaultRecordKeys=index.keys;
+        vaultIndexCiphertext=index.value;
+        return Array.from(index.keys).filter(key=>key.startsWith(prefix)).sort();
+      }
+      if(backend==='indexeddb' && database){
+        const records=await readRecordsByPrefix(prefix);
+        return records
+          .filter(record=>record && typeof record.key==='string' &&
+            record.key!==VAULT_META_KEY && record.key!==VAULT_INDEX_KEY)
+          .map(record=>record.key).sort();
+      }
+      if(backend==='localstorage' && fallback){
+        const keys=[];
+        for(let index=0;index<fallback.length;index++){
+          const key=fallback.key(index);
+          if(typeof key==='string' && key.startsWith(prefix) &&
+              key!==VAULT_META_KEY && key!==VAULT_INDEX_KEY) keys.push(key);
+        }
+        return keys.sort();
+      }
+      return Array.from(cache.keys()).filter(key=>key.startsWith(prefix)).sort();
+    }
+
+    async function keysAsync(){
+      ensureReady();
+      await flush();
+      if(vaultEnabled && backend==='indexeddb'){
+        const sessionKey=vaultKey;
+        const index=await readAuthenticatedVaultIndex();
+        if(locked || vaultKey!==sessionKey){
+          throw vaultError('VAULT_LOCKED','Protected browser data was locked while the key index was being read.');
+        }
+        vaultRecordKeys=index.keys;
+        vaultIndexCiphertext=index.value;
+        return Array.from(index.keys).sort();
+      }
+      if(backend==='indexeddb' && database){
+        const records=await readAllRecords();
+        return records
+          .filter(record=>record && typeof record.key==='string' &&
+            record.key!==VAULT_META_KEY && record.key!==VAULT_INDEX_KEY)
+          .map(record=>record.key).sort();
+      }
+      if(backend==='localstorage' && fallback){
+        const keys=[];
+        for(let index=0;index<fallback.length;index++){
+          const key=fallback.key(index);
+          if(typeof key==='string' && key!==VAULT_META_KEY && key!==VAULT_INDEX_KEY) keys.push(key);
+        }
+        return keys.sort();
+      }
+      return Array.from(cache.keys()).sort();
+    }
+
     async function hasCurrentVaultSessionForRemoteClear(){
       // Read the authoritative metadata from IndexedDB before applying a
       // remote clear. A stale tab must not wipe its decrypted cache after
@@ -1329,13 +1395,14 @@ const storageFactories = (() => {
       ensureReady();
       const name = String(key);
       if(name===VAULT_META_KEY || name===VAULT_INDEX_KEY) throw new Error('The reserved device-vault metadata key cannot be removed through the app storage API.');
-      if (!cache.has(name)) return;
-      const previous = cache.get(name);
-      const version = nextVersion(name);
+      const hadPrevious=cache.has(name);
+      if(!hadPrevious && !(vaultEnabled && vaultRecordKeys.has(name))) return;
+      const previous=cache.get(name);
+      const version=nextVersion(name);
       cache.delete(name);
-      const rollback = () => {
-        if (versions.get(name) !== version || cache.has(name)) return;
-        cache.set(name,previous);
+      const rollback=()=>{
+        if(versions.get(name)!==version || cache.has(name)) return;
+        if(hadPrevious) cache.set(name,previous);
         nextVersion(name);
       };
       trackWrite(persistAndBroadcast([{type:'delete',key:name}]),rollback);
@@ -1374,7 +1441,9 @@ const storageFactories = (() => {
 
     function keys(){
       ensureReady();
-      return Array.from(cache.keys()).sort();
+      return vaultEnabled && backend==='indexeddb'
+        ?Array.from(vaultRecordKeys).sort()
+        :Array.from(cache.keys()).sort();
     }
 
     async function settlePendingWrites(){
@@ -1728,7 +1797,7 @@ const storageFactories = (() => {
     const api = Object.freeze({
       // Domain stores validate the Storage interface while app.js is loading,
       // before IndexedDB hydration begins. The cache size is safe to inspect early.
-      get length(){ return cache.size; },
+      get length(){ return vaultEnabled && backend==='indexeddb' ? vaultRecordKeys.size : cache.size; },
       get backend(){ return backend; },
       get revision(){ return mutationSequence; },
       revisionForPrefixes,
@@ -1738,7 +1807,7 @@ const storageFactories = (() => {
         const all = keys();
         return Number.isInteger(index) && index >= 0 ? (all[index] === undefined ? null : all[index]) : null;
       },
-      keys,getItem,getItemAsync,getItemsByPrefixAsync,setItem,removeItem,clear,initialize,flush,lock,applyBatch,usedBytes,close,
+      keys,keysAsync,getKeysByPrefixAsync,getItem,getItemAsync,getItemsByPrefixAsync,setItem,removeItem,clear,initialize,flush,lock,applyBatch,usedBytes,close,
       getVaultStatus,enableEncryption,changeVaultPassphrase,disableEncryption,discardLockedVaultData,
       get isVaultEnabled(){ return vaultEnabled; },
       get isLocked(){ return locked; },
