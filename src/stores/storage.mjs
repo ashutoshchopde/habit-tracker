@@ -722,17 +722,13 @@ const storageFactories = (() => {
             })
             : message.operations;
           if(locked) return;
-          if(remoteIndex) vaultIndexCiphertext=remoteIndex.value;
-          // Keep the authenticated key inventory in step with the same committed
-          // mutation batch. The encrypted index record itself is never cached.
-          for(const operation of message.operations){
-            if(!operation) continue;
-            if(operation.type==='clear') vaultRecordKeys.clear();
-            else if(typeof operation.key==='string' &&
-                operation.key!==VAULT_META_KEY && operation.key!==VAULT_INDEX_KEY){
-              if(operation.type==='delete') vaultRecordKeys.delete(operation.key);
-              else if(operation.type==='put') vaultRecordKeys.add(operation.key);
-            }
+          if(remoteIndex && vaultEnabled){
+            // A message from another tab can arrive after a later writer has
+            // already committed. Read the authoritative index rather than
+            // applying a possibly stale cross-sender message to our key set.
+            const latestIndex=await readAuthenticatedVaultIndex();
+            vaultIndexCiphertext=latestIndex.value;
+            vaultRecordKeys=latestIndex.keys;
           }
           // Apply mutations in the sender's original order after decryption.
           // Chunked parallel crypto reduces a large batch's sequential wait
