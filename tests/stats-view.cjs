@@ -848,7 +848,7 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
 
   const budgetKpi=walk(mount,node=>node.attributes.class==='sre-kpi is-interactive')[0];
   assert.ok(budgetKpi);
-  budgetKpi.onclick();
+  await budgetKpi.onclick();
   assert.equal(viewState.sreFilters.direction,'build');
   assert.equal(walk(mount,node=>node.attributes.class==='stats-sre-row').length,2);
 });
