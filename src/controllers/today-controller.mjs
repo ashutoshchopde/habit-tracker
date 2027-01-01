@@ -294,12 +294,17 @@ export function createTodayController(dependencies){
     const visibleRows=Array.from(group.querySelectorAll(
       '.grouped-row[data-habit-id]'
     ));
+    const rowPositions=new Map(visibleRows.map((row,index)=>[row,index]));
     visibleRows.sort((first,second)=>{
       const firstHabit=byId.get(first.dataset.habitId);
       const secondHabit=byId.get(second.dataset.habitId);
       const firstDone=firstHabit?isCompletedOnDate(firstHabit,viewDate):false;
       const secondDone=secondHabit?isCompletedOnDate(secondHabit,viewDate):false;
-      return Number(firstDone)-Number(secondDone);
+      const statusOrder=Number(firstDone)-Number(secondDone);
+      if(statusOrder) return statusOrder;
+      const firstOrder=firstHabit&&Number.isFinite(firstHabit.order)?firstHabit.order:Infinity;
+      const secondOrder=secondHabit&&Number.isFinite(secondHabit.order)?secondHabit.order:Infinity;
+      return firstOrder-secondOrder || rowPositions.get(first)-rowPositions.get(second);
     });
     const firstNonHabit=Array.from(group.children||[]).find(child=>
       !child || typeof child.matches!=='function' ||
