@@ -539,6 +539,7 @@ const storageFactories = (() => {
     async function getItemAsync(key){
       ensureReady();
       const name=String(key);
+      if(name===VAULT_META_KEY) return null;
       if(cache.has(name)) return cache.get(name);
       let record=null;
       if(backend==='indexeddb' && database){
@@ -578,7 +579,7 @@ const storageFactories = (() => {
         records=Array.from(cache,([key,value])=>({key,value})).filter(record=>record.key.startsWith(prefix));
       }
       const sessionKey=vaultEnabled?vaultKey:null;
-      const values=await mapInChunks(records,async record=>[
+      const values=await mapInChunks(records.filter(record=>record.key!==VAULT_META_KEY),async record=>[
         record.key,
         vaultEnabled?await decryptVaultValue(record.value,sessionKey,record.key):record.value
       ]);
