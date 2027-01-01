@@ -285,7 +285,7 @@ Run `npm run build:pwa` (or `npm run build`). The custom build in `scripts/build
 
 1. Reads `index.html`, the manifest, stylesheet references, icons, and asset references.
 2. Parses the application module entry and walks its transitive static ESM graph using Espree in `scripts/module-graph.cjs`.
-3. Resolves only relative same-origin `.js`/`.mjs` imports within the site root; rejects unsupported dynamic imports, bare package imports, unresolved files, and path traversal.
+3. Resolves only relative same-origin `.js`/`.mjs` imports within the site root. Literal dynamic imports with string-literal specifiers are included in the offline precache graph; computed specifiers, import options, bare package imports, unresolved files, and path traversal are rejected.
 4. Discovers CSS URLs/imports and manifest icons/screenshots/shortcuts.
 5. Computes a SHA-256 fingerprint across the discovered assets.
 6. Generates a cache name in the form `habit-tracker-v<semver>-<fingerprint>`.
@@ -517,9 +517,9 @@ This is a description of what exists today, not a claim that every planned decom
 
 - The browser runtime has moved to native ES modules with a single module entry point and statically discoverable import graph.
 - Feature controllers, models, views, stores, and isolated controller state modules exist for the major product areas.
-- `src/app.js` remains a large composition root (roughly 3,600 lines at this review). It still owns shared application state, persistence coordination, helpers, and extensive controller wiring. Further decomposition is an active engineering priority documented in `docs/planning/plan.md`.
+- `src/app.js` remains a large composition root (roughly 3,800 lines and 157 KB at this review). It still owns shared application state, persistence coordination, helpers, and extensive controller wiring. Further decomposition is an active engineering priority documented in `docs/planning/plan.md`.
 - The two pre-paint theme scripts and the generated classic Service Worker are intentional classic-script boundaries.
-- No dynamic ESM imports are currently allowed by the PWA module scanner; add dynamic loading only with an explicit, tested precache design.
+- Literal same-origin dynamic ESM imports are supported when their specifier is a string literal. They defer module evaluation until needed, but their files remain part of the install-time offline precache. Computed specifiers and import options remain unsupported.
 - CI validates Chromium, Firefox, and Playwright WebKit. Playwright WebKit is a Safari-engine signal, not a substitute for real iPhone Safari or installed-PWA testing.
 - Automated axe results do not constitute VoiceOver/TalkBack sign-off. Physical-device acceptance, including VoiceOver on iPhone and TalkBack on Android, remains tracked separately.
 - Direct GitHub Pages does not provide the response-header anti-clickjacking control described in the host-security decision.

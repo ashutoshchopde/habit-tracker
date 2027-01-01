@@ -208,3 +208,24 @@ test('architecture guide version-sensitive facts stay aligned with runtime confi
     assert.ok(architecture.includes(documented),'Guide must document the '+browser+' CI browser');
   }
 });
+
+test('architecture and storage guides describe the current lazy-module and startup benchmark contracts',()=>{
+  const architecture=read('docs/ARCHITECTURE_AND_SETUP.md');
+  const storageGuide=read('docs/storage-architecture.md');
+  const moduleGraph=read('scripts/module-graph.cjs');
+  const app=read('src/app.js');
+  const packageJson=JSON.parse(read('package.json'));
+  const workflow=read('.github/workflows/ci.yaml');
+
+  assert.match(moduleGraph,/node\.type==='ImportExpression'/);
+  assert.match(moduleGraph,/Literal dynamic imports stay deferred at runtime/);
+  assert.match(app,/import\('\.\/views\/stats-view\.mjs'\)/);
+  assert.match(architecture,/Literal dynamic imports with string-literal specifiers/);
+  assert.match(architecture,/included in the offline precache graph/);
+  assert.match(architecture,/their files remain part of the install-time offline precache/);
+  assert.match(storageGuide,/getAll\(\)/);
+  assert.match(storageGuide,/npm run benchmark:storage/);
+  assert.match(storageGuide,/synthetic IndexedDB datasets/);
+  assert.equal(packageJson.scripts['benchmark:storage'],'node scripts/benchmark-storage.cjs');
+  assert.match(workflow,/run: npm run benchmark:storage/);
+});
