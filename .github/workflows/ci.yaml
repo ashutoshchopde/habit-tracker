@@ -76,6 +76,8 @@ jobs:
         run: npx playwright install --with-deps chromium firefox webkit
       - name: Measure synthetic IndexedDB startup scaling
         run: npm run benchmark:storage
+      - name: Measure encrypted vault unlock scaling
+        run: npm run benchmark:vault
 
       # On main, preserve the full smoke journey in all three engines.
       - name: Run full UI and PWA smoke suite (main branch, Chromium)
