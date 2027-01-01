@@ -736,6 +736,7 @@ const storageFactories = (() => {
     }
 
     async function persistAndBroadcast(operations){
+      if(!operations.length) return;
       const nextKeys=new Set(vaultRecordKeys);
       if(vaultEnabled && backend==='indexeddb'){
         for(const operation of operations){
@@ -1010,7 +1011,7 @@ const storageFactories = (() => {
       try {
         for(let index=0;index<fallback.length;index++){
           const key=fallback.key(index);
-          if(key!==null && key.startsWith('ht:') && key!==VAULT_META_KEY){
+          if(key!==null && key.startsWith('ht:') && key!==VAULT_META_KEY && key!==VAULT_INDEX_KEY){
             cache.set(key,fallback.getItem(key));
           }
         }
