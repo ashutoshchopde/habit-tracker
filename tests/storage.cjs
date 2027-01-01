@@ -571,11 +571,17 @@ async function main(){
         await window.__HT_TEST_API__.storage.flush();
       })
     ]);
-    const concurrentValues=await page.evaluate(keys=>keys.map(key=>
-      window.__HT_TEST_API__.storage.getItem(key)
-    ),concurrentKeys);
+    const indexedPresence=await page.evaluate(async keys=>{
+      const inventory=await window.__HT_TEST_API__.storage.keysAsync();
+      return keys.map(key=>inventory.includes(key));
+    },concurrentKeys);
+    assert.deepEqual(indexedPresence,[true,true],
+      'the authenticated index must retain both concurrent cross-tab key additions');
+    const concurrentValues=await page.evaluate(async keys=>
+      Promise.all(keys.map(key=>window.__HT_TEST_API__.storage.getItemAsync(key)))
+    ,concurrentKeys);
     assert.deepEqual(concurrentValues,['written by first tab','written by second tab'],
-      'concurrent tabs must preserve both records and their authenticated key-index entries');
+      'both concurrent cross-tab records must remain readable from IndexedDB');
     await page.evaluate(async keys=>{
       await window.__HT_TEST_API__.storage.applyBatch({setEntries:[],removeKeys:keys});
       await window.__HT_TEST_API__.storage.flush();
