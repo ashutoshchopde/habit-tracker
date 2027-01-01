@@ -1718,6 +1718,7 @@ function evaluateDayStateForHabit(habit,date,dateKey,eventsByDate,context){
 
 async function buildGoalEventLookup(habits,context){
   const byHabit=new Map();
+  const rawByHabit=new Map();
   const scopedHabits=habits.filter(h=>(h.goalDirection||'build')!=='build' && h.id);
   const load=typeof context.getGoalEventsForHabitAsync==='function'
     ? context.getGoalEventsForHabitAsync
@@ -1728,8 +1729,10 @@ async function buildGoalEventLookup(habits,context){
     events:await load(habit.id)
   })));
   for(const result of results){
+    const rawEvents=Array.isArray(result.events)?result.events:[];
+    rawByHabit.set(result.id,rawEvents);
     const eventsByDate=new Map();
-    for(const event of (Array.isArray(result.events)?result.events:[])){
+    for(const event of rawEvents){
       if(!event || !event.date) continue;
       const list=eventsByDate.get(event.date) || [];
       list.push(event);
@@ -1737,7 +1740,7 @@ async function buildGoalEventLookup(habits,context){
     }
     byHabit.set(result.id,eventsByDate);
   }
-  return byHabit;
+  return {byHabit,rawByHabit};
 }
 
 function buildSreUptimeStrip(habit,today,windowDays,eventsByDate,context){
@@ -2252,10 +2255,9 @@ export function renderSreReliabilityOverview(view,habits,today,context){
     clearNode(dashboardBody);
     dashboardBody.appendChild(el('p',{class:'grafana-dashboard-loading','role':'status'},'Loading habit history…'));
     try{
-      const goalLookup=await goalLookupPromise;
+      const {byHabit:goalLookup,rawByHabit:rawGoalEventsLookup}=await goalLookupPromise;
       const metricsByHabit=await Promise.all(habits.map(async habit=>{
-        const events=goalLookup.get(habit.id);
-        const rawEvents=events ? [...events.values()].flat() : [];
+        const rawEvents=rawGoalEventsLookup.get(habit.id) || [];
         const metrics=typeof context.getSreReliabilityMetricsAsync==='function'
           ? await context.getSreReliabilityMetricsAsync(habit,today,{windowDays,events:rawEvents})
           : getSreReliabilityMetrics(habit,today,{windowDays});
