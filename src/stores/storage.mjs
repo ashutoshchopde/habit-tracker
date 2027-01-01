@@ -624,6 +624,7 @@ const storageFactories = (() => {
       const name=String(key);
       if(name===VAULT_META_KEY || name===VAULT_INDEX_KEY) return null;
       if(cache.has(name)) return cache.get(name);
+      const readVersion=versions.get(name)||0;
       let record=null;
       if(backend==='indexeddb' && database){
         record=await readRecord(name);
@@ -631,14 +632,26 @@ const storageFactories = (() => {
         const value=fallback.getItem(name);
         record=value===null?null:{key:name,value};
       }
-      if(!record || typeof record.value!=='string') return null;
       const sessionKey=vaultEnabled?vaultKey:null;
+      if(!record || typeof record.value!=='string'){
+        if(locked || (vaultEnabled && vaultKey!==sessionKey)){
+          throw vaultError('VAULT_LOCKED','Protected device data was locked while the read was in progress.');
+        }
+        if((versions.get(name)||0)!==readVersion){
+          return cache.has(name)?cache.get(name):null;
+        }
+        return null;
+      }
       const value=vaultEnabled
         ?await decryptVaultValue(record.value,sessionKey,name)
         :record.value;
       if(locked || (vaultEnabled && vaultKey!==sessionKey)){
         throw vaultError('VAULT_LOCKED','Protected device data was locked while the read was in progress.');
       }
+      if((versions.get(name)||0)!==readVersion){
+        return cache.has(name)?cache.get(name):null;
+      }
+      cache.set(name,value);
       return value;
     }
 
