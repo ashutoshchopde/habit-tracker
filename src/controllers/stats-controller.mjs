@@ -189,8 +189,9 @@ export function createStatsController(dependencies){
         ?await storage.getItemAsync(storageKey):storage.getItem(storageKey);
       if(!ensureActive()) return false;
       statsPreferences=settingsModel.sanitizeStatsPreferences(JSON.parse(raw || '{}'));
-    }catch{
+    }catch(error){
       if(!ensureActive()) return false;
+      if(error && error.code==='VAULT_CORRUPT') throw error;
       recordDiagnostic('app-preferences-read-failed');
       statsPreferences=settingsModel.defaultStatsPreferences();
     }
