@@ -260,6 +260,8 @@ async function main(){
         transaction.objectStore('records').put({
           ...afterUpdate.rawVaultMeta,value:JSON.stringify(legacyVaultMetadata)
         });
+        // Simulate a vault created before the authenticated index was introduced.
+        transaction.objectStore('records').delete('ht:__vault_index:v1');
         transaction.oncomplete=resolve;
         transaction.onerror=()=>reject(transaction.error);
         transaction.onabort=()=>reject(transaction.error);
@@ -331,8 +333,8 @@ async function main(){
         request.onsuccess=()=>resolve(request.result);
         request.onerror=()=>reject(request.error);
       });
-      const [vaultMeta,protectedRecord,noteRecord]=await Promise.all([
-        'ht:__vault_meta:v1','integration:protected','ht:test:protected-record'
+      const [vaultMeta,protectedRecord,noteRecord,vaultIndex]=await Promise.all([
+        'ht:__vault_meta:v1','integration:protected','ht:test:protected-record','ht:__vault_index:v1'
       ].map(key=>new Promise((resolve,reject)=>{
         const request=db.transaction('records','readonly').objectStore('records').get(key);
         request.onsuccess=()=>resolve(request.result);
@@ -343,12 +345,15 @@ async function main(){
         metadata:JSON.parse(vaultMeta.value),
         protectedCiphertext:protectedRecord.value,
         noteCiphertext:noteRecord.value,
+        vaultIndexCiphertext:vaultIndex && vaultIndex.value,
         fallbackMarker:JSON.parse(localStorage.getItem('ht:__vault_meta:v1')||'null')
       };
     });
     assert.equal(kdfMigration.metadata.kdfVersion,1,
       'legacy metadata without a KDF version must be upgraded after a successful unlock');
     assert.equal(kdfMigration.metadata.iterations,600000);
+    assert.match(kdfMigration.vaultIndexCiphertext,/"__htVaultRecord":1/,
+      'A legacy vault must receive its authenticated encrypted index only after all old records decrypt successfully');
     assert.equal(kdfMigration.protectedCiphertext,encrypted.protectedCiphertextBeforeMigration,
       'a metadata-only KDF version upgrade must not rewrite protected ciphertext');
     assert.equal(kdfMigration.noteCiphertext,encrypted.noteCiphertextBeforeMigration,
