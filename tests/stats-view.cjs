@@ -597,7 +597,7 @@ test('Stats controller state is imported by app.js without absorbing persisted p
 });
 
 
-test('Stats SLO reliability overview is rendered by Stats View with injected metrics',()=>{
+test('Stats SLO reliability overview is rendered by Stats View with injected metrics',async()=>{
   const node=(tag,attributes={})=>({
     tag,
     attributes,
@@ -625,6 +625,7 @@ test('Stats SLO reliability overview is rendered by Stats View with injected met
     computeStreaks:()=>({current:3,best:5})
   });
   assert.equal(result,mount.children[0]);
+  await new Promise(resolve=>setImmediate(resolve));
   const rendered=textOf(mount);
   assert.match(rendered,/Habit progress overview/);
   assert.match(rendered,/Technical definitions/);
@@ -636,7 +637,7 @@ test('Stats SLO reliability overview is rendered by Stats View with injected met
   assert.match(rendered,/3 current · 5 best/);
 });
 
-test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multilayered cascading selects, and opens habit history',()=>{
+test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multilayered cascading selects, and opens habit history',async()=>{
   const styles=read('assets/css/styles.css');
   assert.match(styles,/\.stats-progress-action\{[^}]*grid-column:2;grid-row:auto;/,
     'weekly progress actions must occupy separate auto-placed grid rows instead of overlapping');
@@ -722,6 +723,7 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
     formatDate:date=>date.getDate()+' Jun',
     openCalendar:id=>opened.push(id)
   });
+  await new Promise(resolve=>setImmediate(resolve));
 
   const initialText=textOf(mount);
   assert.match(initialText,/Goal progress\s+7d mean/);
@@ -768,7 +770,7 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
 
   // Layer 2 -> Layer 3/4/5 cascade: select Type = build
   dirSel.value='build';
-  dirSel.onchange({target:dirSel});
+  await dirSel.onchange({target:dirSel});
   assert.equal(resetBtn.hidden,false);
   assert.deepEqual(
     catSel.children.map(o=>o.attributes.value),
@@ -782,7 +784,7 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
 
   // Layer 3 -> Layer 4/5 cascade: select Category = Health, then switch Type = break (resets invalid Health for break? Mind only!)
   catSel.value='Health';
-  catSel.onchange({target:catSel});
+  await catSel.onchange({target:catSel});
   assert.deepEqual(
     statusSel.children.map(o=>o.attributes.value),
     ['all','at-risk','breached']
@@ -805,13 +807,13 @@ test('Stats Grafana SLO dashboard renders gauge, trend chart, KPI panels, multil
   // Window selector recalculates 30d metrics and renders 30 uptime bars
   windowCalls.length=0;
   windowSel.value='30';
-  windowSel.onchange({target:windowSel});
+  await windowSel.onchange({target:windowSel});
   assert.ok(windowCalls.some(c=>c.windowDays===30));
   const strips30=walk(mount,node=>node.attributes.class==='sre-uptime-strip');
   assert.equal(strips30[0].children.length,30);
 
   // Reset restores 7d and all 4 services
-  resetBtn.onclick();
+  await resetBtn.onclick();
   assert.equal(viewState.sreFilters.windowDays,7);
   assert.equal(viewState.sreFilters.direction,'all');
   assert.equal(walk(mount,n=>n.attributes.class==='stats-sre-row').length,4);
