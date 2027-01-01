@@ -2389,6 +2389,9 @@ async function deleteHabitAndHistory(habitId){
     state=nextState;
     statsController.setPreferences(nextStatsPreferences);
     _monthCache=new Map();
+    const matchesDeletedHabit=key=>historyPrefixes.some(prefix=>key.startsWith(prefix)) ||
+      key===AUTOBACKUP_1 || key===AUTOBACKUP_2 ||
+      key===AUTOBACKUP_TIME || key===BACKUP_FAILED_FLAG;
     const legacyRemoved=removeLegacyLocalAppKeys(matchesDeletedHabit);
     if(!legacyRemoved){
       return {deleted:true,backupSaved:false,legacyCleanupFailed:true};
