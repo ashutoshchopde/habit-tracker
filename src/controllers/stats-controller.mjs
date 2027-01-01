@@ -470,10 +470,14 @@ export function createStatsController(dependencies){
     };
     if(options && Number.isInteger(options.windowDays)) context.windowDays=options.windowDays;
     if(direction==='break' || direction==='reduce'){
-      const store=requireGoalStore();
-      context.events=typeof store.listForHabitAsync==='function'
-        ?await store.listForHabitAsync(habit.id)
-        :store.listForHabit(habit.id);
+      if(options && Array.isArray(options.events)){
+        context.events=options.events;
+      }else{
+        const store=requireGoalStore();
+        context.events=typeof store.listForHabitAsync==='function'
+          ?await store.listForHabitAsync(habit.id)
+          :store.listForHabit(habit.id);
+      }
     }
     return model.computeReliabilityMetrics(habit,today,context);
   }
@@ -487,10 +491,21 @@ export function createStatsController(dependencies){
         return [];
       }
     };
+    const getGoalEventsForHabitAsync=async habitId=>{
+      try{
+        const store=requireGoalStore();
+        return typeof store.listForHabitAsync==='function'
+          ?await store.listForHabitAsync(habitId)
+          :store.listForHabit(habitId);
+      }catch{
+        throw new Error('Could not load goal history');
+      }
+    };
     return view.renderSreReliabilityOverview(mount,habits,today,{
       el,
       document:documentRef,
       getSreReliabilityMetrics,
+      getSreReliabilityMetricsAsync,
       getHabitConsistencyTrend,
       computeStreaks:dependencies.computeStreaks,
       sanitizeCategory,
@@ -499,6 +514,7 @@ export function createStatsController(dependencies){
       isRestDay,
       isCompletedOnDate,
       getGoalEventsForHabit,
+      getGoalEventsForHabitAsync,
       formatLocalDate,
       formatDate,
       computeForgivingSummary:computeCachedForgivingSummary,
