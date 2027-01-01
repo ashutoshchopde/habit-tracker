@@ -295,10 +295,10 @@ test('Calendar loads only the visible month activity, legacy mask and notes asyn
   assert.equal(textarea.value,'A month-scoped async note');
   const restCell=findAll(harness.modalContent,node=>
     node.tag==='button'&&node.textContent==='15'&&
-    String(node.attributes.class||'').split(/\\s+/).includes('day')
+    String(node.attributes.class||'').split(' ').includes('day')
   )[0];
   assert.ok(restCell,'the calendar should render the month-scoped activity result');
-  const classes=String(restCell.attributes.class||'').split(/\\s+/);
+  const classes=String(restCell.attributes.class||'').split(' ');
   assert.ok(classes.includes('rest-day'),'the month-scoped skipped record should be treated as a rest day');
   assert.equal(classes.includes('done'),false,
     'an explicit rest record must override a legacy completion bit');
