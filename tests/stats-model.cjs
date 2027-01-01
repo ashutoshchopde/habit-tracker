@@ -83,7 +83,8 @@ test('weekly review handles completed weeks, paused habits and zero-sample weeks
     isScheduledOn:(habit,date)=>!habit.paused && date>=new Date(habit.startDate+'T00:00:00'),
     expectedForWeek:()=>7,
     countDoneInRange:(habit)=>habit.id==='daily'?5:0,
-    isCompletedOnDate:()=>false,
+    isCompletedOnDate:(habit,date)=>habit.id==='daily' &&
+      date.getDay()>=1 && date.getDay()<=5,
     sanitizeCategory:()=> 'Personal',
     getWeekStart:date=>new Date(date.getFullYear(),date.getMonth(),date.getDate()-((date.getDay()+6)%7))
   };
