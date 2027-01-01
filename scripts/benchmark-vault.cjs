@@ -11,7 +11,7 @@ const PASSPHRASE='habit-tracker synthetic benchmark passphrase';
 
 function parseCounts(value=DEFAULT_RECORD_COUNTS){
   const parts=String(value).split(',').map(part=>part.trim());
-  if(!parts.length || parts.some(part=>!/^\\d+$/.test(part))){
+  if(!parts.length || parts.some(part=>!/^\d+$/.test(part))){
     throw new TypeError('VAULT_BENCHMARK_RECORD_COUNTS must be comma-separated non-negative integers');
   }
   const counts=parts.map(Number);
@@ -24,7 +24,7 @@ function parseCounts(value=DEFAULT_RECORD_COUNTS){
 
 function boundedInteger(value,fallback,name,min,max){
   if(value===undefined || value===null || value==='') return fallback;
-  if(!/^\\d+$/.test(String(value))) throw new TypeError(name+' must be an integer');
+  if(!/^\d+$/.test(String(value))) throw new TypeError(name+' must be an integer');
   const number=Number(value);
   if(!Number.isSafeInteger(number) || number<min || number>max) throw new RangeError(name+' must be between '+min+' and '+max);
   return number;
