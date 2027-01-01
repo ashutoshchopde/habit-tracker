@@ -92,7 +92,8 @@ export function createBackupController(dependencies){
     try{
       await flushStorage();
       if(!active()) return null;
-      const serialized=JSON.stringify(createSnapshot(),null,2);
+      const snapshot=await createSnapshot();
+      const serialized=JSON.stringify(snapshot,null,2);
       const exportBytes=new TextEncoder().encode(serialized).length;
       if(exportBytes>MAX_EXPORT_BYTES){
         await showAppAlert(
@@ -137,7 +138,8 @@ export function createBackupController(dependencies){
     }
     const MAX_ENCRYPTED_PLAINTEXT_BYTES = MAX_ENCRYPTED_BACKUP_PLAINTEXT_BYTES;
     const WARN_ENCRYPTED_PLAINTEXT_BYTES = Math.floor(MAX_ENCRYPTED_PLAINTEXT_BYTES * 0.8);
-    const serialized = JSON.stringify(createSnapshot());
+    const snapshot = await createSnapshot();
+    const serialized = JSON.stringify(snapshot);
     const payloadBytes = new TextEncoder().encode(serialized).length;
     if(payloadBytes > MAX_ENCRYPTED_PLAINTEXT_BYTES){
       await showAppAlert(
