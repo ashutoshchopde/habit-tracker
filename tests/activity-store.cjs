@@ -239,7 +239,7 @@ test('ActivityStore month-scoped async reads reject malformed months and corrupt
   await assert.rejects(store.listForMonthAsync('month_scope','2026-13'),/Invalid activity month/);
   storage.values.set('ht:a:month_scope:2026-12','not-json');
   await assert.rejects(store.listForMonthAsync('month_scope','2026-12'),/invalid JSON/);
-  storage.values.set('ht:a:month_scope:2026-12',JSON.stringify({
+  storage.values.set('ht:a:month_scope:2026-11',JSON.stringify({
     schemaVersion:1,days:{31:activity()}
   }));
   await assert.rejects(store.listForMonthAsync('month_scope','2026-11'),/schema validation/);
