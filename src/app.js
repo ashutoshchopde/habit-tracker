@@ -3124,8 +3124,13 @@ async function logBreakOccurrence(habit){
 /* ---------- calendar ---------- */
 
 /* ---------- habit form ---------- */
-function openHabitForm(habit){
-  return habitFormController.open(habit);
+let habitFormOpenGeneration=0;
+async function openHabitForm(habit){
+  const generation=++habitFormOpenGeneration;
+  if(!habit) return habitFormController.open(habit);
+  const historyLocks=await getHabitFormHistoryLocksAsync(habit.id);
+  if(generation!==habitFormOpenGeneration) return false;
+  return habitFormController.open(habit,historyLocks);
 }
 function moveHabit(id, dir){
   const sorted = state.habits.slice().sort((a, b) => a.order - b.order);
@@ -3161,6 +3166,37 @@ function getHabitFormHistoryLocks(habitId){
     trackingHistoryLocked = true;
   }
   return {goalHistoryLocked,trackingHistoryLocked};
+}
+
+async function getHabitFormHistoryLocksAsync(habitId){
+  if(typeof habitId!=='string' || !/^[A-Za-z0-9_-]{1,64}$/.test(habitId)){
+    return {goalHistoryLocked:true,trackingHistoryLocked:true};
+  }
+  try{
+    const [goalEvents,activityRecords,legacyHistory]=await Promise.all([
+      typeof goalStore.listForHabitAsync==='function'
+        ?goalStore.listForHabitAsync(habitId):goalStore.listForHabit(habitId),
+      typeof activityStore.listForHabitAsync==='function'
+        ?activityStore.listForHabitAsync(habitId):activityStore.listForHabit(habitId),
+      typeof HabitStorage.getItemsByPrefixAsync==='function'
+        ?HabitStorage.getItemsByPrefixAsync(DATA_PREFIX+habitId+':')
+        :new Map(HabitStorage.keys().filter(key=>key.startsWith(DATA_PREFIX+habitId+':')).map(key=>[
+          key,HabitStorage.getItem(key)
+        ]))
+    ]);
+    const goalHistoryLocked=goalEvents.length>0;
+    const hasLegacyCompletions=Array.from(legacyHistory.values()).some(raw=>{
+      const mask=parseInt(raw,36);
+      return Number.isFinite(mask) && mask!==0;
+    });
+    return {
+      goalHistoryLocked,
+      trackingHistoryLocked:activityRecords.length>0 || hasLegacyCompletions || goalHistoryLocked
+    };
+  }catch{
+    // Unknown history must conservatively prevent changing tracked settings.
+    return {goalHistoryLocked:true,trackingHistoryLocked:true};
+  }
 }
 
 function commitHabitDraft(draft,isEdit){
