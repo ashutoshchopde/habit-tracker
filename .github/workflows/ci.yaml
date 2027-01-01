@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-\${{ github.workflow }}-\${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -42,8 +42,8 @@ jobs:
       - name: Scan repository history and pull request changes for secrets
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          BASE_REF: \${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
           GITLEAKS_ENABLE_COMMENTS: "false"
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
       - name: Run deterministic unit, security and PWA regressions
@@ -52,13 +52,11 @@ jobs:
         run: npm run build:pwa
 
   browser-compatibility:
-    name: browser-compatibility (${{ matrix.browser }})
+    # Provision the Playwright OS dependency union once instead of once per browser.
+    # This keeps all three browser engines while avoiding three separate apt setups.
+    name: browser-compatibility
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [chromium, firefox, webkit]
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,48 +72,67 @@ jobs:
         run: npm run test:lockfile
       - name: Remove unavailable Microsoft apt feed
         run: sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list.d 2>/dev/null | sudo xargs -0 -r rm -f
-      - name: Install ${{ matrix.browser }}
-        run: npx playwright install --with-deps ${{ matrix.browser }}
-      # Keep PR feedback focused on the changed Scriptable download across all engines.
-      # The comprehensive three-engine PWA journey still runs for every main-branch push.
-      - name: Run full UI and PWA smoke suite (main branch)
-        if: ${{ github.event_name == 'push' }}
-        env:
-          PLAYWRIGHT_BROWSER: ${{ matrix.browser }}
-        run: npm run test:smoke
-      - name: Run full UI and PWA smoke suite (pull request, Chromium)
-        if: ${{ github.event_name == 'pull_request' && matrix.browser == 'chromium' }}
+      - name: Install Chromium, Firefox, WebKit and shared OS dependencies once
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      # On main, preserve the full smoke journey in all three engines.
+      - name: Run full UI and PWA smoke suite (main branch, Chromium)
+        if: \${{ github.event_name == 'push' }}
         env:
           PLAYWRIGHT_BROWSER: chromium
         run: npm run test:smoke
-      - name: Verify Scriptable setup download (pull request)
-        if: ${{ github.event_name == 'pull_request' }}
+      - name: Run full UI and PWA smoke suite (main branch, Firefox)
+        if: \${{ github.event_name == 'push' }}
         env:
-          PLAYWRIGHT_BROWSER: ${{ matrix.browser }}
+          PLAYWRIGHT_BROWSER: firefox
+        run: npm run test:smoke
+      - name: Run full UI and PWA smoke suite (main branch, WebKit)
+        if: \${{ github.event_name == 'push' }}
+        env:
+          PLAYWRIGHT_BROWSER: webkit
+        run: npm run test:smoke
+
+      # Pull requests keep the broad PWA journey on Chromium and run the
+      # cross-engine Scriptable download regression in all three browsers.
+      - name: Run full UI and PWA smoke suite (pull request, Chromium)
+        if: \${{ github.event_name == 'pull_request' }}
+        env:
+          PLAYWRIGHT_BROWSER: chromium
+        run: npm run test:smoke
+      - name: Verify Scriptable setup download (pull request, Chromium)
+        if: \${{ github.event_name == 'pull_request' }}
+        env:
+          PLAYWRIGHT_BROWSER: chromium
         run: npm run test:browser-compat
+      - name: Verify Scriptable setup download (pull request, Firefox)
+        if: \${{ github.event_name == 'pull_request' }}
+        env:
+          PLAYWRIGHT_BROWSER: firefox
+        run: npm run test:browser-compat
+      - name: Verify Scriptable setup download (pull request, WebKit)
+        if: \${{ github.event_name == 'pull_request' }}
+        env:
+          PLAYWRIGHT_BROWSER: webkit
+        run: npm run test:browser-compat
+
       - name: Run browser-backed unit regressions once
-        if: ${{ matrix.browser == 'chromium' }}
         run: npm run test:unit-browser
       - name: Run IndexedDB and storage integration tests once
-        if: ${{ matrix.browser == 'chromium' }}
         run: npm run test:storage
       - name: Run axe accessibility audit once
-        if: ${{ matrix.browser == 'chromium' }}
         run: npm run test:a11y
       - name: Build PWA artifact for clean-install acceptance
-        if: ${{ matrix.browser == 'chromium' }}
         run: npm run build:pwa
       - name: Verify fresh install, module precache, update and offline reload
-        if: ${{ matrix.browser == 'chromium' }}
         run: npm run test:deployed-pwa
 
   # Validate screenshots before pull requests merge. On main pushes, artifact
   # capture remains non-blocking so a screenshot-only issue cannot mask green app CI.
   demo-assets:
     name: demo-assets
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request' }}
+    if: \${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request' }}
     needs: quality
-    continue-on-error: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    continue-on-error: \${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -155,17 +172,17 @@ jobs:
 
   lint:
     # Keep this check name stable: main-branch protection requires "lint".
-    # Quality and all browser engines execute in parallel before this gate resolves.
+    # Quality and all three browser engines execute before this gate resolves.
     name: lint
     needs: [quality, browser-compatibility]
-    if: ${{ always() }}
+    if: \${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require quality and browser compatibility
         env:
-          QUALITY_RESULT: ${{ needs.quality.result }}
-          BROWSER_RESULT: ${{ needs.browser-compatibility.result }}
+          QUALITY_RESULT: \${{ needs.quality.result }}
+          BROWSER_RESULT: \${{ needs.browser-compatibility.result }}
         run: |
           if [[ "$QUALITY_RESULT" != "success" || "$BROWSER_RESULT" != "success" ]]; then
             echo "Required CI failed: quality=$QUALITY_RESULT browser-compatibility=$BROWSER_RESULT"
