@@ -3674,8 +3674,8 @@ async function main() {
         'untrusted-habit::quantity-ml':[999]
       }));
       await storage.flush();
-      api.loadStatsPreferences();
-      const snapshot=api.collectExportSnapshot();
+      await api.loadStatsPreferences();
+      const snapshot=await api.collectExportSnapshot();
       const clean=api.sanitizeImport(snapshot);
       // Applying an imported snapshot must replace stale local preferences.
       storage.setItem('ht:stats_preferences:v1',JSON.stringify({sort:'attention'}));
@@ -3686,7 +3686,7 @@ async function main() {
       storage.setItem('ht:autobackup_1',safetySnapshot);
       await storage.flush();
       await api.applyImport(clean);
-      api.loadStatsPreferences();
+      await api.loadStatsPreferences();
       const safetyBackupPreserved=storage.getItem('ht:autobackup_1')===safetySnapshot;
       const automaticBackupSaved=await api.autoBackup();
       const automaticSnapshot=JSON.parse(storage.getItem('ht:autobackup_1'));
