@@ -9,6 +9,7 @@ const storageFactories = (() => {
   const RECORDS_STORE = 'records';
   const VAULT_META_KEY = 'ht:__vault_meta:v1';
   const VAULT_INDEX_KEY = 'ht:__vault_index:v1';
+  const VAULT_INDEX_VERSION = 1;
   const VAULT_VERSION = 1;
   const VAULT_KDF = 'PBKDF2-HMAC-SHA-256';
   const VAULT_ITERATIONS = 600000;
@@ -414,7 +415,9 @@ const storageFactories = (() => {
         if(indexRecord){
           let indexedKeys;
           try{
-            indexedKeys=JSON.parse(await decryptVaultValue(indexRecord.value,key,VAULT_INDEX_KEY));
+            const indexPayload=JSON.parse(await decryptVaultValue(indexRecord.value,key,VAULT_INDEX_KEY));
+            indexedKeys=indexPayload && indexPayload.version===VAULT_INDEX_VERSION
+              ?indexPayload.keys:null;
           }catch(error){
             if(error && error.code==='VAULT_CORRUPT') error.recordKey=VAULT_INDEX_KEY;
             throw error;
@@ -457,6 +460,13 @@ const storageFactories = (() => {
             type:'put',key,value:await encryptVaultValue(value,nextKey,key)
           }));
           operations.push(...reencrypted);
+          if(backend==='indexeddb'){
+            const recordKeys=entries.map(([key])=>key).sort();
+            operations.push({type:'put',key:VAULT_INDEX_KEY,value:await encryptVaultValue(
+              JSON.stringify({version:VAULT_INDEX_VERSION,keys:recordKeys}),nextKey,VAULT_INDEX_KEY
+            )});
+            vaultRecordKeys=new Set(recordKeys);
+          }
         }else{
           // Version 0 and 1 intentionally share the same work factor today;
           // upgrade only metadata, preserving all existing ciphertext bytes.
@@ -735,7 +745,9 @@ const storageFactories = (() => {
       }
       const sourceOperations=operations.slice();
       if(vaultEnabled && backend==='indexeddb'){
-        const indexValue=await encryptVaultValue(JSON.stringify(Array.from(nextKeys).sort()),vaultKey,VAULT_INDEX_KEY);
+        const indexValue=await encryptVaultValue(JSON.stringify({
+          version:VAULT_INDEX_VERSION,keys:Array.from(nextKeys).sort()
+        }),vaultKey,VAULT_INDEX_KEY);
         sourceOperations.push({type:'put',key:VAULT_INDEX_KEY,value:indexValue});
       }
       const persistedOperations=await encodePersistedOperations(sourceOperations);
@@ -1054,8 +1066,21 @@ const storageFactories = (() => {
               backend='indexeddb';
               locked=false;
               if(unlocked.indexMissing){
-                const indexValue=await encryptVaultValue(JSON.stringify(unlocked.recordKeys),vaultKey,VAULT_INDEX_KEY);
-                await persistOperations([{type:'put',key:VAULT_INDEX_KEY,value:indexValue}]);
+                const indexValue=await encryptVaultValue(JSON.stringify({
+                  version:VAULT_INDEX_VERSION,keys:unlocked.recordKeys
+                }),vaultKey,VAULT_INDEX_KEY);
+                try{
+                  await persistOperations([{type:'put',key:VAULT_INDEX_KEY,value:indexValue}]);
+                }catch(_error){
+                  vaultEnabled=false;
+                  vaultKey=null;
+                  vaultMetadata=null;
+                  vaultRecordKeys.clear();
+                  cache.clear();
+                  locked=true;
+                  throw vaultError('VAULT_STORAGE_UNAVAILABLE',
+                    'Could not commit the authenticated record index. Protected data remains unchanged; retry unlock after storage is available.');
+                }
               }
               await migrateVaultKdf(config.passphrase);
             }else if(markerRaw){
@@ -1420,7 +1445,9 @@ const storageFactories = (() => {
       if(backend==='indexeddb'){
         const recordKeys=Array.from(cache.keys()).sort();
         operations.push({type:'put',key:VAULT_INDEX_KEY,
-          value:await encryptVaultValue(JSON.stringify(recordKeys),created.key,VAULT_INDEX_KEY)});
+          value:await encryptVaultValue(JSON.stringify({
+            version:VAULT_INDEX_VERSION,keys:recordKeys
+          }),created.key,VAULT_INDEX_KEY)});
         vaultRecordKeys=new Set(recordKeys);
       }
       operations.push({type:'put',key:VAULT_META_KEY,value:metadataValue});
