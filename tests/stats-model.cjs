@@ -26,6 +26,7 @@ test('weekly review calculates per-day and recurring targets with a bounded cuto
     weekdays:['2025-01-08'],
     weekly:['2025-01-07']
   };
+  const countDoneInRangeCalls=[];
   const selectors={
     isScheduledOn:(habit,date)=>{
       if(date<new Date(habit.startDate+'T00:00:00') || habit.paused) return false;
@@ -34,6 +35,7 @@ test('weekly review calculates per-day and recurring targets with a bounded cuto
     },
     expectedForWeek:(habit)=>habit.type==='weekly'?1:0,
     countDoneInRange:(habit,start,end)=>{
+      countDoneInRangeCalls.push(habit.id);
       const dates=done[habit.id]||[];
       let count=0;
       const cursor=new Date(start);
@@ -67,6 +69,8 @@ test('weekly review calculates per-day and recurring targets with a bounded cuto
   assert.deepEqual(plain(result.habits.map(h=>[h.name,h.expected,h.completed])),[
     ['Daily',3,2],['Weekdays',1,1],['Weekly',1,1],['Future weekly',0,0]
   ]);
+  assert.deepEqual(countDoneInRangeCalls,['weekly','future'],
+    'per-day schedules must reuse their scheduled completion scan instead of calling countDoneInRange');
   assert.equal(result.cutoff.getDate(),8);
 });
 
@@ -160,10 +164,11 @@ test('combined history highlights share one scheduled-history traversal',()=>{
   const today=new Date(2026,11,17);
   const active=[{id:'high',name:'High'},{id:'low',name:'Low'}];
   let scheduleCalls=0;
+  let rangeCountCalls=0;
   const result=model.computeHistoryHighlights(active,today,{
     isScheduledOn:(_habit,date)=>{scheduleCalls++;return date.getDay()===4;},
     isCompletedOnDate:()=>true,
-    countDoneInRange:habit=>habit.id==='high'?13:8,
+    countDoneInRange:habit=>{rangeCountCalls++;return habit.id==='high'?13:8;},
     isExcusedDay:()=>false
   });
   assert.deepEqual(plain(result.bestDayOfWeek),{dayIndex:4,rate:100});
@@ -172,6 +177,8 @@ test('combined history highlights share one scheduled-history traversal',()=>{
   });
   assert.equal(scheduleCalls,182,
     'two habits should share one 91-day date pass rather than performing two full scans');
+  assert.equal(rangeCountCalls,0,
+    'date-level completions from the shared scan must replace the redundant per-habit range-count pass');
 });
 
 test('stats ranking keeps original habits untouched and handles missing weekly metrics',()=>{
