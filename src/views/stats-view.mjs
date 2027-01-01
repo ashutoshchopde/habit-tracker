@@ -1723,7 +1723,7 @@ async function buildGoalEventLookup(habits,context){
   const load=typeof context.getGoalEventsForHabitAsync==='function'
     ? context.getGoalEventsForHabitAsync
     : context.getGoalEventsForHabit;
-  if(typeof load!=='function') return byHabit;
+  if(typeof load!=='function') return {byHabit,rawByHabit};
   const results=await Promise.all(scopedHabits.map(async habit=>({
     id:habit.id,
     events:await load(habit.id)
