@@ -494,6 +494,101 @@ const storageFactories = (() => {
       });
     }
 
+    function readRecordsByPrefix(prefix){
+      return new Promise((resolve,reject)=>{
+        let transaction;
+        const records=[];
+        let settled=false;
+        const fail=error=>{
+          if(settled) return;
+          settled=true;
+          recordLocalDiagnostic(diagnosticCodeForError(error,'indexeddb-read-failed'));
+          reject(error || new Error('Could not read protected storage records'));
+        };
+        try{
+          transaction=database.transaction(RECORDS_STORE,'readonly');
+          const store=transaction.objectStore(RECORDS_STORE);
+          const range=global.IDBKeyRange && typeof global.IDBKeyRange.bound==='function'
+            ?global.IDBKeyRange.bound(prefix,prefix+'\uffff')
+            :null;
+          const request=range?store.openCursor(range):store.openCursor();
+          request.onsuccess=()=>{
+            const cursor=request.result;
+            if(!cursor) return;
+            const record=cursor.value;
+            if(record && typeof record.key==='string' && record.key.startsWith(prefix)){
+              records.push(record);
+            }
+            if(!range && record && typeof record.key==='string' && record.key>prefix+'\uffff'){
+              return;
+            }
+            cursor.continue();
+          };
+          request.onerror=()=>fail(request.error);
+          transaction.oncomplete=()=>{
+            if(settled) return;
+            settled=true;
+            resolve(records);
+          };
+          transaction.onerror=()=>fail(transaction.error);
+          transaction.onabort=()=>fail(transaction.error || new DOMException('IndexedDB prefix read aborted','AbortError'));
+        }catch(error){ fail(error); }
+      });
+    }
+
+    async function getItemAsync(key){
+      ensureReady();
+      const name=String(key);
+      if(name===VAULT_META_KEY) return null;
+      if(cache.has(name)) return cache.get(name);
+      let record=null;
+      if(backend==='indexeddb' && database){
+        record=await readRecord(name);
+      }else if(backend==='localstorage' && fallback){
+        const value=fallback.getItem(name);
+        record=value===null?null:{key:name,value};
+      }
+      if(!record || typeof record.value!=='string') return null;
+      const sessionKey=vaultEnabled?vaultKey:null;
+      const value=vaultEnabled
+        ?await decryptVaultValue(record.value,sessionKey,name)
+        :record.value;
+      if(locked || (vaultEnabled && vaultKey!==sessionKey)){
+        throw vaultError('VAULT_LOCKED','Protected device data was locked while the read was in progress.');
+      }
+      return value;
+    }
+
+    async function getItemsByPrefixAsync(prefix){
+      ensureReady();
+      if(typeof prefix!=='string' || !prefix || prefix.length>128){
+        throw new TypeError('Storage query prefix must be a non-empty string up to 128 characters');
+      }
+      let records=[];
+      if(backend==='indexeddb' && database){
+        records=await readRecordsByPrefix(prefix);
+      }else if(backend==='localstorage' && fallback){
+        for(let index=0;index<fallback.length;index++){
+          const key=fallback.key(index);
+          if(typeof key==='string' && key.startsWith(prefix)){
+            const value=fallback.getItem(key);
+            if(value!==null) records.push({key,value});
+          }
+        }
+      }else{
+        records=Array.from(cache,([key,value])=>({key,value})).filter(record=>record.key.startsWith(prefix));
+      }
+      const sessionKey=vaultEnabled?vaultKey:null;
+      const values=await mapInChunks(records.filter(record=>record.key!==VAULT_META_KEY),async record=>[
+        record.key,
+        vaultEnabled?await decryptVaultValue(record.value,sessionKey,record.key):record.value
+      ]);
+      if(locked || (vaultEnabled && vaultKey!==sessionKey)){
+        throw vaultError('VAULT_LOCKED','Protected device data was locked while the read was in progress.');
+      }
+      return new Map(values);
+    }
+
     async function hasCurrentVaultSessionForRemoteClear(){
       // Read the authoritative metadata from IndexedDB before applying a
       // remote clear. A stale tab must not wipe its decrypted cache after
@@ -1387,7 +1482,7 @@ const storageFactories = (() => {
         const all = keys();
         return Number.isInteger(index) && index >= 0 ? (all[index] === undefined ? null : all[index]) : null;
       },
-      keys,getItem,setItem,removeItem,clear,initialize,flush,lock,applyBatch,usedBytes,close,
+      keys,getItem,getItemAsync,getItemsByPrefixAsync,setItem,removeItem,clear,initialize,flush,lock,applyBatch,usedBytes,close,
       getVaultStatus,enableEncryption,changeVaultPassphrase,disableEncryption,discardLockedVaultData,
       get isVaultEnabled(){ return vaultEnabled; },
       get isLocked(){ return locked; },
@@ -1416,6 +1511,21 @@ const storageFactories = (() => {
         return keys;
       },
       getItem(key){ return storage.getItem(String(key)); },
+      async getItemAsync(key){ return storage.getItem(String(key)); },
+      async getItemsByPrefixAsync(prefix){
+        if(typeof prefix!=='string' || !prefix || prefix.length>128){
+          throw new TypeError('Storage query prefix must be a non-empty string up to 128 characters');
+        }
+        const result=new Map();
+        for(let index=0;index<storage.length;index++){
+          const key=storage.key(index);
+          if(typeof key==='string' && key.startsWith(prefix)){
+            const value=storage.getItem(key);
+            if(value!==null) result.set(key,value);
+          }
+        }
+        return result;
+      },
       setItem(key,value){ storage.setItem(String(key),String(value)); },
       removeItem(key){ storage.removeItem(String(key)); },
       clear(){ storage.clear(); },

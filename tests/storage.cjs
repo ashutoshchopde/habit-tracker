@@ -79,6 +79,27 @@ async function main(){
     assert.equal(write.second,'batch');
     assert.equal(write.localStorageCopy,null,'application records must not be mirrored into localStorage');
 
+    const asyncReads=await page.evaluate(async()=>{
+      const storage=window.__HT_TEST_API__.storage;
+      const exact=await storage.getItemAsync('integration:durable');
+      const grouped=await storage.getItemsByPrefixAsync('integration:');
+      let invalidPrefixRejected=false;
+      try { await storage.getItemsByPrefixAsync(''); }
+      catch(error){ invalidPrefixRejected=error instanceof TypeError; }
+      return {
+        exact,
+        entries:Array.from(grouped.entries()).sort((a,b)=>a[0].localeCompare(b[0])),
+        invalidPrefixRejected
+      };
+    });
+    assert.equal(asyncReads.exact,'persisted across reload');
+    assert.deepEqual(asyncReads.entries,[
+      ['integration:durable','persisted across reload'],
+      ['integration:second','batch']
+    ]);
+    assert.equal(asyncReads.invalidPrefixRejected,true,
+      'prefix reads must reject empty or malformed selectors');
+
     const revisionBehavior=await page.evaluate(async()=>{
       const storage=window.__HT_TEST_API__.storage;
       const prefixes=['ht:meta:v1','ht:a:','ht:g:','ht:d:'];
