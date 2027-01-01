@@ -1872,10 +1872,32 @@ const storageFactories = (() => {
   function createLocalStorageTestAdapter(storage){
     const nativeSetItem = storage.setItem;
     const nativeClear = storage.clear;
+    let revisionSequence=0;
+    const prefixRevisions=new Map();
+    function markMutation(key){
+      revisionSequence++;
+      for(const prefix of prefixRevisions.keys()){
+        if(key===prefix || key.startsWith(prefix)) prefixRevisions.set(prefix,revisionSequence);
+      }
+    }
+    function revisionForPrefixes(prefixes){
+      if(!Array.isArray(prefixes)) throw new TypeError('Storage revision prefixes must be an array');
+      const normalized=Array.from(new Set(prefixes.map(prefix=>{
+        if(typeof prefix!=='string'||!prefix||prefix.length>128){
+          throw new TypeError('Storage revision prefixes must be non-empty strings up to 128 characters');
+        }
+        return prefix;
+      }))).sort();
+      for(const prefix of normalized){
+        if(!prefixRevisions.has(prefix)) prefixRevisions.set(prefix,revisionSequence);
+      }
+      return normalized.map(prefix=>prefix+':'+prefixRevisions.get(prefix)).join('|');
+    }
     const api = {
       get length(){ return storage.length; },
       get backend(){ return 'localstorage-test'; },
       get persistenceError(){ return null; },
+      revisionForPrefixes,
       key(index){ return storage.key(index); },
       keys(){
         const keys = [];
@@ -1911,9 +1933,21 @@ const storageFactories = (() => {
       async keysAsync(){
         return api.keys().filter(key=>key!=='ht:__vault_meta:v1' && key!=='ht:__vault_index:v1');
       },
-      setItem(key,value){ storage.setItem(String(key),String(value)); },
-      removeItem(key){ storage.removeItem(String(key)); },
-      clear(){ storage.clear(); },
+      setItem(key,value){
+        const name=String(key);
+        storage.setItem(name,String(value));
+        markMutation(name);
+      },
+      removeItem(key){
+        const name=String(key);
+        storage.removeItem(name);
+        markMutation(name);
+      },
+      clear(){
+        const removed=api.keys();
+        storage.clear();
+        for(const key of removed) markMutation(key);
+      },
       initialize(){ return Promise.resolve(api); },
       getVaultStatus(){ return Promise.resolve({enabled:false,unavailable:false,backend:'localstorage-test'}); },
       get isVaultEnabled(){ return false; },
@@ -1922,7 +1956,10 @@ const storageFactories = (() => {
       async disableEncryption(){ return true; },
       async discardLockedVaultData(){
         const keys=api.keys().filter(key=>key.startsWith('ht:'));
-        for(const key of keys) storage.removeItem(key);
+        for(const key of keys){
+          storage.removeItem(key);
+          markMutation(key);
+        }
         return true;
       },
       flush(){ return Promise.resolve(); },
@@ -1942,17 +1979,24 @@ const storageFactories = (() => {
         }
         try {
           for (const key of (Array.isArray(batch && batch.removeKeys) ? batch.removeKeys : [])){
-            storage.removeItem(String(key));
+            const name=String(key);
+            storage.removeItem(name);
+            markMutation(name);
           }
           for (const entry of (Array.isArray(batch && batch.setEntries) ? batch.setEntries : [])){
             if (!Array.isArray(entry) || entry.length < 2) throw new TypeError('Batch entries must be [key, value] pairs');
-            storage.setItem(String(entry[0]),String(entry[1]));
+            const name=String(entry[0]);
+            storage.setItem(name,String(entry[1]));
+            markMutation(name);
           }
           return true;
         } catch (error) {
           try {
             nativeClear.call(storage);
-            for (const [key,value] of before) nativeSetItem.call(storage,key,value);
+            for (const [key,value] of before){
+              nativeSetItem.call(storage,key,value);
+              markMutation(key);
+            }
           } catch (_rollbackError) {
             recordLocalDiagnostic('storage-rollback-failed');
           }
