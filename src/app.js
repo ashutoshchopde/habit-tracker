@@ -1270,10 +1270,6 @@ function statusFor(c, e){
 }
 function pctFor(c, e){ if (e <= 0) return null; return Math.round(Math.min(100, (c / e) * 100)); }
 
-async function prepareActivityHistorySnapshot(habits=state.habits){
-  return activityHistorySnapshotStore.loadForHabits(habits);
-}
-
 function getHabitActivityMap(h){
   synchronizeActivityHistoryRevision();
   const snapshot=activityHistorySnapshotStore.getActivityMap(h.id);
