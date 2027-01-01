@@ -858,7 +858,7 @@ test('quantitative and timer progress accumulates safely and completes only at t
       api.saveMeta();
 
       const quantityFirst = api.recordTrackedProgress(quantity.id,date,250);
-      const quantityCsv = api.buildCSVContent();
+      const quantityCsv = await api.buildCSVContent();
       const quantitySecond = api.recordTrackedProgress(quantity.id,date,750);
       const quantityExtra = api.recordTrackedProgress(quantity.id,date,500);
       const quantityRecord = api.activityStore.get(quantity.id,date);
@@ -866,7 +866,7 @@ test('quantitative and timer progress accumulates safely and completes only at t
         new Date().getFullYear(),new Date().getMonth()),new Date().getDate()-1);
 
       const timerFirst = api.recordTrackedProgress(timer.id,date,300);
-      const timerCsv = api.buildCSVContent();
+      const timerCsv = await api.buildCSVContent();
       const timerSecond = api.recordTrackedProgress(timer.id,date,600);
       const timerRecord = api.activityStore.get(timer.id,date);
       const timerMask = api.getBit(api.loadMonth(timer.id,
@@ -884,7 +884,7 @@ test('quantitative and timer progress accumulates safely and completes only at t
       });
       const rejectedSkipped = api.recordTrackedProgress(quantity.id,date,10);
       const skippedProgress = api.getTrackingProgress(quantity,new Date());
-      const restCsv = api.buildCSVContent();
+      const restCsv = await api.buildCSVContent();
       return {
         quantityCsv,timerCsv,restCsv,
         quantityFirst,quantitySecond,quantityExtra,quantityRecord,quantityMask,
@@ -981,7 +981,7 @@ test('multi-year export and import preserve more than 1,000 history entries in e
             JSON.stringify({schemaVersion:1,days:monthDays}));
         }
       }
-      const exported = api.collectExportSnapshot();
+      const exported = await api.collectExportSnapshot();
       const sourceCounts = {
         data:Object.keys(exported.data).length,
         notes:Object.keys(exported.notes).length,
@@ -997,8 +997,8 @@ test('multi-year export and import preserve more than 1,000 history entries in e
         habits:clean.meta.habits.length
       };
       const applied = await api.applyImport(clean);
-      const restored = api.collectExportSnapshot();
-      const perHabitRecords = api.activityStore.listForHabit(habits[0].id);
+      const restored = await api.collectExportSnapshot();
+      const perHabitRecords = await api.activityStore.listForHabitAsync(habits[0].id);
       return {
         sourceCounts,cleanCounts,
         restoredCounts:{
@@ -2134,7 +2134,7 @@ test('a full storage quota leaves both existing backup snapshots untouched', asy
 });
 
 test('byte-quota pressure preserves both backups and retries rotation after space is released', async () => {
-  const fixture = await page.evaluate(() => {
+  const fixture = await page.evaluate(async () => {
     const api = window.__HT_TEST_API__;
     const c = api.constants;
     const quotaHabit = (id,name) => ({
@@ -2159,7 +2159,7 @@ test('byte-quota pressure preserves both backups and retries rotation after spac
     localStorage.setItem(c.AUTOBACKUP_1,priorLatest);
     localStorage.setItem(c.AUTOBACKUP_2,priorPrevious);
     localStorage.setItem(c.AUTOBACKUP_TIME,'1234');
-    const expectedSnapshot = api.collectExportSnapshot();
+    const expectedSnapshot = await api.collectExportSnapshot();
     // exportedAt is intentionally generated for every snapshot; normalise it
     // for deterministic payload comparison while retaining its byte length.
     delete expectedSnapshot.exportedAt;
@@ -2232,7 +2232,7 @@ test('byte-quota pressure preserves both backups and retries rotation after spac
 });
 
 test('quota pressure during previous-slot rotation preserves the new latest and older verified backup', async () => {
-  const fixture = await page.evaluate(() => {
+  const fixture = await page.evaluate(async () => {
     const api = window.__HT_TEST_API__;
     const c = api.constants;
     const quotaHabit = (id,name) => ({
@@ -2257,7 +2257,7 @@ test('quota pressure during previous-slot rotation preserves the new latest and 
     localStorage.setItem(c.AUTOBACKUP_1,latestRaw);
     localStorage.setItem(c.AUTOBACKUP_2,previousRaw);
     localStorage.setItem(c.AUTOBACKUP_TIME,'1234');
-    const currentSnapshot = api.collectExportSnapshot();
+    const currentSnapshot = await api.collectExportSnapshot();
     delete currentSnapshot.exportedAt;
     const currentRaw = JSON.stringify(currentSnapshot);
     let usedBytes = 0;
@@ -3571,10 +3571,10 @@ test('editing a habit updates the Start date summary through the date panel cont
   };
 
   try {
-    await page.evaluate(value => {
+    await page.evaluate(async value => {
       const api = window.__HT_TEST_API__;
       api.setState({...api.getState(),habits:[value]});
-      api.openHabitForm(value);
+      await api.openHabitForm(value);
     },habit);
 
     await page.locator('#habit-summary-start').click();
@@ -3631,7 +3631,7 @@ test('habit form exposes Build, Break and Reduce independently of measurement ty
 });
 
 test('goal event history survives export and validated import without changing Build defaults', async () => {
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
     const api = window.__HT_TEST_API__;
     const originalState = JSON.parse(JSON.stringify(api.getState()));
     const habit = {
@@ -3646,7 +3646,7 @@ test('goal event history survives export and validated import without changing B
       trigger:'Late notification',reason:'Context captured',source:'app',
       createdAt:'2026-12-17T08:00:00.000Z'
     });
-    const snapshot = api.collectExportSnapshot();
+    const snapshot = await api.collectExportSnapshot();
     const clean = api.sanitizeImport(snapshot);
     const legacy = api.sanitizeHabit({
       id:'legacy-build',name:'Old habit',type:'daily',color:'#B9D0B0',
@@ -3805,7 +3805,7 @@ test('Break reliability metrics preserve current and best recovery streaks', asy
 });
 
 test('goal direction and measurement semantics lock after goal events exist', async () => {
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
     const api = window.__HT_TEST_API__;
     const originalState = JSON.parse(JSON.stringify(api.getState()));
     const habit = {
@@ -3816,7 +3816,7 @@ test('goal direction and measurement semantics lock after goal events exist', as
     };
     api.setState({...api.getState(),habits:[habit]});
     api.goalStore.add({id:'locked-event',habitId:habit.id,date:'2026-12-17',kind:'measurement',value:5,source:'app'});
-    api.openHabitForm(habit);
+    await api.openHabitForm(habit);
     const locked = {
       direction:document.getElementById('habit-form-goal-direction').disabled,
       tracking:document.getElementById('habit-form-tracking-type').disabled,
@@ -4360,7 +4360,7 @@ test('To-Do tasks persist in their own record and remain in JSON exports and aut
       api.saveMeta();
       const persistedMeta = JSON.parse(storage.getItem(constants.META_KEY));
       const persistedTodos = JSON.parse(storage.getItem(constants.TODO_STORAGE_KEY));
-      const snapshot = api.collectExportSnapshot();
+      const snapshot = await api.collectExportSnapshot();
       const clean = api.sanitizeImport(snapshot);
       const backupSaved = await api.autoBackup();
       const backup = JSON.parse(storage.getItem(constants.AUTOBACKUP_1));
@@ -4412,7 +4412,7 @@ test('To-Do import sanitization defaults legacy backups and rejects malformed, d
     const {TodoModel} = await import('/src/models/todo-model.mjs');
     const api = window.__HT_TEST_API__;
     const state = JSON.parse(JSON.stringify(api.getState()));
-    const base = api.collectExportSnapshot({...state,todos:[]});
+    const base = await api.collectExportSnapshot({...state,todos:[]});
     delete base.meta.todos;
     const legacy = api.sanitizeImport(base);
     const first = TodoModel.createTask({
@@ -4473,7 +4473,7 @@ test('failed To-Do restore leaves the active task list and habit metadata unchan
       const beforeTodos = JSON.stringify(api.getState().todos);
       const beforeHabitIds = api.getState().habits.map(habit=>habit.id);
       const beforePersistedTodos = storage.getItem(constants.TODO_STORAGE_KEY);
-      const clean = api.sanitizeImport(api.collectExportSnapshot({
+      const clean = api.sanitizeImport(await api.collectExportSnapshot({
         ...api.getState(),todos:[importedTask]
       }));
       const realStorage = window.__HT_TEST_API__.storage;
