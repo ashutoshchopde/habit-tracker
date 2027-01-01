@@ -16,6 +16,7 @@
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Habits">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-elem 'self'; style-src-attr 'none'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; frame-src 'none'; worker-src 'self'; manifest-src 'self'; media-src 'self' blob:; base-uri 'none'; object-src 'none'; form-action 'none';">
@@ -31,6 +32,7 @@
 </head>
 <body>
 <div id="app">
+  <div id="connectivity-status" class="connectivity-status" role="status" aria-live="polite" hidden></div>
   <div id="update-banner" class="update-banner hidden" role="status" aria-live="polite">
     <span id="update-text">A new version is available.</span>
     <button id="btnRefresh" type="button">Refresh</button>
