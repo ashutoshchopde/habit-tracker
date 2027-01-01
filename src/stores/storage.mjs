@@ -836,7 +836,7 @@ const storageFactories = (() => {
     }  /* HT_TEST_ONLY_END */
 
 
-    function persistOperations(operations){
+    function persistOperations(operations,expectedIndexValue){
       if(locked) return Promise.reject(vaultError('VAULT_LOCKED','Protected device data is locked.'));
       if (!operations.length) return Promise.resolve();
   /* HT_TEST_ONLY_START */
@@ -911,7 +911,9 @@ const storageFactories = (() => {
           if (settled) return;
           settled = true;
           forgetTransaction();
-          recordLocalDiagnostic(diagnosticCodeForError(error,'indexeddb-write-failed'));
+          if(!error || error.code!=='VAULT_INDEX_CONFLICT'){
+            recordLocalDiagnostic(diagnosticCodeForError(error,'indexeddb-write-failed'));
+          }
           reject(error || new Error('Could not save habit data'));
         };
         try { transaction = database.transaction(RECORDS_STORE,'readwrite'); }
@@ -934,6 +936,34 @@ const storageFactories = (() => {
               else store.put({key:operation.key,value:operation.value});
             }
           };
+          const commitIfIndexCurrent=()=>{
+            if(expectedIndexValue===undefined){
+              try { applyOperations(); }
+              catch(error){
+                try { transaction.abort(); } catch (_abortError) { /* The original transaction failure is returned by fail(). */ }
+                fail(error);
+              }
+              return;
+            }
+            const indexRequest=store.get(VAULT_INDEX_KEY);
+            indexRequest.onsuccess=()=>{
+              const currentIndex=indexRequest.result && typeof indexRequest.result.value==='string'
+                ?indexRequest.result.value:null;
+              if(currentIndex!==expectedIndexValue){
+                const conflict=new Error('The encrypted record index changed in another tab. Retrying the storage mutation.');
+                conflict.code='VAULT_INDEX_CONFLICT';
+                try { transaction.abort(); } catch (_abortError) { /* The conflict is returned by fail(). */ }
+                fail(conflict);
+                return;
+              }
+              try { applyOperations(); }
+              catch(error){
+                try { transaction.abort(); } catch (_abortError) { /* The original transaction failure is returned by fail(). */ }
+                fail(error);
+              }
+            };
+            indexRequest.onerror=()=>fail(indexRequest.error || new Error('Could not verify the encrypted record index'));
+          };
           const metadataRequest=store.get(VAULT_META_KEY);
           metadataRequest.onsuccess=()=>{
             const hasStoredVault=Boolean(metadataRequest.result);
@@ -952,11 +982,7 @@ const storageFactories = (() => {
               fail(error);
               return;
             }
-            try { applyOperations(); }
-            catch(error){
-              try { transaction.abort(); } catch (_abortError) { /* The original transaction failure is returned by fail(). */ }
-              fail(error);
-            }
+            commitIfIndexCurrent();
           };
           metadataRequest.onerror=()=>fail(metadataRequest.error || new Error('Could not verify the active device-vault session'));
         } catch (error) {
