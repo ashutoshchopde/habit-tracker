@@ -1489,7 +1489,9 @@ const storageFactories = (() => {
       if(backend==='indexeddb'){
         const recordKeys=Array.from(cache.keys()).sort();
         operations.push({type:'put',key:VAULT_INDEX_KEY,
-          value:await encryptVaultValue(JSON.stringify(recordKeys),created.key,VAULT_INDEX_KEY)});
+          value:await encryptVaultValue(JSON.stringify({
+            version:VAULT_INDEX_VERSION,keys:recordKeys
+          }),created.key,VAULT_INDEX_KEY)});
         vaultRecordKeys=new Set(recordKeys);
       }
       operations.push({type:'put',key:VAULT_META_KEY,value:metadataValue});
