@@ -283,6 +283,37 @@ test('per-habit consistency trends delegate through the canonical schedule and r
   assert.throws(()=>h.controller.getHabitConsistencyTrend(null,today),/valid habit/);
 });
 
+test('async reduce usage and reliability helpers prefer scoped asynchronous goal history',async()=>{
+  await modulesReady;
+  const h=createHarness();
+  const requested=[];
+  h.goalStore.listForHabitAsync=async id=>{
+    requested.push(id);
+    return [{id:'async-event',habitId:id,kind:'occurrence'}];
+  };
+  const habit={id:'h-async',goalDirection:'reduce'};
+  const usage=await h.controller.getReduceUsageAsync(habit,new Date(2026,11,20));
+  assert.equal(usage.events[0].id,'async-event');
+  const reliability=await h.controller.getSreReliabilityMetricsAsync(
+    {...habit,goalDirection:'break'},new Date(2026,11,20)
+  );
+  assert.equal(reliability.context.events[0].id,'async-event');
+  assert.deepEqual(requested,['h-async','h-async']);
+});
+
+test('async stats history helpers fall back to compatible synchronous goal stores',async()=>{
+  await modulesReady;
+  const h=createHarness();
+  const usage=await h.controller.getReduceUsageAsync(
+    {id:'h1'},new Date(2026,11,20)
+  );
+  assert.equal(usage.events[0].id,'event-1');
+  const reliability=await h.controller.getSreReliabilityMetricsAsync(
+    {id:'h1',goalDirection:'break'},new Date(2026,11,20)
+  );
+  assert.equal(reliability.context.events[0].id,'event-1');
+});
+
 test('SLO reliability markup is delegated to Stats View with injected metrics and streak helpers',async()=>{
   await modulesReady;
   const h=createHarness();
