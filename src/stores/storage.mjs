@@ -425,7 +425,7 @@ const storageFactories = (() => {
           catch(_error){
             throw vaultError('VAULT_CORRUPT','The protected record index is malformed.');
           }
-          indexedKeys=indexPayload && indexPayload.version===VAULT_INDEX_VERSION
+          const indexedKeys=indexPayload && indexPayload.version===VAULT_INDEX_VERSION
             ?indexPayload.keys:null;
           if(!Array.isArray(indexedKeys) ||
               indexedKeys.some(item=>typeof item!=='string' || !item || item===VAULT_META_KEY || item===VAULT_INDEX_KEY) ||
