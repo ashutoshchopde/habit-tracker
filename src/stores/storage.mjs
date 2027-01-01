@@ -774,6 +774,7 @@ const storageFactories = (() => {
           if(locked) return;
           const containsClear=message.operations.some(operation=>operation && operation.type==='clear');
           if(containsClear && !await hasCurrentVaultSessionForRemoteClear()) return;
+          const sessionKey=vaultEnabled?vaultKey:null;
           const remoteIndex=message.operations.find(operation=>
             operation && operation.type==='put' && operation.key===VAULT_INDEX_KEY &&
             typeof operation.value==='string'
@@ -783,43 +784,49 @@ const storageFactories = (() => {
               if(locked || !operation || operation.type!=='put' ||
                   typeof operation.key!=='string' || operation.key===VAULT_META_KEY ||
                   operation.key===VAULT_INDEX_KEY || typeof operation.value!=='string') return operation;
-              const value=await decryptVaultValue(operation.value,vaultKey,operation.key);
+              const value=await decryptVaultValue(operation.value,sessionKey,operation.key);
               return {...operation,value};
             })
             : message.operations;
-          if(locked) return;
-          if(remoteIndex && vaultEnabled){
-            // A message from another tab can arrive after a later writer has
-            // already committed. Read the authoritative index rather than
-            // applying a possibly stale cross-sender message to our key set.
-            const latestIndex=await readAuthenticatedVaultIndex();
-            vaultIndexCiphertext=latestIndex.value;
-            vaultRecordKeys=latestIndex.keys;
-          }
-          // Apply mutations in the sender's original order after decryption.
-          // Chunked parallel crypto reduces a large batch's sequential wait
-          // without changing delete/put ordering for repeated keys.
-          for (const operation of operations){
-            if (!operation || typeof operation.key !== 'string'){
-              if (operation && operation.type === 'clear'){
-                for (const key of cache.keys()) nextVersion(key);
-                cache.clear();
+          if(locked || (vaultEnabled && vaultKey!==sessionKey)) return;
+          const applyRemote=async()=>{
+            if(locked || (vaultEnabled && vaultKey!==sessionKey)) return;
+            if(remoteIndex && vaultEnabled){
+              // A message from another tab can arrive after a later writer has
+              // already committed. Read the authoritative index rather than
+              // applying a possibly stale cross-sender message to our key set.
+              const latestIndex=await readAuthenticatedVaultIndex();
+              vaultIndexCiphertext=latestIndex.value;
+              vaultRecordKeys=latestIndex.keys;
+            }
+            // Apply mutations in the sender's original order after decryption.
+            // Chunked parallel crypto reduces a large batch's sequential wait
+            // without changing delete/put ordering for repeated keys.
+            for (const operation of operations){
+              if (!operation || typeof operation.key !== 'string'){
+                if (operation && operation.type === 'clear'){
+                  for (const key of cache.keys()) nextVersion(key);
+                  cache.clear();
+                }
+                continue;
               }
-              continue;
-            }
-            if(operation.key===VAULT_META_KEY || operation.key===VAULT_INDEX_KEY){
+              if(operation.key===VAULT_META_KEY || operation.key===VAULT_INDEX_KEY){
+                nextVersion(operation.key);
+                continue;
+              }
+              if (operation.type === 'delete') cache.delete(operation.key);
+              else if (operation.type === 'put' && typeof operation.value === 'string'){
+                cache.set(operation.key,operation.value);
+              }
               nextVersion(operation.key);
-              continue;
             }
-            if (operation.type === 'delete') cache.delete(operation.key);
-            else if (operation.type === 'put' && typeof operation.value === 'string'){
-              cache.set(operation.key,operation.value);
+            if (typeof global.CustomEvent === 'function'){
+              global.dispatchEvent(new CustomEvent('habitstoragechange',{detail:{source:'remote',operations:message.operations}}));
             }
-            nextVersion(operation.key);
-          }
-          if (typeof global.CustomEvent === 'function'){
-            global.dispatchEvent(new CustomEvent('habitstoragechange',{detail:{source:'remote',operations:message.operations}}));
-          }
+          };
+          const queued=persistQueue.then(applyRemote,applyRemote);
+          persistQueue=queued.catch(()=>{});
+          await queued;
           }).catch(error=>{
             recordLocalDiagnostic(diagnosticCodeForError(error,'indexeddb-read-failed'));
             lastWriteError=error;
