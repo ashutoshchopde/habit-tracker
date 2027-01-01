@@ -2892,7 +2892,7 @@ function render(){
   else if (currentView === 'todo') todoController.render(view);
   else if (currentView === 'stats'){
     view.appendChild(el('p',{class:'stats-loading','role':'status'},'Loading insights…'));
-    void renderStats(view,generation).catch(error=>{
+    void renderStats(view,generation).catch(()=>{
       if(generation!==renderGeneration || currentView!=='stats' || !view.isConnected) return;
       view.replaceChildren(el('p',{class:'stats-load-error',role:'alert'},
         'Stats could not be loaded. Return to Today and try again.'));
