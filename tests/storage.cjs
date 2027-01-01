@@ -248,6 +248,13 @@ async function main(){
       window.__HT_TEST_API__.saveTodos(changedTodos);
       await storage.flush();
       const afterUpdate=await readRecords();
+      // Value-only changes do not alter the key inventory and should not rewrite its ciphertext.
+      storage.setItem('integration:index-membership','index entry');
+      await storage.flush();
+      const afterIndexAdd=await readRecords();
+      storage.removeItem('integration:index-membership');
+      await storage.flush();
+      const afterIndexDelete=await readRecords();
       const legacyVaultMetadata=JSON.parse(afterUpdate.rawVaultMeta.value);
       delete legacyVaultMetadata.kdfVersion;
       const migrationDb=await new Promise((resolve,reject)=>{
@@ -281,7 +288,9 @@ async function main(){
         protectedCiphertextBeforeMigration:afterUpdate.raw.value,
         noteCiphertextBeforeMigration:afterUpdate.rawNote.value,
         vaultIndexPersisted:beforeUpdate.rawVaultIndex && beforeUpdate.rawVaultIndex.value,
-        vaultIndexChanged:afterUpdate.rawVaultIndex && beforeUpdate.rawVaultIndex.value!==beforeUpdate.rawVaultIndex.value
+        vaultIndexStableForValueUpdate:afterUpdate.rawVaultIndex && afterUpdate.rawVaultIndex.value===beforeUpdate.rawVaultIndex.value,
+        vaultIndexChangedOnAdd:afterIndexAdd.rawVaultIndex && afterIndexAdd.rawVaultIndex.value!==afterUpdate.rawVaultIndex.value,
+        vaultIndexChangedOnDelete:afterIndexDelete.rawVaultIndex && afterIndexDelete.rawVaultIndex.value!==afterIndexAdd.rawVaultIndex.value
       };
     },LONG_VAULT_PASSPHRASE);
     assert.equal(encrypted.enabled,true);
@@ -292,8 +301,12 @@ async function main(){
       'IndexedDB vaults must persist an authenticated encrypted record-key index');
     assert.equal(encrypted.vaultIndexPersisted.includes('integration:protected'),false,
       'The persisted key index must not expose record names in plaintext');
-    assert.equal(encrypted.vaultIndexChanged,true,
-      'Application mutations must update the encrypted index in the same storage write path');
+    assert.equal(encrypted.vaultIndexStableForValueUpdate,true,
+      'Updating a value under an existing key must not rewrite a key-only index');
+    assert.equal(encrypted.vaultIndexChangedOnAdd,true,
+      'Adding a record must update the encrypted index atomically');
+    assert.equal(encrypted.vaultIndexChangedOnDelete,true,
+      'Deleting a record must update the encrypted index atomically');
     assert.match(encrypted.persisted,/"__htVaultRecord":1/);
     assert.equal(encrypted.persisted.includes('private habit data'),false,
       'Raw IndexedDB values must contain authenticated ciphertext, not habit contents');
