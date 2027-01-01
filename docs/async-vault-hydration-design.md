@@ -22,7 +22,8 @@ Add one reserved IndexedDB record, `ht:__vault_index:v1`. Its plaintext payload 
 The index:
 - excludes the vault metadata key and itself;
 - contains keys only, never plaintext values;
-- is updated in the same IndexedDB transaction as every application put/delete/clear;
+- is updated in the same IndexedDB transaction as every key-membership-changing put/delete/clear; value-only updates leave this key-only payload unchanged;
+- every encrypted-vault mutation compare-and-swaps against the current index ciphertext inside its IndexedDB transaction; a conflict reloads the authenticated index and retries, preventing concurrent tabs from losing each other's key additions or deletions;
 - is authenticated on every vault unlock before the application is allowed to use it;
 - supplies deterministic key enumeration and prefix membership without a full-store scan.
 
@@ -38,10 +39,10 @@ The existing AES-GCM envelope and PBKDF2 parameters remain unchanged. This is an
 
 ### Cache and compatibility
 
-- Keep synchronous `getItem()` as a cache-only compatibility API. It must never return a fabricated value for an unloaded record.
-- Add/retain async APIs as the authoritative read path for unloaded records.
-- Keep an in-memory authenticated key set so `keys()`, `key()`, and `length` can preserve key-enumeration semantics without retaining plaintext values.
-- Cache only records actually requested (plus the small startup-critical set); clear both plaintext cache and key material on lock.
+- Keep synchronous `getItem()`, `keys()`, `key()`, and `length` cache-only for compatibility. In lazy mode they describe hydrated cache entries, not the full persisted store.
+- Use `getItemAsync()`, `getItemsByPrefixAsync()`, `getKeysByPrefixAsync()`, and `keysAsync()` whenever a caller needs authoritative persisted data or full key enumeration. Exact and prefix reads authenticate ciphertext; prefix value reads also verify that the indexed and stored key sets agree.
+- Keep the authenticated key set and index ciphertext in memory without retaining plaintext values. Clear both the plaintext cache and authenticated session state on lock.
+- Cache only records actually requested (plus the small startup-critical set); async reads must not let a stale result repopulate a key after a newer mutation or lock.
 - Migrate application consumers before enabling lazy hydration by default. In particular: activity lookups, legacy monthly bitmasks, goal history, notes, history-lock checks, CSV export, backup/export, and any code that assumes `getItem()` is a cache miss-safe disk read.
 - Keep localStorage fallback behavior eager and namespace-scoped unless a separately tested async fallback design is introduced.
 
