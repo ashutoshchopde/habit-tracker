@@ -592,7 +592,7 @@ async function main() {
     assert.ok(phoneLayout.bottom < 840 && phoneLayout.radius >= 20,
       'iPhone tab bar should be a floating capsule above the home indicator: ' +
       JSON.stringify(phoneLayout));
-    const fabContrast = await higPage.locator('#inline-add-habit').evaluate(button => {
+    const fabContrast = await higPage.locator('#view #inline-add-habit').evaluate(button => {
       const rgb = value => {
         const channels = String(value).match(/[\d.]+/g);
         if (!channels || channels.length < 3) {
@@ -627,7 +627,7 @@ async function main() {
       largeTitle:'2.125rem', title1:'1.75rem', body:'1.0625rem', caption2:'0.6875rem'
     }, 'The interface must expose the shared semantic iOS typography scale');
 
-    await higPage.locator('#inline-add-habit').evaluate(node =>
+    await higPage.locator('#view #inline-add-habit').evaluate(node =>
       Promise.all(node.getAnimations().map(animation => animation.finished)));
     const phoneTargets = await higPage.locator('#inline-add-habit, #tabs .tab').evaluateAll(nodes =>
       nodes.map(node => {
@@ -654,7 +654,7 @@ async function main() {
       'The inline Add action must sit on a later line below the final visible completion control: ' +
       JSON.stringify(addActionGap));
     assert.equal(
-      await higPage.locator('#inline-add-habit').evaluate(node => getComputedStyle(node).animationName),
+      await higPage.locator('#view #inline-add-habit').evaluate(node => getComputedStyle(node).animationName),
       'floatingActionPop',
       'The Today Add action should use its short pop-in entrance'
     );
@@ -893,7 +893,7 @@ async function main() {
       'The primary page title must not be clipped at maximum text size: ' + JSON.stringify(maximumLayout));
     await higPage.locator('#tabs [data-view="today"]').click();
     await higPage.locator('#view').evaluate(node => node.scrollTo(0,node.scrollHeight));
-    const inlineAddLayout=await higPage.locator('#inline-add-habit').evaluate(node=>{
+    const inlineAddLayout=await higPage.locator('#view #inline-add-habit').evaluate(node=>{
       const action=node.getBoundingClientRect();
       const tabsNode=document.getElementById('tabs');
       const tabs=tabsNode.getBoundingClientRect();
@@ -964,7 +964,7 @@ async function main() {
       animationDuration: getComputedStyle(node).animationDuration,
       transitionDuration: getComputedStyle(node).transitionDuration
     }));
-    const floatingActionMotion = await higPage.locator('#inline-add-habit').evaluate(node => ({
+    const floatingActionMotion = await higPage.locator('#view #inline-add-habit').evaluate(node => ({
       animationName:getComputedStyle(node).animationName,
       animationDuration:getComputedStyle(node).animationDuration
     }));
@@ -2755,7 +2755,7 @@ async function main() {
       'The page must not expose the removed empty top toolbar as a banner landmark');
     await uxPage.getByRole('main').waitFor();
     await uxPage.getByRole('navigation').waitFor();
-    assert.equal(await uxPage.locator('#inline-add-habit').getAttribute('aria-label'), 'Add habit');
+    assert.equal(await uxPage.locator('#view #inline-add-habit').getAttribute('aria-label'), 'Add habit');
     for (const [view, label] of [['today', 'Today'], ['stats', 'Stats'], ['settings', 'Settings']]) {
       const tab = uxPage.locator(`#tabs [data-view="${view}"]`);
       assert.equal(await tab.getAttribute('aria-label'), null,
@@ -2790,7 +2790,7 @@ async function main() {
 
     // The inline Add action is a keyboard tab stop and exposes its
     // visible focus indicator when keyboard users move focus to it.
-    const addButton = uxPage.locator('#inline-add-habit');
+    const addButton = uxPage.locator('#view #inline-add-habit');
     assert.equal(await addButton.evaluate(node => node.tabIndex), 0,
       'The Add action must remain in the natural keyboard tab order');
     await addButton.focus();
@@ -2807,7 +2807,7 @@ async function main() {
     );
     await uxPage.keyboard.press('Enter');
     await uxPage.getByRole('heading', { name: 'To-Do' }).waitFor();
-    assert.equal(await uxPage.locator('#inline-add-habit').count(), 0,
+    assert.equal(await uxPage.locator('#view #inline-add-habit').count(), 0,
       'The Add Habit action must be absent outside Today');
     assert.equal(await uxPage.locator('#inline-add-task').isVisible(), true,
       'To-Do must expose its own inline Add Task action');
@@ -2817,11 +2817,11 @@ async function main() {
       'The Add Task action must be absent outside To-Do');
     await uxPage.locator('#tabs [data-view="settings"]').click();
     await uxPage.getByRole('heading', { name: 'Settings' }).waitFor();
-    assert.equal(await uxPage.locator('#inline-add-habit').isVisible(), false,
+    assert.equal(await uxPage.locator('#view #inline-add-habit').isVisible(), false,
       'Inline New Habit action must remain absent in Settings');
     await uxPage.locator('#tabs [data-view="today"]').click();
     await uxPage.getByRole('heading', { name: 'Today' }).waitFor();
-    assert.equal(await uxPage.locator('#inline-add-habit').isVisible(), true,
+    assert.equal(await uxPage.locator('#view #inline-add-habit').isVisible(), true,
       'Inline New Habit action must reappear when returning to Today');
 
     // Add a habit so its completion control can be included in touch-target checks.
