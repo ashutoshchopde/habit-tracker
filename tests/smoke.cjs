@@ -545,7 +545,7 @@ async function main() {
       'Fresh profiles should continue to receive the first-habit guidance');
     assert.equal(await page.locator('#topbar').count(), 0,
       'The empty compact toolbar must not reserve vertical space');
-    assert.equal(await page.locator('#inline-add-habit').isVisible(), true,
+    assert.equal(await page.locator('#view #inline-add-habit').isVisible(), true,
       'Today must expose its inline Add Habit action');
     const todayAddAction = page.locator('#tabs .tab-add#inline-add-habit');
     assert.equal(await todayAddAction.count(), 1,
