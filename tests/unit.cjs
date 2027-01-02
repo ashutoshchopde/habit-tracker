@@ -288,7 +288,7 @@ test('new habits use the muted pastel palette in the Add Habit form', async () =
     const api = window.__HT_TEST_API__;
     api.setState({...api.getState(),habits:[]});
   });
-  await page.locator('#inline-add-habit').click();
+  await page.locator('#view #inline-add-habit').click();
   const swatches = await page.locator('.habit-color-swatches .swatch').evaluateAll(buttons =>
     buttons.map(button => ({
       name:button.getAttribute('aria-label'),
@@ -823,6 +823,62 @@ test('large legacy histories migrate across ten years without losing source data
   assert.equal(result.preservedMasks,true);
   assert.equal(result.preservedMaskCount,result.legacyMaskCount);
   assert.equal(result.second.alreadyMigrated,true);
+});
+
+test('app history selectors use a scoped async snapshot and invalidate it after matching writes',async()=>{
+  const result=await page.evaluate(async()=>{
+    const api=window.__HT_TEST_API__;
+    const originalState=JSON.parse(JSON.stringify(api.getState()));
+    const habit={
+      id:'snapshot-history',name:'Snapshot history',type:'daily',color:'#B7CDE3',icon:'📚',
+      order:0,archived:false,paused:false,startDate:'2026-01-01',
+      customTarget:4,specificDays:[0,1,2,3,4,5,6],timeOfDay:'anytime',
+      trackingType:'binary',targetValue:null,unit:''
+    };
+    const date='2026-12-17';
+    const monthKey='ht:d:'+habit.id+':2026-12';
+    const timestamp='2026-12-17T08:00:00.000Z';
+    const activityRecord={
+      habitId:habit.id,date,schemaVersion:1,status:'skipped',source:'widget',
+      value:null,durationSeconds:null,completedAt:null,createdAt:null,
+      updatedAt:timestamp,reason:'Rest day'
+    };
+    try{
+      api.setState({...originalState,habits:[habit]});
+      api.activityStore.set(activityRecord);
+      api.storage.setItem(monthKey,'5');
+      await api.storage.flush();
+      const prepared=await api.prepareActivityHistorySnapshot([habit]);
+      const firstRecord=api.getActivityRecordForDate(habit,new Date(2026,11,17));
+      const firstMapSize=api.getHabitActivityMap(habit).size;
+      const firstMask=api.loadMonth(habit.id,2026,11);
+      api.activityStore.set({...activityRecord,status:'completed',source:'app',completedAt:timestamp,reason:null});
+      api.storage.setItem(monthKey,'7');
+      await api.storage.flush();
+      const freshRecord=api.getActivityRecordForDate(habit,new Date(2026,11,17));
+      const freshMask=api.loadMonth(habit.id,2026,11);
+      return {
+        prepared:prepared.loaded,
+        firstRecordStatus:firstRecord&&firstRecord.status,
+        firstMapSize,
+        firstMask,
+        freshRecordStatus:freshRecord&&freshRecord.status,
+        freshMask
+      };
+    }finally{
+      try{api.activityStore.remove(habit.id,date);}catch{}
+      try{api.storage.removeItem(monthKey);await api.storage.flush();}catch{}
+      api.setState(originalState);
+    }
+  });
+  assert.equal(result.prepared,true);
+  assert.equal(result.firstRecordStatus,'skipped');
+  assert.equal(result.firstMapSize,1);
+  assert.equal(result.firstMask,5);
+  assert.equal(result.freshRecordStatus,'completed',
+    'a matching activity revision must invalidate and refresh the old snapshot');
+  assert.equal(result.freshMask,7,
+    'a matching legacy-mask revision must clear the old month cache');
 });
 
 test('tracking configuration defaults legacy habits to binary and validates quantitative and timer targets', async () => {
@@ -3015,7 +3071,7 @@ test('theme-color follows the resolved appearance and selected theme preset surf
 });
 
 test('bottom sheet tracks visualViewport and scrolls focused controls into view', async () => {
-  await page.getByRole('button',{name:'Add habit'}).click();
+  await page.locator('#view').getByRole('button',{name:'Add habit'}).click();
   const viewport = await page.evaluate(() => ({
     height:window.visualViewport && window.visualViewport.height,
     offsetTop:window.visualViewport && window.visualViewport.offsetTop,
@@ -3613,7 +3669,7 @@ test('habit form exposes Build, Break and Reduce independently of measurement ty
     const api = window.__HT_TEST_API__;
     api.setState({...api.getState(),habits:[]});
   });
-  await page.locator('#inline-add-habit').click();
+  await page.locator('#view #inline-add-habit').click();
   await page.locator('#habit-summary-tracking').click();
   const direction = page.locator('#habit-form-goal-direction');
   assert.equal(await direction.inputValue(),'build');

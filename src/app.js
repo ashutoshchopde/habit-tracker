@@ -52,6 +52,7 @@ import {
 import { HabitForgivingAnalytics } from './utils/forgiving-analytics.mjs';
 import { HabitGoalStore } from './stores/goal-store.mjs';
 import { HabitActivityStore } from './stores/activity-store.mjs';
+import { createActivityHistorySnapshotStore } from './stores/activity-history-snapshot-store.mjs';
 import { createBackupController } from './controllers/backup-controller.mjs';
 import { TodayModel } from './models/today-model.mjs';
 import { WidgetSnapshotModel, parseWidgetDeepLink } from './models/widget-snapshot-model.mjs';
@@ -244,7 +245,26 @@ const customListStore = createCustomListStore({
   setItem:(key,value)=>HabitStorage.setItem(key,value)
 },CustomListModel);
 const activityStore = HabitActivityStore.createActivityStore(HabitStorage);
+const activityHistorySnapshotStore=createActivityHistorySnapshotStore(HabitStorage,activityStore,{
+  activityPrefix:ACTIVITY_PREFIX,
+  legacyPrefix:DATA_PREFIX
+});
 const goalStore = HabitGoalStore.createGoalStore(HabitStorage);
+let appActivityHistoryRevision=null;
+
+async function prepareActivityHistorySnapshot(habits=state.habits){
+  const result=await activityHistorySnapshotStore.loadForHabits(habits);
+  if(result.loaded) appActivityHistoryRevision=activityHistorySnapshotStore.revision;
+  return result;
+}
+
+function synchronizeActivityHistoryRevision(){
+  const current=activityHistorySnapshotStore.revision;
+  if(current!==appActivityHistoryRevision){
+    appActivityHistoryRevision=current;
+    _monthCache=new Map();
+  }
+}
 const backupStore = createBackupStore(HabitStorage,{
   latestKey:AUTOBACKUP_1,
   previousKey:AUTOBACKUP_2,
@@ -1036,8 +1056,16 @@ function saveMeta(){
 function monthKey(id,y,m){ return `${DATA_PREFIX}${id}:${y}-${String(m+1).padStart(2,'0')}`; }
 function noteKey(id,dateStr){ return `${NOTE_PREFIX}${id}:${dateStr}`; }
 function loadMonth(id,y,m){
+  synchronizeActivityHistoryRevision();
   const k = monthKey(id,y,m);
   if (_monthCache.has(k)) return _monthCache.get(k);
+  const preloaded=activityHistorySnapshotStore.getLegacyMask(
+    id,String(y)+'-'+String(m+1).padStart(2,'0')
+  );
+  if(preloaded!==null){
+    _monthCache.set(k,preloaded);
+    return preloaded;
+  }
   let v = 0;
   const raw = HabitStorage.getItem(k);
   if (raw) { const n = parseInt(raw, 36); if (Number.isFinite(n)) v = n >>> 0; }
@@ -1243,16 +1271,24 @@ function statusFor(c, e){
 function pctFor(c, e){ if (e <= 0) return null; return Math.round(Math.min(100, (c / e) * 100)); }
 
 function getHabitActivityMap(h){
+  synchronizeActivityHistoryRevision();
+  const snapshot=activityHistorySnapshotStore.getActivityMap(h.id);
+  if(snapshot) return snapshot;
   try { return new Map(activityStore.listForHabit(h.id).map(record => [record.date,record])); }
-  catch {
+  catch(error) {
+    if(error&&error.code==='VAULT_CORRUPT') throw error;
     recordAppDiagnostic('storage-read-failed');
     console.warn('Activity records could not be read for forgiving analytics.');
     return new Map();
   }
 }
 function getActivityRecordForDate(h,date){
+  synchronizeActivityHistoryRevision();
+  const snapshot=activityHistorySnapshotStore.getActivityRecord(h.id,formatLocalDate(date));
+  if(snapshot!==undefined) return snapshot;
   try { return activityStore.get(h.id,formatLocalDate(date)); }
-  catch {
+  catch(error) {
+    if(error&&error.code==='VAULT_CORRUPT') throw error;
     recordAppDiagnostic('storage-read-failed');
     console.warn('Activity record could not be read.');
     return null;
@@ -2954,6 +2990,14 @@ function updateDockAddAction(){
   button.onclick = isTodo ? () => todoController.openForm() : () => openHabitForm(null);
 }
 
+async function renderTodayWithHistory(view,generation){
+  await prepareActivityHistorySnapshot(state.habits);
+  if(generation!==renderGeneration || currentView!=='today' || !view.isConnected) return false;
+  view.querySelector('.today-history-loading')?.remove();
+  todayController.render(view);
+  return true;
+}
+
 /* ---------- main render dispatcher ---------- */
 let renderGeneration=0;
 function render(){
@@ -2972,8 +3016,22 @@ function render(){
   document.getElementById('tabs').hidden = false;
   const title = currentView === 'today' ? 'Today' : currentView === 'todo' ? 'To-Do' : currentView === 'stats' ? 'Stats' : 'Settings';
   renderLargeTitle(view,title);
-  if (currentView === 'today') todayController.render(view);
-  else if (currentView === 'todo') todoController.render(view);
+  if (currentView === 'today'){
+    const loading=el('p',{class:'today-history-loading',role:'status'},'Loading habit history…');
+    view.appendChild(loading);
+    void renderTodayWithHistory(view,generation).catch(error=>{
+      if(generation!==renderGeneration || currentView!=='today' || !view.isConnected) return;
+      const panel=el('div',{class:'today-history-error'},
+        el('p',{role:'alert'},'Habit history could not be loaded. Your saved data has not been changed.'));
+      const retry=el('button',{class:'btn secondary',type:'button'},'Retry');
+      retry.onclick=()=>{if(currentView==='today') render();};
+      panel.appendChild(retry);
+      loading.replaceWith(panel);
+      recordAppDiagnostic(error&&error.code==='VAULT_CORRUPT'
+        ?'vault-integrity-failed':'activity-history-read-failed');
+      console.warn('Today activity history could not be loaded.');
+    });
+  }else if (currentView === 'todo') todoController.render(view);
   else if (currentView === 'stats'){
     view.appendChild(el('p',{class:'stats-loading','role':'status'},'Loading insights…'));
     void renderStats(view,generation).catch(()=>{
@@ -3048,6 +3106,8 @@ async function loadStatsPreferences(){
     :statsController.loadPreferences();
 }
 async function renderStats(view,generation){
+  await prepareActivityHistorySnapshot(state.habits);
+  if(generation!==renderGeneration || currentView!=='stats' || !view.isConnected) return false;
   await loadStatsViewModule();
   if(generation!==renderGeneration || currentView!=='stats' || !view.isConnected) return false;
   view.querySelector('.stats-loading')?.remove();
@@ -3718,7 +3778,12 @@ if (window.__HT_TEST__ === true) {
     sanitizeStoredTodos,
     sanitizeImportedTodos,
     saveTodos,
-    setState: next => { state = next; _monthCache = new Map(); },
+    setState: next => {
+      state=next;
+      _monthCache=new Map();
+      activityHistorySnapshotStore.invalidate();
+      appActivityHistoryRevision=null;
+    },
     resetMonthCache: () => { _monthCache = new Map(); },
     constants: {
       APP_DATA_SCHEMA_VERSION, FIRST_RUN_COMPLETED_KEY, TOAST_DURATION_MS, MAX_IMPORT_ENTRIES, MAX_TODO_ENTRIES, MAX_NOTE_LENGTH, META_KEY, TODO_STORAGE_KEY, CUSTOM_LIST_STORAGE_KEY, DATA_PREFIX, NOTE_PREFIX, ACTIVITY_PREFIX, GOAL_PREFIX, TRACKING_TYPES, TEXT_SIZE_OPTIONS, AUTOBACKUP_1,
@@ -3734,6 +3799,10 @@ if (window.__HT_TEST__ === true) {
     supportsHaptics, haptic, checkMilestone,
     daysInMonth, getBit, setBit, getWeekStart, getWeekKey,
     loadMeta, loadThemeBootstrapSettings, sanitizeGraceUsed, migrateHabit, saveMeta, monthKey,
+    prepareActivityHistorySnapshot,
+    getHabitActivityMap,
+    getActivityRecordForDate,
+    activityHistorySnapshotStore,
     settingsController, isHabitOnVacation,
     loadStatsPreferences, readQuickLogFavorites:habitDetailController.readQuickLogFavorites, sanitizeQuickLogFavorites:habitDetailController.sanitizeQuickLogFavorites, deleteHabitAndHistory, eraseAllAppData,
     noteKey, loadMonth, saveMonth, migrateActivityHistory, syncActivityCompletion, activityStore, goalStore, backupStore, backupInspector, sanitizeTrackingConfig, resolveTheme,

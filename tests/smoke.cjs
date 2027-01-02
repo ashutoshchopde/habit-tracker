@@ -462,7 +462,7 @@ async function main() {
     assert.equal(reopenedState.status,'active','Undo must persist the restored pending state');
     assert.equal(reopenedState.completedCount,0);
     await page.getByRole('heading',{name:'Today'}).waitFor();
-    assert.equal(await page.locator('#inline-add-habit').isVisible(),true);
+    assert.equal(await page.locator('#view #inline-add-habit').isVisible(),true);
     assert.equal(await page.locator('#inline-add-task').count(),0,
       'The Add Task action must be removed when leaving To-Do');
     const initialLifecycle = await page.evaluate(() => {
@@ -545,7 +545,7 @@ async function main() {
       'Fresh profiles should continue to receive the first-habit guidance');
     assert.equal(await page.locator('#topbar').count(), 0,
       'The empty compact toolbar must not reserve vertical space');
-    assert.equal(await page.locator('#inline-add-habit').isVisible(), true,
+    assert.equal(await page.locator('#view #inline-add-habit').isVisible(), true,
       'Today must expose its inline Add Habit action');
     const todayAddAction = page.locator('#tabs .tab-add#inline-add-habit');
     assert.equal(await todayAddAction.count(), 1,
@@ -592,7 +592,7 @@ async function main() {
     assert.ok(phoneLayout.bottom < 840 && phoneLayout.radius >= 20,
       'iPhone tab bar should be a floating capsule above the home indicator: ' +
       JSON.stringify(phoneLayout));
-    const fabContrast = await higPage.locator('#inline-add-habit').evaluate(button => {
+    const fabContrast = await higPage.locator('#view #inline-add-habit').evaluate(button => {
       const rgb = value => {
         const channels = String(value).match(/[\d.]+/g);
         if (!channels || channels.length < 3) {
@@ -627,7 +627,7 @@ async function main() {
       largeTitle:'2.125rem', title1:'1.75rem', body:'1.0625rem', caption2:'0.6875rem'
     }, 'The interface must expose the shared semantic iOS typography scale');
 
-    await higPage.locator('#inline-add-habit').evaluate(node =>
+    await higPage.locator('#view #inline-add-habit').evaluate(node =>
       Promise.all(node.getAnimations().map(animation => animation.finished)));
     const phoneTargets = await higPage.locator('#inline-add-habit, #tabs .tab').evaluateAll(nodes =>
       nodes.map(node => {
@@ -654,12 +654,12 @@ async function main() {
       'The inline Add action must sit on a later line below the final visible completion control: ' +
       JSON.stringify(addActionGap));
     assert.equal(
-      await higPage.locator('#inline-add-habit').evaluate(node => getComputedStyle(node).animationName),
+      await higPage.locator('#view #inline-add-habit').evaluate(node => getComputedStyle(node).animationName),
       'floatingActionPop',
       'The Today Add action should use its short pop-in entrance'
     );
 
-    await higPage.getByRole('button', { name: 'Add habit' }).click();
+    await higPage.locator('#view').getByRole('button', { name: 'Add habit' }).click();
     const formTargets = await higPage.locator('button:visible').evaluateAll(nodes =>
       nodes.map(node => {
         const rect = node.getBoundingClientRect();
@@ -893,18 +893,17 @@ async function main() {
       'The primary page title must not be clipped at maximum text size: ' + JSON.stringify(maximumLayout));
     await higPage.locator('#tabs [data-view="today"]').click();
     await higPage.locator('#view').evaluate(node => node.scrollTo(0,node.scrollHeight));
-    const inlineAddLayout=await higPage.locator('#inline-add-habit').evaluate(node=>{
+    const inlineAddLayout=await higPage.locator('#view #inline-add-habit').evaluate(node=>{
       const action=node.getBoundingClientRect();
-      const tabsNode=document.getElementById('tabs');
-      const tabs=tabsNode.getBoundingClientRect();
-      return {actionBottom:action.bottom,tabsTop:tabs.top,tabsBottom:tabs.bottom,
-        contained:tabsNode.contains(node),visible:getComputedStyle(node).display!=='none' && action.width>0 && action.height>0};
+      const tabs=document.getElementById('tabs').getBoundingClientRect();
+      return {actionTop:action.top,actionBottom:action.bottom,tabsTop:tabs.top,tabsBottom:tabs.bottom,
+        visible:getComputedStyle(node).display!=='none' && action.width>0 && action.height>0};
     });
-    assert.ok(inlineAddLayout.contained && inlineAddLayout.visible &&
-      inlineAddLayout.actionBottom<=inlineAddLayout.tabsBottom,
-      'The Today Add action must remain visible inside the fixed navigation dock when the list is scrolled to the end: '+
+    assert.ok(inlineAddLayout.visible && inlineAddLayout.actionTop>=0 &&
+      inlineAddLayout.actionBottom<=inlineAddLayout.tabsTop,
+      'The Today Add action must remain visible above the fixed navigation dock without overlapping it when the list is scrolled to the end: '+
       JSON.stringify(inlineAddLayout));
-    await higPage.getByRole('button', { name:'Add habit' }).click();
+    await higPage.locator('#view').getByRole('button', { name:'Add habit' }).click();
     const longName = 'Long accessibility stress test habit';
     await higPage.locator('#modal-content').getByRole('textbox', { name:'Name', exact:true }).fill(longName);
     await higPage.locator('#modal-content').getByRole('button', { name:'Save', exact:true }).click();
@@ -964,7 +963,7 @@ async function main() {
       animationDuration: getComputedStyle(node).animationDuration,
       transitionDuration: getComputedStyle(node).transitionDuration
     }));
-    const floatingActionMotion = await higPage.locator('#inline-add-habit').evaluate(node => ({
+    const floatingActionMotion = await higPage.locator('#view #inline-add-habit').evaluate(node => ({
       animationName:getComputedStyle(node).animationName,
       animationDuration:getComputedStyle(node).animationDuration
     }));
@@ -1018,7 +1017,7 @@ async function main() {
     await completeFirstRun(uiRegressionPage);
     await uiRegressionPage.getByRole('heading',{name:'Today'}).waitFor();
 
-    await uiRegressionPage.getByRole('button',{name:'Add habit'}).click();
+    await uiRegressionPage.locator('#view').getByRole('button', { name:'Add habit' }).click();
     await uiRegressionPage.locator('#habit-summary-tracking').click();
     await uiRegressionPage.locator('#habit-form-slo-help').waitFor();
     const sloHelpText = await uiRegressionPage.locator('#habit-form-slo-help').innerText();
@@ -1065,7 +1064,7 @@ async function main() {
     await uiRegressionPage.locator('.habit-form-actions').getByRole('button',{name:'Cancel'}).click();
 
     async function createGoalHabit(name,direction){
-      await uiRegressionPage.getByRole('button',{name:'Add habit'}).click();
+      await uiRegressionPage.locator('#view').getByRole('button', { name:'Add habit' }).click();
       await uiRegressionPage.locator('#habit-form-name').fill(name);
       await uiRegressionPage.locator('#habit-summary-tracking').click();
       await uiRegressionPage.locator('#habit-form-goal-direction').selectOption(direction);
@@ -1254,7 +1253,7 @@ async function main() {
     await phasePage.getByRole('heading',{name:'Today'}).waitFor();
 
     // Create a real Health habit so the semantic category treatment is tested in rendered content.
-    await phasePage.getByRole('button',{name:'Add habit'}).click();
+    await phasePage.locator('#view').getByRole('button', { name:'Add habit' }).click();
     await phasePage.locator('#habit-form-name').fill('Phase UI Health habit');
     await phasePage.locator('#habit-summary-category').click();
     await phasePage.locator('#habit-form-category').selectOption('Health');
@@ -1407,7 +1406,7 @@ async function main() {
     assert.equal(quickValue,50,'The half-target preset must record half the configured quantitative target');
 
     // Add/Edit Habit opens as a medium detent and provides an accessible expand/collapse control.
-    await phasePage.getByRole('button',{name:'Add habit'}).click();
+    await phasePage.locator('#view').getByRole('button', { name:'Add habit' }).click();
     const sheet = phasePage.locator('#modal .modal-sheet.has-detents');
     await sheet.waitFor();
     assert.equal(await sheet.getAttribute('data-sheet-detent'),'medium');
@@ -1500,7 +1499,7 @@ async function main() {
     await phasePage.close();
 
     // Dialogs expose a name, receive initial focus, trap Tab, and restore focus on Escape.
-    await page.getByRole('button', { name:'Add habit' }).click();
+    await page.locator('#view').getByRole('button', { name:'Add habit' }).click();
     const viewportListenersWhileOpen = await page.evaluate(() => {
       const active = window.__HT_LIFECYCLE__.viewportListeners.filter(listener => listener.active);
       return {
@@ -1627,7 +1626,7 @@ async function main() {
       JSON.stringify({starterAfterReload,pageErrors,browserMessages}));
 
     // Create a custom habit through the real form and verify completion persists.
-    await page.getByRole('button', { name: 'Add habit' }).click();
+    await page.locator('#view').getByRole('button', { name:'Add habit' }).click();
     await page.getByPlaceholder('e.g. Read').fill('Evening journaling');
     await page.locator('#habit-summary-category').click();
     await page.locator('#habit-form-category').selectOption('Learning');
@@ -2312,7 +2311,7 @@ async function main() {
       JSON.stringify(stylePolicyViolations));
     await managementPage.locator('#tabs [data-view="today"]').click();
 
-    await managementPage.getByRole('button', { name: 'Add habit' }).click();
+    await managementPage.locator('#view').getByRole('button', { name:'Add habit' }).click();
     await managementPage.getByPlaceholder('e.g. Read').fill('Evening routine');
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
     const originalHabitRow = managementPage.getByRole('button').filter({ hasText: 'Evening routine' });
@@ -2418,7 +2417,7 @@ async function main() {
     });
     assert.equal(await managementPage.evaluate(() => typeof navigator.share), 'undefined');
     await managementPage.locator('#tabs [data-view="today"]').click();
-    await managementPage.getByRole('button', { name: 'Add habit' }).click();
+    await managementPage.locator('#view').getByRole('button', { name:'Add habit' }).click();
     await managementPage.getByPlaceholder('e.g. Read').fill('Calendar export check');
     await managementPage.locator('#modal-content').getByRole('button', { name: 'Save' }).click();
     await managementPage.getByRole('button').filter({ hasText: 'Calendar export check' }).click();
@@ -2755,7 +2754,7 @@ async function main() {
       'The page must not expose the removed empty top toolbar as a banner landmark');
     await uxPage.getByRole('main').waitFor();
     await uxPage.getByRole('navigation').waitFor();
-    assert.equal(await uxPage.locator('#inline-add-habit').getAttribute('aria-label'), 'Add habit');
+    assert.equal(await uxPage.locator('#view #inline-add-habit').getAttribute('aria-label'), 'Add habit');
     for (const [view, label] of [['today', 'Today'], ['stats', 'Stats'], ['settings', 'Settings']]) {
       const tab = uxPage.locator(`#tabs [data-view="${view}"]`);
       assert.equal(await tab.getAttribute('aria-label'), null,
@@ -2790,7 +2789,7 @@ async function main() {
 
     // The inline Add action is a keyboard tab stop and exposes its
     // visible focus indicator when keyboard users move focus to it.
-    const addButton = uxPage.locator('#inline-add-habit');
+    const addButton = uxPage.locator('#view #inline-add-habit');
     assert.equal(await addButton.evaluate(node => node.tabIndex), 0,
       'The Add action must remain in the natural keyboard tab order');
     await addButton.focus();
@@ -2807,7 +2806,7 @@ async function main() {
     );
     await uxPage.keyboard.press('Enter');
     await uxPage.getByRole('heading', { name: 'To-Do' }).waitFor();
-    assert.equal(await uxPage.locator('#inline-add-habit').count(), 0,
+    assert.equal(await uxPage.locator('#view #inline-add-habit').count(), 0,
       'The Add Habit action must be absent outside Today');
     assert.equal(await uxPage.locator('#inline-add-task').isVisible(), true,
       'To-Do must expose its own inline Add Task action');
@@ -2817,11 +2816,11 @@ async function main() {
       'The Add Task action must be absent outside To-Do');
     await uxPage.locator('#tabs [data-view="settings"]').click();
     await uxPage.getByRole('heading', { name: 'Settings' }).waitFor();
-    assert.equal(await uxPage.locator('#inline-add-habit').isVisible(), false,
+    assert.equal(await uxPage.locator('#view #inline-add-habit').isVisible(), false,
       'Inline New Habit action must remain absent in Settings');
     await uxPage.locator('#tabs [data-view="today"]').click();
     await uxPage.getByRole('heading', { name: 'Today' }).waitFor();
-    assert.equal(await uxPage.locator('#inline-add-habit').isVisible(), true,
+    assert.equal(await uxPage.locator('#view #inline-add-habit').isVisible(), true,
       'Inline New Habit action must reappear when returning to Today');
 
     // Add a habit so its completion control can be included in touch-target checks.
@@ -2937,7 +2936,7 @@ async function main() {
     await timePage.goto(origin, { waitUntil: 'networkidle' });
     await completeFirstRun(timePage);
     await timePage.getByRole('heading', { name: 'Today' }).waitFor();
-    await timePage.getByRole('button', { name: 'Add habit' })[activateTimeOption]();
+    await timePage.locator('#view').getByRole('button', { name:'Add habit' })[activateTimeOption]();
     await timePage.getByPlaceholder('e.g. Read').fill('Time control QA');
     await timePage.locator('#habit-summary-time')[activateTimeOption]();
 
@@ -3347,7 +3346,7 @@ async function main() {
     };
 
     assert.equal(await formPage.locator('html').getAttribute('data-theme'), 'light');
-    await formPage.getByRole('button', { name: 'Add habit' }).click();
+    await formPage.locator('#view').getByRole('button', { name:'Add habit' }).click();
     await assertHabitFormLabels('Add Habit');
 
     const addModal = formPage.locator('#modal-content');
@@ -3405,7 +3404,7 @@ async function main() {
     await formPage.emulateMedia({ colorScheme: 'dark' });
     await formPage.reload({ waitUntil: 'networkidle' });
     assert.equal(await formPage.locator('html').getAttribute('data-theme'), 'dark');
-    await formPage.getByRole('button', { name: 'Add habit' }).click();
+    await formPage.locator('#view').getByRole('button', { name:'Add habit' }).click();
     await assertHabitFormLabels('Add Habit (dark theme)');
     await formPage.locator('#modal-content').getByRole('button', { name: 'Cancel' }).click();
 
@@ -3427,7 +3426,7 @@ async function main() {
     const allDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
     const specificDays = ['Monday', 'Wednesday', 'Friday'];
 
-    await formPage.getByRole('button', { name: 'Add habit' }).click();
+    await formPage.locator('#view').getByRole('button', { name:'Add habit' }).click();
     let scheduleModal = formPage.locator('#modal-content');
     await scheduleModal.getByRole('textbox', { name: 'Name', exact: true }).fill('Specific days QA');
     await scheduleModal.locator('#habit-summary-schedule').click();
@@ -3488,7 +3487,7 @@ async function main() {
 
     // Custom (N/week): exercise the numeric target through Add and Edit,
     // checking the stored value after both saves and after reloading.
-    await formPage.getByRole('button', { name: 'Add habit' }).click();
+    await formPage.locator('#view').getByRole('button', { name:'Add habit' }).click();
     scheduleModal = formPage.locator('#modal-content');
     await scheduleModal.getByRole('textbox', { name: 'Name', exact: true }).fill('Custom weekly QA');
     await scheduleModal.locator('#habit-summary-schedule').click();
@@ -3518,7 +3517,7 @@ async function main() {
     assert.equal(customSaved.customTarget, 2, 'Edited custom weekly target should survive reload');
 
     // Measurable habits expose their configuration in Add/Edit and accumulate daily progress.
-    await formPage.getByRole('button', { name:'Add habit' }).click();
+    await formPage.locator('#view').getByRole('button', { name:'Add habit' }).click();
     let trackingModal = formPage.locator('#modal-content');
     await trackingModal.getByRole('textbox',{name:'Name',exact:true}).fill('Water');
     await trackingModal.locator('#habit-summary-tracking').click();
@@ -3622,7 +3621,7 @@ async function main() {
     assert.equal(targetEditCompletions.streak,0,
       'Streak calculations must respect the edited target');
 
-    await formPage.getByRole('button',{name:'Add habit'}).click();
+    await formPage.locator('#view').getByRole('button', { name:'Add habit' }).click();
     trackingModal = formPage.locator('#modal-content');
     await trackingModal.getByRole('textbox',{name:'Name',exact:true}).fill('Meditation');
     await trackingModal.locator('#habit-summary-tracking').click();
