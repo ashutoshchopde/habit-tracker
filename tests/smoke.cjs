@@ -895,14 +895,13 @@ async function main() {
     await higPage.locator('#view').evaluate(node => node.scrollTo(0,node.scrollHeight));
     const inlineAddLayout=await higPage.locator('#view #inline-add-habit').evaluate(node=>{
       const action=node.getBoundingClientRect();
-      const tabsNode=document.getElementById('tabs');
-      const tabs=tabsNode.getBoundingClientRect();
-      return {actionBottom:action.bottom,tabsTop:tabs.top,tabsBottom:tabs.bottom,
-        contained:tabsNode.contains(node),visible:getComputedStyle(node).display!=='none' && action.width>0 && action.height>0};
+      const tabs=document.getElementById('tabs').getBoundingClientRect();
+      return {actionTop:action.top,actionBottom:action.bottom,tabsTop:tabs.top,tabsBottom:tabs.bottom,
+        visible:getComputedStyle(node).display!=='none' && action.width>0 && action.height>0};
     });
-    assert.ok(inlineAddLayout.contained && inlineAddLayout.visible &&
-      inlineAddLayout.actionBottom<=inlineAddLayout.tabsBottom,
-      'The Today Add action must remain visible inside the fixed navigation dock when the list is scrolled to the end: '+
+    assert.ok(inlineAddLayout.visible && inlineAddLayout.actionTop>=0 &&
+      inlineAddLayout.actionBottom<=inlineAddLayout.tabsTop,
+      'The Today Add action must remain visible above the fixed navigation dock without overlapping it when the list is scrolled to the end: '+
       JSON.stringify(inlineAddLayout));
     await higPage.getByRole('button', { name:'Add habit' }).click();
     const longName = 'Long accessibility stress test habit';
