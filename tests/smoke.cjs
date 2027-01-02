@@ -659,7 +659,7 @@ async function main() {
       'The Today Add action should use its short pop-in entrance'
     );
 
-    await higPage.getByRole('button', { name: 'Add habit' }).click();
+    await higPage.locator('#view').getByRole('button', { name: 'Add habit' }).click();
     const formTargets = await higPage.locator('button:visible').evaluateAll(nodes =>
       nodes.map(node => {
         const rect = node.getBoundingClientRect();
