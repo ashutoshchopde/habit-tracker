@@ -288,7 +288,7 @@ test('new habits use the muted pastel palette in the Add Habit form', async () =
     const api = window.__HT_TEST_API__;
     api.setState({...api.getState(),habits:[]});
   });
-  await page.locator('#inline-add-habit').click();
+  await page.locator('#view #inline-add-habit').click();
   const swatches = await page.locator('.habit-color-swatches .swatch').evaluateAll(buttons =>
     buttons.map(button => ({
       name:button.getAttribute('aria-label'),
@@ -3071,7 +3071,7 @@ test('theme-color follows the resolved appearance and selected theme preset surf
 });
 
 test('bottom sheet tracks visualViewport and scrolls focused controls into view', async () => {
-  await page.getByRole('button',{name:'Add habit'}).click();
+  await page.locator('#view').getByRole('button',{name:'Add habit'}).click();
   const viewport = await page.evaluate(() => ({
     height:window.visualViewport && window.visualViewport.height,
     offsetTop:window.visualViewport && window.visualViewport.offsetTop,
@@ -3669,7 +3669,7 @@ test('habit form exposes Build, Break and Reduce independently of measurement ty
     const api = window.__HT_TEST_API__;
     api.setState({...api.getState(),habits:[]});
   });
-  await page.locator('#inline-add-habit').click();
+  await page.locator('#view #inline-add-habit').click();
   await page.locator('#habit-summary-tracking').click();
   const direction = page.locator('#habit-form-goal-direction');
   assert.equal(await direction.inputValue(),'build');
