@@ -462,7 +462,7 @@ async function main() {
     assert.equal(reopenedState.status,'active','Undo must persist the restored pending state');
     assert.equal(reopenedState.completedCount,0);
     await page.getByRole('heading',{name:'Today'}).waitFor();
-    assert.equal(await page.locator('#inline-add-habit').isVisible(),true);
+    assert.equal(await page.locator('#view #inline-add-habit').isVisible(),true);
     assert.equal(await page.locator('#inline-add-task').count(),0,
       'The Add Task action must be removed when leaving To-Do');
     const initialLifecycle = await page.evaluate(() => {
