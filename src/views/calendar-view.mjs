@@ -25,9 +25,65 @@ export function openCalendarView(habitId, context, initialDate) {
   }
 
   let drawGeneration = 0;
+  function renderHistoryError(){
+    const content=document.getElementById('modal-content');
+    if(!content) return;
+    content.innerHTML='';
+    content.appendChild(el('p',{role:'alert',class:'habit-meta'},'Could not load calendar history.'));
+    const retry=el('button',{class:'btn secondary',type:'button'},'Retry');
+    retry.onclick=draw;
+    content.appendChild(retry);
+  }
+
+  async function loadMonthHistory(year,month){
+    const yearMonth=String(year)+'-'+String(month+1).padStart(2,'0');
+    const legacyKey='ht:d:'+h.id+':'+yearMonth;
+    const notePrefix=noteKey(h.id,yearMonth+'-');
+    const [records,legacyMask,notes]=await Promise.all([
+      typeof activityStore.listForMonthAsync==='function'
+        ?activityStore.listForMonthAsync(h.id,yearMonth)
+        :Promise.resolve([]),
+      typeof HabitStorage.getItemAsync==='function'
+        ?HabitStorage.getItemAsync(legacyKey)
+        :Promise.resolve(HabitStorage.getItem(legacyKey)),
+      typeof HabitStorage.getItemsByPrefixAsync==='function'
+        ?HabitStorage.getItemsByPrefixAsync(notePrefix)
+        :Promise.resolve(new Map())
+    ]);
+    const parsedMask=legacyMask===null?0:parseInt(legacyMask,36);
+    return {
+      recordsByDate:new Map(records.map(record=>[record.date,record])),
+      legacyMask:Number.isFinite(parsedMask)?parsedMask>>>0:0,
+      notes
+    };
+  }
+
   function draw(){
     const generation = ++drawGeneration;
     const needsGoalHistory = h.goalDirection === 'break' || h.goalDirection === 'reduce';
+    const useAsyncHistory=typeof activityStore.listForMonthAsync==='function' &&
+      typeof HabitStorage.getItemAsync==='function' &&
+      typeof HabitStorage.getItemsByPrefixAsync==='function';
+    if(useAsyncHistory){
+      const content=document.getElementById('modal-content');
+      if(content){
+        content.innerHTML='';
+        content.appendChild(el('p',{role:'status',class:'habit-meta'},'Loading calendar history…'));
+      }
+      const goalPromise=needsGoalHistory
+        ?(typeof goalStore.listForHabitAsync==='function'
+          ?goalStore.listForHabitAsync(h.id):Promise.resolve(goalStore.listForHabit(h.id)))
+        :Promise.resolve([]);
+      Promise.all([goalPromise,loadMonthHistory(y,m)]).then(([events,history])=>{
+        if(generation!==drawGeneration) return;
+        drawWithGoalEvents(Array.isArray(events)?events:[],history);
+      }).catch(()=>{
+        if(generation!==drawGeneration) return;
+        showToast('Could not load calendar history');
+        renderHistoryError();
+      });
+      return;
+    }
     if (needsGoalHistory && typeof goalStore.listForHabitAsync === 'function'){
       Promise.resolve().then(() => goalStore.listForHabitAsync(h.id)).then(events => {
         if (generation !== drawGeneration) return;
@@ -35,7 +91,7 @@ export function openCalendarView(habitId, context, initialDate) {
       }).catch(() => {
         if (generation !== drawGeneration) return;
         showToast('Could not load goal history');
-        drawWithGoalEvents([]);
+        renderHistoryError();
       });
       return;
     }
@@ -43,7 +99,23 @@ export function openCalendarView(habitId, context, initialDate) {
     drawWithGoalEvents(Array.isArray(events) ? events : []);
   }
 
-  function drawWithGoalEvents(goalEvents){
+  function trackedProgressFromHistory(_date,record,legacyDone){
+    if(!['quantitative','timer'].includes(h.trackingType)) return null;
+    const target=Number.isFinite(h.targetValue)&&h.targetValue>0?h.targetValue:0;
+    const field=h.trackingType==='timer'?'durationSeconds':'value';
+    const raw=record&&Number.isFinite(record[field])?record[field]:null;
+    const current=record&&record.status==='skipped'?0:
+      raw!==null?raw:
+        (record&&record.status==='completed'||legacyDone?target:0);
+    return {
+      current,target,
+      ratio:target>0?Math.max(0,Math.min(1,current/target)):0,
+      complete:target>0&&current>=target,
+      record
+    };
+  }
+
+  function drawWithGoalEvents(goalEvents,history=null){
     const c = document.getElementById('modal-content'); c.innerHTML = '';
     const s = h.goalDirection === 'break' || h.goalDirection === 'reduce' ? {current:0,best:0} : computeStreaks(h, today);
     c.appendChild(el('div', { class: 'sheet-header' },
@@ -142,10 +214,23 @@ export function openCalendarView(habitId, context, initialDate) {
       const date = monthDay.date;
       const dateKey = formatLocalDate(date);
       const goalEventsOnDate = goalEventsForMonth.filter(event => event.date === dateKey);
-      const activityRecord = getActivityRecordForDate(h,date);
-      const trackedProgress = h.goalDirection === 'build' ? getTrackingProgress(h,date) : null;
-      const done = h.goalDirection === 'build' && (trackedProgress ? trackedProgress.complete : isCompletedOnDate(h,date));
-      const hasNote = !!HabitStorage.getItem(noteKey(h.id, formatLocalDate(date)));
+      const activityRecord = history
+        ?(history.recordsByDate.get(dateKey)||null)
+        :getActivityRecordForDate(h,date);
+      const legacyDone = history
+        ?((history.legacyMask >>> (d-1))&1)===1
+        :false;
+      const trackedProgress = h.goalDirection === 'build'
+        ?(history?trackedProgressFromHistory(date,activityRecord,legacyDone):getTrackingProgress(h,date))
+        :null;
+      const done = h.goalDirection === 'build' && (trackedProgress
+        ?trackedProgress.complete
+        :history
+          ?(activityRecord?activityRecord.status==='completed':legacyDone)
+          :isCompletedOnDate(h,date));
+      const hasNote = history
+        ?!!history.notes.get(noteKey(h.id,dateKey))
+        :!!HabitStorage.getItem(noteKey(h.id,dateKey));
       const isSelected = isSameDay(date, selectedDate);
       const scheduled = isScheduledOn(h, date);
       const vacationDay = checkVacation(h, date);
@@ -194,7 +279,9 @@ export function openCalendarView(habitId, context, initialDate) {
     c.appendChild(grid);
 
     const dateStr = formatLocalDate(selectedDate);
-    const hasNote = !!HabitStorage.getItem(noteKey(h.id, dateStr));
+    const hasNote = history
+      ?!!history.notes.get(noteKey(h.id,dateStr))
+      :!!HabitStorage.getItem(noteKey(h.id,dateStr));
     c.appendChild(el('div', { class: 'section-header', style: 'margin-top:20px' }, 'Daily Note'));
     c.appendChild(el('div', { class: 'habit-meta', style: 'margin-bottom:8px' },
       `Note for ${formatDate(selectedDate,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}${hasNote ? ' · saved' : ''}`));
@@ -203,7 +290,9 @@ export function openCalendarView(habitId, context, initialDate) {
       maxlength: String(maxNoteLength),
       style: 'resize:none', 'aria-label': 'Daily note'
     });
-    textarea.value = HabitStorage.getItem(noteKey(h.id, dateStr)) || '';
+    textarea.value = (history
+      ?history.notes.get(noteKey(h.id,dateStr))
+      :HabitStorage.getItem(noteKey(h.id,dateStr))) || '';
     const saveNoteBtn = el('button', {
       class: 'btn secondary', type: 'button', style: 'margin-top:10px; padding:10px'
     }, 'Save Note');
@@ -221,9 +310,16 @@ export function openCalendarView(habitId, context, initialDate) {
     c.appendChild(textarea);
     c.appendChild(saveNoteBtn);
 
-    const selectedRecord = getActivityRecordForDate(h,selectedDate);
+    const selectedRecord = history
+      ?(history.recordsByDate.get(dateStr)||null)
+      :getActivityRecordForDate(h,selectedDate);
     const selectedVacation = checkVacation(h,selectedDate);
-    const selectedProgress = getTrackingProgress(h,selectedDate);
+    const selectedLegacyDone = history
+      ?((history.legacyMask >>> (selectedDate.getDate()-1))&1)===1
+      :false;
+    const selectedProgress = history
+      ?trackedProgressFromHistory(selectedDate,selectedRecord,selectedLegacyDone)
+      :getTrackingProgress(h,selectedDate);
     if (selectedProgress && !selectedVacation && !isRestActivityRecord(selectedRecord) &&
         isScheduledOn(h,selectedDate) && selectedDate <= today){
       const progressText = h.trackingType === 'timer'
